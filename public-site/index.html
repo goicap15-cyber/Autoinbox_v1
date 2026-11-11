@@ -3,33 +3,33 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>AdsupCRM — Phần Mềm CRM Quản Lý Tin Nhắn Facebook Cho Doanh Nghiệp</title>
-<meta name="description" content="Phần mềm CRM quản lý tin nhắn Facebook & Fanpage: gom hội thoại về một inbox, trả lời tự động bằng AI, gửi tin hàng loạt, bắt số điện thoại khách, xuất Excel — AdsupCRM.">
-<link rel="canonical" href="https://fbcrm.adsup.vn/">
+<title>EasyChat — Phần Mềm CRM Quản Lý Tin Nhắn Facebook Cho Doanh Nghiệp</title>
+<meta name="description" content="Phần mềm CRM quản lý tin nhắn Facebook & Fanpage: gom hội thoại về một inbox, trả lời tự động bằng AI, gửi tin hàng loạt, bắt số điện thoại khách, xuất Excel — EasyChat.">
+<link rel="canonical" href="https://easychat.vn/">
 <meta name="google-site-verification" content="dW2WhsyRLLknWRWrDuwYoNJD4HfOiM_TIA0_JUjNWk0">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%232563eb'/%3E%3Cpath d='M6 7h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-7l-4 3v-3H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z' fill='%23fff'/%3E%3C/svg%3E">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="AdsupCRM">
+<meta property="og:site_name" content="EasyChat">
 <meta property="og:locale" content="vi_VN">
-<meta property="og:url" content="https://fbcrm.adsup.vn/">
-<meta property="og:title" content="AdsupCRM — Phần Mềm CRM Quản Lý Tin Nhắn Facebook Cho Doanh Nghiệp">
+<meta property="og:url" content="https://easychat.vn/">
+<meta property="og:title" content="EasyChat — Phần Mềm CRM Quản Lý Tin Nhắn Facebook Cho Doanh Nghiệp">
 <meta property="og:description" content="Gom mọi tin nhắn Facebook & Fanpage về một màn hình: trả lời tự động, gắn nhãn khách, gửi tin hàng loạt, thống kê phản hồi.">
-<meta property="og:image" content="https://fbcrm.adsup.vn/gioi-thieu/inbox.png">
+<meta property="og:image" content="https://easychat.vn/gioi-thieu/inbox.png">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="AdsupCRM — Phần Mềm CRM Quản Lý Tin Nhắn Facebook Cho Doanh Nghiệp">
+<meta name="twitter:title" content="EasyChat — Phần Mềm CRM Quản Lý Tin Nhắn Facebook Cho Doanh Nghiệp">
 <meta name="twitter:description" content="Gom mọi tin nhắn Facebook & Fanpage về một màn hình: trả lời tự động, gắn nhãn khách, gửi tin hàng loạt, thống kê phản hồi.">
-<meta name="twitter:image" content="https://fbcrm.adsup.vn/gioi-thieu/inbox.png">
+<meta name="twitter:image" content="https://easychat.vn/gioi-thieu/inbox.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
-  "name": "AdsupCRM",
-  "url": "https://fbcrm.adsup.vn/",
+  "name": "EasyChat",
+  "url": "https://easychat.vn/",
   "applicationCategory": "BusinessApplication",
   "operatingSystem": "Windows",
   "softwareVersion": "1.0.22",
   "fileSize": "220MB",
-  "downloadUrl": "https://fbcrm.adsup.vn/tai-app/AdsupCRM-Setup-1.0.22.exe",
+  "downloadUrl": "https://easychat.vn/tai-app/EasyChat-Setup-1.0.22.exe",
   "description": "Phần mềm CRM quản lý tin nhắn Facebook & Fanpage: gom hội thoại Messenger về một inbox, trả lời tự động bằng AI, gửi tin hàng loạt, xuất dữ liệu Excel/CSV.",
   "featureList": [
     "Hộp thư tập trung Messenger cá nhân và Fanpage",
@@ -103,259 +103,334 @@
 </script>
 <style>
   :root {
-    --bg: #0b1220;
-    --bg-soft: #111a2c;
-    --card: #131e33;
-    --border: #24334d;
-    --text: #e8eef8;
-    --muted: #9fb0c9;
-    --blue: #3b82f6;
-    --blue-2: #2563eb;
-    --purple: #8b5cf6;
-    --green: #22c55e;
-    --orange: #f59e0b;
-    --radius: 14px;
+    --bg: #ffffff;
+    --bg-soft: #f8fafc;
+    --bg-muted: #f1f5f9;
+    --card: #ffffff;
+    --border: #e2e8f0;
+    --border-soft: rgba(226, 232, 240, .5);
+    --fg: #0f172a;
+    --muted-fg: #64748b;
+    --primary: #2563eb;
+    --primary-fg: #ffffff;
+    --secondary: #f1f5f9;
+    --secondary-fg: #334155;
+    --green: #16a34a;
+    --purple: #9333ea;
+    --orange: #ea580c;
+    --pink: #db2777;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html { scroll-behavior: smooth; }
   body {
     font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
     background: var(--bg);
-    color: var(--text);
+    color: var(--fg);
     line-height: 1.65;
   }
-  a { color: var(--blue); text-decoration: none; }
+  a { color: var(--primary); text-decoration: none; }
   img { display: block; max-width: 100%; }
+  svg { flex: none; }
+  .container { max-width: 1152px; margin: 0 auto; padding: 0 32px; }
+  section { padding: 96px 0; }
+  .band { background: var(--bg-soft); border-top: 1px solid rgba(226,232,240,.4); border-bottom: 1px solid rgba(226,232,240,.4); }
+
+  .kicker {
+    color: var(--primary); font-size: 13px; font-weight: 700;
+    letter-spacing: .2em; text-transform: uppercase; margin-bottom: 12px;
+  }
+  .sec-title { font-size: clamp(28px, 3.5vw, 40px); font-weight: 800; letter-spacing: -.02em; line-height: 1.15; }
+  .sec-title .soft { color: var(--muted-fg); }
+  .sec-sub { color: var(--muted-fg); font-size: 16px; line-height: 1.75; margin-top: 20px; max-width: 640px; }
+
+  /* ===== Buttons ===== */
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-weight: 600; font-size: 14px; font-family: inherit;
+    border-radius: 999px; padding: 12px 22px;
+    border: 1px solid transparent; cursor: pointer;
+    transition: transform .18s ease, box-shadow .18s ease, background .18s ease, color .15s;
+  }
+  .btn:active { transform: scale(.95); }
+  .btn-primary {
+    background: var(--primary); color: var(--primary-fg);
+    box-shadow: 0 8px 24px rgba(37, 99, 235, .25);
+  }
+  .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 16px 32px rgba(37, 99, 235, .3); background: #1d4ed8; }
+  .btn-ghost {
+    background: rgba(255,255,255,.5); color: var(--fg); border-color: rgba(226,232,240,.7);
+    backdrop-filter: blur(6px);
+  }
+  .btn-ghost:hover { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(2,6,23,.08); background: var(--bg-soft); }
+  .btn-danger { background: transparent; color: #dc2626; border-color: rgba(220,38,38,.35); }
+  .btn-danger:hover { background: rgba(220,38,38,.08); border-color: #dc2626; }
 
   /* ===== Header ===== */
   header {
     position: sticky; top: 0; z-index: 50;
-    background: rgba(11, 18, 32, 0.92);
-    backdrop-filter: blur(10px);
-    border-bottom: 1px solid var(--border);
+    background: rgba(255, 255, 255, .72);
+    backdrop-filter: blur(16px);
+    border-bottom: 1px solid var(--border-soft);
   }
-  .header-inner {
-    max-width: 1140px; margin: 0 auto; padding: 12px 20px;
-    display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
-  }
-  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; color: #fff; }
+  .header-inner { display: flex; align-items: center; gap: 32px; padding: 16px 0; }
+  .logo { display: flex; align-items: center; gap: 12px; font-weight: 600; font-size: 16px; letter-spacing: -.01em; color: var(--fg); }
   .logo .mark {
-    width: 34px; height: 34px; border-radius: 9px; flex: none;
-    background: linear-gradient(135deg, var(--blue), var(--purple));
+    width: 40px; height: 40px; border-radius: 16px; flex: none;
+    background: var(--primary); color: #fff;
     display: grid; place-items: center;
+    box-shadow: 0 8px 20px rgba(37, 99, 235, .2);
   }
-  nav { display: flex; gap: 4px; flex-wrap: wrap; }
+  .logo .hl { color: var(--primary); }
+  nav { display: flex; align-items: center; gap: 4px; }
   nav a {
-    color: var(--muted); padding: 7px 12px; border-radius: 8px; font-size: 14.5px;
+    color: var(--muted-fg); font-size: 14px; padding: 8px 16px;
+    border-radius: 999px; transition: background .15s, color .15s;
   }
-  nav a:hover { color: #fff; background: var(--bg-soft); }
-  .header-actions { margin-left: auto; display: flex; gap: 10px; align-items: center; }
-
-  .btn {
-    display: inline-flex; align-items: center; gap: 8px;
-    padding: 10px 18px; border-radius: 10px; font-size: 14.5px; font-weight: 600;
-    border: 1px solid transparent; cursor: pointer; transition: all .15s;
-  }
-  .btn-primary {
-    background: linear-gradient(135deg, var(--blue), var(--blue-2)); color: #fff;
-    box-shadow: 0 4px 14px rgba(59, 130, 246, .35);
-  }
-  .btn-primary:hover { filter: brightness(1.1); }
-  .btn-ghost { background: transparent; color: var(--muted); border-color: var(--border); }
-  .btn-ghost:hover { color: #fff; border-color: var(--blue); }
-  .btn-danger { background: transparent; color: #f87171; border-color: rgba(248,113,113,.4); }
-  .btn-danger:hover { background: rgba(248,113,113,.12); border-color: #f87171; }
+  nav a:hover { background: var(--bg-muted); color: var(--fg); }
+  .header-actions { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+  .header-actions .help-link { color: var(--muted-fg); font-size: 14px; padding: 8px 16px; border-radius: 999px; }
+  .header-actions .help-link:hover { color: var(--fg); }
 
   /* ===== Hero ===== */
-  .hero {
-    max-width: 1140px; margin: 0 auto; padding: 72px 20px 56px; text-align: center;
-  }
+  .hero { position: relative; overflow: hidden; padding: 96px 0 80px; }
+  .blob { position: absolute; border-radius: 50%; filter: blur(64px); pointer-events: none; z-index: -1; animation: blobpulse 6s ease-in-out infinite; }
+  .blob-1 { background: rgba(37,99,235,.1); width: 672px; height: 672px; top: -200px; left: 50%; transform: translateX(-50%); }
+  .blob-2 { background: rgba(100,116,139,.16); width: 288px; height: 288px; top: 160px; right: 0; animation-delay: 2s; }
+  @keyframes blobpulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+  @media (prefers-reduced-motion: reduce) { .blob { animation: none; } }
+
+  .hero-center { text-align: center; max-width: 1024px; margin: 0 auto; }
   .hero .badge {
-    display: inline-block; padding: 6px 16px; border-radius: 999px;
-    background: rgba(59, 130, 246, .12); color: #7db2ff;
-    border: 1px solid rgba(59, 130, 246, .35); font-size: 13.5px; font-weight: 600;
-    margin-bottom: 20px;
+    display: inline-flex; align-items: center; gap: 8px;
+    font-weight: 500; font-size: 14px; color: var(--primary);
+    background: rgba(37,99,235,.1); border: 1px solid rgba(37,99,235,.25);
+    border-radius: 999px; padding: 8px 16px; margin-bottom: 24px;
   }
+  .hero .badge .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,.15); }
   .hero h1 {
-    font-size: clamp(28px, 4.5vw, 46px); line-height: 1.25; font-weight: 800;
-    background: linear-gradient(120deg, #ffffff 30%, #93c5fd 70%, #c4b5fd);
+    font-size: clamp(40px, 6vw, 72px); font-weight: 800;
+    line-height: 1.08; letter-spacing: -.03em; margin-bottom: 28px;
+  }
+  .hero h1 .grad {
+    background: linear-gradient(90deg, var(--primary), var(--green), var(--purple));
     -webkit-background-clip: text; background-clip: text; color: transparent;
-    margin-bottom: 18px;
   }
-  .hero p.sub { color: var(--muted); font-size: 17px; max-width: 760px; margin: 0 auto 14px; }
-  .hero p.aud { color: #c7d4e8; font-size: 14.5px; max-width: 760px; margin: 0 auto 32px; }
-  .hero p.aud b { color: #fff; }
-  .hero .cta { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+  .hero .sub { color: var(--muted-fg); font-size: 18px; line-height: 1.78; max-width: 768px; margin: 0 auto 36px; }
+  .hero .cta-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
+  .hero .trust { color: var(--muted-fg); font-size: 14px; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 24px; margin-top: 24px; }
+  .hero .trust span { display: inline-flex; align-items: center; gap: 8px; }
+  .hero .trust svg { color: var(--green); }
 
-  /* ===== Sơ đồ 2 luồng nhận tin ===== */
-  .flow-wrap {
-    display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 8px;
+  /* ===== Hero mock ===== */
+  .mock-wrap {
+    max-width: 1152px; margin: 64px auto 0; position: relative;
+    background: rgba(255,255,255,.5); border: 1px solid var(--border-soft);
+    border-radius: 32px; padding: 12px;
+    backdrop-filter: blur(12px);
+    box-shadow: 0 32px 64px rgba(37, 99, 235, .1);
   }
+  .mock-wrap::before {
+    content: ""; position: absolute; inset: -4px; border-radius: 36px; z-index: -1;
+    background: linear-gradient(90deg, rgba(37,99,235,.2), transparent, rgba(22,163,74,.15));
+    filter: blur(20px);
+  }
+  .mock { border-radius: 24px; background: rgba(255,255,255,.85); border: 1px solid var(--border-soft); overflow: hidden; }
+  .mock-bar { display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: rgba(241,245,249,.4); border-bottom: 1px solid var(--border-soft); }
+  .mock-bar .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .mock-bar .d-r { background: rgba(239,68,68,.8); }
+  .mock-bar .d-y { background: var(--orange); }
+  .mock-bar .d-g { background: var(--green); }
+  .mock-url {
+    display: flex; align-items: center; gap: 8px; margin-left: 16px;
+    background: rgba(241,245,249,.6); color: var(--muted-fg);
+    font-size: 12px; border-radius: 999px; padding: 6px 16px;
+  }
+  .mock-sync { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--muted-fg); font-size: 12px; }
+  .mock-shot img { width: 100%; height: auto; display: block; cursor: zoom-in; }
+
+  .hero-chips { color: var(--muted-fg); font-size: 12px; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 20px; }
+  .hero-chips span { background: rgba(255,255,255,.5); border: 1px solid var(--border-soft); border-radius: 999px; padding: 6px 12px; }
+
+  /* ===== 2 luồng nhận tin ===== */
+  .flow-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
   .flow-card {
-    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
-    padding: 24px; position: relative;
+    background: rgba(255,255,255,.6); border: 1px solid var(--border-soft);
+    border-radius: 24px; padding: 28px;
+    transition: transform .2s ease, box-shadow .2s ease;
   }
-  .flow-card h3 {
-    display: flex; align-items: center; gap: 10px;
-    font-size: 16.5px; color: #fff; margin-bottom: 6px;
+  .flow-card:hover { transform: translateY(-4px); box-shadow: 0 20px 40px rgba(2,6,23,.08); }
+  .flow-card.hl-blue { background: rgba(37,99,235,.05); border-color: rgba(37,99,235,.2); }
+  .flow-card.hl-blue:hover { box-shadow: 0 20px 40px rgba(37,99,235,.1); }
+  .flow-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; }
+  .f-ico { width: 48px; height: 48px; border-radius: 16px; display: grid; place-items: center; }
+  .f-ico.gray { background: var(--secondary); color: var(--secondary-fg); }
+  .f-ico.blue { background: var(--primary); color: #fff; box-shadow: 0 8px 20px rgba(37,99,235,.2); }
+  .f-tag { font-weight: 600; font-size: 12px; border-radius: 999px; padding: 6px 12px; }
+  .f-tag.gray { background: var(--secondary); color: var(--secondary-fg); }
+  .f-tag.blue { background: rgba(37,99,235,.1); color: var(--primary); }
+  .flow-card h3 { font-size: 20px; font-weight: 600; margin-bottom: 8px; }
+  .flow-card > p { color: var(--muted-fg); font-size: 14px; line-height: 24px; }
+  .f-steps { margin-top: 28px; }
+  .f-steps li { display: flex; gap: 12px; font-size: 14px; margin-bottom: 16px; list-style: none; align-items: flex-start; }
+  .f-steps li:last-child { margin-bottom: 0; }
+  .f-steps li b { color: var(--fg); }
+  .f-steps .n {
+    width: 24px; height: 24px; border-radius: 50%; flex: none; margin-top: 1px;
+    display: grid; place-items: center; font-size: 12px; font-weight: 600; color: #fff; background: var(--secondary-fg);
   }
-  .flow-card .f-tag {
-    display: inline-block; font-size: 11.5px; font-weight: 700; letter-spacing: .5px;
-    padding: 3px 10px; border-radius: 999px; margin-bottom: 12px;
-  }
-  .flow-card .f-tag.ext { background: rgba(139,92,246,.14); color: #c4b5fd; }
-  .flow-card .f-tag.page { background: rgba(59,130,246,.14); color: #7db2ff; }
-  .flow-card p { color: var(--muted); font-size: 14px; margin-bottom: 14px; }
-  .flow-steps { list-style: none; }
-  .flow-steps li {
-    display: flex; align-items: flex-start; gap: 10px;
-    color: #c7d4e8; font-size: 13.5px; margin-bottom: 8px;
-  }
-  .flow-steps li b { color: #fff; }
-  .flow-steps .n {
-    flex: none; width: 20px; height: 20px; border-radius: 6px; margin-top: 1px;
-    display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #fff;
-    background: linear-gradient(135deg, var(--blue), var(--purple));
-  }
-  .flow-join { text-align: center; padding: 6px 0; color: var(--muted); font-size: 20px; }
+  .f-steps.blue .n { background: var(--primary); }
+  .flow-join { display: flex; align-items: center; gap: 16px; margin: 20px 0; }
+  .flow-join::before, .flow-join::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+  .flow-join svg { color: var(--primary); }
   .flow-dest {
-    background: linear-gradient(135deg, rgba(59,130,246,.12), rgba(139,92,246,.12));
-    border: 1px solid rgba(59,130,246,.4); border-radius: var(--radius);
-    padding: 20px 24px; text-align: center;
+    text-align: center; border: 1px solid rgba(37,99,235,.25); border-radius: 24px;
+    background: linear-gradient(90deg, rgba(37,99,235,.1), rgba(255,255,255,.7), rgba(100,116,139,.15));
+    padding: 32px; box-shadow: 0 16px 32px rgba(37,99,235,.05);
   }
-  .flow-dest h3 { color: #fff; font-size: 16.5px; margin-bottom: 6px; display: flex; align-items: center; justify-content: center; gap: 10px; }
-  .flow-dest p { color: var(--muted); font-size: 14px; max-width: 720px; margin: 0 auto; }
+  .flow-dest .f-ico { margin: 0 auto 12px; }
+  .flow-dest h3 { font-size: 20px; font-weight: 600; margin-bottom: 8px; }
+  .flow-dest p { color: var(--muted-fg); font-size: 14px; line-height: 24px; max-width: 720px; margin: 0 auto; }
+  .flow-dest p b { color: var(--fg); }
 
-  /* ===== Sections ===== */
-  section { max-width: 1140px; margin: 0 auto; padding: 56px 20px; }
-  .sec-head { text-align: center; margin-bottom: 40px; }
-  .sec-head .kicker {
-    color: #7db2ff; font-size: 13px; font-weight: 700; letter-spacing: 2px;
-    text-transform: uppercase; margin-bottom: 8px;
+  /* ===== Feature cards ===== */
+  .fcard-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 48px; }
+  .fcard {
+    background: rgba(255,255,255,.6); border: 1px solid var(--border-soft);
+    border-radius: 24px; padding: 24px;
+    transition: transform .2s ease, box-shadow .2s ease;
   }
-  .sec-head h2 { font-size: clamp(24px, 3vw, 34px); font-weight: 800; color: #fff; }
-  .sec-head p { color: var(--muted); margin-top: 10px; max-width: 640px; margin-left: auto; margin-right: auto; }
+  .fcard:hover { transform: translateY(-4px); box-shadow: 0 20px 40px rgba(37,99,235,.08); }
+  .fico { width: 48px; height: 48px; border-radius: 16px; display: grid; place-items: center; margin-bottom: 28px; }
+  .fico.blue { background: rgba(37,99,235,.1); color: var(--primary); }
+  .fico.green { background: rgba(22,163,74,.1); color: var(--green); }
+  .fico.purple { background: rgba(147,51,234,.1); color: var(--purple); }
+  .fico.pink { background: rgba(219,39,119,.1); color: var(--pink); }
+  .fico.gray { background: var(--secondary); color: var(--secondary-fg); }
+  .fico.orange { background: rgba(234,88,12,.1); color: var(--orange); }
+  .fcard h3 { font-size: 18px; font-weight: 600; }
+  .fcard p { color: var(--muted-fg); font-size: 14px; line-height: 24px; margin-top: 8px; }
+  .flink { font-weight: 600; font-size: 12px; margin-top: 24px; display: inline-flex; align-items: center; gap: 8px; }
 
-  /* Feature panels (theo menu app) */
-  .fpanel {
-    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
-    padding: 26px; margin-bottom: 18px;
+  /* ===== Tabs trải nghiệm ===== */
+  .exp-tabs { display: inline-flex; gap: 4px; background: rgba(241,245,249,.8); padding: 4px; border-radius: 999px; margin-top: 32px; }
+  .exp-tab {
+    border: none; background: transparent; font-family: inherit;
+    padding: 10px 20px; border-radius: 999px;
+    font-size: 14px; font-weight: 500; color: var(--muted-fg);
+    cursor: pointer; transition: all .15s;
   }
-  .fpanel-head { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 8px; }
-  .fpanel-head .ico {
-    width: 46px; height: 46px; border-radius: 12px; flex: none;
-    display: grid; place-items: center;
+  .exp-tab:hover { color: var(--fg); }
+  .exp-tab.active { background: var(--card); color: var(--fg); font-weight: 600; box-shadow: 0 1px 3px rgba(2,6,23,.1); }
+  .exp-panel { display: none; }
+  .exp-panel.active { display: grid; grid-template-columns: .85fr 1.15fr; gap: 48px; margin-top: 48px; align-items: start; }
+  .exp-note { background: rgba(255,255,255,.6); border: 1px solid var(--border-soft); border-radius: 24px; padding: 24px; }
+  .exp-note h3 { font-size: 16px; font-weight: 600; margin-bottom: 16px; }
+  .exp-note ul { list-style: none; }
+  .exp-note li { display: flex; gap: 10px; font-size: 14px; color: var(--secondary-fg); margin-bottom: 10px; align-items: flex-start; }
+  .exp-note li::before {
+    content: ""; width: 8px; height: 8px; border-radius: 3px; margin-top: 7px; flex: none;
+    background: linear-gradient(135deg, var(--primary), var(--purple));
   }
-  .fpanel-head h3 { font-size: 18px; color: #fff; }
-  .fpanel-head .menu-path { font-size: 12.5px; color: #7db2ff; margin-top: 2px; }
-  .fpanel-head .menu-path code {
-    background: var(--bg-soft); border: 1px solid var(--border);
-    padding: 2px 8px; border-radius: 6px; font-size: 12px;
-  }
-  .fpanel > p.fdesc { color: var(--muted); font-size: 14.5px; max-width: 860px; margin-bottom: 18px; }
-  .fpanel ul.fbullets { list-style: none; margin: 0 0 18px; }
-  .fpanel ul.fbullets li {
-    padding-left: 26px; position: relative; margin-bottom: 8px;
-    color: #c7d4e8; font-size: 14px;
-  }
-  .fpanel ul.fbullets li::before {
-    content: ""; position: absolute; left: 4px; top: 8px;
-    width: 9px; height: 9px; border-radius: 3px;
-    background: linear-gradient(135deg, var(--blue), var(--purple));
-  }
-  .fpanel ul.fbullets li b { color: #fff; }
-  .fpanel-shots { display: grid; gap: 16px; }
-  .fpanel-shots.cols-2 { grid-template-columns: 1fr 1fr; }
-  .fpanel-shots.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
-  .fpanel-shots.cols-1 { grid-template-columns: 1fr; }
+  .exp-note li b { color: var(--fg); }
+  .exp-shots { display: flex; flex-direction: column; gap: 18px; }
 
-  .ico-blue { background: rgba(59,130,246,.14); color: #7db2ff; }
-  .ico-purple { background: rgba(139,92,246,.14); color: #c4b5fd; }
-  .ico-green { background: rgba(34,197,94,.14); color: #86efac; }
-  .ico-orange { background: rgba(245,158,11,.14); color: #fcd34d; }
-  .ico-pink { background: rgba(236,72,153,.14); color: #f9a8d4; }
-  .ico-cyan { background: rgba(6,182,212,.14); color: #67e8f9; }
-
-  /* ===== Steps ===== */
-  .step {
-    display: grid; grid-template-columns: 1fr 1.15fr; gap: 36px; align-items: start;
-    padding: 40px 0; border-top: 1px solid var(--border);
-  }
-  .step:first-of-type { border-top: none; }
-  .step .num {
-    display: inline-flex; align-items: center; justify-content: center;
-    width: 42px; height: 42px; border-radius: 12px; font-weight: 800; font-size: 17px;
-    background: linear-gradient(135deg, var(--blue), var(--purple)); color: #fff;
-    margin-bottom: 16px;
-  }
-  .step h3 { font-size: 22px; color: #fff; margin-bottom: 12px; }
-  .step .desc { color: var(--muted); margin-bottom: 16px; }
-  .step ul { list-style: none; }
-  .step ul li {
-    padding-left: 26px; position: relative; margin-bottom: 9px;
-    color: #c7d4e8; font-size: 14.5px;
-  }
-  .step ul li::before {
-    content: ""; position: absolute; left: 4px; top: 8px;
-    width: 9px; height: 9px; border-radius: 3px;
-    background: linear-gradient(135deg, var(--blue), var(--purple));
-  }
-  .step ul li b { color: #fff; }
-  .tip-line {
-    margin-top: 14px; padding: 12px 16px; border-radius: 10px; font-size: 13.5px;
-    background: rgba(245, 158, 11, .08); border: 1px solid rgba(245, 158, 11, .25);
-    color: #fcd34d;
-  }
-
-  /* Screenshot frames */
-  .shots { display: flex; flex-direction: column; gap: 18px; }
+  /* ===== Screenshot frames ===== */
   .shot {
-    background: #0e1626; border: 1px solid var(--border); border-radius: 12px;
-    overflow: hidden; box-shadow: 0 12px 34px rgba(0,0,0,.45);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 16px;
+    overflow: hidden; box-shadow: 0 12px 32px rgba(2,6,23,.08);
   }
-  .shot .bar {
-    display: flex; align-items: center; gap: 6px; padding: 9px 12px;
-    background: #16203a; border-bottom: 1px solid var(--border);
-  }
-  .shot .bar i { width: 10px; height: 10px; border-radius: 50%; background: #2c3a55; }
+  .shot .bar { display: flex; align-items: center; gap: 6px; padding: 9px 12px; background: var(--bg-soft); border-bottom: 1px solid var(--border); }
+  .shot .bar i { width: 10px; height: 10px; border-radius: 50%; background: #cbd5e1; }
   .shot .bar i:nth-child(1) { background: #f87171; }
   .shot .bar i:nth-child(2) { background: #fbbf24; }
   .shot .bar i:nth-child(3) { background: #34d399; }
-  .shot .bar span {
-    margin-left: 10px; font-size: 11.5px; color: var(--muted);
-    background: var(--bg-soft); padding: 3px 10px; border-radius: 6px;
-  }
-  .shot img { width: 100%; height: auto; }
-  .shot .cap {
-    padding: 8px 14px; font-size: 12.5px; color: var(--muted);
-    border-top: 1px solid var(--border); background: #0e1626;
-  }
+  .shot .bar span { margin-left: 10px; font-size: 11.5px; color: var(--muted-fg); background: var(--bg-muted); padding: 3px 10px; border-radius: 6px; }
+  .shot img { width: 100%; height: auto; cursor: zoom-in; }
+  .shot .cap { padding: 8px 14px; font-size: 12.5px; color: var(--muted-fg); border-top: 1px solid var(--border); background: var(--bg-soft); }
 
-  /* Hệ thống grid */
-  .extra-grid {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px;
+  /* ===== Steps ===== */
+  .step { display: grid; grid-template-columns: 1fr 1.15fr; gap: 48px; align-items: start; padding: 48px 0; border-top: 1px solid var(--border); }
+  .step:first-of-type { border-top: none; padding-top: 0; }
+  .step-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 32px; }
+  .step .num {
+    width: 48px; height: 48px; border-radius: 16px; display: grid; place-items: center;
+    font-weight: 800; font-size: 17px; color: #fff;
   }
+  .step .num.c1 { background: var(--primary); }
+  .step .num.c2 { background: var(--secondary-fg); }
+  .step .num.c3 { background: var(--purple); }
+  .step .num.c4 { background: var(--green); }
+  .step .num.c5 { background: var(--orange); }
+  .step .s-ico { color: var(--muted-fg); }
+  .step h3 { font-size: 20px; font-weight: 700; margin-bottom: 12px; }
+  .step .desc { color: var(--muted-fg); margin-bottom: 16px; }
+  .step .desc b, .step ul li b { color: var(--fg); }
+  .step ul { list-style: none; }
+  .step ul li { display: flex; gap: 10px; position: relative; padding-left: 26px; margin-bottom: 10px; color: var(--secondary-fg); font-size: 14px; }
+  .step ul li::before {
+    content: ""; position: absolute; left: 4px; top: 8px; width: 9px; height: 9px;
+    border-radius: 3px; background: linear-gradient(135deg, var(--primary), var(--purple));
+  }
+  .tip-line {
+    margin-top: 16px; padding: 12px 16px; border-radius: 12px; font-size: 13.5px;
+    background: rgba(245, 158, 11, .08); border: 1px solid rgba(245, 158, 11, .25); color: #b45309;
+  }
+  .shots { display: flex; flex-direction: column; gap: 18px; }
 
-  /* FAQ */
-  .faq { max-width: 820px; margin: 0 auto; }
+  /* ===== Hệ thống ===== */
+  .extra-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; margin-top: 48px; }
+
+  /* ===== Tải app ===== */
+  .dl-card {
+    position: relative; overflow: hidden;
+    background: linear-gradient(135deg, rgba(37,99,235,.15), rgba(255,255,255,.7), rgba(100,116,139,.15));
+    border: 1px solid rgba(37,99,235,.2); border-radius: 32px;
+    padding: 56px; box-shadow: 0 32px 64px rgba(37,99,235,.1);
+  }
+  .dl-card .blob-3 { position: absolute; top: -96px; right: -80px; width: 320px; height: 320px; border-radius: 50%; background: rgba(37,99,235,.2); filter: blur(48px); pointer-events: none; }
+  .dl-inner { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 40px; align-items: center; }
+  .dl-kicker { color: var(--primary); font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .dl-card h2 { font-size: clamp(28px, 3.5vw, 40px); font-weight: 800; letter-spacing: -.02em; line-height: 1.15; }
+  .dl-card .meta { color: var(--muted-fg); font-size: 16px; line-height: 1.75; margin-top: 16px; max-width: 640px; }
+  .dl-cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+  .dl-note { font-size: 12px; color: var(--muted-fg); margin-top: 12px; }
+  .dl-note b { color: var(--secondary-fg); }
+  .dl-badge {
+    width: 144px; height: 144px; border-radius: 32px;
+    background: rgba(37,99,235,.1); border: 1px solid rgba(37,99,235,.25);
+    display: grid; place-items: center; text-align: center;
+    box-shadow: inset 0 2px 8px rgba(37,99,235,.1);
+  }
+  .dl-badge .t { font-weight: 600; font-size: 12px; color: var(--primary); margin-top: 8px; }
+
+  /* ===== FAQ ===== */
+  .faq { max-width: 896px; margin: 0 auto; }
   .faq details {
-    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-    padding: 18px 22px; margin-bottom: 12px;
+    background: rgba(255,255,255,.6); border: 1px solid var(--border-soft);
+    border-radius: 24px; padding: 0 24px; margin-bottom: 12px;
   }
   .faq summary {
-    cursor: pointer; font-weight: 600; color: #fff; font-size: 15.5px;
-    list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    cursor: pointer; font-weight: 600; color: var(--fg); font-size: 16px;
+    padding: 20px 0; list-style: none;
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
   }
   .faq summary::-webkit-details-marker { display: none; }
-  .faq summary::after { content: "+"; font-size: 20px; color: var(--blue); }
+  .faq summary::after { content: "+"; font-size: 22px; font-weight: 400; color: var(--primary); }
   .faq details[open] summary::after { content: "–"; }
-  .faq details p { color: var(--muted); font-size: 14.5px; margin-top: 12px; }
+  .faq details[open] { box-shadow: 0 8px 24px rgba(2,6,23,.06); }
+  .faq details p { color: var(--muted-fg); font-size: 14px; line-height: 24px; padding-bottom: 20px; }
+  .faq details p b { color: var(--fg); }
 
-  footer {
-    border-top: 1px solid var(--border); margin-top: 40px; padding: 34px 20px;
-    text-align: center; color: var(--muted); font-size: 13.5px;
-  }
-  footer .f-logo { font-weight: 700; color: #fff; margin-bottom: 6px; }
+  /* ===== Footer ===== */
+  footer { border-top: 1px solid var(--border-soft); padding: 48px 0; }
+  .footer-inner { display: flex; flex-wrap: wrap; gap: 32px; justify-content: space-between; align-items: center; }
+  .f-brand { display: flex; align-items: center; gap: 12px; font-weight: 600; font-size: 16px; }
+  .f-brand .mark { width: 36px; height: 36px; border-radius: 12px; background: var(--primary); color: #fff; display: grid; place-items: center; }
+  .footer-inner .f-desc { color: var(--muted-fg); font-size: 14px; margin-top: 12px; }
+  .f-nav { display: flex; flex-wrap: wrap; gap: 12px 24px; color: var(--muted-fg); font-size: 14px; }
+  .f-nav a { color: var(--muted-fg); transition: color .15s; }
+  .f-nav a:hover { color: var(--fg); }
+  .f-copy { color: var(--muted-fg); font-size: 14px; }
 
   /* ===== Hiệu ứng ===== */
   .reveal { opacity: 0; transform: translateY(22px); transition: opacity .6s ease, transform .6s ease; }
@@ -364,16 +439,15 @@
     .reveal { opacity: 1; transform: none; transition: none; }
   }
 
-  /* Lightbox */
-  .shot img { cursor: zoom-in; }
+  /* ===== Lightbox ===== */
   .lightbox {
-    position: fixed; inset: 0; z-index: 100; background: rgba(4, 8, 16, .94);
+    position: fixed; inset: 0; z-index: 100; background: rgba(2, 6, 23, .88);
     display: none; align-items: center; justify-content: center; padding: 30px;
   }
   .lightbox.open { display: flex; }
   .lightbox img {
     max-width: 92vw; max-height: 84vh; border-radius: 12px;
-    box-shadow: 0 24px 70px rgba(0,0,0,.6); border: 1px solid var(--border);
+    box-shadow: 0 24px 70px rgba(0,0,0,.5); border: 1px solid var(--border);
   }
   .lb-btn {
     position: absolute; z-index: 2; background: rgba(255,255,255,.08); color: #fff;
@@ -388,39 +462,46 @@
   .lb-cap {
     position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
     background: rgba(13, 20, 36, .9); border: 1px solid var(--border);
-    color: var(--muted); font-size: 13px; padding: 8px 16px; border-radius: 999px;
+    color: #cbd5e1; font-size: 13px; padding: 8px 16px; border-radius: 999px;
     max-width: 80vw; text-align: center;
   }
 
-  /* Carousel */
+  /* ===== Carousel ===== */
   .carousel .c-slide { display: none; }
   .carousel .c-slide.active { display: block; }
-  .c-dots { display: flex; justify-content: center; gap: 8px; padding: 10px 0 12px; background: #0e1626; border-top: 1px solid var(--border); }
+  .c-dots { display: flex; justify-content: center; gap: 8px; padding: 10px 0 12px; background: var(--bg-soft); border-top: 1px solid var(--border); }
   .c-dots button {
     width: 9px; height: 9px; border-radius: 999px; border: none; cursor: pointer;
-    background: #2c3a55; transition: all .25s; padding: 0;
+    background: #cbd5e1; transition: all .25s; padding: 0;
   }
-  .c-dots button.active { width: 26px; background: var(--blue); }
+  .c-dots button.active { width: 26px; background: var(--primary); }
 
+  @media (max-width: 1024px) {
+    .fcard-grid { grid-template-columns: 1fr 1fr; }
+  }
   @media (max-width: 900px) {
-    .step { grid-template-columns: 1fr; gap: 22px; }
     nav { display: none; }
-    .flow-wrap { grid-template-columns: 1fr; }
-    .fpanel-shots.cols-2, .fpanel-shots.cols-3 { grid-template-columns: 1fr; }
-    .fpanel-head { flex-direction: column; }
+    .header-actions .help-link { display: none; }
+    .flow-grid { grid-template-columns: 1fr; }
+    .fcard-grid { grid-template-columns: 1fr; }
+    .exp-panel.active { grid-template-columns: 1fr; gap: 24px; }
+    .step { grid-template-columns: 1fr; gap: 24px; }
+    .dl-inner { grid-template-columns: 1fr; }
+    .dl-badge { display: none; }
+    section { padding: 64px 0; }
   }
 </style>
 </head>
 <body>
 
 <header>
-  <div class="header-inner">
-    <div class="logo">
+  <div class="container header-inner">
+    <a href="#top" class="logo">
       <span class="mark">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
       </span>
-      AdsupCRM
-    </div>
+      <span>Easy<span class="hl">Chat</span></span>
+    </a>
     <nav>
       <a href="#nhan-tin">Nhận tin</a>
       <a href="#chuc-nang">Chức năng</a>
@@ -430,487 +511,583 @@
       <a href="#faq">FAQ</a>
     </nav>
     <div class="header-actions">
+      <a href="#faq" class="help-link">Bạn cần trợ giúp?</a>
       <a class="btn btn-primary" href="#huong-dan">Xem hướng dẫn</a>
     </div>
   </div>
 </header>
 
-<div class="hero">
-  <span class="badge">Phần mềm quản lý tin nhắn Facebook &amp; Fanpage</span>
-  <h1>Mọi tin nhắn Facebook &amp; Fanpage<br>gọn trên một màn hình</h1>
-  <p class="sub">
-    AdsupCRM gom hội thoại từ Messenger cá nhân và Fanpage về một inbox duy nhất: xem, trả lời,
-    gắn nhãn, nhắc việc, trả lời tự động bằng AI, bắt số điện thoại và gửi tin hàng loạt — không cần mở nhiều tab.
-  </p>
-  <p class="aud">
-    Dành cho <b>bán hàng online nhiều Fanpage</b>, <b>đội nhóm nhiều nhân viên</b> và <b>người chạy chiến dịch tin nhắn</b>.
-    Dữ liệu lưu ngay trên máy bạn — chủ động, riêng tư.
-  </p>
-  <div class="cta">
-    <a class="btn btn-primary" href="#chuc-nang">Khám phá tính năng →</a>
-    <a class="btn btn-ghost" href="#tai-app">Tải app (Windows) ↓</a>
-  </div>
-</div>
-
-<section id="nhan-tin">
-  <div class="sec-head">
-    <div class="kicker">Tổng quan</div>
-    <h2>2 luồng nhận tin về một inbox</h2>
-    <p>CRM nhận tin nhắn từ cả tài khoản Facebook cá nhân lẫn Fanpage — khách nhắn ở đâu cũng về cùng một chỗ.</p>
-  </div>
-
-  <div class="flow-wrap">
-    <div class="flow-card reveal">
-      <span class="f-tag ext">LUỒNG 1 · MESSENGER CÁ NHÂN</span>
-      <h3>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:#c4b5fd"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-        Khách nhắn tài khoản cá nhân
-      </h3>
-      <p>Hội thoại trên Messenger cá nhân (kể cả khách từ quảng cáo vào tab <b>Tin nhắn chờ</b>).</p>
-      <ul class="flow-steps">
-        <li><span class="n">1</span><span>Cài <b>extension Chrome</b> kèm theo app và đăng nhập messenger.com</span></li>
-        <li><span class="n">2</span><span>Extension đọc hội thoại và <b>đồng bộ về CRM</b> tự động</span></li>
-        <li><span class="n">3</span><span>Có thể <b>gửi tin bằng chính tài khoản cá nhân</b> ngay trong CRM</span></li>
-      </ul>
+<main id="top">
+<section class="hero">
+  <div class="blob blob-1"></div>
+  <div class="blob blob-2"></div>
+  <div class="container hero-center">
+    <div class="badge">
+      <span class="dot"></span>
+      CRM tin nhắn dành cho đội ngũ bán hàng hiện đại
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg>
     </div>
-    <div class="flow-card reveal">
-      <span class="f-tag page">LUỒNG 2 · FANPAGE</span>
-      <h3>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:#7db2ff"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg>
-        Khách nhắn Fanpage
-      </h3>
-      <p>Hội thoại qua trang Fanpage kinh doanh — nhận bằng Page Access Token.</p>
-      <ul class="flow-steps">
-        <li><span class="n">1</span><span>Mục <b>Quản lý</b> → thêm tài khoản Facebook, bật kết nối Fanpage</span></li>
-        <li><span class="n">2</span><span><b>Đồng bộ token</b> cho từng trang (nút bật/tắt ngay trên danh sách)</span></li>
-        <li><span class="n">3</span><span>Bấm <b>Lấy hội thoại</b> hoặc bật <b>đồng bộ tự động 2 phút</b></span></li>
-      </ul>
+    <h1>Mọi cuộc trò chuyện.<br><span class="grad">Một nơi để tăng trưởng.</span></h1>
+    <p class="sub">
+      EasyChat gom Messenger cá nhân và Fanpage về một inbox duy nhất — để đội ngũ của bạn
+      trả lời nhanh hơn, chăm khách đều hơn và không bỏ lỡ cơ hội bán hàng.
+    </p>
+    <div class="cta-row">
+      <a class="btn btn-primary" href="#chuc-nang">Khám phá tính năng →</a>
+      <a class="btn btn-ghost" href="#chuc-nang">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        Xem cách hoạt động
+      </a>
+      <a class="btn btn-ghost" href="#tai-app">Tải app (Windows) ↓</a>
+    </div>
+    <div class="trust">
+      <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> Dữ liệu lưu trên máy bạn</span>
+      <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> Windows 10/11</span>
+      <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> Kèm extension Chrome</span>
     </div>
   </div>
 
-  <div class="flow-join">↓</div>
-  <div class="flow-dest reveal">
-    <h3>
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7db2ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-      Inbox tập trung trong CRM
-    </h3>
-    <p>Nhãn <b>Chưa xử lý</b>, chip Fanpage gửi tin, thông tin khách bên phải, trả lời tự động, nhắc việc, xuất Excel/CSV — thao tác mọi thứ tại một màn hình.</p>
+  <div class="container">
+    <div class="mock-wrap">
+      <div class="mock">
+        <div class="mock-bar">
+          <span class="dot d-r"></span><span class="dot d-y"></span><span class="dot d-g"></span>
+          <div class="mock-url">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            app.easychat.vn
+          </div>
+          <div class="mock-sync">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
+            Đã đồng bộ
+          </div>
+        </div>
+        <div class="mock-shot">
+          <img src="gioi-thieu/inbox.png" alt="Inbox tập trung 3 cột của EasyChat — ảnh chụp thật từ app">
+        </div>
+      </div>
+    </div>
+    <div class="hero-chips">
+      <span>Inbox 3 cột</span>
+      <span>AI gợi ý phản hồi</span>
+      <span>Tự động bắt số</span>
+      <span>Xuất Excel / CSV</span>
+    </div>
+  </div>
+</section>
+
+<section id="nhan-tin" class="band">
+  <div class="container">
+    <div class="reveal" style="max-width:640px; margin-bottom:48px;">
+      <div class="kicker">Tổng quan</div>
+      <h2 class="sec-title">Hai luồng nhận tin,<br><span class="soft">một inbox gọn gàng.</span></h2>
+      <p class="sec-sub">
+        Khách nhắn ở đâu cũng được đồng bộ về cùng một nơi — đội ngũ không phải mở nhiều tab
+        hay bỏ sót một cuộc trò chuyện quan trọng.
+      </p>
+    </div>
+    <div class="flow-grid">
+      <div class="flow-card reveal">
+        <div class="flow-top">
+          <div class="f-ico gray">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </div>
+          <span class="f-tag gray">LUỒNG 01</span>
+        </div>
+        <h3>Messenger cá nhân</h3>
+        <p>Đồng bộ hội thoại từ tài khoản cá nhân, kể cả khách đến từ quảng cáo và tab <b>Tin nhắn chờ</b>.</p>
+        <ul class="f-steps">
+          <li><span class="n">1</span><span>Cài <b>extension Chrome</b> kèm theo app</span></li>
+          <li><span class="n">2</span><span>Đăng nhập messenger.com — extension đọc hội thoại và <b>đồng bộ tự động về CRM</b></span></li>
+          <li><span class="n">3</span><span><b>Gửi tin bằng chính tài khoản cá nhân</b> ngay trong CRM</span></li>
+        </ul>
+      </div>
+      <div class="flow-card hl-blue reveal">
+        <div class="flow-top">
+          <div class="f-ico blue">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9 4.6 4.6A2 2 0 0 1 6.5 3h11a2 2 0 0 1 1.9 1.6L21 9"/><path d="M5 9v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9"/><path d="M9 21v-6h6v6"/></svg>
+          </div>
+          <span class="f-tag blue">LUỒNG 02</span>
+        </div>
+        <h3>Fanpage kinh doanh</h3>
+        <p>Kết nối nhiều Fanpage qua Page Access Token và đưa toàn bộ hội thoại về cùng một hàng đợi.</p>
+        <ul class="f-steps blue">
+          <li><span class="n">1</span><span>Thêm tài khoản Facebook trong mục <b>Quản lý</b></span></li>
+          <li><span class="n">2</span><span>Bật kết nối và <b>đồng bộ token</b> cho từng trang</span></li>
+          <li><span class="n">3</span><span>Bấm <b>Lấy hội thoại</b> hoặc bật <b>đồng bộ tự động 2 phút</b></span></li>
+        </ul>
+      </div>
+    </div>
+    <div class="flow-join">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
+    </div>
+    <div class="flow-dest reveal">
+      <div class="f-ico blue">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+      </div>
+      <h3>Inbox tập trung trong CRM</h3>
+      <p>Xử lý tin mới, gắn nhãn <b>Chưa xử lý</b>, nhắc việc khách, trả lời tự động, lấy số điện thoại
+      và xuất dữ liệu — tất cả trong một luồng làm việc liền mạch.</p>
+    </div>
   </div>
 </section>
 
 <section id="chuc-nang">
-  <div class="sec-head">
-    <div class="kicker">Chức năng</div>
-    <h2>6 nhóm chức năng — đúng theo menu trong app</h2>
-    <p>Mỗi nhóm ứng với một mục trên menu trái của CRM. Bấm vào ảnh để phóng to.</p>
-  </div>
-
-  <!-- 1. Hội thoại -->
-  <div class="fpanel reveal">
-    <div class="fpanel-head">
-      <div class="ico ico-blue"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
-      <div>
+  <div class="container">
+    <div class="reveal" style="text-align:center; max-width:640px; margin: 0 auto 12px;">
+      <div class="kicker">Bộ công cụ</div>
+      <h2 class="sec-title">Ít thao tác hơn.<br><span class="soft">Nhiều cơ hội hơn.</span></h2>
+      <p class="sec-sub" style="margin-left:auto; margin-right:auto;">
+        Các tính năng được sắp xếp theo đúng nhịp làm việc của đội bán hàng:
+        nhận tin, hiểu khách, tự động hóa và tăng tốc.
+      </p>
+    </div>
+    <div class="fcard-grid">
+      <div class="fcard reveal">
+        <div class="fico blue"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg></div>
         <h3>Hội thoại &amp; khách hàng</h3>
-        <div class="menu-path">Menu: <code>Hội thoại</code></div>
+        <p>Inbox 3 cột, badge chưa đọc, lọc theo ngày và hồ sơ khách ngay bên cạnh khung chat.</p>
+        <span class="flink" style="color:var(--primary)">Xem inbox <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg></span>
       </div>
-    </div>
-    <p class="fdesc">Hộp thư tập trung 3 cột: danh sách hội thoại bên trái, khung chat ở giữa, thông tin khách bên phải.</p>
-    <ul class="fbullets">
-      <li><b>Chưa xử lý &amp; badge chưa đọc</b> — tin mới nổi lên đầu, không bỏ sót khách.</li>
-      <li><b>Bộ lọc khoảng ngày</b> — lịch tự vẽ 1 nút, chọn từ ngày → đến ngày, chip hiển thị ngay trên danh sách.</li>
-      <li><b>Thông tin khách</b> — nút nhanh <b>Gọi</b> · <b>VIP</b> · <b>Nhắc</b> · <b>Lưu</b>, trạng thái chăm sóc, nhãn nhân viên.</li>
-      <li><b>Xuất Excel/CSV</b> — danh sách lead kèm số điện thoại, Page, thời gian hoạt động.</li>
-    </ul>
-    <div class="fpanel-shots cols-2">
-      <div class="shot">
-        <div class="bar"><i></i><i></i><i></i><span>Màn hình chính</span></div>
-        <img src="gioi-thieu/inbox.png" alt="Inbox tập trung 3 cột của CRM">
-        <div class="cap">Hội thoại · Khung chat · Bảng thông tin khách với Excel/CSV.</div>
+      <div class="fcard reveal">
+        <div class="fico green"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg></div>
+        <h3>Tìm kiếm toàn văn</h3>
+        <p>Tìm từ khóa trong mọi tin nhắn đã đồng bộ và nhảy thẳng đến đúng hội thoại cần xem.</p>
+        <span class="flink" style="color:var(--green)">Tìm nhanh hơn <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg></span>
       </div>
-      <div class="shot">
-        <div class="bar"><i></i><i></i><i></i><span>Bộ lọc khoảng ngày</span></div>
-        <img src="gioi-thieu/date-filter.png" alt="Bộ lọc hội thoại theo khoảng ngày 19/10 - 25/10">
-        <div class="cap">Chọn khoảng 19/10 – 25/10, danh sách tự lọc theo ngày hoạt động.</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 2. Tìm kiếm -->
-  <div class="fpanel reveal">
-    <div class="fpanel-head">
-      <div class="ico ico-cyan"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg></div>
-      <div>
-        <h3>Tìm kiếm tin nhắn</h3>
-        <div class="menu-path">Menu: <code>Tìm kiếm</code></div>
-      </div>
-    </div>
-    <p class="fdesc">Tìm toàn văn trong mọi tin nhắn đã đồng bộ — không cần nhớ khách, chỉ cần nhớ từ khóa.</p>
-    <ul class="fbullets">
-      <li><b>Tìm theo từ khóa</b> — ví dụ "báo giá" ra mọi hội thoại có nhắc giá.</li>
-      <li><b>Tốc độ cao</b> — đánh chỉ mục FTS5 trong SQLite, kết quả gần như tức thì.</li>
-      <li><b>Bấm kết quả là mở đúng hội thoại</b> — nhảy thẳng tới khách cần tìm.</li>
-    </ul>
-    <div class="fpanel-shots cols-1">
-      <div class="shot">
-        <div class="bar"><i></i><i></i><i></i><span>Tìm kiếm toàn bộ tin nhắn</span></div>
-        <img src="gioi-thieu/search.png" alt="Tìm kiếm tin nhắn với từ khóa báo giá">
-        <div class="cap">Từ khóa "báo giá" — kết quả hiển thị hội thoại + nội dung khớp.</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 3. Tự động hóa -->
-  <div class="fpanel reveal">
-    <div class="fpanel-head">
-      <div class="ico ico-green"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
-      <div>
+      <div class="fcard reveal">
+        <div class="fico purple"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
         <h3>Tự động hóa phản hồi</h3>
-        <div class="menu-path">Menu: <code>Tự động hóa</code></div>
+        <p>Đặt từ khóa kích hoạt, dùng biến tên khách và bật tắt từng quy tắc trong vài giây.</p>
+        <span class="flink" style="color:var(--purple)">Tiết kiệm thời gian <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg></span>
       </div>
-    </div>
-    <p class="fdesc">Đặt quy tắc trả lời tự động theo từ khóa khách nhắn — app tự gửi mẫu tin, bạn chỉ lo khách hot.</p>
-    <ul class="fbullets">
-      <li><b>Từ khóa kích hoạt</b> — ví dụ "báo giá", "giá bao nhiêu", "địa chỉ".</li>
-      <li><b>Mẫu tin có biến (ten_khach_hang)</b> — tin gửi đi tự điền tên khách, đọc tự nhiên.</li>
-      <li><b>Công tắc bật/tắt từng quy tắc</b> — dễ thử nghiệm và tắt ngay khi cần.</li>
-    </ul>
-    <div class="fpanel-shots cols-1">
-      <div class="shot">
-        <div class="bar"><i></i><i></i><i></i><span>Quản lý phản hồi tự động</span></div>
-        <img src="gioi-thieu/autoreply.png" alt="Modal quản lý phản hồi tự động theo từ khóa">
-        <div class="cap">Từ khóa "báo giá" + mẫu tin chèn tên khách, thêm quy tắc mới chỉ vài bước.</div>
+      <div class="fcard reveal">
+        <div class="fico pink"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg></div>
+        <h3>Chiến dịch hàng loạt</h3>
+        <p>Chốt snapshot người nhận, đặt nhịp gửi an toàn và theo dõi phản hồi từng chiến dịch.</p>
+        <span class="flink" style="color:var(--pink)">Tăng tốc chiến dịch <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg></span>
+      </div>
+      <div class="fcard reveal">
+        <div class="fico gray"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3"/><path d="M15 1v3"/><path d="M9 20v3"/><path d="M15 20v3"/><path d="M1 9h3"/><path d="M1 15h3"/><path d="M20 9h3"/><path d="M20 15h3"/></svg></div>
+        <h3>Dual-AI Engine</h3>
+        <p>Chọn Ollama chạy tại chỗ hoặc OpenAI / Gemini cho chất lượng cloud khi cần.</p>
+        <span class="flink" style="color:var(--secondary-fg)">Dạy AI theo giọng bạn <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg></span>
+      </div>
+      <div class="fcard reveal">
+        <div class="fico orange"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg></div>
+        <h3>Tự động lấy số</h3>
+        <p>Nhận diện số VN và quốc tế, chuẩn hóa E.164 rồi tự lưu vào hồ sơ khách hàng.</p>
+        <span class="flink" style="color:var(--orange)">Không bỏ lỡ lead nóng <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg></span>
       </div>
     </div>
   </div>
+</section>
 
-  <!-- 4. Chiến dịch -->
-  <div class="fpanel reveal">
-    <div class="fpanel-head">
-      <div class="ico ico-pink"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg></div>
-      <div>
+<section class="band">
+  <div class="container">
+    <div class="reveal" style="max-width:640px;">
+      <div class="kicker">Trải nghiệm sản phẩm</div>
+      <h2 class="sec-title">Một workspace<br><span class="soft">được xây cho tốc độ.</span></h2>
+      <p class="sec-sub">Chọn một luồng để xem ảnh chụp thật từ app EasyChat — đúng giao diện bạn sẽ dùng.</p>
+      <div class="exp-tabs" id="expTabs">
+        <button class="exp-tab active" data-tab="inbox" type="button">Inbox</button>
+        <button class="exp-tab" data-tab="tim-kiem" type="button">Tìm kiếm</button>
+        <button class="exp-tab" data-tab="tu-dong-hoa" type="button">Tự động hóa</button>
+        <button class="exp-tab" data-tab="chien-dich" type="button">Chiến dịch</button>
+      </div>
+    </div>
+
+    <div class="exp-panel active" id="exp-inbox">
+      <div class="exp-note">
+        <h3>Hội thoại &amp; khách hàng</h3>
+        <ul>
+          <li><b>Inbox 3 cột</b> — danh sách hội thoại, khung chat, thông tin khách cùng một màn hình.</li>
+          <li><b>Chưa xử lý &amp; badge chưa đọc</b> — tin mới nổi lên đầu, không bỏ sót khách.</li>
+          <li><b>Bộ lọc khoảng ngày</b> — lịch chọn từ ngày → đến ngày, chip hiển thị ngay trên danh sách.</li>
+          <li><b>Thông tin khách</b> — nút nhanh Gọi · VIP · Nhắc · Lưu, trạng thái chăm sóc, nhãn nhân viên.</li>
+          <li><b>Xuất Excel/CSV</b> — danh sách lead kèm số điện thoại, Page, thời gian hoạt động.</li>
+        </ul>
+      </div>
+      <div class="exp-shots">
+        <div class="shot">
+          <div class="bar"><i></i><i></i><i></i><span>Màn hình chính</span></div>
+          <img src="gioi-thieu/inbox.png" alt="Inbox tập trung 3 cột của EasyChat">
+          <div class="cap">Hội thoại · Khung chat · Bảng thông tin khách với Excel/CSV.</div>
+        </div>
+        <div class="shot">
+          <div class="bar"><i></i><i></i><i></i><span>Bộ lọc khoảng ngày</span></div>
+          <img src="gioi-thieu/date-filter.png" alt="Bộ lọc hội thoại theo khoảng ngày 19/10 - 25/10">
+          <div class="cap">Chọn khoảng 19/10 – 25/10, danh sách tự lọc theo ngày hoạt động.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="exp-panel" id="exp-tim-kiem">
+      <div class="exp-note">
+        <h3>Tìm kiếm tin nhắn</h3>
+        <ul>
+          <li><b>Tìm theo từ khóa</b> — ví dụ "báo giá" ra mọi hội thoại có nhắc giá.</li>
+          <li><b>Tốc độ cao</b> — đánh chỉ mục FTS5 trong SQLite, kết quả gần như tức thì.</li>
+          <li><b>Bấm kết quả là mở đúng hội thoại</b> — nhảy thẳng tới khách cần tìm.</li>
+        </ul>
+      </div>
+      <div class="exp-shots">
+        <div class="shot">
+          <div class="bar"><i></i><i></i><i></i><span>Tìm kiếm toàn bộ tin nhắn</span></div>
+          <img src="gioi-thieu/search.png" alt="Tìm kiếm tin nhắn với từ khóa báo giá">
+          <div class="cap">Từ khóa "báo giá" — kết quả hiển thị hội thoại + nội dung khớp.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="exp-panel" id="exp-tu-dong-hoa">
+      <div class="exp-note">
+        <h3>Tự động hóa phản hồi · AI · Lấy số</h3>
+        <ul>
+          <li><b>Auto-reply theo từ khóa</b> — mẫu tin có biến (ten_khach_hang), công tắc bật/tắt từng quy tắc.</li>
+          <li><b>Dual-AI Engine</b> — Local Ollama (miễn phí, tại chỗ) hoặc OpenAI/Gemini + system prompt riêng.</li>
+          <li><b>Tự động số điện thoại</b> — nhận diện số VN &amp; quốc tế, chuẩn E.164, tự lưu vào contacts.</li>
+        </ul>
+      </div>
+      <div class="exp-shots">
+        <div class="shot">
+          <div class="bar"><i></i><i></i><i></i><span>Quản lý phản hồi tự động</span></div>
+          <img src="gioi-thieu/autoreply.png" alt="Modal quản lý phản hồi tự động theo từ khóa">
+          <div class="cap">Từ khóa "báo giá" + mẫu tin chèn tên khách, thêm quy tắc mới chỉ vài bước.</div>
+        </div>
+        <div class="shot">
+          <div class="bar"><i></i><i></i><i></i><span>Cấu hình Dual-AI Engine</span></div>
+          <img src="gioi-thieu/ai-config.png" alt="Cấu hình AI: Ollama, OpenAI, Gemini">
+          <div class="cap">3 engine + system prompt — bật engine đang dùng ngay trên thẻ.</div>
+        </div>
+        <div class="shot">
+          <div class="bar"><i></i><i></i><i></i><span>Tự động hóa số điện thoại</span></div>
+          <img src="gioi-thieu/phone-automation.png" alt="Cấu hình tự động bắt số điện thoại từ tin nhắn">
+          <div class="cap">Bật quét số, cấu hình quy tắc nhận diện theo nhu cầu.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="exp-panel" id="exp-chien-dich">
+      <div class="exp-note">
         <h3>Chiến dịch gửi tin hàng loạt</h3>
-        <div class="menu-path">Menu: <code>Chiến dịch</code></div>
+        <ul>
+          <li><b>Snapshot người nhận</b> — chốt danh sách từ inbox trước khi gửi, biết chính xác đã gửi cho ai.</li>
+          <li><b>Cấu hình gửi</b> — thứ tự, nghỉ giữa các tin (mặc định 5 giây) để tránh bị Facebook hạn chế.</li>
+          <li><b>Thống kê phản hồi</b> — đã gửi · đã trả lời · đã đưa SĐT · tỷ lệ phản hồi từng chiến dịch.</li>
+        </ul>
       </div>
-    </div>
-    <p class="fdesc">Gửi một mẫu tin cho nhiều khách cùng lúc với kiểm soát tốc độ, theo dõi kết quả từng người nhận.</p>
-    <ul class="fbullets">
-      <li><b>Snapshot người nhận</b> — chốt danh sách từ inbox trước khi gửi, biết chính xác đã gửi cho ai.</li>
-      <li><b>Cấu hình gửi</b> — thứ tự, nghỉ giữa các tin để tránh bị Facebook hạn chế.</li>
-      <li><b>Thống kê phản hồi</b> — đã gửi · đã trả lời · đã đưa SĐT · tỷ lệ phản hồi từng chiến dịch.</li>
-    </ul>
-    <div class="fpanel-shots cols-3">
-      <div class="shot">
-        <div class="bar"><i></i><i></i><i></i><span>Tạo chiến dịch</span></div>
-        <img src="gioi-thieu/campaign-create.png" alt="Form tạo chiến dịch tin nhắn">
-        <div class="cap">Chọn người nhận + soạn tin.</div>
-      </div>
-      <div class="shot">
-        <div class="bar"><i></i><i></i><i></i><span>Chi tiết chiến dịch</span></div>
-        <img src="gioi-thieu/campaign-detail.png" alt="Chi tiết chiến dịch với tiến độ gửi">
-        <div class="cap">Tiến độ + kết quả từng người.</div>
-      </div>
-      <div class="shot">
-        <div class="bar"><i></i><i></i><i></i><span>Thống kê phản hồi</span></div>
-        <img src="gioi-thieu/campaign-stats.png" alt="Thống kê phản hồi chiến dịch">
-        <div class="cap">Đã trả lời · Đã đưa SĐT · Tỷ lệ.</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 5. Cài đặt AI -->
-  <div class="fpanel reveal">
-    <div class="fpanel-head">
-      <div class="ico ico-purple"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/><path d="M9 1v3"/><path d="M15 1v3"/><path d="M9 20v3"/><path d="M15 20v3"/><path d="M1 9h3"/><path d="M1 15h3"/><path d="M20 9h3"/><path d="M20 15h3"/></svg></div>
-      <div>
-        <h3>Cài đặt AI (Dual-AI Engine)</h3>
-        <div class="menu-path">Menu: <code>Cài đặt AI</code></div>
-      </div>
-    </div>
-    <p class="fdesc">Chọn "bộ não" trả lời khách: AI chạy ngay trên máy bạn hoặc AI đám mây — đổi qua lại bất cứ lúc nào.</p>
-    <ul class="fbullets">
-      <li><b>Local Ollama</b> — chạy trên máy, miễn phí, dữ liệu không rời máy.</li>
-      <li><b>Cloud OpenAI / Cloud Gemini</b> — chất lượng cao khi cần, điền API key là dùng.</li>
-      <li><b>System Prompt riêng</b> — dạy AI giọng văn, kịch bản bán hàng của bạn.</li>
-    </ul>
-    <div class="fpanel-shots cols-1">
-      <div class="shot">
-        <div class="bar"><i></i><i></i><i></i><span>Cấu hình Dual-AI Engine</span></div>
-        <img src="gioi-thieu/ai-config.png" alt="Cấu hình AI: Ollama, OpenAI, Gemini">
-        <div class="cap">3 engine + system prompt — bật engine đang dùng ngay trên thẻ.</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 6. Tự động số điện thoại -->
-  <div class="fpanel reveal">
-    <div class="fpanel-head">
-      <div class="ico ico-orange"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg></div>
-      <div>
-        <h3>Tự động số điện thoại</h3>
-        <div class="menu-path">Menu: <code>Tự động số điện thoại</code></div>
-      </div>
-    </div>
-    <p class="fdesc">Quét tin nhắn để bắt số điện thoại khách tự động — hết thời gian copy từng số bằng tay.</p>
-    <ul class="fbullets">
-      <li><b>Nhận diện số VN &amp; quốc tế</b> — chuẩn hóa E.164 (ví dụ +81…, +84…), bỏ số điện, số rác.</li>
-      <li><b>Tự lưu vào contacts</b> — số tìm thấy gắn luôn với hội thoại của khách.</li>
-      <li><b>Đồng bộ với chiến dịch</b> — thống kê "Đã đưa SĐT" của chiến dịch dựa trên dữ liệu này.</li>
-    </ul>
-    <div class="fpanel-shots cols-1">
-      <div class="shot">
-        <div class="bar"><i></i><i></i><i></i><span>Tự động hoá số điện thoại</span></div>
-        <img src="gioi-thieu/phone-automation.png" alt="Cấu hình tự động bắt số điện thoại từ tin nhắn">
-        <div class="cap">Bật quét số, cấu hình quy tắc nhận diện theo nhu cầu.</div>
+      <div class="exp-shots">
+        <div class="shot">
+          <div class="bar"><i></i><i></i><i></i><span>Tạo chiến dịch</span></div>
+          <img src="gioi-thieu/campaign-create.png" alt="Form tạo chiến dịch tin nhắn">
+          <div class="cap">Chọn người nhận + soạn tin.</div>
+        </div>
+        <div class="shot">
+          <div class="bar"><i></i><i></i><i></i><span>Chi tiết chiến dịch</span></div>
+          <img src="gioi-thieu/campaign-detail.png" alt="Chi tiết chiến dịch với tiến độ gửi">
+          <div class="cap">Tiến độ + kết quả từng người.</div>
+        </div>
+        <div class="shot">
+          <div class="bar"><i></i><i></i><i></i><span>Thống kê phản hồi</span></div>
+          <img src="gioi-thieu/campaign-stats.png" alt="Thống kê phản hồi chiến dịch">
+          <div class="cap">Đã trả lời · Đã đưa SĐT · Tỷ lệ.</div>
+        </div>
       </div>
     </div>
   </div>
 </section>
 
 <section id="huong-dan">
-  <div class="sec-head">
-    <div class="kicker">Hướng dẫn</div>
-    <h2>5 bước bắt đầu</h2>
-    <p>Làm theo thứ tự từ trên xuống là bắt đầu dùng được ngay.</p>
-  </div>
+  <div class="container">
+    <div class="reveal" style="text-align:center; max-width:640px; margin: 0 auto 56px;">
+      <div class="kicker">Bắt đầu dễ dàng</div>
+      <h2 class="sec-title">Từ tin nhắn đầu tiên<br><span class="soft">đến quy trình tự động.</span></h2>
+      <p class="sec-sub" style="margin-left:auto; margin-right:auto;">Làm theo thứ tự từ trên xuống là bắt đầu dùng được ngay.</p>
+    </div>
 
-  <!-- Bước 1 -->
-  <div class="step reveal">
-    <div>
-      <div class="num">1</div>
-      <h3>Đăng nhập / tạo tài khoản</h3>
-      <p class="desc">Mở CRM và đăng nhập. Chưa có tài khoản? Chuyển tab <b>Đăng ký</b>.</p>
-      <ul>
-        <li>Nhập <b>tên đăng nhập hoặc Gmail</b> + mật khẩu → <b>Đăng nhập</b>.</li>
-        <li>Đăng ký mới: nhập Gmail → <b>Lấy OTP</b> → nhập 6 số gửi về mail → đặt mật khẩu → <b>Tạo tài khoản</b>.</li>
-        <li>Quên mật khẩu: bấm <b>"Quên mật khẩu?"</b> dưới ô mật khẩu.</li>
-      </ul>
-    </div>
-    <div class="shots">
-      <div class="shot">
-        <div class="bar"><i></i><i></i><i></i><span>Màn đăng nhập</span></div>
-        <img src="gioi-thieu/login.png" alt="Màn hình đăng nhập AdsupCRM">
-        <div class="cap">Đăng nhập bằng tài khoản CRM hoặc Gmail.</div>
-      </div>
-      <div class="shot">
-        <div class="bar"><i></i><i></i><i></i><span>Màn đăng ký</span></div>
-        <img src="gioi-thieu/register.png" alt="Màn hình đăng ký tài khoản với mã OTP">
-        <div class="cap">Tạo tài khoản bằng Gmail + mã OTP.</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Bước 2 -->
-  <div class="step reveal">
-    <div>
-      <div class="num">2</div>
-      <h3>Kết nối 2 luồng nhận tin</h3>
-      <p class="desc">Mở <b>Quản lý</b> ở menu trái để kết nối nguồn tin — Fanpage và Messenger cá nhân.</p>
-      <ul>
-        <li><b>Fanpage</b>: bấm bật kết nối cho từng trang, đợi trạng thái <b>Hoạt động</b>.</li>
-        <li><b>Tài khoản cá nhân</b>: thêm tài khoản Facebook, cài <b>extension Chrome</b> kèm app rồi đăng nhập messenger.com.</li>
-        <li>Bật <b>đồng bộ tự động 2 phút</b> để tin mới tự chảy về inbox.</li>
-      </ul>
-      <div class="tip-line">Nếu khung chat báo "chưa có Page Access Token" — quay lại đây, tắt/bật lại kết nối trang đó.</div>
-    </div>
-    <div class="shots">
-      <div class="shot">
-        <div class="bar"><i></i><i></i><i></i><span>Quản lý → Tài khoản &amp; Fanpage</span></div>
-        <img src="gioi-thieu/accounts.png" alt="Quản lý tài khoản Facebook và Fanpage đang kết nối">
-        <div class="cap">Danh sách Fanpage đã kết nối, thêm tài khoản &amp; xử lý Checkpoint tại đây.</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Bước 3 -->
-  <div class="step reveal">
-    <div>
-      <div class="num">3</div>
-      <h3>Xem &amp; trả lời tin nhắn</h3>
-      <p class="desc">Màn hình chính chia 3 cột — mọi tin từ 2 luồng gom về đây.</p>
-      <ul>
-        <li><b>Cột trái</b>: hội thoại mới nổi đầu, nhãn <b>Chưa xử lý</b>, chip Page gửi tin.</li>
-        <li><b>Khung giữa</b>: soạn tin, gửi ảnh/emoji; khách nhắn Page hay cá nhân đều trả lời tại đây.</li>
-        <li><b>Cột phải</b>: thông tin khách — <b>Gọi</b>, <b>VIP</b>, <b>Nhắc</b>, <b>Lưu</b>, xuất <b>Excel/CSV</b>.</li>
-        <li>Lọc theo <b>khoảng ngày</b> hoặc tìm nhanh bằng <b>Tìm kiếm</b>.</li>
-      </ul>
-    </div>
-    <div class="shots">
-      <div class="shot">
-        <div class="bar"><i></i><i></i><i></i><span>Màn hình chính — hộp thư tập trung</span></div>
-        <img src="gioi-thieu/inbox.png" alt="Giao diện chính 3 cột của CRM">
-        <div class="cap">Trái: hội thoại · Giữa: khung chat · Phải: thông tin khách.</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Bước 4 -->
-  <div class="step reveal">
-    <div>
-      <div class="num">4</div>
-      <h3>Bật tự động hoá</h3>
-      <p class="desc">Để app làm việc thay bạn khi vắng mặt: auto-reply, AI và bắt số điện thoại.</p>
-      <ul>
-        <li><b>Tự động hóa</b>: quy tắc trả lời theo từ khóa + biến <b>(ten_khach_hang)</b>.</li>
-        <li><b>Cài đặt AI</b>: chọn Ollama (máy mình) hoặc OpenAI/Gemini (đám mây), viết system prompt theo kịch bản bán hàng.</li>
-        <li><b>Tự động số điện thoại</b>: bật quét — số khách (kể cả số quốc tế) tự chuẩn hóa và lưu vào contacts.</li>
-      </ul>
-    </div>
-    <div class="shots">
-      <div class="shot">
-        <div class="bar"><i></i><i></i><i></i><span>Quản lý phản hồi tự động</span></div>
-        <img src="gioi-thieu/autoreply.png" alt="Modal quản lý phản hồi tự động">
-        <div class="cap">Từ khóa "báo giá" kích hoạt mẫu tin tự điền tên khách.</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Bước 5 -->
-  <div class="step reveal">
-    <div>
-      <div class="num">5</div>
-      <h3>Chạy chiến dịch gửi tin hàng loạt</h3>
-      <p class="desc">Menu <b>Chiến dịch</b> — gửi mẫu tin cho nhiều khách, kiểm soát tốc độ và đo kết quả.</p>
-      <ul>
-        <li>Chọn hội thoại từ inbox làm <b>snapshot</b> người nhận cố định.</li>
-        <li>Đặt tên chiến dịch (khách không thấy), soạn tin, cấu hình <b>nghỉ giữa các tin</b> (ví dụ 5 giây).</li>
-        <li>Theo dõi tiến độ từng người nhận và xem <b>thống kê phản hồi</b> sau khi gửi.</li>
-      </ul>
-      <div class="tip-line">Không spam — giữ mức nghỉ hợp lý giữa các tin để tài khoản an toàn.</div>
-    </div>
-    <div class="shots">
-      <div class="shot carousel" id="campaignCarousel">
-        <div class="c-slide active">
-          <div class="bar"><i></i><i></i><i></i><span>Tạo chiến dịch mới</span></div>
-          <img src="gioi-thieu/campaign-create.png" alt="Form tạo chiến dịch tin nhắn">
-          <div class="cap">1/3 · Chọn người nhận từ inbox, đặt tên và soạn tin.</div>
+    <!-- Bước 1 -->
+    <div class="step reveal">
+      <div>
+        <div class="step-top">
+          <span class="num c1">1</span>
+          <svg class="s-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--primary)"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 15 12 10 7"/><line x1="15" x2="3" y1="12" y2="12"/></svg>
         </div>
-        <div class="c-slide">
-          <div class="bar"><i></i><i></i><i></i><span>Chi tiết chiến dịch</span></div>
-          <img src="gioi-thieu/campaign-detail.png" alt="Chi tiết chiến dịch với tiến độ gửi">
-          <div class="cap">2/3 · Theo dõi tiến độ và kết quả theo từng người nhận.</div>
+        <h3>Đăng nhập / tạo tài khoản</h3>
+        <p class="desc">Mở CRM và đăng nhập. Chưa có tài khoản? Chuyển tab <b>Đăng ký</b>.</p>
+        <ul>
+          <li>Nhập <b>tên đăng nhập hoặc Gmail</b> + mật khẩu → <b>Đăng nhập</b>.</li>
+          <li>Đăng ký mới: nhập Gmail → <b>Lấy OTP</b> → nhập 6 số gửi về mail → đặt mật khẩu → <b>Tạo tài khoản</b>.</li>
+          <li>Quên mật khẩu: bấm <b>"Quên mật khẩu?"</b> dưới ô mật khẩu.</li>
+        </ul>
+      </div>
+      <div class="shots">
+        <div class="shot">
+          <div class="bar"><i></i><i></i><i></i><span>Màn đăng nhập</span></div>
+          <img src="gioi-thieu/login.png" alt="Màn hình đăng nhập EasyChat">
+          <div class="cap">Đăng nhập bằng tài khoản CRM hoặc Gmail.</div>
         </div>
-        <div class="c-slide">
-          <div class="bar"><i></i><i></i><i></i><span>Thống kê phản hồi</span></div>
-          <img src="gioi-thieu/campaign-stats.png" alt="Thống kê phản hồi chiến dịch">
-          <div class="cap">3/3 · Đã gửi · Đã trả lời · Đã đưa SĐT · Tỷ lệ phản hồi.</div>
+        <div class="shot">
+          <div class="bar"><i></i><i></i><i></i><span>Màn đăng ký</span></div>
+          <img src="gioi-thieu/register.png" alt="Màn hình đăng ký tài khoản với mã OTP">
+          <div class="cap">Tạo tài khoản bằng Gmail + mã OTP.</div>
         </div>
-        <div class="c-dots" id="cDots">
-          <button class="active" aria-label="Ảnh 1"></button>
-          <button aria-label="Ảnh 2"></button>
-          <button aria-label="Ảnh 3"></button>
+      </div>
+    </div>
+
+    <!-- Bước 2 -->
+    <div class="step reveal">
+      <div>
+        <div class="step-top">
+          <span class="num c2">2</span>
+          <svg class="s-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><line x1="8" x2="16" y1="12" y2="12"/></svg>
+        </div>
+        <h3>Kết nối 2 luồng nhận tin</h3>
+        <p class="desc">Mở <b>Quản lý</b> ở menu trái để kết nối nguồn tin — Fanpage và Messenger cá nhân.</p>
+        <ul>
+          <li><b>Fanpage</b>: bấm bật kết nối cho từng trang, đợi trạng thái <b>Hoạt động</b>.</li>
+          <li><b>Tài khoản cá nhân</b>: thêm tài khoản Facebook, cài <b>extension Chrome</b> kèm app rồi đăng nhập messenger.com.</li>
+          <li>Bật <b>đồng bộ tự động 2 phút</b> để tin mới tự chảy về inbox.</li>
+        </ul>
+        <div class="tip-line">Nếu khung chat báo "chưa có Page Access Token" — quay lại đây, tắt/bật lại kết nối trang đó.</div>
+      </div>
+      <div class="shots">
+        <div class="shot">
+          <div class="bar"><i></i><i></i><i></i><span>Quản lý → Tài khoản &amp; Fanpage</span></div>
+          <img src="gioi-thieu/accounts.png" alt="Quản lý tài khoản Facebook và Fanpage đang kết nối">
+          <div class="cap">Danh sách Fanpage đã kết nối, thêm tài khoản &amp; xử lý Checkpoint tại đây.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bước 3 -->
+    <div class="step reveal">
+      <div>
+        <div class="step-top">
+          <span class="num c3">3</span>
+          <svg class="s-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--purple)"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg>
+        </div>
+        <h3>Xem &amp; trả lời tin nhắn</h3>
+        <p class="desc">Màn hình chính chia 3 cột — mọi tin từ 2 luồng gom về đây.</p>
+        <ul>
+          <li><b>Cột trái</b>: hội thoại mới nổi đầu, nhãn <b>Chưa xử lý</b>, chip Page gửi tin.</li>
+          <li><b>Khung giữa</b>: soạn tin, gửi ảnh/emoji; khách nhắn Page hay cá nhân đều trả lời tại đây.</li>
+          <li><b>Cột phải</b>: thông tin khách — <b>Gọi</b>, <b>VIP</b>, <b>Nhắc</b>, <b>Lưu</b>, xuất <b>Excel/CSV</b>.</li>
+          <li>Lọc theo <b>khoảng ngày</b> hoặc tìm nhanh bằng <b>Tìm kiếm</b>.</li>
+        </ul>
+      </div>
+      <div class="shots">
+        <div class="shot">
+          <div class="bar"><i></i><i></i><i></i><span>Màn hình chính — hộp thư tập trung</span></div>
+          <img src="gioi-thieu/inbox.png" alt="Giao diện chính 3 cột của EasyChat">
+          <div class="cap">Trái: hội thoại · Giữa: khung chat · Phải: thông tin khách.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bước 4 -->
+    <div class="step reveal">
+      <div>
+        <div class="step-top">
+          <span class="num c4">4</span>
+          <svg class="s-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--green)"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+        </div>
+        <h3>Bật tự động hóa</h3>
+        <p class="desc">Để app làm việc thay bạn khi vắng mặt: auto-reply, AI và bắt số điện thoại.</p>
+        <ul>
+          <li><b>Tự động hóa</b>: quy tắc trả lời theo từ khóa + biến <b>(ten_khach_hang)</b>.</li>
+          <li><b>Cài đặt AI</b>: chọn Ollama (máy mình) hoặc OpenAI/Gemini (đám mây), viết system prompt theo kịch bản bán hàng.</li>
+          <li><b>Tự động số điện thoại</b>: bật quét — số khách (kể cả số quốc tế) tự chuẩn hóa và lưu vào contacts.</li>
+        </ul>
+      </div>
+      <div class="shots">
+        <div class="shot">
+          <div class="bar"><i></i><i></i><i></i><span>Quản lý phản hồi tự động</span></div>
+          <img src="gioi-thieu/autoreply.png" alt="Modal quản lý phản hồi tự động">
+          <div class="cap">Từ khóa "báo giá" kích hoạt mẫu tin tự điền tên khách.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bước 5 -->
+    <div class="step reveal">
+      <div>
+        <div class="step-top">
+          <span class="num c5">5</span>
+          <svg class="s-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--orange)"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg>
+        </div>
+        <h3>Chạy chiến dịch gửi tin hàng loạt</h3>
+        <p class="desc">Menu <b>Chiến dịch</b> — gửi mẫu tin cho nhiều khách, kiểm soát tốc độ và đo kết quả.</p>
+        <ul>
+          <li>Chọn hội thoại từ inbox làm <b>snapshot</b> người nhận cố định.</li>
+          <li>Đặt tên chiến dịch (khách không thấy), soạn tin, cấu hình <b>nghỉ giữa các tin</b> (ví dụ 5 giây).</li>
+          <li>Theo dõi tiến độ từng người nhận và xem <b>thống kê phản hồi</b> sau khi gửi.</li>
+        </ul>
+        <div class="tip-line">Không spam — giữ mức nghỉ hợp lý giữa các tin để tài khoản an toàn.</div>
+      </div>
+      <div class="shots">
+        <div class="shot carousel" id="campaignCarousel">
+          <div class="c-slide active">
+            <div class="bar"><i></i><i></i><i></i><span>Tạo chiến dịch mới</span></div>
+            <img src="gioi-thieu/campaign-create.png" alt="Form tạo chiến dịch tin nhắn">
+            <div class="cap">1/3 · Chọn người nhận từ inbox, đặt tên và soạn tin.</div>
+          </div>
+          <div class="c-slide">
+            <div class="bar"><i></i><i></i><i></i><span>Chi tiết chiến dịch</span></div>
+            <img src="gioi-thieu/campaign-detail.png" alt="Chi tiết chiến dịch với tiến độ gửi">
+            <div class="cap">2/3 · Theo dõi tiến độ và kết quả theo từng người nhận.</div>
+          </div>
+          <div class="c-slide">
+            <div class="bar"><i></i><i></i><i></i><span>Thống kê phản hồi</span></div>
+            <img src="gioi-thieu/campaign-stats.png" alt="Thống kê phản hồi chiến dịch">
+            <div class="cap">3/3 · Đã gửi · Đã trả lời · Đã đưa SĐT · Tỷ lệ phản hồi.</div>
+          </div>
+          <div class="c-dots" id="cDots">
+            <button class="active" aria-label="Ảnh 1"></button>
+            <button aria-label="Ảnh 2"></button>
+            <button aria-label="Ảnh 3"></button>
+          </div>
         </div>
       </div>
     </div>
   </div>
 </section>
 
-<section id="he-thong">
-  <div class="sec-head">
-    <div class="kicker">Hệ thống</div>
-    <h2>Tài khoản, nhân viên &amp; bản quyền</h2>
-    <p>Các màn hình vận hành dành cho quản trị viên.</p>
-  </div>
-  <div class="extra-grid">
-    <div class="shot reveal">
-      <div class="bar"><i></i><i></i><i></i><span>Quản lý tài khoản Facebook &amp; Checkpoint</span></div>
-      <img src="gioi-thieu/accounts.png" alt="Quản lý tài khoản Facebook và Fanpage đang kết nối">
-      <div class="cap">Thêm tài khoản, bật/tắt Fanpage, xử lý Checkpoint/OTP.</div>
+<section id="he-thong" class="band">
+  <div class="container">
+    <div class="reveal" style="text-align:center; max-width:640px; margin: 0 auto;">
+      <div class="kicker">Hệ thống</div>
+      <h2 class="sec-title">Tài khoản, nhân viên &amp; bản quyền</h2>
+      <p class="sec-sub" style="margin-left:auto; margin-right:auto;">Các màn hình vận hành dành cho quản trị viên.</p>
     </div>
-    <div class="shot reveal">
-      <div class="bar"><i></i><i></i><i></i><span>Nhân viên</span></div>
-      <img src="gioi-thieu/employees.png" alt="Quản lý nhân viên và gán tài khoản Facebook">
-      <div class="cap">Tạo tài khoản nhân viên, gán tài khoản Facebook cho từng người.</div>
-    </div>
-    <div class="shot reveal">
-      <div class="bar"><i></i><i></i><i></i><span>Bản quyền Key</span></div>
-      <img src="gioi-thieu/license-manage.png" alt="Quản lý bản quyền app">
-      <div class="cap">Xem thời hạn, số máy (slot), giải phóng máy khi đổi thiết bị.</div>
-    </div>
-    <div class="shot reveal">
-      <div class="bar"><i></i><i></i><i></i><span>Mua License</span></div>
-      <img src="gioi-thieu/license-payment.png" alt="Gia hạn license qua VietQR">
-      <div class="cap">Chọn thời hạn (1–12 tháng), thêm slot máy, thanh toán VietQR.</div>
+    <div class="extra-grid">
+      <div class="shot reveal">
+        <div class="bar"><i></i><i></i><i></i><span>Quản lý tài khoản Facebook &amp; Checkpoint</span></div>
+        <img src="gioi-thieu/accounts.png" alt="Quản lý tài khoản Facebook và Fanpage đang kết nối">
+        <div class="cap">Thêm tài khoản, bật/tắt Fanpage, xử lý Checkpoint/OTP.</div>
+      </div>
+      <div class="shot reveal">
+        <div class="bar"><i></i><i></i><i></i><span>Nhân viên</span></div>
+        <img src="gioi-thieu/employees.png" alt="Quản lý nhân viên và gán tài khoản Facebook">
+        <div class="cap">Tạo tài khoản nhân viên, gán tài khoản Facebook cho từng người.</div>
+      </div>
+      <div class="shot reveal">
+        <div class="bar"><i></i><i></i><i></i><span>Bản quyền Key</span></div>
+        <img src="gioi-thieu/license-manage.png" alt="Quản lý bản quyền app">
+        <div class="cap">Xem thời hạn, số máy (slot), giải phóng máy khi đổi thiết bị.</div>
+      </div>
+      <div class="shot reveal">
+        <div class="bar"><i></i><i></i><i></i><span>Mua License</span></div>
+        <img src="gioi-thieu/license-payment.png" alt="Gia hạn license qua VietQR">
+        <div class="cap">Chọn thời hạn (1–12 tháng), thêm slot máy, thanh toán VietQR.</div>
+      </div>
     </div>
   </div>
 </section>
 
 <section id="tai-app">
-  <div class="sec-head">
-    <div class="kicker">Tải app</div>
-    <h2>Cài AdsupCRM lên máy Windows</h2>
-    <p>Chạy trực tiếp trên máy bạn — dữ liệu lưu tại chỗ, không qua server trung gian nào khác.</p>
-  </div>
-  <div class="flow-dest reveal">
-    <h3>
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7db2ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
-      AdsupCRM 1.0.22 cho Windows
-    </h3>
-    <p>Bản cài đặt ≈ 220 MB · Windows 10/11 64-bit · kèm extension Chrome để nhận tin Messenger cá nhân.</p>
-    <div class="cta">
-      <a class="btn btn-primary" href="https://fbcrm.adsup.vn/tai-app/AdsupCRM-Setup-1.0.22.exe">↓ Tải AdsupCRM-Setup-1.0.22.exe</a>
+  <div class="container">
+    <div class="dl-card reveal">
+      <div class="blob-3"></div>
+      <div class="dl-inner">
+        <div>
+          <div class="dl-kicker">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+            Tải app cho Windows
+          </div>
+          <h2>Sẵn sàng đưa inbox<br>của bạn vào guồng.</h2>
+          <p class="meta">EasyChat 1.0.22 · khoảng 220 MB · Windows 10/11 64-bit · kèm extension Chrome.</p>
+          <div class="dl-cta">
+            <a class="btn btn-primary" href="https://easychat.vn/tai-app/EasyChat-Setup-1.0.22.exe">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+              Tải EasyChat
+            </a>
+            <a class="btn btn-ghost" href="#huong-dan">
+              Xem hướng dẫn
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+            </a>
+          </div>
+          <p class="dl-note">Windows SmartScreen có thể hỏi <b>More info → Run anyway</b> vì app chưa ký số — vậy là cài được bình thường.</p>
+        </div>
+        <div class="dl-badge">
+          <div>
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin:0 auto"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="M12 7v5"/><path d="m9 10 3 3 3-3"/></svg>
+            <div class="t">Windows 10/11</div>
+          </div>
+        </div>
+      </div>
     </div>
-    <p style="font-size:12px;color:var(--muted,#64748b);margin-top:8px;">Windows SmartScreen có thể hỏi <b>More info → Run anyway</b> vì app chưa ký số — vậy là cài được bình thường.</p>
-    <ul class="flow-steps">
-      <li><span class="n">1</span><span>Tải file cài đặt về máy</span></li>
-      <li><span class="n">2</span><span>Chạy file .exe và chọn thư mục cài đặt</span></li>
-      <li><span class="n">3</span><span>Đăng nhập, cài extension Chrome rồi kết nối Messenger / Fanpage (xem <a href="#huong-dan">hướng dẫn</a>)</span></li>
-    </ul>
   </div>
 </section>
 
-<section id="faq">
-  <div class="sec-head">
-    <div class="kicker">FAQ</div>
-    <h2>Câu hỏi thường gặp</h2>
-  </div>
-  <div class="faq">
-    <details class="reveal">
-      <summary>Dữ liệu tin nhắn lưu ở đâu? Có an toàn không?</summary>
-      <p>Toàn bộ hội thoại, khách hàng, cấu hình lưu trong <b>SQLite ngay trên máy chạy CRM</b> — không qua server trung gian nào khác. Bạn có thể xuất ra <b>Excel/CSV</b> bất cứ lúc nào từ bảng thông tin khách.</p>
-    </details>
-    <details class="reveal">
-      <summary>Khách nhắn tài khoản cá nhân có xem được trong CRM không?</summary>
-      <p>Có. Cài <b>extension Chrome</b> kèm theo app, đăng nhập messenger.com — hội thoại cá nhân (kể cả <b>Tin nhắn chờ</b> từ quảng cáo) sẽ đồng bộ về chung inbox và trả lời được ngay trong CRM.</p>
-    </details>
-    <details class="reveal">
-      <summary>Page không gửi được tin, báo "chưa có Page Access Token"?</summary>
-      <p>Mở <b>Quản lý</b>, tắt/bật lại kết nối của trang đó để đồng bộ lại token. Đợi trạng thái <b>Hoạt động</b> rồi bấm <b>Lấy hội thoại</b> hoặc bật đồng bộ tự động 2 phút.</p>
-    </details>
-    <details class="reveal">
-      <summary>Số điện thoại khách có được tự lưu không?</summary>
-      <p>Có. Bật <b>Tự động số điện thoại</b> — app quét tin nhắn, nhận diện cả số VN lẫn số quốc tế (chuẩn E.164 như +84…, +81…), lọc số rác rồi tự lưu vào contacts của khách.</p>
-    </details>
-    <details class="reveal">
-      <summary>AI trả lời khách hoạt động thế nào?</summary>
-      <p>Vào <b>Cài đặt AI</b> chọn engine: <b>Local Ollama</b> (chạy trên máy, miễn phí) hoặc <b>OpenAI/Gemini</b> (điền API key). Viết <b>system prompt</b> theo kịch bản bán hàng của bạn để AI trả lời đúng giọng văn.</p>
-    </details>
-    <details class="reveal">
-      <summary>Chiến dịch báo ACCOUNT_NOT_ACTIVE là gì?</summary>
-      <p>Tài khoản Facebook gửi tin chưa kết nối hoặc đã bị ngắt. Vào <b>Quản lý tài khoản</b>, kết nối lại tài khoản tương ứng rồi gửi tiếp.</p>
-    </details>
-    <details class="reveal">
-      <summary>Tài khoản Facebook bị Checkpoint thì làm sao?</summary>
-      <p>Mở <b>Quản lý tài khoản Facebook &amp; Checkpoint</b>, bật <b>Hiện Chrome</b> cho tài khoản đó để mở cửa sổ Facebook và xử lý xác minh/OTP.</p>
-    </details>
-    <details class="reveal">
-      <summary>Máy mới hoặc cài lại máy thì bản quyền thế nào?</summary>
-      <p>Mỗi license có số <b>slot máy</b> cố định. Đổi máy: mở <b>Bản quyền Key</b> → <b>Đăng xuất Key khỏi máy này</b> để giải phóng slot, rồi kích hoạt lại trên máy mới. Cần thêm máy thì mua slot trong <b>Mua License</b>.</p>
-    </details>
-    <details class="reveal">
-      <summary>Quên mật khẩu tài khoản CRM?</summary>
-      <p>Ở màn đăng nhập, bấm <b>Quên mật khẩu?</b> dưới ô mật khẩu và làm theo hướng dẫn, hoặc liên hệ quản trị viên để cấp lại.</p>
-    </details>
-    <details class="reveal">
-      <summary>Gửi tin hàng loạt có bị Facebook khóa không?</summary>
-      <p>CRM gửi tuần tự và <b>nghỉ giữa các tin</b> (mặc định 5 giây). Giữ mức nghỉ hợp lý, không gửi dồn dập để tài khoản an toàn.</p>
-    </details>
+<section id="faq" class="band">
+  <div class="container">
+    <div class="reveal" style="text-align:center; max-width:640px; margin: 0 auto 48px;">
+      <div class="kicker">FAQ</div>
+      <h2 class="sec-title">Những điều đội ngũ thường hỏi</h2>
+    </div>
+    <div class="faq">
+      <details class="reveal" open>
+        <summary>Dữ liệu tin nhắn lưu ở đâu? Có an toàn không?</summary>
+        <p>Toàn bộ hội thoại, khách hàng, cấu hình lưu trong <b>SQLite ngay trên máy chạy CRM</b> — không qua server trung gian nào khác. Bạn có thể xuất ra <b>Excel/CSV</b> bất cứ lúc nào từ bảng thông tin khách.</p>
+      </details>
+      <details class="reveal">
+        <summary>Khách nhắn tài khoản cá nhân có xem được trong CRM không?</summary>
+        <p>Có. Cài <b>extension Chrome</b> kèm theo app, đăng nhập messenger.com — hội thoại cá nhân (kể cả <b>Tin nhắn chờ</b> từ quảng cáo) sẽ đồng bộ về chung inbox và trả lời được ngay trong CRM.</p>
+      </details>
+      <details class="reveal">
+        <summary>Page không gửi được tin, báo "chưa có Page Access Token"?</summary>
+        <p>Mở <b>Quản lý</b>, tắt/bật lại kết nối của trang đó để đồng bộ lại token. Đợi trạng thái <b>Hoạt động</b> rồi bấm <b>Lấy hội thoại</b> hoặc bật đồng bộ tự động 2 phút.</p>
+      </details>
+      <details class="reveal">
+        <summary>Số điện thoại khách có được tự lưu không?</summary>
+        <p>Có. Bật <b>Tự động số điện thoại</b> — app quét tin nhắn, nhận diện cả số VN lẫn số quốc tế (chuẩn E.164 như +84…, +81…), lọc số rác rồi tự lưu vào contacts của khách.</p>
+      </details>
+      <details class="reveal">
+        <summary>AI trả lời khách hoạt động thế nào?</summary>
+        <p>Vào <b>Cài đặt AI</b> chọn engine: <b>Local Ollama</b> (chạy trên máy, miễn phí) hoặc <b>OpenAI/Gemini</b> (điền API key). Viết <b>system prompt</b> theo kịch bản bán hàng của bạn để AI trả lời đúng giọng văn.</p>
+      </details>
+      <details class="reveal">
+        <summary>Chiến dịch báo ACCOUNT_NOT_ACTIVE là gì?</summary>
+        <p>Tài khoản Facebook gửi tin chưa kết nối hoặc đã bị ngắt. Vào <b>Quản lý tài khoản</b>, kết nối lại tài khoản tương ứng rồi gửi tiếp.</p>
+      </details>
+      <details class="reveal">
+        <summary>Tài khoản Facebook bị Checkpoint thì làm sao?</summary>
+        <p>Mở <b>Quản lý tài khoản Facebook &amp; Checkpoint</b>, bật <b>Hiện Chrome</b> cho tài khoản đó để mở cửa sổ Facebook và xử lý xác minh/OTP.</p>
+      </details>
+      <details class="reveal">
+        <summary>Máy mới hoặc cài lại máy thì bản quyền thế nào?</summary>
+        <p>Mỗi license có số <b>slot máy</b> cố định. Đổi máy: mở <b>Bản quyền Key</b> → <b>Đăng xuất Key khỏi máy này</b> để giải phóng slot, rồi kích hoạt lại trên máy mới. Cần thêm máy thì mua slot trong <b>Mua License</b>.</p>
+      </details>
+      <details class="reveal">
+        <summary>Quên mật khẩu tài khoản CRM?</summary>
+        <p>Ở màn đăng nhập, bấm <b>Quên mật khẩu?</b> dưới ô mật khẩu và làm theo hướng dẫn, hoặc liên hệ quản trị viên để cấp lại.</p>
+      </details>
+      <details class="reveal">
+        <summary>Gửi tin hàng loạt có bị Facebook khóa không?</summary>
+        <p>CRM gửi tuần tự và <b>nghỉ giữa các tin</b> (mặc định 5 giây). Giữ mức nghỉ hợp lý, không gửi dồn dập để tài khoản an toàn.</p>
+      </details>
+    </div>
   </div>
 </section>
+</main>
 
 <footer>
-  <div class="f-logo">AdsupCRM</div>
-  <p>Phần mềm quản lý tin nhắn Facebook &amp; Fanpage chuyên nghiệp cho doanh nghiệp &amp; bán hàng online.</p>
-  <p style="margin-top:6px;">© 2026 AdsupCRM. All rights reserved.</p>
+  <div class="container footer-inner">
+    <div>
+      <div class="f-brand">
+        <span class="mark"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+        Easy<span style="color:var(--primary)">Chat</span>
+      </div>
+      <p class="f-desc">Phần mềm quản lý tin nhắn Facebook &amp; Fanpage chuyên nghiệp cho doanh nghiệp &amp; bán hàng online.</p>
+    </div>
+    <div class="f-nav">
+      <a href="#nhan-tin">Nhận tin</a>
+      <a href="#chuc-nang">Chức năng</a>
+      <a href="#tai-app">Tải app</a>
+      <a href="#faq">FAQ</a>
+    </div>
+    <div class="f-copy">© 2026 EasyChat. All rights reserved.</div>
+  </div>
 </footer>
 
 <!-- Lightbox Modal -->
@@ -942,7 +1119,23 @@
   }
 })();
 
-// 2. Bấm ảnh để phóng to (Lightbox)
+// 2. Tabs trải nghiệm sản phẩm
+(function initExpTabs() {
+  var tabs = document.querySelectorAll('.exp-tab');
+  var panels = document.querySelectorAll('.exp-panel');
+  if (!tabs.length) return;
+  tabs.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      tabs.forEach(function (b) { b.classList.remove('active'); });
+      panels.forEach(function (p) { p.classList.remove('active'); });
+      btn.classList.add('active');
+      var target = document.getElementById('exp-' + btn.dataset.tab);
+      if (target) target.classList.add('active');
+    });
+  });
+})();
+
+// 3. Bấm ảnh để phóng to (Lightbox)
 (function initLightbox() {
   var lightbox = document.getElementById('lightbox');
   var lbImg = document.getElementById('lbImg');
@@ -956,7 +1149,7 @@
   var currentIndex = 0;
 
   function getImages() {
-    return Array.from(document.querySelectorAll('.shot img'));
+    return Array.from(document.querySelectorAll('.shot img, .mock-shot img'));
   }
 
   function showImage(idx) {
@@ -980,7 +1173,7 @@
   }
 
   document.addEventListener('click', function (e) {
-    if (e.target.matches('.shot img')) {
+    if (e.target.matches('.shot img, .mock-shot img')) {
       allImages = getImages();
       var idx = allImages.indexOf(e.target);
       if (idx !== -1) {
@@ -1004,7 +1197,7 @@
   });
 })();
 
-// 3. Ảnh tự chuyển ở bước 5 (Carousel)
+// 4. Ảnh tự chuyển ở bước 5 (Carousel)
 (function initCarousel() {
   var carousel = document.getElementById('campaignCarousel');
   if (!carousel) return;
