@@ -23,6 +23,16 @@ export function threadActivityTime(thread) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+export function hasRealThreadMessage(thread) {
+  if (Number(thread?.last_msg_ts) > 0) return true;
+  const preview = String(thread?.last_message || '').trim();
+  if (!preview) return false;
+  if (/^(?:chưa có tin nhắn|no messages yet)$/i.test(preview)) return false;
+  if (/tin nhắn và cuộc gọi được bảo mật bằng tính năng mã hóa đầu cuối/i.test(preview)) return false;
+  if (/^this is the official chat with meta business support/i.test(preview)) return false;
+  return true;
+}
+
 // "Mới trong ngày": last_activity từ 00:00 giờ máy hôm nay — quy tắc
 // hiển thị chip/tab "Chưa xử lý" (backfill lịch sử không làm ngập hội thoại cũ).
 export function isThreadActiveToday(thread) {
@@ -57,22 +67,15 @@ function threadPinnedTime(thread) {
 // trả lời bằng API nên hội thoại cũ vẫn bị sync hâm cờ; chỉ coi là chưa đọc
 // khi hội thoại thực sự hoạt động hôm nay (2026-10-21).
 function isThreadUnread(thread) {
-  return Number(thread?.is_unread) === 1 && (isThreadActiveToday(thread) || Number(thread?.unread_manual) === 1);
+  if (Number(thread?.unread_manual) === 1) return true;
+  return Number(thread?.is_unread) === 1 && hasRealThreadMessage(thread) && isThreadActiveToday(thread);
 }
 
-// Hội thoại CHƯA có tin nhắn nào (sync tạo row thread trước khi tin về, hoặc
-// sync hụt) chỉ còn last_activity làm mốc — mốc này bị sync/seen/mở hội thoại
-// bump mà không cần tin mới, khiến hội thoại rỗng nhảy lên đầu list (9/11:
-// 745/6088 thread 0 tin, 8 thread share đúng 1 mốc bump hàng loạt). Nhóm 0 tin
-// bị đẩy xuống đáy list; bump chỉ xáo trộn trong nhóm đáy, không nhảy lên được.
 function hasThreadMessages(thread) {
   return Number(thread?.last_msg_ts) > 0;
 }
 
-// Thứ tự: ghim -> có tin nhắn -> chưa đọc -> hoạt động gần nhất. Hội thoại
-// chưa có tin nào nằm đáy list (không xét chưa đọc — cờ is_unread của nhóm
-// này chỉ là ảnh chấm xanh FB). Mở hội thoại (seen) gỡ cờ chưa đọc thì nó tự
-// tụt về nhóm đã đọc, vị trí theo tin nhắn gần nhất.
+// Ghim -> có tin nhắn trong DB -> chưa đọc -> hoạt động gần nhất.
 export function sortThreadsByActivity(threads = []) {
   return threads
     .map((thread, index) => ({ thread, index }))

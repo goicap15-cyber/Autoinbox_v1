@@ -80,7 +80,7 @@ class ConversationRepository {
   static bubbleFamilyId(messageId) {
     return String(messageId || '')
       .replace(/__bubble_\d+$/, '')
-      .replace(/^[^@]+@msgr\.(\d{15,22})$/, '$1');
+      .replace(/^[^@]+@(?:msgr|g\.us)\.(\d{15,22})$/, '$1');
   }
 
   static extractSnowflakeBigInt(fbMessageId) {
@@ -98,7 +98,7 @@ class ConversationRepository {
         }
       } catch (_) {}
     }
-    const m = raw.match(/(?:@msgr\.|^)(\d{17,21})$/);
+    const m = raw.match(/(?:@(?:msgr|g\.us)\.|^)(\d{15,21})$/);
     if (!m) return null;
     try {
       const sf = BigInt(m[1]);
@@ -703,7 +703,11 @@ class ConversationRepository {
       INSERT INTO messages (thread_id, fb_message_id, sender_id, sender_name, content, media_type, media_url, timestamp_ms, timestamp_source, is_outgoing, sender_role, sequence_order, direction_status, created_at, reply_to_text)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(fb_message_id) DO UPDATE SET
-        sender_name = COALESCE(excluded.sender_name, messages.sender_name),
+        sender_id = CASE WHEN excluded.direction_status = 'confirmed' THEN excluded.sender_id ELSE messages.sender_id END,
+        sender_name = CASE
+          WHEN excluded.direction_status = 'confirmed' AND excluded.is_outgoing = 1 THEN NULL
+          ELSE COALESCE(excluded.sender_name, messages.sender_name)
+        END,
         content = CASE WHEN excluded.content IS NOT NULL AND excluded.content <> '' THEN excluded.content ELSE messages.content END,
         media_type = CASE WHEN excluded.media_type IS NOT NULL AND excluded.media_type <> 'text' THEN excluded.media_type ELSE messages.media_type END,
         media_url = CASE WHEN messages.attachment_id IS NOT NULL AND messages.media_url IS NOT NULL THEN messages.media_url ELSE COALESCE(excluded.media_url, messages.media_url) END,
@@ -715,11 +719,15 @@ class ConversationRepository {
         -- nhận giờ thật đến SỚM hơn (tự lành row trước đây bị dán giờ quét).
         -- created_at giữ nguyên giá trị lúc insert (đồng hồ đối chiếu echo).
         timestamp_ms = CASE
+          WHEN messages.media_type = 'call' AND excluded.timestamp_ms > 0
+            AND excluded.timestamp_source IN ('facebook_payload', 'facebook_timestamp') THEN excluded.timestamp_ms
           WHEN messages.timestamp_ms IS NULL OR messages.timestamp_ms <= 0
             THEN CASE WHEN excluded.timestamp_ms > 0 THEN excluded.timestamp_ms ELSE messages.timestamp_ms END
           WHEN excluded.timestamp_ms > 0 AND excluded.timestamp_ms < messages.timestamp_ms THEN excluded.timestamp_ms
           ELSE messages.timestamp_ms END,
         timestamp_source = CASE
+          WHEN messages.media_type = 'call' AND excluded.timestamp_ms > 0
+            AND excluded.timestamp_source IN ('facebook_payload', 'facebook_timestamp') THEN excluded.timestamp_source
           WHEN messages.timestamp_ms IS NULL OR messages.timestamp_ms <= 0
             THEN CASE WHEN excluded.timestamp_ms > 0 THEN excluded.timestamp_source ELSE messages.timestamp_source END
           WHEN excluded.timestamp_ms > 0 AND excluded.timestamp_ms < messages.timestamp_ms THEN excluded.timestamp_source
@@ -799,7 +807,14 @@ class ConversationRepository {
             content = null;
           }
         }
-        const cleanedContent = cleanMessageText(content);
+        let cleanedContent = cleanMessageText(content);
+        if ((mediaUrl || (mediaType && mediaType !== 'text')) && cleanedContent) {
+          const capLow = cleanedContent.trim().toLocaleLowerCase('vi-VN');
+          const badCaps = [memberName, msg.sender_name, msg.contact_name, 'tôi', 'bạn', 'you', 'bệnh viện']
+            .map((v) => String(v || '').trim().toLocaleLowerCase('vi-VN'))
+            .filter(Boolean);
+          if (badCaps.includes(capLow)) cleanedContent = '';
+        }
         if (!mediaUrl && (mediaType === 'text' || !mediaType) && (!cleanedContent || isSystemOrMetadataText(cleanedContent) || cleanedContent === 'Đang tải...')) {
           result.skippedCount += 1;
           continue;
@@ -980,7 +995,10 @@ class ConversationRepository {
             if (handledByFamily === 'skip') continue;
           }
         }
-        if (/^mid\.\$/.test(String(stableId)) && /__bubble_\d+$/.test(String(stableId))) {
+        // Media occurrences are not duplicate text leaves: keep their IDs and
+        // payloads even when a native text/base row is present in this batch.
+        if (/^mid\.\$/.test(String(stableId)) && /__bubble_\d+$/.test(String(stableId))
+          && mediaType === 'text' && !mediaUrl) {
           const bubbleFamilyId = String(stableId).replace(/__bubble_\d+$/, '');
           const bubbleFamilyBase = bubbleFamilyId.length >= 12
             ? database.prepare(`
@@ -1009,6 +1027,10 @@ class ConversationRepository {
               if (replyQuoteText && !String(bubbleFamilyBase.reply_to_text || '').trim()) {
                 database.prepare('UPDATE messages SET reply_to_text = ? WHERE id = ?').run(replyQuoteText, bubbleFamilyBase.id);
               }
+              if (memberName) {
+                database.prepare("UPDATE messages SET sender_name = COALESCE(NULLIF(TRIM(sender_name), ''), ?) WHERE id = ? AND is_outgoing = 0")
+                  .run(memberName, bubbleFamilyBase.id);
+              }
               result.skippedCount += 1;
               continue;
             }
@@ -1021,6 +1043,7 @@ class ConversationRepository {
             const stash = pendingBubbleMerges.get(bubbleFamilyId);
             if (!stash.content && content) stash.content = content;
             if (!stash.mediaUrl && mediaUrl) stash.mediaUrl = mediaUrl;
+            if (!stash.memberName && memberName) stash.memberName = memberName;
             if (!stash.replyQuoteText && replyQuoteText) stash.replyQuoteText = replyQuoteText;
             result.skippedCount += 1;
             continue;
@@ -1029,8 +1052,9 @@ class ConversationRepository {
             // quyết sau vòng lặp khi base đã nằm trong DB (hoặc đã bị guard bỏ).
             pendingBubbleMerges.set(bubbleFamilyId, {
               content, mediaUrl, mediaType,
-              senderId,
+              senderId, memberName,
               isOutgoing,
+              directionStatus,
               replyQuoteText,
               timestampMs: observedTimestampMs,
               timestampSource: observedTimestampSource,
@@ -1128,7 +1152,7 @@ class ConversationRepository {
               .replace(/_media$/, '')
               .replace(/__bubble_\d+$/, '')
               .trim();
-            const bareSfMatch = cleanedFbId.match(/^(?:\d+@msgr\.)?(\d{15,21})$/);
+            const bareSfMatch = cleanedFbId.match(/^(?:\d+@(?:msgr|g\.us)\.)?(\d{15,21})$/);
             const bareSf = bareSfMatch ? bareSfMatch[1] : null;
             if (bareSf) {
               const sfCandidate = database.prepare(`
@@ -1302,7 +1326,21 @@ class ConversationRepository {
           let upsertIsOutgoing = isOutgoing;
           let upsertSenderRole = senderRole;
           let upsertDirectionStatus = directionStatus;
-          if (crawlTriesToFlipOutgoing) {
+          let upsertSenderId = senderId;
+          let upsertMemberName = memberName;
+          const existingIsCallRow = String(existing.media_type || '').toLowerCase() === 'call';
+          if (existingIsCallRow || crawlTriesToFlipOutgoing || namedIncomingFlipBlocked) {
+            // Keep identity aligned with the protected direction. The confirmed
+            // UPSERT also writes sender_id/sender_name, not just is_outgoing.
+            upsertIsOutgoing = Number(existing.is_outgoing);
+            upsertSenderRole = existing.sender_role;
+            upsertDirectionStatus = existing.direction_status;
+            upsertSenderId = guardRow?.sender_id || (upsertIsOutgoing ? String(msg.account_id || 'SYSTEM') : 'CONTACT');
+            upsertMemberName = existing.sender_name || null;
+          }
+          if (existingIsCallRow) {
+            content = normalizeCallRowContent(existing.content);
+          } else if (crawlTriesToFlipOutgoing) {
             console.log(`[ConversationRepo] 🛡️ Blocked bulk crawl flip of confirmed outgoing row: ${stableId} (source=${historySource || observedTimestampSource})`);
             upsertIsOutgoing = 1;
             upsertSenderRole = 'operator';
@@ -1335,7 +1373,6 @@ class ConversationRepository {
           // Row cuộc gọi: card DOM không có giờ đáng tin - quét lại có thể dập
           // giờ-quét/nhãn giải nhầm ngày lên row đã lưu. Chỉ rank >= 6 (payload
           // server FB) được sửa giờ (reproduce 2026-11-09).
-          const existingIsCallRow = String((existing && existing.media_type) || '').toLowerCase() === 'call';
           const shouldUpgradeTimestamp = observedTimestampMs > 0
             && !scanStampLooksBogus
             && (!existingIsCallRow || newRank >= 6)
@@ -1355,9 +1392,12 @@ class ConversationRepository {
           // Backfill tên thành viên cho row cũ: history quét lại giải được
           // member_name (row cũ chưa từng có) phải tính là thay đổi, nếu không
           // nhánh no-change nuốt luôn.
-          const senderNameChanged = Boolean(memberName) && existing.sender_name !== memberName;
+          const senderNameChanged = upsertIsOutgoing === 1
+            ? Boolean(existing.sender_name)
+            : Boolean(upsertMemberName) && existing.sender_name !== upsertMemberName;
+          const senderIdChanged = upsertDirectionStatus === 'confirmed' && guardRow?.sender_id !== upsertSenderId;
           const mediaChanged = (mediaUrl && existing.media_url !== mediaUrl) || (mediaType !== 'text' && existing.media_type !== mediaType);
-          const changed = existing.content !== content || mediaChanged || timestampChanged || directionChanged || sequenceChanged || roleChanged || senderNameChanged;
+          const changed = existing.content !== content || mediaChanged || timestampChanged || directionChanged || sequenceChanged || roleChanged || senderNameChanged || senderIdChanged;
           if (!changed) {
             // v1.0.26 (upstream): quote reply đến sau phải được điền cả khi row
             // không đổi gì khác - nhánh no-change không chạy INSERT/UPSERT nên
@@ -1372,7 +1412,7 @@ class ConversationRepository {
             if (!upsertIsOutgoing && content && !/^sidebar_preview_/.test(stableId)) incomingAbsorbContents.push(content);
             continue;
           }
-          insertMsg.run(threadId, stableId, senderId, memberName, content, mediaType, mediaUrl, timestampMs, timestampSource, upsertIsOutgoing, upsertSenderRole, observedSequence, upsertDirectionStatus, createdAt, replyQuoteText);
+          insertMsg.run(threadId, stableId, upsertSenderId, upsertMemberName, content, mediaType, mediaUrl, timestampMs, timestampSource, upsertIsOutgoing, upsertSenderRole, observedSequence, upsertDirectionStatus, createdAt, replyQuoteText);
           result.updatedIds.push(stableId);
           if (!upsertIsOutgoing && content && !/^sidebar_preview_/.test(stableId)) incomingAbsorbContents.push(content);
           continue;
@@ -1400,8 +1440,7 @@ class ConversationRepository {
           // upstream v1.0.26: base đã có nội dung thật KHÁC stash -> stash là
           // bong bóng thứ N thật, KHÔNG được đè mất content base - cấp slot
           // __bubble_N riêng (đồng bộ ngữ nghĩa family guard ở trên).
-          if (stashText && baseText && !isShellBaseRow && baseText !== stashText
-            && baseRow.media_type === 'text' && !baseRow.media_url) {
+          if (stashText && baseText && !isShellBaseRow && baseText !== stashText) {
             let slotId = null;
             for (let bIdx = 1; bIdx <= 50; bIdx += 1) {
               const candidateBubbleId = `${familyId}__bubble_${bIdx}`;
@@ -1411,9 +1450,9 @@ class ConversationRepository {
               }
             }
             const ownBubbleId = slotId || `${familyId}__bubble_x${Date.now() % 100000}`;
-            insertMsg.run(threadId, ownBubbleId, stash.senderId, null, stash.content, stash.mediaType || 'text', stash.mediaUrl,
+            insertMsg.run(threadId, ownBubbleId, stash.senderId, stash.memberName, stash.content, stash.mediaType || 'text', stash.mediaUrl,
               stash.timestampMs, stash.timestampSource, stash.isOutgoing,
-              stash.isOutgoing ? 'operator' : 'customer', null, 'confirmed', stash.createdAt, stash.replyQuoteText || null);
+              stash.isOutgoing ? 'operator' : 'customer', null, stash.directionStatus, stash.createdAt, stash.replyQuoteText || null);
             result.insertedIds.push(ownBubbleId);
             if (!stash.isOutgoing && stash.content) incomingAbsorbContents.push(stash.content);
           } else {
@@ -1429,15 +1468,19 @@ class ConversationRepository {
           if (stash.replyQuoteText && !String(baseRow.reply_to_text || '').trim()) {
             database.prepare('UPDATE messages SET reply_to_text = ? WHERE id = ?').run(stash.replyQuoteText, baseRow.id);
           }
+          if (stash.memberName && !stash.isOutgoing) {
+            database.prepare("UPDATE messages SET sender_name = COALESCE(NULLIF(TRIM(sender_name), ''), ?) WHERE id = ? AND is_outgoing = 0")
+              .run(stash.memberName, baseRow.id);
+          }
           }
         } else {
           // Base bị guard bỏ hoặc không tồn tại: bubble đại diện lên đời base.
           // 15 tham số đúng thứ tự INSERT - trước đây thiếu sender_name làm
           // content rơi vào cột sender_name, media_type vào content và thiếu
           // created_at -> SQLite ném lỗi cả batch khi nhánh này chạy.
-          insertMsg.run(threadId, familyId, stash.senderId, null, stash.content, stash.mediaType || 'text', stash.mediaUrl,
+          insertMsg.run(threadId, familyId, stash.senderId, stash.memberName, stash.content, stash.mediaType || 'text', stash.mediaUrl,
             stash.timestampMs, stash.timestampSource, stash.isOutgoing,
-            stash.isOutgoing ? 'operator' : 'customer', null, 'confirmed', stash.createdAt, stash.replyQuoteText || null);
+            stash.isOutgoing ? 'operator' : 'customer', null, stash.directionStatus, stash.createdAt, stash.replyQuoteText || null);
           result.insertedIds.push(familyId);
           if (!stash.isOutgoing && stash.content) incomingAbsorbContents.push(stash.content);
         }

@@ -36,3 +36,17 @@ test('nhóm đáy 0 tin xếp theo mốc giảm dần (bump chỉ xáo trộn tr
   const emptyBumped = { id: 'empty-bumped', last_msg_ts: null, last_activity: bumpIso };
   assert.deepEqual(sortThreadsByActivity([emptyOld, emptyBumped]).map((t) => t.id), ['empty-bumped', 'empty-old']);
 });
+
+test('sidebar preview and manual unread cannot promote a thread without stored messages', async () => {
+  const { sortThreadsByActivity } = await import('../../src/client/utils/threadActivity.js');
+  const stored = { id: 'stored', last_msg_ts: minutesAgo(7 * 24 * 60) };
+  const preview = { id: 'preview', last_message: 'A sidebar preview', last_activity: bumpIso, is_unread: 1, unread_manual: 1 };
+  assert.deepEqual(sortThreadsByActivity([preview, stored]).map((t) => t.id), ['stored', 'preview']);
+});
+
+test('manual unread retains priority among stored messages even with an old timestamp', async () => {
+  const { sortThreadsByActivity } = await import('../../src/client/utils/threadActivity.js');
+  const manual = { id: 'manual', last_msg_ts: minutesAgo(7 * 24 * 60), unread_manual: 1, is_unread: 0 };
+  const recent = { id: 'recent', last_msg_ts: minutesAgo(1), is_unread: 0 };
+  assert.deepEqual(sortThreadsByActivity([recent, manual]).map((t) => t.id), ['manual', 'recent']);
+});

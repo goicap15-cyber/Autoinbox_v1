@@ -7733,6 +7733,16 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
       const [nextAccountKey, nextScan] = nextEntry.value;
       pendingDiscoveryScans.delete(nextAccountKey);
       setTimeout(() => handleSync100Threads(nextScan).catch(() => {}), 0);
+    } else if (!isRealtimeScan && account_id) {
+      // Đóng tab discovery tạm sau khi hoàn tất quét full để tránh tích tụ nhiều tab Messenger
+      const discRole = FbCrmMessengerTabRoles.roleKey(account_id, 'discovery');
+      getRegisteredTab(discRole).then(async (discTab) => {
+        const chatTab = await getRegisteredTab(FbCrmMessengerTabRoles.roleKey(account_id, 'chat'));
+        await unregisterTab(discRole);
+        if (discTab?.id && discTab.id !== chatTab?.id) {
+          await chrome.tabs.remove(discTab.id).catch(() => {});
+        }
+      }).catch(() => {});
     }
   }
 }
@@ -8649,6 +8659,17 @@ async function ensureTabOnThread(tab, targetThreadId, requestedThreadUrl, pageId
       const clicked = await executeScriptWithTimeout({
         target: { tabId: tab.id },
         func: (tid, reqUrl) => {
+          const prevMatch = location.href.match(/\/messages\/(?:(?:requests(?:\/spam)?|spam)\/)?(?:e2ee\/)?t\/([^\/?#]+)/i);
+          const prevThreadId = prevMatch ? decodeURIComponent(prevMatch[1]) : '';
+          if (prevThreadId !== String(tid)) {
+            const mainEl = document.querySelector('div[role="main"]');
+            if (mainEl) {
+              const staleTag = prevThreadId || '__stale_previous_thread__';
+              for (const oldRow of mainEl.querySelectorAll('div[role="row"], div[role="article"], [data-message-id]')) {
+                if (!oldRow.dataset.crmThreadId) oldRow.dataset.crmThreadId = staleTag;
+              }
+            }
+          }
           const links = Array.from(document.querySelectorAll('a[href*="/messages/t/"], a[href*="/messages/e2ee/t/"]'));
           const link = links.find((anchor) => {
             const href = anchor.getAttribute('href') || anchor.href || '';
@@ -8856,6 +8877,39 @@ const lastPageSyncAt = new Map(); // pageId -> ms
 // extension bằng message (mẫu sẵn có: SET_SIDEBAR_SYNC_WINDOW).
 const PAGE_TAB_BUDGET = 5;
 
+const historyTabActivity = new Map();
+function beginHistoryTabUse(accountId) {
+  const key = String(accountId);
+  const state = historyTabActivity.get(key) || { active: 0, timer: null };
+  if (state.timer) clearTimeout(state.timer);
+  state.timer = null;
+  state.active += 1;
+  state.generation = (state.generation || 0) + 1;
+  historyTabActivity.set(key, state);
+  return () => {
+    state.active -= 1;
+    if (state.active) return;
+    // Idle starts AFTER the last scan, including navigation/hydration, ends.
+    const generation = state.generation;
+    state.timer = setTimeout(async () => {
+      const isIdle = () => historyTabActivity.get(key) === state && state.generation === generation && !state.active && !bulkHistorySyncInFlight;
+      if (!isIdle()) return;
+      try {
+        const histRole = FbCrmMessengerTabRoles.roleKey(accountId, 'history');
+        const histTab = await getRegisteredTab(histRole);
+        const chatTab = await getRegisteredTab(FbCrmMessengerTabRoles.roleKey(accountId, 'chat'));
+        if (!isIdle() || manualHistoryTabOwners.has(histTab?.id)) return;
+        if (histTab?.id && histTab.id !== chatTab?.id) {
+          await unregisterTab(histRole);
+          if (isIdle() && !manualHistoryTabOwners.has(histTab.id)) {
+            await chrome.tabs.remove(histTab.id).catch(() => {});
+          }
+        }
+      } catch (_) {}
+    }, 30000);
+  };
+}
+
 async function handleSyncThreadMessages({ account_id, thread_id, external_thread_id = null, thread_url, page_id = null, mode = 'initial', cursor = null, contact_name = null, reason = null, allow_navigation = false, scroll_delta = 0, _history_tab_id = null }) {
   console.log(`[FB Engine] 🔄 Sync lịch sử tin nhắn cho thread: ${thread_id} (${contact_name || 'unknown'}, account=${account_id || user_id}) mode=${mode}`);
   if (!thread_id) return;
@@ -8935,6 +8989,9 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
     ? null
     : beginPersonalNavigation(`${targetAcc}:history`);
 
+  // Cover early navigation returns and exceptions as well as the parser.
+  const releaseHistoryTabUse = !page_id ? beginHistoryTabUse(targetAcc) : () => {};
+  try {
   // Page threads use the exact Business Suite asset. Personal threads always
   // go through ensureFacebookMessagesTab, which validates c_user/account_id;
   // never trust an arbitrary active Messenger tab.
@@ -8942,7 +8999,9 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
     ? await chrome.tabs.get(_history_tab_id).catch(() => null)
     : page_id
       ? await getBusinessSuiteTab(page_id)
-      : await ensureRoleMessengerTab(targetAcc, 'history');
+      : usesVisibleCrmTab
+        ? await ensureRoleMessengerTab(targetAcc, 'chat')
+        : await ensureRoleMessengerTab(targetAcc, 'history');
 
   if (!tab && page_id) {
     // 2026-09-30 (Phase 2): ngân sách tab page - trước khi tạo tab mới, đuổi
@@ -9310,10 +9369,10 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                 .normalize('NFC').replace(/\s+/g, ' ').trim().toLocaleLowerCase('vi-VN');
               const expectedIdentity = normalizeIdentity(contactName);
               const conversationLabel = mainContainer.querySelector(
-                '[aria-label^="Tin nhắn trong cuộc trò chuyện với "], [aria-label^="Messages in conversation with "]'
+                '[aria-label^="Tin nhắn trong cuộc trò chuyện với "], [aria-label^="Tin nhắn trong cuộc trò chuyện có tiêu đề "], [aria-label^="Messages in conversation with "], [aria-label^="Messages in conversation titled "]'
               )?.getAttribute('aria-label') || '';
               const labelIdentity = normalizeIdentity(conversationLabel
-                .replace(/^(?:Tin nhắn trong cuộc trò chuyện với|Messages in conversation with)\s+/i, ''));
+                .replace(/^(?:Tin nhắn trong cuộc trò chuyện (?:với|có tiêu đề)|Messages in conversation (?:with|titled))\s+/i, ''));
               const headingCandidates = Array.from(mainContainer.querySelectorAll('h1, h2, span[aria-level="1"], span[aria-level="2"]'))
                 .map((node) => normalizeIdentity(node.textContent))
                 .filter(Boolean);
@@ -9344,11 +9403,10 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
               continue;
             }
 
-            // Kiểm tra marker crmThreadId từ content.js
+            // Kiểm tra marker crmThreadId từ content.js hoặc pre-nav stamp
             let markerMismatch = false;
             for (const row of existingRows) {
-              const taggedId = row.dataset.crmThreadId;
-              if (taggedId && String(taggedId) !== String(targetThreadId)) {
+              if (!historyRowMatchesThread(row)) {
                 markerMismatch = true;
                 break;
               }
@@ -9464,12 +9522,135 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           return collectMessageRows(container).map((row) => historyRowIdentity(row)).filter(Boolean).join('||');
         }
 
+        function readStampedRelativeCenter(element, attribute) {
+          const raw = element?.getAttribute?.(attribute);
+          if (typeof raw !== 'string' || !raw.trim()) return null;
+          const value = Number(raw);
+          return Number.isFinite(value) && value >= 0 && value <= 1 ? value : null;
+        }
+        function readMessageFiberAttribute(element, field) {
+          const mid = element?.getAttribute?.('data-message-id');
+          if (!mid || element.getAttribute('data-crm-fiber-mid') !== mid
+            || element.getAttribute('data-crm-fiber-thread') !== String(targetThreadId)
+            || element.getAttribute('data-crm-fiber-stamped') !== '1') return '';
+          return element.getAttribute(`data-crm-fiber-${field}`) || '';
+        }
+        function historyRowMatchesThread(row) {
+          for (let node = row; node; node = node.parentElement) {
+            const tag = node.getAttribute?.('data-crm-thread-id');
+            if (tag && tag !== String(targetThreadId)) return false;
+          }
+          return !Array.from(row.querySelectorAll('[data-crm-thread-id]'))
+            .some((node) => node.getAttribute('data-crm-thread-id') !== String(targetThreadId));
+        }
+        let historyContextChanged = false;
+        function historyContextMatches(container) {
+          const match = location.href.match(/\/messages\/(?:(?:requests(?:\/spam)?|spam)\/)?(?:e2ee\/)?t\/([^\/?#]+)/i);
+          const active = document.querySelector('a[aria-current="page"][href*="/messages/"], a[aria-current="true"][href*="/messages/"]');
+          const activeMatch = (active?.getAttribute('href') || '').match(/\/messages\/(?:(?:requests(?:\/spam)?|spam)\/)?(?:e2ee\/)?t\/([^\/?#]+)/i);
+          return !historyContextChanged && container?.isConnected
+            && document.querySelector('div[role="main"]') === mainContainer
+            && match && decodeURIComponent(match[1]) === String(targetThreadId)
+            && (!activeMatch || decodeURIComponent(activeMatch[1]) === String(targetThreadId));
+        }
+        const harvestedUnitsByMid = new Map();
+        function harvestMountedRows(container) {
+          if (!historyContextMatches(container)) {
+            historyContextChanged = true;
+            harvestedUnitsByMid.clear();
+            return;
+          }
+          try { window.postMessage({ type: 'CRM_STAMP_FIBER_MESSAGES' }, '*'); } catch (_) {}
+          const dirBox = container.querySelector('[role="log"]') || findHistoryScroller(container) || container;
+          const dirRect = dirBox?.getBoundingClientRect?.() || { left: 0, right: 0, width: 0 };
+          const units = Array.from(container.querySelectorAll('[data-message-id]')).filter((unit) => {
+            if (unit.closest(COMPOSER_EXCLUDE)) return false;
+            const parentUnit = unit.parentElement?.closest('[data-message-id]');
+            return !parentUnit || !container.contains(parentUnit);
+          });
+          for (const unit of units) {
+            const mid = String(unit.getAttribute('data-message-id') || '').trim();
+            if (!mid || !historyRowMatchesThread(unit)) continue;
+            // Geometry/group stamps belong to this mounted observation, not
+            // an earlier native ID that React rendered in the same DOM node.
+            for (const field of ['left-avatar', 'group-sender', 'group-avatar']) unit.removeAttribute(`data-crm-${field}`);
+            for (const element of unit.querySelectorAll('[data-crm-rel-center], [data-crm-media-rel-center], [data-crm-img-w], [data-crm-img-h]')) {
+              for (const field of ['rel-center', 'media-rel-center', 'img-w', 'img-h']) element.removeAttribute(`data-crm-${field}`);
+            }
+            if (dirRect.width > 0) {
+              for (const b of unit.querySelectorAll('div[dir="auto"], span[dir="auto"]')) {
+                const br = b.getBoundingClientRect();
+                if (br && br.width > 0) {
+                  const rel = (br.left + br.width / 2 - dirRect.left) / dirRect.width;
+                  b.setAttribute('data-crm-rel-center', rel.toFixed(4));
+                }
+              }
+              let hasLeftAv = false;
+              for (const img of unit.querySelectorAll('img[src]')) {
+                const ir = img.getBoundingClientRect();
+                const w = Math.round(ir.width || img.naturalWidth || 0);
+                const h = Math.round(ir.height || img.naturalHeight || 0);
+                if (w > 0) img.setAttribute('data-crm-img-w', String(w));
+                if (h > 0) img.setAttribute('data-crm-img-h', String(h));
+                const alt = String(img.getAttribute('alt') || '').trim();
+                if (!/^(?:Mở ảnh|Xem ảnh|Open photo|View photo)$/i.test(alt) && ir.width >= 18 && ir.width <= 64 && ir.height >= 18 && ir.height <= 64) {
+                  const leftGap = ir.left - dirRect.left;
+                  const rightGap = dirRect.right - ir.right;
+                  if (leftGap >= -8 && leftGap <= 96 && leftGap < rightGap) hasLeftAv = true;
+                }
+                if (w >= 72 && h >= 72 && ir.width > 0) {
+                  const rel = (ir.left + ir.width / 2 - dirRect.left) / dirRect.width;
+                  img.setAttribute('data-crm-media-rel-center', rel.toFixed(4));
+                }
+              }
+              if (hasLeftAv) unit.setAttribute('data-crm-left-avatar', '1');
+              const outerRow = unit.closest('div[role="article"], div[role="row"]') || unit;
+              const articleRow = outerRow.querySelectorAll('[data-message-id]').length > 1 ? unit : outerRow;
+              let groupSender = '';
+              const unitLabel = String(unit.getAttribute('aria-label') || '');
+              const uMatch = unitLabel.match(/^Lúc\s+[^,]+(?:,\s*\d{4})?,\s*([^:]+?)(?::|$)/i) || unitLabel.match(/Tin nhắn do ([^]+?) gửi lúc/i) || unitLabel.match(/Message sent by ([^]+?) at/i);
+              if (uMatch && !/^(?:Bạn|You)$/i.test(uMatch[1].trim())) groupSender = uMatch[1].trim();
+              if (!groupSender) {
+                for (const sib of articleRow.querySelectorAll('[data-message-id][aria-label], [aria-label^="Lúc "], [aria-label*="Tin nhắn do"]')) {
+                  const sLbl = String(sib.getAttribute('aria-label') || '');
+                  const sMatch = sLbl.match(/^Lúc\s+[^,]+(?:,\s*\d{4})?,\s*([^:]+?)(?::|$)/i) || sLbl.match(/Tin nhắn do ([^]+?) gửi lúc/i) || sLbl.match(/Message sent by ([^]+?) at/i);
+                  if (sMatch && !/^(?:Bạn|You)$/i.test(sMatch[1].trim())) { groupSender = sMatch[1].trim(); break; }
+                }
+              }
+              if (!groupSender) {
+                const h3Text = String(articleRow.querySelector('h3')?.textContent || '').trim();
+                if (h3Text && h3Text.length <= 60 && !/^(?:Bạn|You)$/i.test(h3Text) && !/đã trả lời|replied to/i.test(h3Text)) groupSender = h3Text;
+              }
+              if (groupSender) unit.setAttribute('data-crm-group-sender', groupSender);
+              for (const avImg of articleRow.querySelectorAll('img[src]')) {
+                const avSrc = avImg.currentSrc || avImg.src || '';
+                if (!avSrc || avSrc.length < 50 || !/fbcdn\.net|scontent|platform\.facebook\.com/.test(avSrc) || /transparent|blank/.test(avSrc)) continue;
+                const avr = avImg.getBoundingClientRect();
+                const avW = Math.round(avr.width || Number(avImg.getAttribute('data-crm-img-w') || 0) || avImg.width || 0);
+                const avH = Math.round(avr.height || Number(avImg.getAttribute('data-crm-img-h') || 0) || avImg.height || 0);
+                if (avW < 20 || avW > 68 || avH < 20 || avH > 68) continue;
+                const avLbl = (String(avImg.getAttribute('alt') || '') + ' ' + String(avImg.getAttribute('aria-label') || '')).toLowerCase();
+                if (/open photo|view photo|mở ảnh|xem ảnh|video|đã xem|seen by/.test(avLbl)) continue;
+                unit.setAttribute('data-crm-group-avatar', avSrc);
+                break;
+              }
+            }
+            const cloned = unit.cloneNode(true);
+            cloned.setAttribute('data-crm-thread-id', String(targetThreadId));
+            const prev = harvestedUnitsByMid.get(mid);
+            if (!prev || String(cloned.textContent || '').length >= String(prev.textContent || '').length || cloned.hasAttribute('data-crm-fiber-text')) {
+              harvestedUnitsByMid.set(mid, cloned);
+            }
+          }
+        }
+
         async function forceLoadOlder(container) {
           const scroller = findHistoryScroller(container);
           if (!scroller) return { moved: false, reason: 'no_scroll_container' };
           const beforeTop = scroller.scrollTop;
           const beforeHeight = scroller.scrollHeight;
           const beforeFirst = historyRowIdentity(collectMessageRows(container)[0]);
+          harvestMountedRows(container);
           scroller.focus?.({ preventScroll: true });
           const pageDistance = Math.max(600, scroller.clientHeight);
           // Move in visible-sized stages so Messenger has time to mount the
@@ -9480,6 +9661,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             scroller.scrollBy?.({ top: -stepDistance, behavior: 'auto' });
             scroller.dispatchEvent(new Event('scroll', { bubbles: true }));
             await new Promise((resolve) => setTimeout(resolve, 250));
+            harvestMountedRows(container);
           }
           // Reach the mounted page's top to trigger Messenger's lazy loader,
           // then wait below until both row identity and height settle.
@@ -9491,6 +9673,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           let changed = false;
           for (let waitRound = 0; waitRound < 24; waitRound++) {
             await new Promise((resolve) => setTimeout(resolve, 250));
+            harvestMountedRows(container);
             const afterFirst = historyRowIdentity(collectMessageRows(container)[0]);
             const afterHeight = scroller.scrollHeight;
             const spinnerVisible = !!container.querySelector('svg[aria-label="Loading"], div[role="progressbar"]');
@@ -9502,6 +9685,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             // 1 second stable after a real DOM change is sufficient for all
             // bubbles/media of that page to mount before extraction.
             if (changed && stableRounds >= 4) return { moved: true };
+            if (!changed && !spinnerVisible && stableRounds >= 4) break;
           }
           return { moved: changed || beforeTop !== scroller.scrollTop };
         }
@@ -9516,12 +9700,13 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           // from producing a visually imperceptible crawl.
           const scaledDelta = Math.sign(rawDelta) * Math.max(
             Math.abs(rawDelta) * 9,
-            Math.min(2700, Math.max(1260, scroller.clientHeight * 2.55))
+            Math.min(1400, Math.max(700, scroller.clientHeight * 1.35))
           );
           const delta = Math.max(-7200, Math.min(7200, scaledDelta));
           if (!delta) return { moved: false, reason: 'zero_delta' };
           const beforeTop = scroller.scrollTop;
           const beforeViewportIdentity = historyViewportIdentity(container);
+          harvestMountedRows(container);
           scroller.focus?.({ preventScroll: true });
           // One CRM gesture intentionally advances Messenger by three wheel
           // steps. Yield between them so Facebook can mount the intermediate
@@ -9532,12 +9717,14 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             scroller.scrollBy?.({ top: stepDelta, behavior: 'auto' });
             scroller.dispatchEvent(new Event('scroll', { bubbles: true }));
             await new Promise((resolve) => setTimeout(resolve, 160));
+            harvestMountedRows(container);
           }
           let stableRounds = 0;
           let lastViewportIdentity = beforeViewportIdentity;
           let lastTop = beforeTop;
           for (let round = 0; round < 24; round++) {
             await new Promise((resolve) => setTimeout(resolve, 100));
+            harvestMountedRows(container);
             const afterViewportIdentity = historyViewportIdentity(container);
             const pageChanged = afterViewportIdentity !== beforeViewportIdentity;
             const top = scroller.scrollTop;
@@ -9562,6 +9749,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           let roundsWithoutIncrease = 0;
           for (let i = 0; i < maxRounds; i++) {
             const rowsForBoundary = collectMessageRows(container);
+            harvestMountedRows(container);
             if (!resumeMarkerReached && (resumeMarkerId || resumeMarkerContent)) {
               resumeMarkerReached = rowsForBoundary.some((row) => {
                 const marker = row.querySelector('[data-message-id], [data-id], [id^="mid."]') || row;
@@ -9768,7 +9956,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           /^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2},?\s+\d{4}(?:,?\s+\d{1,2}:\d{2}\s*(?:AM|PM)?)?$/i,
           /^\d{1,2}(?::\d{2})?\s*(?:AM|PM)\s+by\s+[A-ZÀ-ỸĐ][\p{L}\p{M}\s.]{0,40}$/u,
           /^(?:(?:Bạn|Tôi|You|[^\n]{1,80})\s+)?(?:đã gửi|sent|shared)\s+(?:(?:một|\d+|an?|one)\s+)?(?:ảnh|bức ảnh|photo|photos|image|images|video|videos|tệp|file|files|tập tin|nhãn dán|sticker|GIF|tin nhắn thoại|file âm thanh|voice message|audio)(?:\s+đính kèm)?\.?$/iu,
-          /^(?:[^\n]{1,60}[\s\u00a0]*[·•][\s\u00a0]*)?(?:Đã chỉnh sửa|Edited)\.?$/iu,
+          /^(?:[^\n]{1,60}[\s\u00a0]*[·•][\s\u00a0]*)?(?:Đã chỉnh sửa|Edited|Đã ghim|Pinned)\.?$/iu,
           /^(?:drive\.google\.com|docs\.google\.com|Google Docs|Google Drive|youtube\.com|youtu\.be|facebook\.com|fb\.watch|tiktok\.com|vt\.tiktok\.com|instagram\.com|zalo\.me|shopee\.vn|lazada\.vn|tiki\.vn|maps\.app\.goo\.gl|goo\.gl|bit\.ly)$/i
         ];
 
@@ -9785,8 +9973,9 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           if (!raw) return '';
           let t = raw.trim();
           if (!t) return '';
-          t = t.replace(/^(?:Nhập,\s*)?Tin nhắn do [^\n]+? gửi lúc [^\n]*:\s*/i, '').trim();
-          t = t.replace(/^(?:Nhập,\s*)?Message sent by [^\n]+? at [^\n]*:\s*/i, '').trim();
+          t = t.replace(/^(?:Nhập,\s*)?Tin nhắn do [\s\S]+? gửi lúc [^\n]*?(?:ch:|\b\d{1,2}:\d{2}(?:\s*(?:ch|sa|am|pm|sáng|chiều|tối))?(?:[:\s]+|$))\s*/i, '').trim();
+          t = t.replace(/^(?:Nhập,\s*)?Message sent by [\s\S]+? at [^\n]*?(?:\b\d{1,2}:\d{2}(?:\s*(?:[ap]m))?(?:[:\s]+|$)|:\s+)\s*/i, '').trim();
+          t = t.replace(/^Enter,\s*Message sent\b[^:\n]*(?::\d{2}[^:\n]*)?:\s*/iu, '').trim();
           t = t.replace(/^Nhập,\s*/i, '').trim();
           t = t.replace(/^[:\s]+/, '').trim();
           const sentEmojiMatch = t.match(/^[^,\n]{1,80}\s+(?:đã gửi|sent),\s*(.+)$/i);
@@ -9801,12 +9990,15 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           return t;
         }
 
-        function isClockMinuteFragment(value, label) {
+        function isClockMinuteFragment(value, label, midTs = 0) {
           const normalized = String(value || '').trim().replace(/\s+/g, '');
           const fragment = normalized.match(/^(\d{1,2})(?:sáng|chiều|tối|am|pm|sa|ch)?$/i);
           if (!fragment) return false;
-          const match = String(label || '').match(/\b\d{1,2}:(\d{2})\b/);
-          return !!match && Number(fragment[1]) === Number(match[1]);
+          const valNum = Number(fragment[1]);
+          const match = String(label || '').match(/\b(\d{1,2}):(\d{2})\b/);
+          if (match && (valNum === Number(match[1]) || valNum === Number(match[2]))) return true;
+          // A native timestamp alone cannot prove that a numeric payload is chrome.
+          return false;
         }
 
         function isSenderLabelFragment(value) {
@@ -9920,7 +10112,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
               }
             } catch (_) {}
           }
-          const sfMatch = raw.match(/(?:@msgr\.|^)(\d{17,21})$/);
+          const sfMatch = raw.match(/(?:@(?:msgr|g\.us)\.|^)(\d{15,21})$/);
           if (sfMatch) {
             try {
               const ts = Number(BigInt(sfMatch[1]) >> 22n);
@@ -9944,16 +10136,18 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           if (!container?.querySelectorAll) return '';
           const candidates = container.querySelectorAll('img[alt], [aria-label], [title], svg title');
           for (const element of candidates) {
-            const exactReceivedLikeTitle = element.tagName === 'TITLE'
+            const isTitleTag = String(element.tagName || '').toUpperCase() === 'TITLE';
+            const exactReceivedLikeTitle = isTitleTag
               && /^(?:k\u00fd hi\u1ec7u gi\u01a1 ng\u00f3n tay c\u00e1i|thumbs up symbol)$/i.test(String(element.textContent || '').trim());
             if (exactReceivedLikeTitle) return '👍';
             if (element.matches?.('[role="button"], button') || element.closest?.('[role="button"], button')) continue;
             const value = String(element.getAttribute('alt') || element.getAttribute('aria-label') || element.getAttribute('title')
-              || (element.tagName === 'TITLE' ? element.textContent : '') || '').trim();
+              || (isTitleTag ? element.textContent : '') || '').trim();
             if (!value) continue;
             if (value.length <= 16 && /^\p{Extended_Pictographic}[\p{Extended_Pictographic}\uFE0F\u20D0-\u20FF]*$/u.test(value)) return value;
             if (/(?:k\u00fd hi\u1ec7u gi\u01a1 ng\u00f3n tay c\u00e1i|thumbs?\s*up\s*symbol)/i.test(value)
-              && (element.matches?.('title') || element.closest?.('svg'))) return '👍';
+              && (isTitleTag || element.matches?.('title') || element.closest?.('svg') || /^Lúc\s+.+:\s*(?:k\u00fd hi\u1ec7u gi\u01a1 ng\u00f3n tay c\u00e1i|thumbs?\s*up\s*symbol)$/i.test(value))) return '👍';
+            if (/^Lúc\s+.+:\s*(\u{1F44D})$/u.test(value)) return '👍';
           }
           const directText = String(container.textContent || '').trim();
           return directText.length <= 4 && /^\p{Extended_Pictographic}+$/u.test(directText) ? directText : '';
@@ -9964,7 +10158,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
         // trùng tên người gửi - tránh bắt nhầm avatar của row kề.
         function extractHistoryMemberAvatar(messageRow, senderName) {
           const imgs = messageRow?.querySelectorAll?.('img');
-          if (!imgs || !imgs.length) return '';
+          if (!imgs || !imgs.length) return messageRow?.getAttribute?.('data-crm-group-avatar') || '';
           const nameLower = String(senderName || '').trim().toLowerCase();
           let fallback = '';
           for (const img of imgs) {
@@ -9973,15 +10167,15 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             if (!/fbcdn\.net|scontent|platform\.facebook\.com/.test(src)) continue;
             if (/transparent|blank/.test(src)) continue;
             const rect = img.getBoundingClientRect?.();
-            const width = Number(rect?.width || img.width || 0);
-            const height = Number(rect?.height || img.height || 0);
-            if (!(width > 0 && height > 0 && width <= 80 && height <= 80)) continue;
+            const width = Number(rect?.width || img.getAttribute?.('data-crm-img-w') || img.width || 0);
+            const height = Number(rect?.height || img.getAttribute?.('data-crm-img-h') || img.height || 0);
+            if (!(width >= 20 && height >= 20 && width <= 68 && height <= 68)) continue;
             const label = (String(img.getAttribute?.('alt') || '') + ' ' + String(img.getAttribute?.('aria-label') || '')).toLowerCase();
-            if (/open photo|view photo|mở ảnh|xem ảnh|video/.test(label)) continue;
+            if (/open photo|view photo|mở ảnh|xem ảnh|video|đã xem|seen by/.test(label)) continue;
             if (nameLower && label.includes(nameLower)) return src;
             if (!fallback) fallback = src;
           }
-          return fallback;
+          return fallback || messageRow?.getAttribute?.('data-crm-group-avatar') || '';
         }
 
         // ── Chiến lược: Chỉ lấy tin từ message row đã xác minh ──
@@ -10049,13 +10243,33 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             if (historyHasTimeEvidence() && historyHasSenderLabelEvidence()) break;
           }
         }
-        const allRows = collectMessageRows(messageLog).flatMap((row) => {
+        harvestMountedRows(messageLog);
+        const liveRows = collectMessageRows(messageLog).flatMap((row) => {
           const nativeUnits = Array.from(row.querySelectorAll('[data-message-id]'))
             .filter((unit) => {
               const parentUnit = unit.parentElement?.closest('[data-message-id]');
               return !parentUnit || !row.contains(parentUnit);
             });
           return nativeUnits.length > 1 ? nativeUnits : [row];
+        });
+        const liveMids = new Set();
+        for (const r of liveRows) {
+          const midEl = r.matches?.('[data-message-id]') ? r : r.querySelector?.('[data-message-id]');
+          const midVal = midEl?.getAttribute?.('data-message-id');
+          if (midVal) liveMids.add(midVal);
+        }
+        const unmountedHarvested = [];
+        for (const [midKey, clonedUnit] of harvestedUnitsByMid.entries()) {
+          if (!liveMids.has(midKey)) unmountedHarvested.push(clonedUnit);
+        }
+        const allRows = [...unmountedHarvested, ...liveRows];
+        allRows.sort((a, b) => {
+          const elA = a.matches?.('[data-message-id]') ? a : a.querySelector?.('[data-message-id]');
+          const elB = b.matches?.('[data-message-id]') ? b : b.querySelector?.('[data-message-id]');
+          const tsA = extractMidTimestampMs(elA?.getAttribute?.('data-message-id'));
+          const tsB = extractMidTimestampMs(elB?.getAttribute?.('data-message-id'));
+          if (tsA > 0 && tsB > 0 && tsA !== tsB) return tsA - tsB;
+          return 0;
         });
 
         let dom_order = 0;
@@ -10066,7 +10280,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
         let lastFallbackTime = 0;
 
         allRows.forEach((row, idx) => {
-          if (row.closest(COMPOSER_EXCLUDE)) return;
+          if (row.closest(COMPOSER_EXCLUDE) || !historyRowMatchesThread(row)) return;
 
           const rowAriaLabel = row.getAttribute('aria-label') || '';
           // Trên cấu trúc role="article" mới, aria-label thật không nằm trên
@@ -10117,14 +10331,15 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           const semanticVideoElement = Array.from(row.querySelectorAll('[role=img]')).find((element) => {
             if (element.closest(COMPOSER_EXCLUDE)) return false;
             const label = String(element.getAttribute('aria-label') || element.getAttribute('title') || '').trim();
-            return /(?:ph\u00e1t|m\u1edf|xem|play|open|watch)?\s*video/i.test(label)
+            return /^(?:ph\u00e1t|m\u1edf|xem|play|open|watch)\s+video\b/i.test(label)
               && !/(?:cu\u1ed9c g\u1ecdi|video call|call video)/i.test(label);
           }) || null;
           const photoElements = Array.from(row.querySelectorAll('img[src]')).filter((element) => {
             if (element.closest(COMPOSER_EXCLUDE)) return false;
             const rect = element.getBoundingClientRect();
-            const width = rect.width || element.naturalWidth || element.videoWidth || 0;
-            const height = rect.height || element.naturalHeight || element.videoHeight || 0;
+            const width = rect.width || Number(element.getAttribute('data-crm-img-w') || 0) || element.naturalWidth || element.videoWidth || 0;
+            const height = rect.height || Number(element.getAttribute('data-crm-img-h') || 0) || element.naturalHeight || element.videoHeight || 0;
+            if (element.closest('a[href*="l.facebook.com"], a[href*="drive.google.com"], a[href*="docs.google.com"], a[href*="youtube.com"], a[href*="youtu.be"]')) return false;
             const alt = String(element.getAttribute('alt') || element.getAttribute('aria-label') || '').trim();
             if (/^(?:Mở ảnh|Xem ảnh|Open photo|View photo)$/i.test(alt)) return true;
             const altLower = alt.toLowerCase();
@@ -10147,9 +10362,19 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             || /\.mp4(?:\?|$)|video/i.test(String(mediaUrl || ''));
           const mediaType = isVideoMessage ? 'video' : (mediaUrl ? 'image' : null);
 
+          const rowMidTs = extractMidTimestampMs(nativeIdEl?.getAttribute('data-message-id') || nativeIdEl?.getAttribute('data-id') || nativeIdEl?.getAttribute('id') || row.getAttribute('data-message-id'))
+            || Number(readMessageFiberAttribute(nativeIdEl || row, 'ts')) || 0;
           const hasOnlyClockFragments = leafBubbles.length > 0 && leafBubbles.every((bubble) => {
+            if (bubble.closest('h3')) return true;
             const bubbleText = cleanText(bubble.textContent || '');
-            return !bubbleText || isClockMinuteFragment(bubbleText, effectiveLabel);
+            if (!bubbleText) return true;
+            if (/^(?:Tôi|Bạn|You)$/i.test(bubbleText.trim())) return true;
+            if (rowEmojiContent && /^\d{1,2}(?:\s*(?:sáng|chiều|tối|am|pm|sa|ch))?$/i.test(bubbleText.trim())) return true;
+            const ownArt = bubble.closest('[data-message-id]');
+            const ownLbl = ownArt?.getAttribute('aria-label') || '';
+            const ownSender = ownLbl.match(/^Lúc\s+.*,\s*([^:]+?):\s+(.+)$/);
+            if (ownSender && bubbleText.replace(/\s+/g, ' ').trim().toLowerCase() === ownSender[1].replace(/\s+/g, ' ').trim().toLowerCase()) return true;
+            return isClockMinuteFragment(bubbleText, effectiveLabel || ownLbl, rowMidTs);
           });
           if (!rowEmojiContent && hasOnlyClockFragments && row.querySelector('svg')) rowEmojiContent = '👍';
           if (rowEmojiContent && (leafBubbles.length === 0 || hasOnlyClockFragments) && !mediaUrl && !isVideoMessage && photoElements.length === 0) leafBubbles = [row];
@@ -10158,7 +10383,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           // H2 (2026-11-09): các trường hợp CÒN LẠI (bubble phức tạp còn
           // media/photo) KHÔNG return sớm — fallback aria-label cuối row còn
           // cứu được text báo cáo.
-          if (leafBubbles.length === 0 && !mediaUrl && !isVideoMessage && photoElements.length === 0) return;
+          if (leafBubbles.length === 0 && !hasMessageLabel && !mediaUrl && !isVideoMessage && photoElements.length === 0) return;
 
           // H5 (2026-11-09): history sync chưa từng extract quote reply (chỉ
           // CẮT khối quote khỏi content) -> tin rep lần đầu bắt bằng quét lại
@@ -10169,7 +10394,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           // article. KHÔNG dùng cleanText: filter coi "Tin nhắn gốc:..." là
           // metadata và trả rỗng.
           const rowQuoteScopeEl = row.closest('[data-message-id]') || row;
-          let rowReplyQuoteText = '';
+          let rowReplyQuoteText = readMessageFiberAttribute(nativeIdEl || rowQuoteScopeEl, 'reply');
           for (const quoteEl of (rowQuoteScopeEl?.querySelectorAll?.('[aria-label]') || [])) {
             const quoteAria = String(quoteEl.getAttribute('aria-label') || '');
             if (/tin nhắn (đã trả lời|gốc)|replied-to message|original message/i.test(quoteAria)) {
@@ -10195,7 +10420,6 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             if (['AM', 'SA', 'SÁNG'].includes(clockSuffix) && clockHour === 12) clockHour = 0;
             clockMinutes = clockHour * 60 + Number(clockMatch[2]);
           }
-          const rowMidTs = extractMidTimestampMs(nativeIdEl?.getAttribute('data-message-id') || nativeIdEl?.getAttribute('data-id') || nativeIdEl?.getAttribute('id') || row.getAttribute('data-message-id'));
           const timestampHasExplicitDate = Boolean(rowMidTs > 0) || /(?:hôm qua|yesterday|thứ\s+(?:hai|ba|tư|năm|sáu|bảy)|chủ nhật|\bT[2-7]\b|\bCN\b|\d{1,2}\s*tháng\s*\d{1,2}|\b\d{1,2}[\/-]\d{1,2}(?:[\/-]\d{2,4})?|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\b)/i.test(timestampLabel);
           let tsMs = rowMidTs > 0
             ? rowMidTs
@@ -10233,7 +10457,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
               const rightGap = directionRect.right - r.right;
               return leftGap >= -8 && leftGap <= 96 && leftGap < rightGap;
             });
-            if (hasLeftAvatarInRow) {
+            if (hasLeftAvatarInRow || row.getAttribute('data-crm-left-avatar') === '1' || nativeIdEl?.getAttribute('data-crm-left-avatar') === '1') {
               mediaOutgoing = false;
               mediaDirectionEvidence = 'avatar';
             }
@@ -10255,6 +10479,19 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
               }
             }
             if (mediaOutgoing === null) {
+              const stampedRel = readStampedRelativeCenter(measuredMediaEl, 'data-crm-media-rel-center');
+              if (stampedRel !== null && (stampedRel <= 0.45 || stampedRel >= 0.55)) {
+                mediaOutgoing = stampedRel >= 0.55;
+                mediaDirectionEvidence = 'geometry';
+              } else {
+                const fiberOut = readMessageFiberAttribute(nativeIdEl || row, 'outgoing');
+                if (fiberOut === '0' || fiberOut === '1') {
+                  mediaOutgoing = fiberOut === '1';
+                  mediaDirectionEvidence = 'fiber';
+                }
+              }
+            }
+            if (mediaOutgoing === null) {
               const labelSaysOutgoing = /do B\u1ea1n g\u1eedi|Tin nh\u1eafn do B\u1ea1n g\u1eedi l\u00fac|B\u1ea1n \u0111\u00e3 g\u1eedi|sent by you|You sent|Message sent by you/i.test(effectiveLabel);
               mediaOutgoing = labelSaysOutgoing ? true : false;
               mediaDirectionEvidence = 'label';
@@ -10272,7 +10509,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
               : '';
             const mediaArticleLabel = nativeIdEl?.getAttribute('aria-label')
               || row.getAttribute('aria-label') || '';
-            const mediaArticleSender = mediaArticleLabel.match(/^Lúc\s+.*,\s*([^:]+?):\s+(.+)$/);
+            const mediaArticleSender = mediaArticleLabel.match(/^Lúc\s+[^,]+(?:,\s*\d{4})?,\s*([^:]+?)(?::\s*([\s\S]*))?$/i);
             if (mediaArticleSender && !/^(?:Bạn|You)$/i.test(mediaArticleSender[1].trim())) {
               mediaOutgoing = false;
               mediaMemberName = mediaArticleSender[1].trim();
@@ -10400,10 +10637,20 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             if (!directionMatched) {
               // Check if row contains contact's avatar (Facebook puts alt="<Contact Name>" on incoming message avatars)
               const safeName = (contactName || '').trim();
+              const dirRectForAvatar = historyDirectionContainer?.getBoundingClientRect?.();
               const hasContactAvatar = safeName ? !!(
                 Array.from(row.querySelectorAll('img[alt], div[role="img"][aria-label], img[aria-label]')).some(el => {
                   const alt = el.getAttribute('alt') || el.getAttribute('aria-label') || '';
-                  return alt.toLowerCase().includes(safeName.toLowerCase());
+                  if (/đã xem|seen by/i.test(alt)) return false;
+                  if (!alt.toLowerCase().includes(safeName.toLowerCase())) return false;
+                  const r = el.getBoundingClientRect?.();
+                  if (r && r.width > 0 && (r.width < 22 || r.width > 64 || r.height < 22 || r.height > 64)) return false;
+                  if (dirRectForAvatar && dirRectForAvatar.width > 0 && r && r.width > 0) {
+                    const leftGap = r.left - dirRectForAvatar.left;
+                    const rightGap = dirRectForAvatar.right - r.right;
+                    return leftGap >= -8 && leftGap <= 96 && leftGap < rightGap;
+                  }
+                  return true;
                 })
               ) : false;
 
@@ -10440,26 +10687,62 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             // phía trên ép mọi bubble trái về senderName=tên nhóm nên
             // member_name rỗng + header tên <h3> chảy qua thành tin rác
             // (reproduce 2026-10-11 nhóm Bi-aaaaaaa).
-            const ownArticleEl = leafBubble.closest('[data-message-id]');
+            const ownArticleEl = leafBubble.closest('[data-message-id]') || (leafBubble.matches?.('[data-message-id]') ? leafBubble : null) || leafBubble.querySelector?.('[data-message-id]') || nativeIdEl;
+            if (historyDirectionEvidence !== 'geometry') {
+              const stampedRel = readStampedRelativeCenter(leafBubble, 'data-crm-rel-center');
+              if (stampedRel !== null && (stampedRel <= 0.45 || stampedRel >= 0.55)) {
+                isOutgoing = stampedRel >= 0.55;
+                senderName = isOutgoing ? 'Bạn' : (contactName || 'Khách hàng');
+                directionMatched = true;
+                historyDirectionEvidence = 'geometry';
+              } else {
+                const fiberOut = readMessageFiberAttribute(ownArticleEl, 'outgoing');
+                if (fiberOut === '0' || fiberOut === '1') {
+                  isOutgoing = fiberOut === '1';
+                  senderName = isOutgoing ? 'Bạn' : (readMessageFiberAttribute(ownArticleEl, 'sender') || contactName || 'Khách hàng');
+                  directionMatched = true;
+                  historyDirectionEvidence = 'fiber';
+                }
+              }
+            }
             const ownArticleLabel = ownArticleEl ? (ownArticleEl.getAttribute('aria-label') || '') : '';
-            const ownSenderMatch = ownArticleLabel.match(/^Lúc\s+.*,\s*([^:]+?):\s+(.+)$/);
+            const ownSenderMatch = ownArticleLabel.match(/^Lúc\s+[^,]+(?:,\s*\d{4})?,\s*([^:]+?)(?::\s*([\s\S]*))?$/i);
             if (ownSenderMatch) {
               const ownSender = ownSenderMatch[1].trim();
               if (!/^(?:Bạn|You)$/i.test(ownSender)) {
                 isOutgoing = false;
                 senderName = ownSender;
                 labelSenderName = ownSender;
+                historyDirectionEvidence = 'label_name';
               }
             }
 
             // Tên thành viên giải từ aria-label mạnh hơn hình ảnh trong NHÓM:
             // visual override phía trên đổi sender_name thành tên nhóm cho tin
             // trái - khôi phục tên thành viên để member_name không mất.
+            if (!isOutgoing && !labelSenderName) {
+              const stampedGroupSender = ownArticleEl?.getAttribute?.('data-crm-group-sender') || row.getAttribute?.('data-crm-group-sender') || '';
+              if (stampedGroupSender && !/^(?:Bạn|You)$/i.test(stampedGroupSender)) {
+                labelSenderName = stampedGroupSender;
+                senderName = stampedGroupSender;
+              } else {
+                const outerArt = ownArticleEl || row;
+                for (const sib of outerArt.querySelectorAll?.('[data-message-id][aria-label], [aria-label^="Lúc "], [aria-label*="Tin nhắn do"]') || []) {
+                  const sLbl = String(sib.getAttribute('aria-label') || '');
+                  const sMatch = sLbl.match(/^Lúc\s+[^,]+(?:,\s*\d{4})?,\s*([^:]+?)(?::|$)/i) || sLbl.match(/Tin nhắn do ([^]+?) gửi lúc/i);
+                  if (sMatch && !/^(?:Bạn|You)$/i.test(sMatch[1].trim())) {
+                    labelSenderName = sMatch[1].trim();
+                    senderName = labelSenderName;
+                    break;
+                  }
+                }
+              }
+            }
             if (!isOutgoing && labelSenderName) senderName = labelSenderName;
 
             let textContent = rawBubbleText;
-            const minuteFragment = isClockMinuteFragment(textContent, currentLabel || timestampLabel);
-            const emojiContent = rawEmojiContent;
+            const minuteFragment = isClockMinuteFragment(textContent, currentLabel || timestampLabel || ownArticleLabel, rowMidTs);
+            const emojiContent = rawEmojiContent || (minuteFragment ? rowEmojiContent : '');
             if (emojiContent && (!textContent || minuteFragment)) textContent = emojiContent;
             if (!textContent) { bubble_idx++; continue; }
             const cleaned = cleanText(textContent);
@@ -10467,9 +10750,11 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             if ((mediaUrl || isVideoMessage) && /^\d{2}$/.test(cleaned)
               && Number.isFinite(Number(clockMinutes))
               && Number(cleaned) === (Number(clockMinutes) % 60)) { bubble_idx++; continue; }
-            if (isClockMinuteFragment(cleaned, currentLabel || timestampLabel)) { bubble_idx++; continue; }
+            if (isClockMinuteFragment(cleaned, currentLabel || timestampLabel || ownArticleLabel, rowMidTs)) { bubble_idx++; continue; }
             if (isSenderLabelFragment(cleaned)) { bubble_idx++; continue; }
             if (contactName && cleaned.toLowerCase() === String(contactName).trim().toLowerCase()) { bubble_idx++; continue; }
+            if (/^(?:Gọi lại|Call again|Call back)$/i.test(cleaned.trim())
+              && leafBubble.closest('[role="button"], button, a')) { bubble_idx++; continue; }
             // Header <h3> trong article = tên người gửi / "Bạn đã trả lời X" —
             // không bao giờ là nội dung tin nhắn. Cắt ở đây thay vì chỉ so
             // khớp labelSenderName vì fragment có thể đi cùng article của tin
@@ -10523,19 +10808,32 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             // article [data-message-id] can hold several consecutive bubbles.
             // Suffix subsequent bubbles in the same nativeId family with __bubble_N
             // so history sync never drops consecutive messages sharing one wrapper.
+            const fiberTextForBubble = cleanText(readMessageFiberAttribute(bubbleNativeEl || ownArticleEl, 'text'));
+            const hasFiberContent = fiberTextForBubble && fiberTextForBubble.length <= 1000 && !isSystemText(fiberTextForBubble);
             let deterministicId;
             if (nativeId) {
               const nativeOcc = nativeIdCounts.get(nativeId) || 0;
               nativeIdCounts.set(nativeId, nativeOcc + 1);
-              deterministicId = nativeOcc === 0 ? nativeId : `${nativeId}__bubble_${nativeOcc}`;
+              // Without exact fiber content a native wrapper may still contain
+              // multiple real bubbles. Preserve the local family suffixes.
+              deterministicId = hasFiberContent ? nativeId : (nativeOcc === 0 ? nativeId : `${nativeId}__bubble_${nativeOcc}`);
             } else {
               deterministicId = `dom_${targetThreadId}_hash_${textHash}_${labelHash}_${dirKey}_occ_${occIndex}`;
             }
 
-            if (!messages.some(m => m.fb_message_id === deterministicId)) {
+            const effectiveBubbleContent = hasFiberContent ? fiberTextForBubble : cleaned;
+            const existingMsgInPass = messages.find(m => m.fb_message_id === deterministicId);
+            if (existingMsgInPass && /^(?:mid\.\$|\d+@(?:msgr|g\.us)\.\d+)/.test(String(deterministicId))) {
+              const prevTxt = String(existingMsgInPass.content || '');
+              const prevHasUrl = /https?:\/\/|drive\.google\.com|docs\.google\.com/i.test(prevTxt);
+              const nextHasUrl = /https?:\/\/|drive\.google\.com|docs\.google\.com/i.test(effectiveBubbleContent);
+              if ((nextHasUrl && !prevHasUrl) || (effectiveBubbleContent.length > prevTxt.length && (!prevHasUrl || nextHasUrl))) {
+                existingMsgInPass.content = effectiveBubbleContent;
+              }
+            } else if (!existingMsgInPass) {
               const bubbleMidTs = extractMidTimestampMs(nativeId) || tsMs;
               const finalTsMs = bubbleMidTs ? bubbleMidTs + dom_order : 0;
-              let replyQuoteText = null;
+              let replyQuoteText = readMessageFiberAttribute(ownArticleEl, 'reply') || null;
               const quoteRootEl = ownArticleEl || row;
               const quoteEls = quoteRootEl?.querySelectorAll?.('[aria-label]') || [];
               for (const qEl of quoteEls) {
@@ -10554,8 +10852,8 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                 sender_name: senderName,
                 member_name: (!isOutgoing && labelSenderName) ? labelSenderName : null,
                 member_avatar: (!isOutgoing && labelSenderName) ? extractHistoryMemberAvatar(row, labelSenderName) : null,
-                content: cleaned,
-                reply_quote_text: rowReplyQuoteText || null,
+                content: effectiveBubbleContent,
+                reply_quote_text: rowReplyQuoteText || replyQuoteText || null,
                 is_outgoing: isOutgoing ? 1 : 0,
                 direction_evidence: historyDirectionEvidence,
                 sender_role: isOutgoing ? 'operator' : 'customer',
@@ -10663,7 +10961,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             // này đẩy +1ms cả loạt xuống cuối thread (reproduce 2026-11-03).
             currentTimestamp = previousDomTimestamp > 0 ? previousDomTimestamp + 1 : 0;
             message.timestamp_source = 'dom_order';
-          } else if (previousDomTimestamp > 0 && currentTimestamp <= previousDomTimestamp) {
+          } else if (previousDomTimestamp > 0 && currentTimestamp <= previousDomTimestamp && message.timestamp_source !== 'facebook_payload') {
             currentTimestamp = previousDomTimestamp + 1;
             message.timestamp_source = 'dom_order';
           }
@@ -10680,7 +10978,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
         const finalActiveSidebar = document.querySelector('a[aria-current="page"][href*="/messages/"], a[aria-current="true"][href*="/messages/"]');
         const finalActiveMatch = (finalActiveSidebar?.getAttribute('href') || '').match(/\/messages\/(?:e2ee\/)?t\/([^\/?#]+)/);
         const finalActiveId = finalActiveMatch ? decodeURIComponent(finalActiveMatch[1]) : null;
-        if (String(finalThreadId) !== String(targetThreadId) || (finalActiveId && String(finalActiveId) !== String(targetThreadId))) {
+        if (!historyContextMatches(mainContainer) || String(finalThreadId) !== String(targetThreadId) || (finalActiveId && String(finalActiveId) !== String(targetThreadId))) {
           return { _reason: 'thread_changed_during_parse' };
         }
 
@@ -10778,6 +11076,9 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
     if (previousActiveTabId) {
       await chrome.tabs.update(previousActiveTabId, { active: true }).catch(() => null);
     }
+  }
+  } finally {
+    releaseHistoryTabUse();
   }
 }
 

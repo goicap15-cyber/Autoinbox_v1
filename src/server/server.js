@@ -1087,6 +1087,7 @@ function prepareMessagesForClient(rows = []) {
       `).all(threadId, ...nameList);
       const avatarByName = new Map(avatarRows.map((r) => [String(r.sender_name), r.avatar_url]));
       for (const row of prepared) {
+        if (row.thread_id !== threadId) continue;
         const name = String(row.sender_name || '').trim();
         const localAvatar = name && avatarByName.get(name);
         if (localAvatar) row.sender_avatar_url = localAvatar;
@@ -2918,7 +2919,7 @@ wss.on('connection', (ws, req) => {
           }
 
 
-          const cleanedContent = cleanMessageText(m.content);
+          let cleanedContent = cleanMessageText(m.content);
           const isDomObserverRow = m.source === 'dom_observer' || m.source === 'page_dom_observer';
           // Network interception is a fast path only. Facebook also returns
           // unrelated payload fragments with a `body` field; when those frames
@@ -3013,6 +3014,13 @@ wss.on('connection', (ws, req) => {
           const observedPersonLabels = [m.sender_name, m.contact_name, knownContactName]
             .map((value) => String(value || '').trim())
             .filter(Boolean);
+          if (hasMediaPayload && cleanedContent) {
+            const normCap = String(cleanedContent).trim().toLocaleLowerCase('vi-VN');
+            const mediaLabels = [...observedPersonLabels, m.member_name, 'Tôi', 'Bạn', 'You', 'Bệnh viện'];
+            if (mediaLabels.some((label) => normCap === String(label || '').trim().toLocaleLowerCase('vi-VN'))) {
+              cleanedContent = '';
+            }
+          }
           const normalizedObservedContent = String(cleanedContent || '').trim().toLocaleLowerCase('vi-VN');
           const senderLabelOnly = !hasMediaPayload
             && isDomObserverRow
@@ -3688,13 +3696,25 @@ wss.on('connection', (ws, req) => {
           if (healIsIncoming
             && (!m.media_type || m.media_type === 'text') && !m.media_url
             && /^(?:dom_observer|dom_history_sync|page_dom_observer)$/.test(healSource)) {
-            const healThread = db.prepare('SELECT contact_name, external_thread_id, account_id FROM threads WHERE id = ?').get(m.thread_id);
+            const healThread = db.prepare('SELECT contact_name, external_thread_id, account_id, last_message, sync_cursor FROM threads WHERE id = ?').get(m.thread_id);
             if (healThread && String(healThread.external_thread_id || '') !== String(healThread.account_id || '')) {
+              const healPreview = String(healThread.last_message || '').trim();
+              const healPreviewOutgoingBody = /^(?:bạn|tôi|you)\s*:\s*/i.test(healPreview)
+                ? healPreview.replace(/^(?:bạn|tôi|you)\s*:\s*/i, '').replace(/(?:\u2026|\.{3})$/, '').trim().toLowerCase()
+                : '';
+              const healMsgText = String(m.content || '').trim().toLowerCase();
+              const blockedByOutgoingPreview = Boolean(
+                healPreviewOutgoingBody.length >= 4
+                && healMsgText
+                && (healMsgText === healPreviewOutgoingBody || healMsgText.startsWith(healPreviewOutgoingBody))
+              );
               const healContactClean = String(healThread.contact_name || '').replace(/\s·\s[^·]*$/, '').trim();
               const healContact = healContactClean.toLowerCase();
               const healSenderName = String(m.member_name || '').trim();
               const healLabel = healSenderName.toLowerCase();
-              let healNameMatches = healSenderName.length > 0 && healContact.length >= 3 && healLabel.length >= 3
+              let healNameMatches = !blockedByOutgoingPreview
+                && m.direction_evidence !== 'avatar'
+                && healSenderName.length > 0 && healContact.length >= 3 && healLabel.length >= 3
                 && (healContact.includes(healLabel) || healLabel.includes(healContact));
               // Hai acc TRÙNG TÊN (1-1): nhãn "Tin nhắn do X gửi lúc" với X
               // khớp CẢ tên contact LẪN tên account đăng nhập là mơ hồ tuyệt
@@ -3720,7 +3740,7 @@ wss.on('connection', (ws, req) => {
               // nhãn "Tin nhắn do X gửi lúc" với X trùng tên account là mơ hồ
               // — heal theo nhãn đã lật sai tin operator gõ tay trong Messenger
               // thành tin khách (reproduce 2026-11-03 12:09: Dkkskkss/alo).
-              if (healNameMatches || (healContact.length >= 3 && !healSenderName && m.direction_evidence === 'geometry')) {
+              if (!blockedByOutgoingPreview && (healNameMatches || (healContact.length >= 3 && !healSenderName && m.direction_evidence === 'geometry'))) {
                 const healFamilyId = String(stableMessageId).replace(/__bubble_\d+$/, '');
                 const healLikeEscaped = healFamilyId.replace(/[_%\\]/g, (c) => `\\${c}`);
                 const healRow = db.prepare(`
@@ -5578,7 +5598,19 @@ wss.on('connection', (ws, req) => {
           let resolvedSyncStatus = null;
           
           if (Array.isArray(messages) && messages.length > 0) {
-            let validMessages = messages.map(m => ({ ...m, content: cleanMessageText(m.content) }))
+            let validMessages = messages.map(m => {
+              // Keep occurrence IDs intact: the repository merges only proven
+              // duplicates, after checking media, quotes and deferred bases.
+              let cleaned = cleanMessageText(m.content);
+              if ((m.media_url || (m.media_type && m.media_type !== 'text')) && cleaned) {
+                const capLow = cleaned.trim().toLocaleLowerCase('vi-VN');
+                const badCaps = [m.member_name, m.sender_name, m.contact_name, 'tôi', 'bạn', 'you', 'bệnh viện']
+                  .map((v) => String(v || '').trim().toLocaleLowerCase('vi-VN'))
+                  .filter(Boolean);
+                if (badCaps.includes(capLow)) cleaned = '';
+              }
+              return { ...m, content: cleaned };
+            })
               .filter(m => {
                 if (String(m.thread_id || thread_id) !== String(thread_id)) return false;
                 if (!isRenderableStoredMessage(m)) return false;
@@ -10765,7 +10797,16 @@ InitialMessageSweepService.configure({
       AND COALESCE(t.sync_status, 'LOCAL') <> 'SYNCED'
     ORDER BY
       CASE WHEN COALESCE(t.is_unread, 0) = 1 THEN 0 ELSE 1 END ASC,
-      CASE WHEN (SELECT COUNT(*) FROM messages m WHERE m.thread_id = t.id) = 0 THEN 0 ELSE 1 END ASC,
+      CASE
+        WHEN (SELECT COUNT(*) FROM messages m WHERE m.thread_id = t.id) = 0
+          AND t.last_message IS NOT NULL
+          AND LOWER(TRIM(t.last_message)) NOT IN ('', 'chưa có tin nhắn', 'no messages yet')
+          AND LOWER(t.last_message) NOT LIKE '%tin nhắn và cuộc gọi được bảo mật bằng tính năng mã hóa đầu cuối%'
+          AND LOWER(t.last_message) NOT LIKE 'this is the official chat with meta business support%'
+        THEN 0
+        WHEN (SELECT COUNT(*) FROM messages m WHERE m.thread_id = t.id) > 0 THEN 1
+        ELSE 2
+      END ASC,
       t.last_activity DESC
   `).all(String(accountId)),
   // 2026-09-30 (Phase 1): bỏ qua sweep của thread không có gì mới - preview
@@ -10774,7 +10815,13 @@ InitialMessageSweepService.configure({
   shouldSkipSweep: (thread) => {
     try {
       const preview = String(thread?.last_message || '');
-      if (!preview.trim()) return false;
+      const trimmedPreview = preview.trim();
+      if (!trimmedPreview) return false;
+      if (/^(?:chưa có tin nhắn|no messages yet)$/i.test(trimmedPreview)
+        || /tin nhắn và cuộc gọi được bảo mật bằng tính năng mã hóa đầu cuối/i.test(trimmedPreview)
+        || /^this is the official chat with meta business support/i.test(trimmedPreview)) {
+        return true;
+      }
       if (Number(thread?.is_unread) === 1) return false;
       // 2026-09-30 (Phase 2.3): thread lạnh - tin cuối cũ hơn 30 ngày mà
       // không unread -> defer (Tier 2 on-demand), ưu tiên thread đang hoạt

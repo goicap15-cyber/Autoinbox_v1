@@ -464,7 +464,7 @@
         }
       } catch (_) {}
     }
-    const sfMatch = raw.match(/(?:@msgr\.|^)(\d{17,21})$/);
+    const sfMatch = raw.match(/(?:@(?:msgr|g\.us)\.|^)(\d{15,21})$/);
     if (sfMatch) {
       try {
         const ts = Number(BigInt(sfMatch[1]) >> 22n);
@@ -948,7 +948,7 @@
     if (filter?.cleanMessageText) {
       cleanText = filter.cleanMessageText(cleanText);
     } else {
-      cleanText = cleanText.replace(/^(?:Nhập,\s*)?Tin nhắn do [\s\S]+? gửi lúc [^\n]*?(?:ch:|\b\d{1,2}:\d{2}(?:ch)?:|\b\d{1,2}:\d{2}(?:ch)?\s+)\s*/i, '').trim();
+      cleanText = cleanText.replace(/^(?:Nhập,\s*)?Tin nhắn do [\s\S]+? gửi lúc [^\n]*?(?:ch:|\b\d{1,2}:\d{2}(?:\s*(?:ch|sa|am|pm|sáng|chiều|tối))?(?:[:\s]+|$))\s*/i, '').trim();
       cleanText = cleanText.replace(/^Nhập,\s*/i, '').trim();
       cleanText = cleanText.replace(/^[:\s]+/, '').trim();
       const sentEmojiMatch = cleanText.match(/^[^,\n]{1,80}\s+(?:đã gửi|sent),\s*(.+)$/i);
@@ -979,7 +979,8 @@
     for (const element of candidates) {
       if (visited.has(element)) continue;
       visited.add(element);
-      const exactReceivedLikeTitle = element.tagName === 'TITLE'
+      const isTitleTag = String(element.tagName || '').toUpperCase() === 'TITLE';
+      const exactReceivedLikeTitle = isTitleTag
         && /^(?:k\u00fd hi\u1ec7u gi\u01a1 ng\u00f3n tay c\u00e1i|thumbs up symbol)$/i.test(String(element.textContent || '').trim());
       if (exactReceivedLikeTitle) { found.push('\u{1F44D}'); continue; }
       // Controls for Like/reaction are UI, not message content.
@@ -988,7 +989,7 @@
       // a child <title>, e.g. <title>KÃƒÂ½ hiÃ¡Â»â€¡u giÃ†Â¡ ngÃƒÂ³n tay cÃƒÂ¡i</title>.
       const value = String(
         element.getAttribute('alt') || element.getAttribute('aria-label') || element.getAttribute('title')
-        || (element.tagName === 'TITLE' ? element.textContent : '') || ''
+        || (isTitleTag ? element.textContent : '') || ''
       ).trim();
       if (!value) continue;
       // Only match when the attribute value IS itself an emoji character
@@ -999,7 +1000,8 @@
       // Match the exact SVG <title> used by Messenger's received Like.
       // Never match generic "like" / "thích" labels on action/reaction chrome.
       if (/(?:k\u00fd hi\u1ec7u gi\u01a1 ng\u00f3n tay c\u00e1i|thumbs?\s*up\s*symbol)/i.test(value)
-        && (element.matches?.('title') || element.closest?.('svg'))) { found.push('\u{1F44D}'); }
+        && (isTitleTag || element.matches?.('title') || element.closest?.('svg') || /^Lúc\s+.+:\s*(?:k\u00fd hi\u1ec7u gi\u01a1 ng\u00f3n tay c\u00e1i|thumbs?\s*up\s*symbol)$/i.test(value))) { found.push('\u{1F44D}'); }
+      if (/^Lúc\s+.+:\s*(\u{1F44D})$/u.test(value)) { found.push('\u{1F44D}'); }
     }
     // Fallback: textContent of container itself is a single pictographic character
     if (!found.length) {
@@ -1014,7 +1016,15 @@
   }
 
 
-  function isClockMinuteFragment(value, label) {
+  function readMessageFiberAttribute(element, field) {
+    const mid = element?.getAttribute?.('data-message-id');
+    if (!mid || element.getAttribute('data-crm-fiber-mid') !== mid
+      || element.getAttribute('data-crm-fiber-thread') !== String(extractThreadIdFromUrl() || '')
+      || element.getAttribute('data-crm-fiber-stamped') !== '1') return '';
+    return element.getAttribute(`data-crm-fiber-${field}`) || '';
+  }
+
+  function isClockMinuteFragment(value, label, midTs = 0) {
     if (!value || typeof value !== 'string') return false;
     const normalized = value.trim();
     if (/^\d{1,2}(?::\d{2})?\s*(?:ch|sa|am|pm|chiều|sáng|tối)$/i.test(normalized)) return true;
@@ -1032,6 +1042,7 @@
       const hourMatch = String(label).match(/\b(\d{1,2})\s*(?:ch|sa|am|pm|chiều|sáng|tối)\b/i);
       if (hourMatch && Number(fragment[1]) === Number(hourMatch[1])) return true;
     }
+    // A native timestamp alone cannot prove that a numeric payload is chrome.
     return false;
   }
 
@@ -1099,9 +1110,12 @@
     // Ã¢â€â‚¬Ã¢â€€ STALE DOM GUARD (Self-Tagging Marker) Ã¢â€â‚¬Ã¢â€€
     if (messageRow && messageRow.dataset) {
       const currentUrlThreadId = extractThreadIdFromUrl();
-      const existingThreadId = messageRow.dataset.crmThreadId;
-      if (existingThreadId && currentUrlThreadId && existingThreadId !== currentUrlThreadId) {
-        return []; // BÃ¡Â»Â qua vÃƒÂ¬ Ã„â€˜ÃƒÂ¢y lÃƒÂ  DOM cÃ¡Â»Â§a thread cÃ…Â©!
+      if (currentUrlThreadId) {
+        for (let tagged = messageRow; tagged; tagged = tagged.parentElement) {
+          if (tagged.dataset?.crmThreadId && tagged.dataset.crmThreadId !== currentUrlThreadId) return [];
+        }
+        if (Array.from(messageRow.querySelectorAll('[data-crm-thread-id]'))
+          .some((tagged) => tagged.dataset.crmThreadId !== currentUrlThreadId)) return [];
       }
       if (currentUrlThreadId) {
         messageRow.dataset.crmThreadId = currentUrlThreadId;
@@ -1137,7 +1151,7 @@
     // have this race and is sufficient proof on its own that this is a real
     // message row, not composer/avatar/unrelated UI.
     const OPEN_PHOTO_ALT_PATTERN = /^(?:Mở ảnh|Xem ảnh|Open photo|View photo)$/i;
-    const OPEN_VIDEO_LABEL_PATTERN = /(?:ph\u00e1t|m\u1edf|xem|play|open|watch)?\s*video/i;
+    const OPEN_VIDEO_LABEL_PATTERN = /^(?:ph\u00e1t|m\u1edf|xem|play|open|watch)\s+video\b/i;
     let isPhotoMessage = false;
     let isVideoMessage = false;
     let mediaUrl = null;
@@ -1154,7 +1168,8 @@
       const height = Number(rect?.height || img.naturalHeight || 0);
       const isSmallAvatarOrIcon = width > 0 && height > 0 && width <= 68 && height <= 68;
       const isOpenPhotoAlt = Boolean(src && OPEN_PHOTO_ALT_PATTERN.test(alt));
-      const isLargePhoto = Boolean(src && !isSmallAvatarOrIcon && width >= 88 && height >= 88);
+      const isExternalLinkCardImg = Boolean(img.closest('a[href*="l.facebook.com"], a[href*="drive.google.com"], a[href*="docs.google.com"], a[href*="youtube.com"], a[href*="youtu.be"]'));
+      const isLargePhoto = Boolean(src && !isSmallAvatarOrIcon && !isExternalLinkCardImg && width >= 88 && height >= 88);
       if (isOpenPhotoAlt || isLargePhoto) {
         if (seenMediaEls.has(img)) continue;
         seenMediaEls.add(img);
@@ -1236,10 +1251,10 @@
     }
 
     const rowAriaLabel = messageRow.getAttribute?.('aria-label') || '';
-    const childMsgEl = !rowAriaLabel ? messageRow.querySelector?.('[aria-label*="Tin nhắn do"], [aria-label*="Message sent"]') : null;
-    const effectiveLabel = rowAriaLabel || (childMsgEl?.getAttribute?.('aria-label') || '');
+    const childMsgEl = !rowAriaLabel ? (messageRow.querySelector?.('[data-scope="messages_table"][aria-label], [aria-roledescription="tin nhắn"][aria-label], [data-message-id][aria-label]') || messageRow.querySelector?.('[aria-label*="Tin nhắn do"], [aria-label*="Message sent"], [aria-label^="Lúc "]')) : null;
+    let effectiveLabel = rowAriaLabel || (childMsgEl?.getAttribute?.('aria-label') || '');
 
-    const hasMessageLabel = /Tin nhắn do .+ gửi lúc|Message sent by|Message sent \d{1,2}:\d{2}(?:\s*(?:AM|PM|SA|CH))?\s+by/i.test(effectiveLabel);
+    const hasMessageLabel = /Tin nhắn do .+ gửi lúc|Message sent by|Message sent \d{1,2}:\d{2}(?:\s*(?:AM|PM|SA|CH))?\s+by|^Lúc\s+.+?,\s*.+?:|You sent|Bạn đã gửi/i.test(effectiveLabel);
     // [data-message-id] checked first: live DOM inspection (spec 043) found it's
     // the reliable current-structure marker, set on the row at insertion time -
     // unlike the aria-label above, which React hydrates a beat later. Checking
@@ -1257,7 +1272,7 @@
 
     const rawText = (node.textContent || '').trim();
     if (!isPhotoMessage && !isVideoMessage) {
-      if (!rawText && !rowEmojiContent) return [];
+      if (!rawText && !rowEmojiContent && !hasMessageLabel) return [];
 
       for (const pat of EXCLUDED_PATTERNS) {
         if (pat.test(rawText)) return [];
@@ -1291,7 +1306,7 @@
     }
     if (isRealtime) {
       // Filter visual bubbles to avoid clones, hidden texts, or accessibility wrappers
-      finalBubbles = leafBubbles.filter(b => {
+      finalBubbles = finalBubbles.filter(b => {
         const rects = b.getClientRects();
         if (!rects || rects.length === 0) return false;
         const rect = b.getBoundingClientRect();
@@ -1365,14 +1380,24 @@
         const hasContactAvatar = (contactNameStr ? !!(
           Array.from(messageRow.querySelectorAll('img[alt], div[role="img"][aria-label], img[aria-label]')).some(el => {
             const alt = el.getAttribute('alt') || el.getAttribute('aria-label') || '';
-            return alt.toLowerCase().includes(contactNameStr.toLowerCase());
+            if (el.closest(COMPOSER_EXCLUDE)) return false;
+            if (/đã xem|seen by/i.test(alt)) return false;
+            if (!alt.toLowerCase().includes(contactNameStr.toLowerCase())) return false;
+            const r = el.getBoundingClientRect?.();
+            if (r && r.width > 0 && (r.width < 22 || r.width > 64 || r.height < 22 || r.height > 64)) return false;
+            if (logRect?.width > 0 && r && r.width > 0) {
+              const leftGap = r.left - logRect.left;
+              const rightGap = logRect.right - r.right;
+              return leftGap >= -8 && leftGap <= 96 && leftGap < rightGap;
+            }
+            return true;
           })
         ) : false) || Boolean(logRect?.width > 0 && Array.from(messageRow.querySelectorAll('img[src]')).some((img) => {
           if (img.closest(COMPOSER_EXCLUDE)) return false;
           const alt = (img.getAttribute('alt') || '').trim();
-          if (OPEN_PHOTO_ALT_PATTERN.test(alt)) return false;
+          if (OPEN_PHOTO_ALT_PATTERN.test(alt) || /đã xem|seen by/i.test(alt)) return false;
           const r = img.getBoundingClientRect?.();
-          if (!r || r.width < 18 || r.width > 64 || r.height < 18 || r.height > 64) return false;
+          if (!r || r.width < 22 || r.width > 64 || r.height < 22 || r.height > 64) return false;
           const leftGap = r.left - logRect.left;
           const rightGap = logRect.right - r.right;
           return leftGap >= -8 && leftGap <= 96 && leftGap < rightGap;
@@ -1423,7 +1448,7 @@
       }
     }
 
-    if (finalBubbles.length > 0 && !isPhotoMessage && !isVideoMessage && direction_evidence !== 'label_name' && direction_evidence !== 'avatar') {
+    if (finalBubbles.length > 0 && !isPhotoMessage && !isVideoMessage && direction_evidence !== 'label_name') {
       const mainEl = messageRow.closest?.('div[role="main"]')
         || document.querySelector('div[role="main"]');
       const logEl = messageRow.closest?.('[role="log"], [role="grid"]')
@@ -1461,7 +1486,10 @@
       || messageRow?.querySelector?.('[data-message-id]')
       || null;
     const ownArticleLabel = bubbleArticleEl?.getAttribute?.('aria-label') || '';
-    const ownSenderMatch = ownArticleLabel.match(/^Lúc\s+.*,\s*([^:]+?):\s+(.+)$/);
+    if (!effectiveLabel && ownArticleLabel) effectiveLabel = ownArticleLabel;
+    const rowNativeIdForTs = nativeIdEl?.getAttribute('data-message-id') || nativeIdEl?.getAttribute('data-id') || nativeIdEl?.getAttribute('id') || messageRow.getAttribute?.('data-message-id') || messageRow.getAttribute?.('data-id') || null;
+    const rowMidTs = extractMidTimestampMs(rowNativeIdForTs);
+    const ownSenderMatch = ownArticleLabel.match(/^Lúc\s+[^,]+(?:,\s*\d{4})?,\s*([^:]+?)(?::\s*([\s\S]*))?$/i);
     if (ownSenderMatch && !/^(?:Bạn|You)$/i.test(ownSenderMatch[1].trim())) {
       is_outgoing = false;
       sender_name = ownSenderMatch[1].trim();
@@ -1473,6 +1501,25 @@
     // (labelSenderName). Override hình ảnh phía trên đổi sender_name thành tên
     // nhóm cho tin trái - không được lan vào member_name, vì client dùng
     // member_name để hiện tên + avatar riêng từng người trong nhóm.
+    if (!is_outgoing && !labelSenderName) {
+      const outerArt = bubbleArticleEl || messageRow;
+      for (const sib of outerArt.querySelectorAll?.('[data-message-id][aria-label], [aria-label^="Lúc "], [aria-label*="Tin nhắn do"]') || []) {
+        const sLbl = String(sib.getAttribute('aria-label') || '');
+        const sMatch = sLbl.match(/^Lúc\s+[^,]+(?:,\s*\d{4})?,\s*([^:]+?)(?::|$)/i) || sLbl.match(/Tin nhắn do ([^]+?) gửi lúc/i);
+        if (sMatch && !/^(?:Bạn|You)$/i.test(sMatch[1].trim())) {
+          labelSenderName = sMatch[1].trim();
+          sender_name = labelSenderName;
+          break;
+        }
+      }
+      if (!labelSenderName) {
+        const h3Text = String(outerArt.querySelector?.('h3')?.textContent || '').trim();
+        if (h3Text && h3Text.length <= 60 && !/^(?:Bạn|You)$/i.test(h3Text) && !/đã trả lời|replied to/i.test(h3Text)) {
+          labelSenderName = h3Text;
+          sender_name = h3Text;
+        }
+      }
+    }
     const memberName = (!is_outgoing && labelSenderName) ? labelSenderName : '';
     const memberAvatarUrl = memberName ? extractRowSenderAvatar(messageRow, memberName) : '';
     const filter = globalThis.FbCrmTextFilter;
@@ -1482,7 +1529,7 @@
     // Text trong khối có tiền tố "Tin nhắn gốc:" — tách riêng để server lưu
     // reply_to_text, UI render quote như Messenger thay vì để text gốc chảy
     // thành tin ảo trùng (reproduce 2026-10-15 thread Hai Anh).
-    let replyQuoteText = '';
+    let replyQuoteText = readMessageFiberAttribute(bubbleArticleEl, 'reply');
     const quoteContainerEls = bubbleArticleEl?.querySelectorAll?.('[aria-label]') || [];
     for (const quoteEl of quoteContainerEls) {
       const quoteAria = String(quoteEl.getAttribute('aria-label') || '');
@@ -1503,7 +1550,15 @@
     // beside its SVG. That fragment is timestamp chrome, not message text.
     const hasOnlyClockFragments = finalBubbles.length > 0 && finalBubbles.every((bubble) => {
       const bubbleText = cleanBubbleText(bubble.textContent);
-      return !bubbleText || isClockMinuteFragment(bubbleText, effectiveLabel);
+      if (bubble.closest('h3')) return true;
+      if (!bubbleText) return true;
+      if (/^(?:Tôi|Bạn|You)$/i.test(bubbleText.trim())) return true;
+      const lower = bubbleText.replace(/\s+/g, ' ').trim().toLowerCase();
+      if (labelSenderName && lower === labelSenderName.replace(/\s+/g, ' ').trim().toLowerCase()) return true;
+      if (sender_name && lower === sender_name.replace(/\s+/g, ' ').trim().toLowerCase()) return true;
+      if (contactNameStr && lower === contactNameStr.replace(/\s+/g, ' ').trim().toLowerCase()) return true;
+      if (rowEmojiContent && /^\d{1,2}(?:\s*(?:sáng|chiều|tối|am|pm|sa|ch))?$/i.test(bubbleText.trim())) return true;
+      return isClockMinuteFragment(bubbleText, effectiveLabel || ownArticleLabel, rowMidTs);
     });
     // Some Messenger builds expose no semantic title for a received Like, but
     // the message row still contains its SVG and a dir=auto timestamp minute.
@@ -1554,11 +1609,16 @@
       }
         const cleaned = cleanBubbleText(bubble.textContent);
         if (!cleaned || cleaned.length > 1000) continue;
-        if (isClockMinuteFragment(cleaned, effectiveLabel)) continue;
+        if (isClockMinuteFragment(cleaned, effectiveLabel || ownArticleLabel, rowMidTs)) continue;
         if (MEDIA_PLACEHOLDER_RE.test(cleaned)) continue;
         if (filter?.isSystemOrMetadataText && filter.isSystemOrMetadataText(cleaned)) continue;
         if (!is_outgoing && labelSenderName
           && cleaned.replace(/\s+/g, ' ').trim().toLowerCase() === labelSenderName.replace(/\s+/g, ' ').trim().toLowerCase()) continue;
+        if (bubble.closest('h3') || bubble.closest('a[href]')) continue;
+        if (/^(?:Tôi|Bạn|You)$/i.test(cleaned.trim())) continue;
+        if (contactNameStr && cleaned.replace(/\s+/g, ' ').trim().toLowerCase() === contactNameStr.replace(/\s+/g, ' ').trim().toLowerCase()) continue;
+        if (sender_name && cleaned.replace(/\s+/g, ' ').trim().toLowerCase() === sender_name.replace(/\s+/g, ' ').trim().toLowerCase()) continue;
+        if (labelSenderName && cleaned.replace(/\s+/g, ' ').trim().toLowerCase() === labelSenderName.replace(/\s+/g, ' ').trim().toLowerCase()) continue;
         caption = cleaned;
         break;
       }
@@ -1640,11 +1700,16 @@
       }
       const textContent = cleanBubbleText(bubble.textContent);
       // Keep icon ownership scoped to this exact bubble.
-      const emojiContent = extractBubbleEmoji(bubble);
-      const cleanText = emojiContent && (!textContent || isClockMinuteFragment(textContent, effectiveLabel))
+      const isMinFrag = isClockMinuteFragment(textContent, effectiveLabel || ownArticleLabel, rowMidTs);
+      const emojiContent = extractBubbleEmoji(bubble) || (isMinFrag ? rowEmojiContent : '');
+      let cleanText = emojiContent && (!textContent || isMinFrag)
         ? emojiContent
         : textContent;
 
+      if (!emojiContent && isClockMinuteFragment(cleanText, effectiveLabel || ownArticleLabel, rowMidTs)) {
+        bubble_idx++;
+        continue;
+      }
       if (!cleanText || cleanText.length < 1 || cleanText.length > 1000) {
         bubble_idx++;
         continue;
@@ -1689,6 +1754,28 @@
         continue;
       }
 
+      const bNatElForCheck = bubble.closest?.('[data-message-id], [data-id], [id^="mid."]') || nativeIdEl;
+      const bNatIdForCheck = bNatElForCheck?.getAttribute?.('data-message-id') || bNatElForCheck?.getAttribute?.('data-id') || bNatElForCheck?.getAttribute?.('id') || messageRow.getAttribute?.('data-message-id') || messageRow.getAttribute?.('data-id') || null;
+      const fiberTextVal = cleanBubbleText(readMessageFiberAttribute(bNatElForCheck, 'text'));
+      const hasFiberContent = fiberTextVal && fiberTextVal.length <= 1000 && !filter?.isSystemOrMetadataText?.(fiberTextVal);
+      if (hasFiberContent) {
+        cleanText = fiberTextVal;
+      }
+      if (/^(?:Gọi lại|Call again|Call back)$/i.test(cleanText.trim()) && bubble.closest?.('[role="button"], button, a')) {
+        continue;
+      }
+      if (bNatIdForCheck && hasFiberContent) {
+        const existingIdx = results.findIndex((r) => r.native_id === bNatIdForCheck);
+        if (existingIdx >= 0) {
+          const prevText = String(results[existingIdx].content || '');
+          const prevHasUrl = /(?:https?:\/\/|drive\.google\.com|docs\.google\.com)/i.test(prevText);
+          const curHasUrl = /(?:https?:\/\/|drive\.google\.com|docs\.google\.com)/i.test(cleanText);
+          if ((curHasUrl && !prevHasUrl) || (!prevHasUrl && cleanText.length > prevText.length)) {
+            results[existingIdx].content = cleanText;
+          }
+          continue;
+        }
+      }
       results.push({
         sender_name: sender_name || (is_outgoing ? 'Bạn' : ''),
         member_name: memberName,
@@ -1705,7 +1792,7 @@
           const map = finalBubbles._crmPerNativeMap || (finalBubbles._crmPerNativeMap = new Map());
           const idx = map.get(bNatId) || 0;
           map.set(bNatId, idx + 1);
-          return idx;
+          return hasFiberContent ? 0 : idx;
         })(),
         reply_quote_text: replyQuoteText || null
       });
@@ -1797,9 +1884,9 @@
       const rect = img.getBoundingClientRect?.();
       const width = Number(rect?.width || img.width || 0);
       const height = Number(rect?.height || img.height || 0);
-      if (!(width > 0 && height > 0 && width <= 80 && height <= 80)) continue;
+      if (!(width >= 20 && height >= 20 && width <= 68 && height <= 68)) continue;
       const label = (String(img.getAttribute?.('alt') || '') + ' ' + String(img.getAttribute?.('aria-label') || '')).toLowerCase();
-      if (/open photo|view photo|mở ảnh|xem ảnh|video/.test(label)) continue;
+      if (/open photo|view photo|mở ảnh|xem ảnh|video|đã xem|seen by/.test(label)) continue;
       if (nameLower && label.includes(nameLower)) return src;
       if (!fallback) fallback = src;
     }

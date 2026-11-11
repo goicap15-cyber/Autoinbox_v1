@@ -44,3 +44,29 @@ test('threads without any message row sink below threads with real messages', ()
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('server and client agree on pinned, stored, manual unread and empty preview ordering', async () => {
+  const { sortThreadsByActivity } = await import('../../src/client/utils/threadActivity.js');
+  const db = getTestDatabase(':memory:');
+  try {
+    const now = Date.now();
+    db.prepare('INSERT INTO accounts (id, name, profile_dir) VALUES (?, ?, ?)').run('parity', 'Parity', '/tmp/parity');
+    const insertThread = db.prepare(`INSERT INTO threads
+      (id, account_id, last_activity, last_message, is_unread, unread_manual, pinned, pinned_at)
+      VALUES (?, 'parity', ?, ?, ?, ?, ?, ?)`);
+    insertThread.run('pinned', new Date(now - 9000).toISOString(), '', 0, 0, 1, new Date(now).toISOString());
+    insertThread.run('stored-manual', new Date(now - 86400000).toISOString(), 'Old', 0, 1, 0, null);
+    insertThread.run('stored-recent', new Date(now - 1000).toISOString(), 'Recent', 0, 0, 0, null);
+    insertThread.run('empty-unread', new Date(now - 5000).toISOString(), 'Sidebar preview', 1, 1, 0, null);
+    insertThread.run('empty-newer', new Date(now).toISOString(), '', 0, 0, 0, null);
+    const insertMessage = db.prepare("INSERT INTO messages (thread_id, fb_message_id, sender_id, content, timestamp_ms) VALUES (?, ?, 'fixture-sender', ?, ?)");
+    insertMessage.run('stored-manual', 'mid-manual', 'Old', now - 86400000);
+    insertMessage.run('stored-recent', 'mid-recent', 'Recent', now - 1000);
+    const rows = new AssignmentManager(db).getThreadsByFilter('admin', 'ADMIN');
+    const expected = ['pinned', 'stored-manual', 'stored-recent', 'empty-newer', 'empty-unread'];
+    assert.deepEqual(rows.map((row) => row.id), expected);
+    assert.deepEqual(sortThreadsByActivity([...rows].reverse()).map((row) => row.id), expected);
+  } finally {
+    db.close();
+  }
+});

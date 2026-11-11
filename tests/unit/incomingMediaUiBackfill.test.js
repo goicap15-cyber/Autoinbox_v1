@@ -49,7 +49,7 @@ test('realtime media uses row-scoped sources and every message carries DOM posit
   assert.doesNotMatch(content, /recentPlayableUrl/);
   assert.doesNotMatch(background, /recentPlayableUrl/);
   assert.match(content, /dom_position_confirmed: Boolean\(domPosition\)/);
-  assert.match(content, /if \(isClockMinuteFragment\(cleaned, effectiveLabel\)\) continue/);
+  assert.match(content, /if \(isClockMinuteFragment\(cleaned, effectiveLabel(?:\s*\|\|\s*ownArticleLabel)?(?:,\s*rowMidTs)?\)\) continue/);
 });
 
 test('backend persists realtime messages in their confirmed DOM slot', () => {
@@ -65,6 +65,6 @@ test('history sync repairs stale DOM order and drops clock minute fragments', ()
   const background = fs.readFileSync('src/extension/background.js', 'utf8');
   const app = fs.readFileSync('src/client/App.jsx', 'utf8');
   assert.match(server, /reconcileObservedDomSequence\(thread_id, sequencedMessages, db\)/);
-  assert.match(background, /isClockMinuteFragment\(cleaned, currentLabel \|\| timestampLabel\)/);
+  assert.match(background, /isClockMinuteFragment\(cleaned, currentLabel \|\| timestampLabel(?:\s*\|\|\s*ownArticleLabel)?(?:,\s*rowMidTs)?\)/);
   assert.match(app, /sequence_order: authoritative \? m\.sequence_order/);
 });

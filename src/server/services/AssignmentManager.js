@@ -118,7 +118,7 @@ class AssignmentManager {
     // 2026-10-11: 12 thread bị bump trong 11 giây, gap tới 496 giờ; 2026-11-09:
     // 745/6088 thread 0 tin, 8 thread share 1 mốc bump hàng loạt).
     const sortStartOfTodayMs = new Date().setHours(0, 0, 0, 0);
-    query += ` ORDER BY CASE WHEN COALESCE(t.pinned, 0) = 1 THEN 0 ELSE 1 END ASC, CASE WHEN COALESCE(t.pinned, 0) = 1 THEN COALESCE(t.pinned_at, '9999') ELSE '' END DESC, CASE WHEN COALESCE(t.pinned, 0) = 1 THEN 0 WHEN COALESCE(lm.max_ts, 0) > 0 THEN 0 ELSE 1 END ASC, CASE WHEN COALESCE(t.pinned, 0) = 1 THEN 0 WHEN COALESCE(t.is_unread, 0) = 1 AND (COALESCE(t.unread_manual, 0) = 1 OR COALESCE(NULLIF(lm.max_ts, 0), CAST(strftime('%s', t.last_activity) AS INTEGER) * 1000) >= ${sortStartOfTodayMs}) THEN 0 ELSE 1 END ASC, CASE WHEN COALESCE(t.pinned, 0) = 1 THEN 0 ELSE COALESCE(NULLIF(lm.max_ts, 0), CAST(strftime('%s', t.last_activity) AS INTEGER) * 1000) END DESC, t.id DESC`;
+    query += ` ORDER BY CASE WHEN COALESCE(t.pinned, 0) = 1 THEN 0 ELSE 1 END ASC, CASE WHEN COALESCE(t.pinned, 0) = 1 THEN COALESCE(t.pinned_at, '9999') ELSE '' END DESC, CASE WHEN COALESCE(t.pinned, 0) = 1 THEN 0 WHEN COALESCE(lm.max_ts, 0) > 0 THEN 0 ELSE 1 END ASC, CASE WHEN COALESCE(t.pinned, 0) = 1 THEN 0 WHEN COALESCE(lm.max_ts, 0) > 0 AND (COALESCE(t.unread_manual, 0) = 1 OR (COALESCE(t.is_unread, 0) = 1 AND lm.max_ts >= ${sortStartOfTodayMs})) THEN 0 ELSE 1 END ASC, CASE WHEN COALESCE(t.pinned, 0) = 1 THEN 0 ELSE COALESCE(NULLIF(lm.max_ts, 0), CAST(strftime('%s', t.last_activity) AS INTEGER) * 1000) END DESC, t.id DESC`;
     const rows = this.db.prepare(query).all(...params);
     ConversationRepository.attachRealActivity(rows, this.db);
 
