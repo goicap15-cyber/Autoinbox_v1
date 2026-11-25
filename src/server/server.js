@@ -224,7 +224,7 @@ app.get('/google-auth-external', (req, res) => {
     <head>
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <title>Xác thực Google - AdsupCRM</title>
+      <title>Xác thực Google - EasyChat</title>
       <script src="https://accounts.google.com/gsi/client" async defer onload="initGoogle()"></script>
       <style>
         body { font-family: system-ui, -apple-system, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; margin: 0; background: #f8fafc; color: #0f172a; }
@@ -238,7 +238,7 @@ app.get('/google-auth-external', (req, res) => {
     </head>
     <body>
       <div class="card">
-        <h2>AdsupCRM</h2>
+        <h2>EasyChat</h2>
         <p>Vui lòng chọn tài khoản Google để tiếp tục sử dụng ứng dụng Desktop.</p>
         <div class="btn-container">
           <div id="googleBtn"></div>
@@ -515,6 +515,52 @@ app.post('/api/payment/sepay-webhook', async (req, res) => {
   }
 });
 
+// Proxy / Forward Đăng ký Device Token cho Mobile sang Central License Server (Port 5055)
+app.post('/api/cloud/devices/register-token', async (req, res) => {
+  try {
+    const user = authService.getRequestUser(req);
+    const { token, platform } = req.body || {};
+    if (!token) return res.status(400).json({ success: false, message: 'Thiếu token thiết bị' });
+
+    const centralRes = await fetch(`${LICENSE_SERVER_BASE_URL}/api/cloud/devices/register-token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        token,
+        platform: platform || 'android',
+        userId: user ? user.id : null
+      })
+    });
+    const json = await centralRes.json().catch(() => ({}));
+    return res.status(centralRes.status).json(json);
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Proxy / Forward Bắn thông báo test cho Mobile sang Central License Server (Port 5055)
+app.post('/api/cloud/notifications/test', async (req, res) => {
+  try {
+    const user = authService.getRequestUser(req);
+    const { token, title, body } = req.body || {};
+
+    const centralRes = await fetch(`${LICENSE_SERVER_BASE_URL}/api/cloud/notifications/test`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        token,
+        title,
+        body,
+        userId: user ? user.id : null
+      })
+    });
+    const json = await centralRes.json().catch(() => ({}));
+    return res.status(centralRes.status).json(json);
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // Áp dụng Middleware Bảo Vệ Khóa Backend cho tất cả các API CRM
 app.use('/api', licenseChecker.middleware());
 
@@ -541,8 +587,34 @@ app.use((req, res, next) => {
 app.use(express.static(clientDistPath, {
   setHeaders: staticCacheHeaders
 }));
+// /data/* (media khách + file xuất) bắt buộc phiên đăng nhập — hàng rào điều kiện
+// trước khi phơi 5050 qua tunnel public (m.easychat.vn). UI desktop/mobile cùng
+// origin nên cookie session (SameSite=Strict) vẫn tự gắn vào request ảnh/file.
+app.use('/data', authService.middleware());
 app.use('/data/media', express.static(path.join(APP_DATA_ROOT, 'media')));
 app.use('/data/exports', express.static(path.join(APP_DATA_ROOT, 'exports')));
+
+// Mobile PWA (mobile/): build bằng `npm run build:mobile`, phục vụ tại /m.
+// Cùng origin với /api nên cookie session (SameSite=Strict) và socket.io
+// dùng nguyên flow desktop, không cần CORS. Đăng ký TRƯỚC catch-all '*' ở
+// cuối file để /m không bị trả về index.html của desktop UI.
+const mobileDistPath = path.join(__dirname, '../../mobile/web/dist');
+const mobileIndexPath = path.join(mobileDistPath, 'index.html');
+if (fs.existsSync(mobileIndexPath)) {
+  app.use('/m', express.static(mobileDistPath, {
+    setHeaders: (res, filePath) => {
+      if (filePath.endsWith('index.html') || filePath.endsWith('.webmanifest') || filePath.endsWith('sw.js')) {
+        res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+      } else if (filePath.includes(`${path.sep}assets${path.sep}`) && /\.(js|css)$/.test(filePath)) {
+        // Vite đặt hash nội dung vào tên file trong assets/ -> được phép cache vĩnh viễn
+        res.set('Cache-Control', 'public, max-age=31536000, immutable');
+      }
+    }
+  }));
+  app.get('/m/*', (req, res) => {
+    res.sendFile(mobileIndexPath);
+  });
+}
 
 const server = http.createServer(app);
 const io = new SocketIOServer(server, { cors: { origin: true, credentials: true } });
@@ -4611,7 +4683,8 @@ wss.on('connection', (ws, req) => {
                 phone_capture: phoneView.phone_capture,
                 phone_candidates: phoneView.phone_candidates
               });
-              io.emit('CONTACT_UPDATED', { thread_id: capturedThreadId });
+              const immediateContactPatch = GlobalPhoneAutomationService.getContactStatusPatch(capturedThreadId, db);
+              io.emit('CONTACT_UPDATED', { thread_id: capturedThreadId, ...(immediateContactPatch || {}) });
 
               // Campaign phone-capture policy (spec 035) - runs after the
               // capture is durably saved and broadcast, per the contract
@@ -5379,6 +5452,10 @@ wss.on('connection', (ws, req) => {
                         messageTimestampMs: previewTimestamp
                       }, { database: db });
                       if (createdCaptures.length > 0) {
+                        const globalPhoneAutomation = GlobalPhoneAutomationService.applyCaptures(capturedThreadId, createdCaptures, db);
+                        if (globalPhoneAutomation.applied) {
+                          console.log(`[PhoneCapture] Preview global automation applied status ${globalPhoneAutomation.settings.status_id} for ${capturedThreadId}`);
+                        }
                         const phoneView = PhoneCaptureService.getContactPhoneView(capturedThreadId, db);
                         io.emit('PHONE_CAPTURED', {
                           thread_id: capturedThreadId,
@@ -5389,6 +5466,8 @@ wss.on('connection', (ws, req) => {
                           phone_capture: phoneView.phone_capture,
                           phone_candidates: phoneView.phone_candidates
                         });
+                        const previewContactPatch = GlobalPhoneAutomationService.getContactStatusPatch(capturedThreadId, db);
+                        io.emit('CONTACT_UPDATED', { thread_id: capturedThreadId, ...(previewContactPatch || {}) });
                       }
                       const campaignResponse = CampaignResponseStatsService.recordIncomingResponse({
                         messageId: previewRow.id,
@@ -5809,7 +5888,6 @@ wss.on('connection', (ws, req) => {
                 accountId: account_id,
                 observedAtMs
               }, db);
-              if (!campaignResponse) continue;
               const { threadId: capturedThreadId, createdCaptures } = PhoneCaptureService.processIncomingMessage({
                 threadId: thread_id,
                 accountId: account_id,
@@ -5818,6 +5896,10 @@ wss.on('connection', (ws, req) => {
                 messageTimestampMs: observedAtMs
               }, { database: db });
               if (createdCaptures.length > 0) {
+                const globalPhoneAutomation = GlobalPhoneAutomationService.applyCaptures(capturedThreadId, createdCaptures, db);
+                if (globalPhoneAutomation.applied) {
+                  console.log(`[PhoneCapture] History sync global automation applied status ${globalPhoneAutomation.settings.status_id} for ${capturedThreadId}`);
+                }
                 const phoneView = PhoneCaptureService.getContactPhoneView(capturedThreadId, db);
                 io.emit('PHONE_CAPTURED', {
                   thread_id: capturedThreadId,
@@ -5828,13 +5910,17 @@ wss.on('connection', (ws, req) => {
                   phone_capture: phoneView.phone_capture,
                   phone_candidates: phoneView.phone_candidates
                 });
+                const historyContactPatch = GlobalPhoneAutomationService.getContactStatusPatch(capturedThreadId, db);
+                io.emit('CONTACT_UPDATED', { thread_id: capturedThreadId, ...(historyContactPatch || {}) });
               }
-              io.emit('CAMPAIGN_RESPONSE_UPDATED', {
-                ...campaignResponse,
-                thread_id,
-                phone_captured: createdCaptures.length > 0,
-                recovered_from_history: true
-              });
+              if (campaignResponse) {
+                io.emit('CAMPAIGN_RESPONSE_UPDATED', {
+                  ...campaignResponse,
+                  thread_id,
+                  phone_captured: createdCaptures.length > 0,
+                  recovered_from_history: true
+                });
+              }
             }
             // Tin khách VỪA nhắn (trong 10 phút) mà chỉ đến được qua sync lịch
             // sử - kênh realtime lỡ mất vì tab Facebook đang đậu đúng thread
@@ -7182,13 +7268,9 @@ io.on('connection', (socket) => {
         return;
       }
       if (isRichMessage) {
-        if (isLoopbackAddress(socket.handshake?.address) === false) {
-          throw new RichMessageService.Error(
-            'LOCAL_CRM_REQUIRED',
-            'Rich-message chỉ được phép từ CRM chạy trên máy này.',
-            403
-          );
-        }
+        // Chốt 2026-11-18 (D4 phương án A): cho phép rich-message cá nhân từ mobile/PWA —
+        // đường gửi cuối vẫn là extension trên máy trực; capability check trong submit
+        // sẽ chặn với disabled_reason khi extension chưa kết nối.
         const forbiddenRoutingFields = ['account_id', 'source_id', 'source_type', 'page_id'];
         if (forbiddenRoutingFields.some((field) => Object.prototype.hasOwnProperty.call(payload, field))) {
           throw new RichMessageService.Error(
@@ -7255,13 +7337,7 @@ io.on('connection', (socket) => {
   socket.on('RETRY_MESSAGE', (payload = {}) => {
     try {
       if (!enterpriseAccess.canAccessThread(socket.user, payload.thread_id)) throw Object.assign(new Error('Tài khoản Facebook chưa được Admin cấp cho bạn.'), { code: 'ACCOUNT_NOT_ASSIGNED' });
-      if (isLoopbackAddress(socket.handshake?.address) === false) {
-        throw new RichMessageService.Error(
-          'LOCAL_CRM_REQUIRED',
-          'Rich-message chỉ được phép từ CRM chạy trên máy này.',
-          403
-        );
-      }
+      // D4 phương án A: retry rich-message cho phép từ mobile/PWA (capability vẫn check trong retry).
       const accepted = RichMessageService.retry({
         threadId: payload.thread_id,
         messageId: payload.message_id,
@@ -8447,10 +8523,48 @@ app.post('/api/comment-leads/enqueue', (req, res) => {
     const result = CommentLeadsService.enqueue({
       postUrl: req.body?.post_url,
       accountId,
-      content: String(req.body?.content || '').trim() || CommentLeadsService.DEFAULT_MESSAGE_TEMPLATE
+      content: String(req.body?.content || '').trim() || CommentLeadsService.DEFAULT_MESSAGE_TEMPLATE,
+      leadIds: Array.isArray(req.body?.lead_ids) ? req.body.lead_ids : null
     });
     if (result.queued > 0) io.emit('THREAD_LIST_UPDATED', {});
     res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ success: false, error: err.message });
+  }
+});
+
+app.delete('/api/comment-leads/leads/:id', (req, res) => {
+  try {
+    res.json({ success: true, ...CommentLeadsService.deleteLead(req.params?.id) });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ success: false, error: err.message });
+  }
+});
+
+app.delete('/api/comment-leads/posts', (req, res) => {
+  try {
+    res.json({ success: true, ...CommentLeadsService.deletePost(req.query?.url) });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/comment-leads/export', (req, res) => {
+  try {
+    const rows = CommentLeadsService.listLeadsForExport(req.query?.url);
+    const headers = ['post_url', 'author_uid', 'author_name', 'author_profile_url', 'status', 'message_content', 'error', 'created_at', 'queued_at', 'sent_at', 'replied_at'];
+    const escapeCsv = (value) => {
+      const s = value == null ? '' : String(value);
+      return /[",;\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    };
+    const lines = [headers.join(',')];
+    for (const row of rows) {
+      lines.push(headers.map((h) => escapeCsv(row[h])).join(','));
+    }
+    // BOM để Excel mở tiếng Việt đúng UTF-8.
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="khach-binh-luan.csv"');
+    res.send('\uFEFF' + lines.join('\r\n'));
   } catch (err) {
     res.status(err.statusCode || 500).json({ success: false, error: err.message });
   }
@@ -8527,8 +8641,15 @@ app.get('/api/threads/waiting-count', (req, res) => {
 });
 
 app.get('/api/threads', (req, res) => {
-  const { tab = 'ALL' } = req.query;
-  const threads = assignmentManager.getThreadsByFilter(req.user.id, req.user.role, tab, 'all', req.user.company_id, req.user.company_role, req.user.username);
+  const { tab = 'ALL', source = 'all', limit, offset } = req.query;
+  const threads = assignmentManager.getThreadsByFilter(req.user.id, req.user.role, tab, source, req.user.company_id, req.user.company_role, req.user.username);
+  // Mobile PWA phân trang: limit/offset cắt trên mảng đã sort của server.
+  // Không truyền limit → trả mảng đầy đủ như cũ (desktop không bị vỡ).
+  const lim = Math.min(500, Math.max(0, parseInt(limit, 10) || 0));
+  if (lim) {
+    const off = Math.max(0, parseInt(offset, 10) || 0);
+    return res.json({ threads: threads.slice(off, off + lim), total: threads.length, hasMore: off + lim < threads.length });
+  }
   res.json(threads);
 });
 
@@ -8693,8 +8814,9 @@ app.post('/api/threads/:id/resync', (req, res) => {
 
 // Contacts / Leads
 // CRM one-to-one rich-message capabilities and thread-bound staging.
-// This server has no user session layer yet, so new file operations fail
-// closed outside loopback and content URLs additionally require a short-lived HMAC.
+// Capabilities endpoint stays loopback-only (desktop app). Upload/discard/content
+// accept a logged-in session (PWA mobile same-origin) with canAccessThread;
+// content URLs additionally accept a short-lived HMAC token.
 app.get(
   '/api/threads/:threadId/rich-message-capabilities',
   requireLocalCrmRequest,
@@ -8713,7 +8835,6 @@ app.get(
 
 app.post(
   '/api/threads/:threadId/outbound-attachments',
-  requireLocalCrmRequest,
   express.raw({ type: 'multipart/form-data', limit: '105mb' }),
   (req, res) => {
     try {
@@ -8752,7 +8873,6 @@ app.post(
 
 app.delete(
   '/api/threads/:threadId/outbound-attachments/:attachmentId',
-  requireLocalCrmRequest,
   (req, res) => {
     try {
       if (!enterpriseAccess.canAccessThread(req.user, req.params.threadId)) return res.status(404).json({ error: 'Không tìm thấy hội thoại.' });
@@ -8798,7 +8918,6 @@ app.get('/api/campaign-attachments/:filename', requireLocalCrmRequest, (req, res
 
 app.get(
   '/api/outbound-attachments/:attachmentId/content',
-  requireLocalCrmRequest,
   (req, res) => {
     try {
       if (verifyAttachmentContentToken(
@@ -8806,10 +8925,15 @@ app.get(
         req.query.expires,
         req.query.token
       ) === false) {
-        return res.status(403).json({
-          code: 'ATTACHMENT_TOKEN_INVALID',
-          error: 'Liên kết file không hợp lệ hoặc đã hết hạn.'
-        });
+        // Không có token HMAC hợp lệ: chấp nhận session đăng nhập có quyền hội thoại chứa file (PWA mobile).
+        const att = db.prepare('SELECT thread_id FROM outbound_attachments WHERE id = ?')
+          .get(req.params.attachmentId);
+        if (!req.user || !att || !enterpriseAccess.canAccessThread(req.user, att.thread_id)) {
+          return res.status(403).json({
+            code: 'ATTACHMENT_TOKEN_INVALID',
+            error: 'Liên kết file không hợp lệ hoặc đã hết hạn.'
+          });
+        }
       }
       const attachment = OutboundAttachmentService.resolveContent(
         req.params.attachmentId,

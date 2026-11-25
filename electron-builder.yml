@@ -1,6 +1,6 @@
 appId: com.adsup.autochatbot
-productName: AdsupCRM
-copyright: Copyright © 2024 Adsup
+productName: EasyChat
+copyright: Copyright © 2024 EasyChat
 
 # ─── Directories ───────────────────────────────────────────────────────
 directories:
@@ -17,6 +17,7 @@ files:
   - dist/server/**/*
   - dist/client/**/*
   - dist/extension/**/*
+  - mobile/web/dist/**/*
   - chrome-bundling/resolveChromePath.js
   - .env
   - src/electron.js
@@ -41,7 +42,7 @@ extraResources:
 
 # ─── Windows NSIS Installer ─────────────────────────────────────────────
 win:
-  artifactName: "AdsupCRM-Setup-${version}.${ext}"
+  artifactName: "EasyChat-Setup-${version}.${ext}"
   target:
     - target: nsis
       arch: [x64]
@@ -60,7 +61,7 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: AdsupCRM
+  shortcutName: EasyChat
 
 # ─── Linux AppImage (dev testing) ──────────────────────────────────────
 linux:

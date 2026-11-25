@@ -13,7 +13,7 @@ import SearchOverlay from './components/SearchOverlay.jsx';
 import AccountManagerModal from './components/AccountManagerModal.jsx';
 import AutoReplyModal from './components/AutoReplyModal.jsx';
 import CampaignCreateModal from './components/CampaignCreateModal.jsx';
-import CommentLeadsModal from './components/CommentLeadsModal.jsx';
+import CommentLeadsView from './components/CommentLeadsView.jsx';
 import CampaignDetail from './components/CampaignDetail.jsx';
 import AiConfigModal from './components/AiConfigModal.jsx';
 import PhoneAutomationSettingsModal from './components/PhoneAutomationSettingsModal.jsx';
@@ -2292,7 +2292,8 @@ export default function App() {
     ? (richCapabilities?.disabled_reason || 'Page chưa sẵn sàng gửi tin (chưa có Page Access Token). Hãy mở Quản lý → Fanpage → bấm "Lấy token".')
     : 'Tài khoản Facebook chưa được kết nối. Vui lòng vào Quản lý và bấm Kết nối Facebook.';
 
-  const gridClass = `${leadPanelCollapsed ? 'app-grid-collapsed' : 'app-grid'}${activeView === 'employees' ? ' employee-view' : ''}`;
+  const pageViewClass = activeView === 'employees' ? ' employee-view' : activeView === 'commentLeads' ? ' comment-leads-view' : '';
+  const gridClass = `${leadPanelCollapsed ? 'app-grid-collapsed' : 'app-grid'}${pageViewClass}`;
 
   const handleStartCall = useCallback((callType = 'audio') => {
     if (!activeThreadId || !selectedThread) return;
@@ -2408,6 +2409,13 @@ export default function App() {
       />
 
       {activeView === 'employees' && <EmployeeManagementModal />}
+      {activeView === 'commentLeads' && (
+        <CommentLeadsView
+          socket={socket}
+          accounts={accounts}
+          onOpenThread={(tid) => { setActiveThreadId(tid); setActiveView('chat'); }}
+        />
+      )}
 
       {/* Column 2: Conversation List */}
       <ConversationSidebar
@@ -2434,7 +2442,7 @@ export default function App() {
         onStartCampaignSelection={startCampaignSelection}
         onCancelCampaignSelection={cancelCampaignSelection}
         onCreateCampaign={openCampaignModal}
-        onOpenCommentLeads={() => setActiveModal('commentLeads')}
+        onOpenCommentLeads={() => { setActiveModal(null); setActiveView('commentLeads'); }}
         onBulkHistorySync={handleBulkHistorySync}
         onToggleUnread={handleToggleThreadUnread}
         onTogglePin={handleToggleThreadPinned}
@@ -2537,14 +2545,6 @@ export default function App() {
         setAccountSyncing({ accountId: String(accountId), tabCount: null });
       }} />}
       {activeModal === 'autoReply' && <AutoReplyModal onClose={() => setActiveModal(null)} />}
-      {activeModal === 'commentLeads' && (
-        <CommentLeadsModal
-          socket={socket}
-          accounts={accounts}
-          onClose={() => setActiveModal(null)}
-          onSelectThread={(tid) => { setActiveThreadId(tid); setActiveModal(null); }}
-        />
-      )}
       {activeModal === 'campaigns' && (
         <CampaignCreateModal
           selectedThreads={selectedCampaignThreads}

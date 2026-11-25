@@ -70,3 +70,42 @@ CREATE TABLE IF NOT EXISTS client_users (
     ,company_role TEXT NOT NULL DEFAULT 'ADMIN' CHECK(company_role IN ('ADMIN','EMPLOYEE'))
 );
 CREATE INDEX IF NOT EXISTS idx_client_users_status ON client_users(status);
+
+-- BẢNG LƯU TRỮ PAGE TOKENS TRÊN CLOUD (24/7 GỬI/NHẬN TIN QUA GRAPH API)
+CREATE TABLE IF NOT EXISTS cloud_page_tokens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    page_id TEXT NOT NULL UNIQUE,
+    page_name TEXT,
+    access_token TEXT NOT NULL,
+    company_admin_id INTEGER REFERENCES client_users(id) ON DELETE SET NULL,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_cloud_pages_page ON cloud_page_tokens(page_id);
+
+-- BẢNG HOT CACHE TIN NHẮN CLOUD ĐỒNG BỘ 24/7 CHO MOBILE & PC
+CREATE TABLE IF NOT EXISTS cloud_messages_cache (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    fb_message_id TEXT NOT NULL UNIQUE,
+    page_id TEXT NOT NULL,
+    sender_id TEXT NOT NULL,
+    recipient_id TEXT NOT NULL,
+    content TEXT,
+    media_type TEXT DEFAULT 'text',
+    media_url TEXT,
+    is_outgoing INTEGER DEFAULT 0,
+    timestamp_ms INTEGER NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_cloud_msg_page ON cloud_messages_cache(page_id);
+CREATE INDEX IF NOT EXISTS idx_cloud_msg_time ON cloud_messages_cache(timestamp_ms);
+
+-- BẢNG TOKEN THIẾT BỊ DI ĐỘNG (FIREBASE PUSH NOTIFICATION)
+CREATE TABLE IF NOT EXISTS cloud_device_tokens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER REFERENCES client_users(id) ON DELETE CASCADE,
+    token TEXT NOT NULL UNIQUE,
+    platform TEXT DEFAULT 'android',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_cloud_dev_user ON cloud_device_tokens(user_id);

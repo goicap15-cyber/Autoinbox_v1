@@ -1,0 +1,42 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'vn.easychat.mobile'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'vn.easychat.mobile'
+        minSdk 24
+        targetSdk 34
+        versionCode 3
+        versionName '0.1.2'
+    }
+
+    signingConfigs {
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'easychat'
+            keyAlias 'easychat'
+            keyPassword 'easychat'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
+        release {
+            signingConfig signingConfigs.debug
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// Shell WebView thuần framework — không thêm dependency ngoài

@@ -99,6 +99,11 @@ function ConversationItem({ thread, isSelected, onSelect, accounts = [], inboxSo
     COMPLETED: { label: 'Đã chốt', className: 'bg-[var(--color-success-subtle)] text-[var(--color-success)]' }
   };
   const status = statusMap[thread.status] || statusMap.UNPROCESSED;
+  const normalizedLeadStatus = String(thread.status_name || '').trim().toLowerCase();
+  const hasProgressedLeadStatus = Boolean(normalizedLeadStatus) && !['mới', 'chưa xử lý', 'chưa đặt'].includes(normalizedLeadStatus);
+  const showWorkflowStatusBadge = thread.status === 'UNPROCESSED'
+    ? (isThreadActiveToday(thread) && !hasProgressedLeadStatus)
+    : true;
   const reminderState = getReminderDueState(thread);
   const isReminderDue = reminderState.isDue;
   const reminderAriaLabel = getReminderDueAriaLabel(thread);
@@ -208,7 +213,7 @@ function ConversationItem({ thread, isSelected, onSelect, accounts = [], inboxSo
         <p className={'text-xs truncate mb-1.5 ' + (unreadVisible ? 'text-[var(--color-text-primary)] font-semibold' : 'text-[var(--color-text-muted)]')}>{preview}</p>
         <div className="flex items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-            {(thread.status !== 'UNPROCESSED' || isThreadActiveToday(thread)) && (
+            {showWorkflowStatusBadge && (
               <span className={'text-xs px-2 py-0.5 rounded-full font-medium ' + status.className}>{status.label}</span>
             )}
             {isReminderDue && (

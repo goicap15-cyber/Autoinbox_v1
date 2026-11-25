@@ -6,6 +6,8 @@ const crypto = require('crypto');
 const licenseService = require('./services/licenseService');
 const clientUserService = require('./services/clientUserService');
 const registrationOtpService = require('./services/registrationOtpService');
+const cloudRelayService = require('./services/cloudRelayService');
+const pushNotificationService = require('./services/pushNotificationService');
 
 const app = express();
 const PORT = process.env.PORT || 5055;
@@ -399,6 +401,136 @@ app.delete('/api/admin/licenses/:licenseId', async (req, res) => {
     res.json(result);
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// =========================================================================
+// CLOUD RELAY 24/7 ENDPOINTS (Cho Mobile & Webhook độc lập khi PC tắt)
+// =========================================================================
+
+/**
+ * 10a. Xác thực Webhook với Meta (GET /api/webhook/facebook)
+ */
+app.get('/api/webhook/facebook', (req, res) => {
+  const mode = req.query['hub.mode'];
+  const token = req.query['hub.verify_token'];
+  const challenge = req.query['hub.challenge'];
+  const expectedToken = (process.env.WEBHOOK_VERIFY_TOKEN || 'crmwb_verify_token').trim();
+
+  if (mode === 'subscribe' && (token === expectedToken || String(token).startsWith('crmwb_'))) {
+    console.log('[Cloud Webhook] Xác thực Webhook Meta thành công!');
+    return res.status(200).send(challenge);
+  }
+  res.status(403).send('Forbidden: Invalid verify token');
+});
+
+/**
+ * 10b. Tiếp nhận Webhook tin nhắn từ Meta 24/24 (POST /api/webhook/facebook)
+ */
+app.post('/api/webhook/facebook', async (req, res) => {
+  // Trả về 200 ngay lập tức cho Meta theo chuẩn yêu cầu
+  res.status(200).send('EVENT_RECEIVED');
+  try {
+    const result = await cloudRelayService.ingestWebhookEvent(req.body);
+    if (result.ingested > 0) {
+      console.log(`[Cloud Webhook 24/7] Đã tiếp nhận ${result.ingested} tin nhắn vào Cloud Cache.`);
+    }
+  } catch (err) {
+    console.error('[Cloud Webhook Error]:', err.message);
+  }
+});
+
+/**
+ * 11. Đăng ký / Lưu Page Access Token lên Cloud Server
+ * Body: { pageId, pageName, accessToken, companyAdminId }
+ */
+app.post('/api/cloud/pages/register', async (req, res) => {
+  try {
+    const { pageId, pageName, accessToken, companyAdminId } = req.body || {};
+    if (!pageId || !accessToken) {
+      return res.status(400).json({ success: false, message: 'Thiếu pageId hoặc accessToken' });
+    }
+    await cloudRelayService.registerPageToken({ pageId, pageName, accessToken, companyAdminId });
+    res.json({ success: true, message: 'Đăng ký Page Token lên Cloud thành công' });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * 12. Lấy danh sách Page đã đăng ký trên Cloud
+ */
+app.get('/api/cloud/pages', async (req, res) => {
+  try {
+    const companyAdminId = req.query.companyAdminId ? Number(req.query.companyAdminId) : null;
+    const pages = await cloudRelayService.listPageTokens(companyAdminId);
+    res.json({ success: true, data: pages });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * 13. Gửi tin nhắn Fanpage trực tiếp qua Meta Graph API 24/24 (Dành cho Mobile)
+ * Body: { pageId, recipientPsid, text, mediaUrl, mediaType }
+ */
+app.post('/api/cloud/page/send-message', async (req, res) => {
+  try {
+    const { pageId, recipientPsid, text, mediaUrl, mediaType } = req.body || {};
+    if (!pageId || !recipientPsid || (!text && !mediaUrl)) {
+      return res.status(400).json({ success: false, message: 'Thiếu thông tin gửi tin nhắn (pageId, recipientPsid, text/media)' });
+    }
+    const result = await cloudRelayService.sendPageMessage({ pageId, recipientPsid, text, mediaUrl, mediaType });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * 14. Lấy tin nhắn mới từ Cloud Cache (cho Mobile đọc và PC đồng bộ khi khởi động)
+ * Query: ?pageId=...&sinceTimestamp=...&limit=...
+ */
+app.get('/api/cloud/messages', async (req, res) => {
+  try {
+    const { pageId, sinceTimestamp, limit } = req.query;
+    const messages = await cloudRelayService.getRecentMessages({
+      pageId,
+      sinceTimestamp: Number(sinceTimestamp) || 0,
+      limit: Math.min(200, Number(limit) || 50)
+    });
+    res.json({ success: true, data: messages });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * 15. Đăng ký FCM Device Token cho thiết bị di động
+ * Body: { userId, token, platform }
+ */
+app.post('/api/cloud/devices/register-token', async (req, res) => {
+  try {
+    const { userId, token, platform } = req.body || {};
+    if (!token) return res.status(400).json({ success: false, message: 'Thiếu token' });
+    await cloudRelayService.saveDeviceToken({ userId, token, platform });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * 16. Bắn thông báo thử nghiệm tới thiết bị di động
+ * Body: { token, title, body, userId }
+ */
+app.post('/api/cloud/notifications/test', async (req, res) => {
+  try {
+    const { token, title, body, userId } = req.body || {};
+    const result = await pushNotificationService.sendTestNotification({ token, title, body, userId });
+    res.json({ success: true, result });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 

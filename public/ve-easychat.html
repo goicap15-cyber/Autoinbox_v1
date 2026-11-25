@@ -1,0 +1,2828 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Về EasyChat CRM — Giải Pháp Quản Lý Hội Thoại Facebook & Automation Bán Hàng</title>
+<meta name="description" content="Tìm hiểu về EasyChat CRM: Nền tảng quản lý tin nhắn Facebook Fanpage & Messenger cá nhân hợp nhất, lưu trữ Local SQLite bảo mật 100% và tự động hóa chốt đơn 24/7.">
+<meta name="keywords" content="EasyChat CRM, phần mềm quản lý tin nhắn facebook, crm hội thoại facebook, tự động hóa bán hàng facebook, phần mềm trực page">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://easychat.vn/ve-easychat">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Về EasyChat CRM — Giải Pháp Quản Lý Hội Thoại Facebook & Automation Bán Hàng">
+<meta property="og:description" content="Tìm hiểu về EasyChat CRM: Nền tảng quản lý tin nhắn Facebook Fanpage & Messenger cá nhân hợp nhất, lưu trữ Local SQLite bảo mật 100% và tự động hóa chốt đơn 24/7.">
+<meta property="og:url" content="https://easychat.vn/ve-easychat">
+<meta property="og:image" content="https://easychat.vn/gioi-thieu/inbox.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/about-pages.css?v=20">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Về EasyChat CRM — Giải Pháp Quản Lý Hội Thoại Facebook & Automation Bán Hàng",
+  "description": "Tìm hiểu về EasyChat CRM: Nền tảng quản lý tin nhắn Facebook Fanpage & Messenger cá nhân hợp nhất, lưu trữ Local SQLite bảo mật 100% và tự động hóa chốt đơn 24/7.",
+  "url": "https://easychat.vn/ve-easychat",
+  "author": { "@type": "Organization", "name": "EasyChat CRM" },
+  "publisher": { "@type": "Organization", "name": "EasyChat CRM" }
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    { "@type": "ListItem", "position": 1, "name": "Trang chủ", "item": "https://easychat.vn/" },
+    { "@type": "ListItem", "position": 2, "name": "Giới thiệu", "item": "https://easychat.vn/#gioi-thieu" },
+    { "@type": "ListItem", "position": 3, "name": "Về EasyChat CRM", "item": "https://easychat.vn/ve-easychat" }
+  ]
+}
+</script>
+<style id="vdemoEmbedStyles">
+  .mock-stage { position: relative; max-width: 1060px; margin: 0 auto; }
+    /* Hero App Mockup */
+    .hero-mock {
+      position: relative;
+      z-index: 2;
+      max-width: 1040px;
+      margin: 0 auto;
+      background: #fff;
+      border: 1px solid rgba(37, 99, 235, 0.16);
+      border-radius: 22px;
+      padding: 10px;
+      box-shadow: 0 32px 72px -20px rgba(15, 23, 42, 0.2), 0 0 0 1px rgba(37, 99, 235, 0.06);
+      animation: fadeUp .85s .32s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    .mock-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 12px 12px;
+      font-size: 12px;
+      color: var(--muted-fg);
+    }
+
+    .mock-url {
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 14px;
+      font-weight: 600;
+      color: var(--fg-soft);
+    }
+
+    .hero-mock img {
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      width: 100%;
+    }
+
+    /* Authentic EasyChat Desktop App 3-Column Live Demo inside Hero Mock */
+    .vdemo-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .vdemo-toggle {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--fg-soft);
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all .18s ease;
+    }
+
+    .vdemo-toggle:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: #eff6ff;
+    }
+
+    .vdemo-app {
+      display: grid;
+      grid-template-columns: 44px 256px 1fr 248px;
+      height: 500px;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid #e2e8f0;
+      background: #ffffff;
+      text-align: left;
+      font-size: 12px;
+      color: #0f172a;
+      position: relative;
+    }
+
+    .vdemo-rail {
+      background: #ffffff;
+      border-right: 1px solid #eef2f6;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 10px 0;
+      gap: 8px;
+    }
+
+    .vdemo-fb {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: #1677ff;
+      color: #fff;
+      font-weight: 800;
+      font-size: 10.5px;
+      display: grid;
+      place-items: center;
+      margin-bottom: 4px;
+    }
+
+    .vdemo-rail-ico {
+      position: relative;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      color: #64748b;
+      transition: all .2s;
+    }
+
+    .vdemo-rail-ico.active {
+      background: #eff6ff;
+      color: #1677ff;
+    }
+
+    .vdemo-rail-ico.active::before {
+      content: '';
+      position: absolute;
+      left: -6px;
+      top: 6px;
+      bottom: 6px;
+      width: 3px;
+      border-radius: 0 3px 3px 0;
+      background: #1677ff;
+    }
+
+    .vdemo-list {
+      border-right: 1px solid #eef2f6;
+      background: #ffffff;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .vdemo-acc-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 10px 6px;
+    }
+
+    .vdemo-acc-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .vdemo-acc-av {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #1677ff;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+    }
+
+    .vdemo-acc-left strong {
+      display: block;
+      font-size: 11.5px;
+      line-height: 1.2;
+    }
+
+    .vdemo-acc-left small {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10px;
+      color: #16a34a;
+      font-weight: 600;
+    }
+
+    .vdemo-acc-icons {
+      display: flex;
+      gap: 6px;
+      color: #94a3b8;
+    }
+
+    .vdemo-list-head {
+      padding: 4px 10px 8px;
+      border-bottom: 1px solid #f1f5f9;
+    }
+
+    .vdemo-search {
+      background: #f1f5f9;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 11px;
+      color: #94a3b8;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .vdemo-tabs {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 2px;
+      font-size: 10.5px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .vdemo-tabs span {
+      padding: 4px 7px;
+      border-radius: 7px;
+      color: #64748b;
+      white-space: nowrap;
+    }
+
+    .vdemo-tabs span.on {
+      background: #eff6ff;
+      color: #1677ff;
+      font-weight: 700;
+    }
+
+    .vdemo-convos {
+      flex: 1;
+      overflow: hidden;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .vdemo-convo {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 8px;
+      border-radius: 10px;
+      border-left: 3px solid transparent;
+      transition: all .25s ease;
+      cursor: pointer;
+    }
+
+    .vdemo-convo.active {
+      background: #eff6ff;
+      border-left-color: #1677ff;
+    }
+
+    .vdemo-av {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      flex: none;
+      color: #fff;
+      font-weight: 700;
+      font-size: 11.5px;
+      display: grid;
+      place-items: center;
+      position: relative;
+    }
+
+    .vdemo-av-dot {
+      position: absolute;
+      right: -1px;
+      bottom: -1px;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 1.5px solid #fff;
+    }
+
+    .vdemo-cinfo {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .vdemo-cname {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+      font-size: 11.8px;
+      color: #0f172a;
+    }
+
+    .vdemo-cprev {
+      font-size: 10.6px;
+      color: #64748b;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin: 2px 0 4px;
+    }
+
+    .vdemo-cmeta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .vdemo-ctag {
+      display: inline-block;
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 1.5px 6px;
+      border-radius: 4px;
+      background: #fff7ed;
+      color: #ea580c;
+      border: 1px solid #fed7aa;
+      transition: all .3s ease;
+    }
+
+    .vdemo-ctag.captured {
+      background: #ecfdf5;
+      color: #15803d;
+      border-color: #bbf7d0;
+    }
+
+    .vdemo-src-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 9.5px;
+      font-weight: 600;
+      padding: 1.5px 7px;
+      border-radius: 999px;
+      max-width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .vdemo-src-pill.nick {
+      background: #e0f2fe;
+      color: #0369a1;
+      border: 1px solid #bae6fd;
+    }
+
+    .vdemo-src-pill.page {
+      background: #f3e8ff;
+      color: #7e22ce;
+      border: 1px solid #e9d5ff;
+    }
+
+    .vdemo-badge-new {
+      background: #ef4444;
+      color: #fff;
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 1px 5px;
+      border-radius: 999px;
+    }
+
+    .vdemo-chat {
+      display: flex;
+      flex-direction: column;
+      background: #f8fafc;
+      min-width: 0;
+    }
+
+    .vdemo-chat-head {
+      background: #fff;
+      padding: 9px 14px;
+      border-bottom: 1px solid #eef2f6;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .vdemo-chat-user {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+
+    .vdemo-chat-user strong {
+      display: block;
+      font-size: 12.5px;
+      color: #0f172a;
+      line-height: 1.25;
+    }
+
+    .vdemo-chat-tools {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: #64748b;
+    }
+
+    .vdemo-msgs {
+      flex: 1;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      overflow: hidden;
+    }
+
+    .vdemo-day-pill {
+      align-self: center;
+      font-size: 10px;
+      color: #64748b;
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 999px;
+      padding: 2px 10px;
+      margin-bottom: 2px;
+    }
+
+    .vmsg-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 7px;
+      max-width: 86%;
+      animation: vmsgPop .35s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    .vmsg-row.ai {
+      align-self: flex-end;
+      justify-content: flex-end;
+    }
+
+    .vmsg-row.cust {
+      align-self: flex-start;
+    }
+
+    .vmsg-mini-av {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      flex: none;
+      color: #fff;
+      font-size: 9.5px;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+    }
+
+    .vmsg {
+      padding: 8px 12px;
+      border-radius: 14px;
+      font-size: 11.8px;
+      line-height: 1.5;
+    }
+
+    @keyframes vmsgPop {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .vmsg.cust {
+      background: #ffffff;
+      color: #1e293b;
+      border: 1px solid #e2e8f0;
+      border-bottom-left-radius: 4px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+
+    .vmsg.ai {
+      background: #1677ff;
+      color: #ffffff;
+      border-bottom-right-radius: 4px;
+    }
+
+    .vd-phone-src {
+      display: inline-block;
+      padding: 0 5px;
+      border-radius: 5px;
+      font-weight: 800;
+      background: #dcfce7;
+      color: #15803d;
+      border: 1px solid #4ade80;
+      box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18);
+    }
+
+    .vmsg-typing {
+      align-self: flex-end;
+      background: #e0f2fe;
+      padding: 7px 12px;
+      border-radius: 13px;
+      display: inline-flex;
+      gap: 4px;
+      align-items: center;
+    }
+
+    .vmsg-typing i {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #1677ff;
+      display: block;
+      animation: vTypeDot 1s infinite ease-in-out;
+    }
+
+    .vmsg-typing i:nth-child(2) {
+      animation-delay: .16s;
+    }
+
+    .vmsg-typing i:nth-child(3) {
+      animation-delay: .32s;
+    }
+
+    @keyframes vTypeDot {
+
+      0%,
+      80%,
+      100% {
+        transform: translateY(0);
+        opacity: .4;
+      }
+
+      40% {
+        transform: translateY(-3px);
+        opacity: 1;
+      }
+    }
+
+    .vdemo-sender-strip {
+      background: #f8fafc;
+      border-top: 1px solid #eef2f6;
+      padding: 5px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: #64748b;
+    }
+
+    .vdemo-composer {
+      background: #fff;
+      border-top: 1px solid #eef2f6;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 11.5px;
+      color: #94a3b8;
+    }
+
+    .vdemo-input {
+      flex: 1;
+      color: #94a3b8;
+    }
+
+    .vdemo-crm {
+      border-left: 1px solid #eef2f6;
+      background: #ffffff;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .vdemo-crm-banner {
+      background: linear-gradient(135deg, #2563eb 0%, #6366f1 55%, #9333ea 100%);
+      color: #fff;
+      padding: 10px 12px 22px;
+      position: relative;
+    }
+
+    .vdemo-crm-banner small {
+      display: block;
+      font-size: 9.8px;
+      letter-spacing: .05em;
+      font-weight: 700;
+      opacity: 0.92;
+    }
+
+    .vdemo-crm-head-profile {
+      text-align: center;
+      margin-top: -19px;
+      position: relative;
+      z-index: 2;
+      padding: 0 10px;
+    }
+
+    .vdemo-crm-av {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: #0d9488;
+      color: #fff;
+      border: 2.5px solid #ffffff;
+      margin: 0 auto 4px;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 12.5px;
+      box-shadow: 0 4px 10px rgba(15, 23, 42, 0.14);
+    }
+
+    .vdemo-crm-head-profile strong {
+      display: block;
+      font-size: 12.5px;
+      color: #0f172a;
+      margin-bottom: 4px;
+    }
+
+    .vdemo-crm-pills {
+      display: flex;
+      justify-content: center;
+      gap: 4px;
+      flex-wrap: wrap;
+      margin-bottom: 4px;
+    }
+
+    .vdemo-crm-pill {
+      font-size: 9.5px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #f1f5f9;
+      color: #64748b;
+      transition: all .3s ease;
+    }
+
+    .vdemo-crm-pill.warn {
+      background: #fff7ed;
+      color: #ea580c;
+    }
+
+    .vdemo-crm-pill.ok {
+      background: #dcfce7;
+      color: #15803d;
+      font-weight: 700;
+    }
+
+    .vdemo-crm-actions {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      padding: 8px 10px 6px;
+    }
+
+    .vdemo-act {
+      border-radius: 9px;
+      padding: 6px 2px;
+      text-align: center;
+      font-size: 9.8px;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      transition: all .25s ease;
+    }
+
+    .vdemo-act.a-call {
+      background: #ecfdf5;
+      color: #15803d;
+    }
+
+    .vdemo-act.a-vip {
+      background: #fffbeb;
+      color: #d97706;
+    }
+
+    .vdemo-act.a-bell {
+      background: #eff6ff;
+      color: #2563eb;
+    }
+
+    .vdemo-act.a-save {
+      background: #f1f5f9;
+      color: #475569;
+    }
+
+    .vdemo-act.lit {
+      transform: scale(1.07);
+      box-shadow: 0 0 0 2px #4ade80;
+    }
+
+    .vdemo-crm-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-bottom: 1px solid #eef2f6;
+      padding: 0 10px;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: #64748b;
+      text-align: center;
+    }
+
+    .vdemo-crm-tabs span {
+      padding: 6px 2px;
+      border-bottom: 2px solid transparent;
+    }
+
+    .vdemo-crm-tabs span.on {
+      color: #0f172a;
+      font-weight: 700;
+      border-bottom-color: #1677ff;
+    }
+
+    .vdemo-crm-fields {
+      padding: 8px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      flex: 1;
+    }
+
+    .vdemo-crm-sec-title {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #334155;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .vdemo-field {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 6px 9px;
+      transition: all .32s ease;
+    }
+
+    .vdemo-field.lit {
+      background: #ecfdf5;
+      border-color: #22c55e;
+      box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.22);
+    }
+
+    .vdemo-field span {
+      display: block;
+      font-size: 9.5px;
+      color: #64748b;
+      font-weight: 600;
+    }
+
+    .vdemo-field strong {
+      display: block;
+      font-size: 11.4px;
+      color: #0f172a;
+      margin-top: 1px;
+    }
+
+    .vdemo-field.lit strong {
+      color: #15803d;
+    }
+
+    .vdemo-crm-foot {
+      padding: 6px 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .vdemo-save-btn {
+      background: #1677ff;
+      color: #fff;
+      text-align: center;
+      padding: 7px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      transition: all .25s;
+    }
+
+    .vdemo-save-btn.saved {
+      background: #16a34a;
+    }
+
+    .vdemo-export-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .vdemo-exp {
+      border: 1px solid #e2e8f0;
+      border-radius: 7px;
+      padding: 4px;
+      text-align: center;
+      font-size: 10.2px;
+      font-weight: 600;
+      color: #334155;
+      background: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    /* Dynamic SVG Arrow from Phone Number -> CRM Panel */
+    .vd-arrow-overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 25;
+      overflow: visible;
+    }
+
+    .vd-arrow-path {
+      fill: none;
+      stroke: #16a34a;
+      stroke-width: 2.6;
+      stroke-linecap: round;
+      filter: drop-shadow(0 3px 6px rgba(22, 163, 74, 0.35));
+      transition: stroke-dashoffset .65s cubic-bezier(0.22, 1, 0.36, 1), opacity .3s ease;
+    }
+
+    .vd-arrow-label {
+      opacity: 0;
+      transition: opacity .35s ease .25s;
+    }
+
+    .vd-arrow-label.show {
+      opacity: 1;
+    }
+
+    .vdemo-timeline {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 10px 2px;
+      font-size: 11.5px;
+      color: #64748b;
+    }
+
+    .vdemo-bar-track {
+      flex: 1;
+      height: 5px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      overflow: hidden;
+    }
+
+    .vdemo-bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #1677ff, #6366f1, #16a34a);
+      transition: width .25s linear;
+    }
+
+    .vdemo-scene-pills {
+      display: inline-flex;
+      gap: 6px;
+    }
+
+    .vdemo-scene-btn {
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+      color: #475569;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .vdemo-scene-btn.on {
+      background: #eff6ff;
+      border-color: #93c5fd;
+      color: #1677ff;
+    }
+
+    .vdemo-scale-outer {
+      width: 100%;
+      position: relative;
+      overflow: hidden;
+      border-radius: 12px;
+      display: block;
+    }
+
+    .vdemo-scale-sizer {
+      position: relative;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    .vdemo-scale-inner {
+      width: 100%;
+      transform-origin: top left;
+    }
+
+    .vdemo-collapse-btn,
+    .vdemo-modal-hint,
+    .vdemo-modal-backdrop {
+      display: none !important;
+    }
+
+    .vdemo-expand-btn,
+    .vdemo-rotate-btn {
+      display: none;
+    }
+
+    @media (max-width: 960px) {
+      .hero-mock {
+        padding: 8px;
+        border-radius: 16px;
+      }
+
+      .mock-top {
+        padding: 4px 6px 8px;
+        gap: 6px;
+        flex-wrap: nowrap;
+      }
+
+      .mock-url {
+        display: none;
+      }
+
+      .vdemo-controls {
+        margin-left: auto;
+        gap: 5px;
+        flex-wrap: nowrap;
+        align-items: center;
+      }
+
+      .vdemo-controls .status-pill {
+        font-size: 10px;
+        padding: 2px 8px;
+        white-space: nowrap;
+      }
+
+      .vdemo-rotate-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        border: 1px solid #93c5fd;
+        background: #eff6ff;
+        color: #1d4ed8;
+        border-radius: 999px;
+        padding: 3px 9px;
+        font-family: inherit;
+        font-size: 10.5px;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+
+      .vdemo-toggle {
+        font-size: 10.5px;
+        padding: 4px 9px;
+        white-space: nowrap;
+      }
+
+      .vdemo-scale-outer {
+        overflow-x: auto;
+        overflow-y: hidden;
+        -webkit-overflow-scrolling: touch;
+        scroll-behavior: smooth;
+        scrollbar-width: thin;
+        scrollbar-color: #93c5fd #f1f5f9;
+        border: 1px solid #cbd5e1;
+        border-radius: 12px;
+        background: #ffffff;
+        cursor: pointer;
+      }
+
+      .vdemo-stage-wrap {
+        position: relative;
+      }
+
+      .vdemo-expand-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        position: absolute;
+        left: 50%;
+        bottom: 12px;
+        transform: translateX(-50%);
+        z-index: 45;
+        background: rgba(15, 23, 42, 0.88);
+        color: #ffffff;
+        border: 1px solid rgba(96, 165, 250, 0.65);
+        border-radius: 999px;
+        padding: 5px 13px;
+        font-family: inherit;
+        font-size: 11px;
+        font-weight: 700;
+        white-space: nowrap;
+        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.4);
+        backdrop-filter: blur(6px);
+        cursor: pointer;
+      }
+
+      .vdemo-scale-outer::-webkit-scrollbar {
+        height: 5px;
+      }
+      .vdemo-scale-outer::-webkit-scrollbar-track {
+        background: #f1f5f9;
+      }
+      .vdemo-scale-outer::-webkit-scrollbar-thumb {
+        background: #93c5fd;
+        border-radius: 999px;
+      }
+
+      .vdemo-timeline {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+        padding: 7px 2px 2px;
+      }
+
+      .hero-mock.mobile-expanded.is-landscape .vdemo-timeline {
+        flex-direction: row;
+        align-items: center;
+        gap: 10px;
+        padding: 5px 4px 0;
+      }
+
+      .hero-mock.mobile-expanded.is-landscape .vdemo-scene-pills {
+        display: inline-flex;
+        width: auto;
+      }
+
+      .hero-mock.mobile-expanded.is-landscape .vdemo-bar-track {
+        flex: 1;
+      }
+
+      .vdemo-scene-pills {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+        width: 100%;
+      }
+
+      .vdemo-scene-btn {
+        font-size: 10.5px;
+        padding: 5px 6px;
+        text-align: center;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .vdemo-bar-track {
+        width: 100%;
+        flex: none;
+        height: 5px;
+      }
+    }
+    /* Dedicated Breakpoints for Chrome DevTools Mobile L (425px), Mobile M (375px), Mobile S (320px) */
+    @media (max-width: 430px) {
+      .container { padding: 0 16px; }
+      .home-hero h1 { font-size: 23.5px; line-height: 1.26; }
+      .home-hero-sub { font-size: 14px; }
+      .hero-mock { padding: 7px; }
+      .vdemo-expand-btn { font-size: 11px; padding: 5px 12px; bottom: 8px; }
+    }
+
+    @media (max-width: 380px) {
+      .container { padding: 0 13px; }
+      .home-hero .tech-badge { font-size: 9.6px; padding: 4px 9px; gap: 5px; }
+      .home-hero h1 { font-size: 21px; line-height: 1.27; }
+      .home-hero-sub { font-size: 13.4px; }
+      .vdemo-controls .status-pill { font-size: 9.4px; padding: 2px 7px; }
+      .vdemo-toggle { font-size: 10px; padding: 3px 8px; }
+      .vdemo-scene-btn { font-size: 9.8px; padding: 5px 4px; }
+      .home-kpi-card { padding: 12px 10px; }
+      .home-kpi-card strong { font-size: 19px; }
+      .home-kpi-card h3 { font-size: 12.4px; }
+      .home-kpi-card p { font-size: 11.4px; }
+      .ind-card { flex: 0 0 226px; padding: 15px 14px 13px; }
+      .hero-mock.mobile-expanded.is-portrait .vdemo-zone-tab { font-size: 9.8px; padding: 6px 3px; }
+      .hero-mock.mobile-expanded.is-portrait .vdemo-app.with-zones { height: 370px; }
+    }
+
+    @media (max-width: 340px) {
+      .container { padding: 0 10px; }
+      .home-hero { padding: 30px 0 34px; }
+      .home-hero .tech-badge { font-size: 8.7px; padding: 4px 7px; gap: 4px; }
+      .home-hero h1 { font-size: 18.8px; line-height: 1.28; }
+      .home-hero-sub { font-size: 12.6px; }
+      .home-hero-cta .btn { font-size: 12.8px; padding: 10px 14px; }
+      .trust-row { font-size: 11px; gap: 5px 8px; }
+      .hero-mock { padding: 6px; border-radius: 14px; }
+      .mock-top .dots { gap: 4px; }
+      .mock-top .dots i { width: 8px; height: 8px; }
+      .vdemo-controls { gap: 4px; }
+      .vdemo-controls .status-pill { font-size: 8.6px; padding: 2px 5px; }
+      .vdemo-toggle { font-size: 9.2px; padding: 3px 6px; }
+      .vdemo-expand-btn { font-size: 9.8px; padding: 4px 10px; bottom: 6px; }
+      .vdemo-scene-btn { font-size: 9px; padding: 5px 3px; }
+      .home-val-box { padding: 18px 10px 14px; border-radius: 16px; }
+      .home-val-head h2 { font-size: 18.5px; }
+      .home-kpi-grid { gap: 8px; }
+      .home-kpi-card { padding: 11px 8px; border-radius: 13px; }
+      .home-kpi-card strong { font-size: 17px; }
+      .home-kpi-ico { width: 26px; height: 26px; border-radius: 7px; }
+      .home-kpi-ico svg { width: 13px; height: 13px; }
+      .home-kpi-card h3 { font-size: 11.6px; }
+      .home-kpi-card p { font-size: 10.8px; line-height: 1.42; }
+      .ind-card { flex: 0 0 206px; padding: 14px 12px 12px; }
+      .ind-card-title { font-size: 14px; }
+      .ind-card-desc { font-size: 11.8px; min-height: 70px; }
+      .hero-mock.mobile-expanded { padding: 7px; width: calc(100vw - 10px); }
+      .hero-mock.mobile-expanded .status-pill { display: none; }
+      .hero-mock.mobile-expanded.is-portrait .vdemo-zones-bar { grid-template-columns: 28px 1fr 1fr 1fr; }
+      .hero-mock.mobile-expanded.is-portrait .vdemo-zone-tab { font-size: 8.8px; padding: 5px 2px; gap: 2px; }
+      .hero-mock.mobile-expanded.is-portrait .vdemo-zone-tab .z-num { width: 15px; height: 15px; font-size: 8.5px; }
+      .hero-mock.mobile-expanded.is-portrait .vdemo-app.with-zones { height: 345px; }
+    }
+
+    /* Subtle Sales Social-Proof Toast (Bottom-Left Desktop) */
+    .fomo-toast {
+      position: fixed;
+      left: 22px;
+      bottom: 24px;
+      z-index: 940;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 11px 16px;
+      border-radius: 14px;
+      background: rgba(15, 23, 42, 0.94);
+      color: #f8fafc;
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      box-shadow: 0 18px 36px -10px rgba(15, 23, 42, 0.45);
+      backdrop-filter: blur(10px);
+      max-width: 340px;
+      font-size: 12.5px;
+      line-height: 1.4;
+      transform: translateY(20px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .35s ease, transform .35s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .fomo-toast.show {
+      transform: translateY(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .fomo-close {
+      background: none;
+      border: none;
+      color: #94a3b8;
+      font-size: 16px;
+      cursor: pointer;
+      padding: 0 2px;
+      margin-left: auto;
+    }
+
+    .fomo-close:hover {
+      color: #fff;
+    }
+
+    @media (max-width: 980px) {
+
+      .sim-grid,
+      .roi-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .fomo-toast {
+        display: none;
+      }
+    }
+
+    /* 4-Zone Annotated Guide Bar + 3D Smart Camera Automation Rig */
+    .vdemo-zones-bar {
+      display: grid;
+      grid-template-columns: 44px 256px 1fr 248px;
+      border: 1px solid #cbd5e1;
+      border-bottom: 0;
+      border-radius: 14px 14px 0 0;
+      background: #ffffff;
+      overflow: hidden;
+    }
+    .vdemo-zone-tab {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 6px;
+      border: 0;
+      border-right: 1px solid #cbd5e1;
+      background: #ffffff;
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #475569;
+      cursor: pointer;
+      transition: background .25s ease, color .25s ease;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .vdemo-zone-tab:last-child { border-right: 0; }
+    .vdemo-zone-tab .z-num {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      flex: none;
+      display: grid;
+      place-items: center;
+      font-size: 10.5px;
+      font-weight: 800;
+      background: #e2e8f0;
+      color: #334155;
+      transition: background .25s, color .25s;
+    }
+    .vdemo-zone-tab:hover,
+    .vdemo-zone-tab.active {
+      background: #2563eb;
+      color: #ffffff;
+    }
+    .vdemo-zone-tab:hover .z-num,
+    .vdemo-zone-tab.active .z-num {
+      background: #ffffff;
+      color: #2563eb;
+    }
+    .vdemo-zone-note {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: #f8fafc;
+      border-left: 1px solid #cbd5e1;
+      border-right: 1px solid #cbd5e1;
+      border-top: 1px solid #e2e8f0;
+      padding: 6px 12px;
+      font-size: 11.8px;
+      color: #334155;
+      font-weight: 600;
+    }
+    .vdemo-zone-note strong { color: #1d4ed8; font-weight: 800; }
+
+    /* 3D Column Pop-Up Viewport (Clean Full-View + Active Column Zoom Only) */
+    .vdemo-cam-viewport {
+      position: relative;
+      overflow: visible;
+      border-radius: 0 0 14px 14px;
+      background: #ffffff;
+    }
+    .vdemo-app.with-zones {
+      border-radius: 0 0 14px 14px;
+      border: 1px solid #cbd5e1;
+      overflow: visible;
+      background: #f1f5f9;
+      transition: box-shadow .4s ease;
+    }
+    .vdemo-cam-sheen {
+      display: none;
+    }
+
+    .vdemo-app.with-zones .vdemo-rail {
+      border-right: 1px solid #cbd5e1;
+      border-radius: 0 0 0 13px;
+    }
+    .vdemo-app.with-zones .vdemo-list { border-right: 1px solid #cbd5e1; }
+    .vdemo-app.with-zones .vdemo-crm  {
+      border-left: 1px solid #cbd5e1;
+      border-radius: 0 0 13px 0;
+    }
+
+    /* Per-Column 3D Zoom Pop-Up: Only the active column scales up & glows */
+    [data-zcol] {
+      position: relative;
+      transform-origin: center center;
+      overflow: hidden;
+      transition:
+        opacity .45s cubic-bezier(0.22, 1, 0.36, 1),
+        filter .45s cubic-bezier(0.22, 1, 0.36, 1),
+        transform .5s cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow .5s cubic-bezier(0.22, 1, 0.36, 1),
+        border-radius .4s ease;
+    }
+    [data-zcol]::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.28) 0%, rgba(59, 130, 246, 0.04) 40%, transparent 72%);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 11;
+      transition: opacity .45s ease;
+    }
+    [data-zcol].zone-hl {
+      z-index: 14;
+      opacity: 1;
+      filter: none;
+      transform: scale(1.014);
+      border-radius: 10px !important;
+      box-shadow:
+        inset 0 0 0 2.5px #2563eb,
+        0 0 0 1px rgba(59, 130, 246, 0.35),
+        0 16px 34px -10px rgba(37, 99, 235, 0.28),
+        0 8px 20px -8px rgba(15, 23, 42, 0.2);
+    }
+    [data-zcol].zone-hl::before {
+      opacity: 1;
+    }
+    [data-zcol].zone-hl::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: rgba(37, 99, 235, 0.055);
+      pointer-events: none;
+      z-index: 12;
+    }
+    [data-zcol].zone-dim {
+      opacity: 0.48;
+      filter: brightness(0.96) saturate(0.78);
+      transform: scale(0.986);
+      z-index: 1;
+    }
+
+    /* Floating Spotlight Callout Pill (pops & zooms at each active demo beat) */
+    @keyframes calloutPop {
+      0% { opacity: 0; transform: translate3d(var(--co-tx, 0px), 10px, 0) scale(0.86); }
+      55% { opacity: 1; transform: translate3d(var(--co-tx, 0px), -2px, 0) scale(1.04); }
+      100% { opacity: 1; transform: translate3d(var(--co-tx, 0px), 0px, 0) scale(1); }
+    }
+    .vdemo-callout-pill {
+      position: absolute;
+      bottom: 14px;
+      left: 50%;
+      --co-tx: -50%;
+      transform: translate3d(var(--co-tx), 0, 0);
+      z-index: 45;
+      pointer-events: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      max-width: min(92%, 560px);
+      padding: 10px 18px 10px 12px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.94);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: #ffffff;
+      font-size: 14.5px;
+      font-weight: 700;
+      line-height: 1.3;
+      letter-spacing: -0.01em;
+      border: 1.5px solid rgba(96, 165, 250, 0.58);
+      box-shadow:
+        0 16px 36px -8px rgba(15, 23, 42, 0.6),
+        0 0 0 4px rgba(37, 99, 235, 0.16);
+      transition: left .42s cubic-bezier(0.22, 1, 0.36, 1), right .42s cubic-bezier(0.22, 1, 0.36, 1), border-color .3s ease, box-shadow .3s ease;
+    }
+    .vdemo-callout-pill.pop {
+      animation: calloutPop .42s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .vdemo-callout-pill .co-ico {
+      flex: none;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 13px;
+      font-weight: 800;
+      background: linear-gradient(135deg, #2563eb, #3b82f6);
+      color: #ffffff;
+      box-shadow: 0 4px 10px rgba(37, 99, 235, 0.45);
+    }
+    .vdemo-callout-pill .co-txt {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .vdemo-callout-pill.pos-left {
+      left: 18px;
+      right: auto;
+      --co-tx: 0px;
+    }
+    .vdemo-callout-pill.pos-center {
+      left: 50%;
+      right: auto;
+      --co-tx: -50%;
+    }
+    .vdemo-callout-pill.pos-right {
+      left: auto;
+      right: 18px;
+      --co-tx: 0px;
+    }
+    .vdemo-callout-pill.tone-auto {
+      border-color: rgba(167, 139, 250, 0.7);
+      box-shadow: 0 16px 36px -8px rgba(15, 23, 42, 0.6), 0 0 0 4px rgba(124, 58, 237, 0.22);
+    }
+    .vdemo-callout-pill.tone-auto .co-ico {
+      background: linear-gradient(135deg, #7c3aed, #6366f1);
+    }
+    .vdemo-callout-pill.tone-phone,
+    .vdemo-callout-pill.tone-ok {
+      border-color: rgba(74, 222, 128, 0.7);
+      box-shadow: 0 16px 36px -8px rgba(15, 23, 42, 0.6), 0 0 0 4px rgba(22, 163, 74, 0.22);
+    }
+    .vdemo-callout-pill.tone-phone .co-ico,
+    .vdemo-callout-pill.tone-ok .co-ico {
+      background: linear-gradient(135deg, #16a34a, #22c55e);
+    }
+    @media (max-width: 768px) {
+      .vdemo-callout-pill,
+      .vdemo-callout-pill.pos-left,
+      .vdemo-callout-pill.pos-center,
+      .vdemo-callout-pill.pos-right {
+        left: 50%;
+        right: auto;
+        --co-tx: -50%;
+        bottom: 10px;
+        max-width: calc(100% - 20px);
+        padding: 7px 13px 7px 9px;
+        font-size: 12px;
+        gap: 7px;
+      }
+      .vdemo-callout-pill .co-ico {
+        width: 21px;
+        height: 21px;
+        font-size: 11px;
+      }
+      .vdemo-callout-pill .co-txt {
+        white-space: normal;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+      }
+    }
+    /* Tab pulse highlight inside Column 3 when camera inspects Ghi chú & Lịch sử */
+    .vdemo-crm-tabs span {
+      transition: all .3s ease;
+    }
+    .vdemo-crm-tabs span.cam-spot {
+      color: #1677ff;
+      background: #eff6ff;
+      border-radius: 6px 6px 0 0;
+      font-weight: 700;
+    }
+    @media (max-width: 960px) {
+      .vdemo-cam-viewport { border-radius: 0 0 14px 14px; }
+    }
+</style>
+</head>
+<body>
+<header>
+  <div class="container header-inner">
+    <a href="/" class="logo">
+      <span class="mark">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      </span>
+      <span>Easy<span class="hl">Chat</span></span>
+    </a>
+    <nav class="desktop-nav" aria-label="Điều hướng chính">
+      <div class="nav-dropdown">
+        <a href="/ve-easychat" class="nav-dropdown-trigger active">
+          <span>Giới thiệu</span>
+          <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        </a>
+        <div class="mega-dropdown-menu mega-menu-about">
+          <div class="mega-grid">
+            <div class="mega-col">
+              <div class="mega-col-title">Cốt lõi giải pháp</div>
+              <a href="/ve-easychat" class="mega-item current">
+                <div class="mega-icon blue"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Về EasyChat CRM</span><span class="mega-desc">CRM hội thoại chuyên sâu cho doanh nghiệp Việt</span></div>
+              </a>
+              <a href="/bao-mat-du-lieu" class="mega-item">
+                <div class="mega-icon green"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Bảo mật dữ liệu 100%</span><span class="mega-desc">Lưu trữ SQLite cục bộ trên máy, không lo lộ tệp</span></div>
+              </a>
+            </div>
+            <div class="mega-col">
+              <div class="mega-col-title">Đột phá công nghệ</div>
+              <a href="/hop-nhat-page-nick" class="mega-item">
+                <div class="mega-icon purple"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 6.1H3"/><path d="M21 12.1H3"/><path d="M15.1 18H3"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Hợp nhất Page &amp; Nick</span><span class="mega-desc">Gom Fanpage Webhook + Nick cá nhân + Tin chờ</span></div>
+              </a>
+              <a href="/hieu-nang-automation" class="mega-item">
+                <div class="mega-icon orange"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Hiệu năng &amp; Số liệu 24/7</span><span class="mega-desc">Tìm FTS5 dưới 1s, Dual-AI tự động bắt SĐT</span></div>
+              </a>
+            </div>
+          </div>
+          <div class="mega-footer">
+            <span style="color:#64748b;">Sứ mệnh làm chủ kênh bán hàng Facebook không phụ thuộc</span>
+            <a href="/#gioi-thieu">Về trang tổng quan →</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="nav-dropdown">
+        <a href="/shop-ban-le-tmdt" class="nav-dropdown-trigger">
+          <span>Khách hàng</span>
+          <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        </a>
+        <div class="mega-dropdown-menu mega-menu-clients">
+          <div class="mega-grid">
+            <div class="mega-col">
+              <div class="mega-col-title">Đối tượng sử dụng phù hợp</div>
+              <a href="/shop-ban-le-tmdt" class="mega-item">
+                <div class="mega-icon blue"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Shop Bán Lẻ &amp; TMĐT</span><span class="mega-desc">Thời trang, mỹ phẩm, gom nhiều Fanpage</span></div>
+              </a>
+              <a href="/doanh-nghiep-dich-vu" class="mega-item">
+                <div class="mega-icon green"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Doanh Nghiệp Dịch Vụ</span><span class="mega-desc">Nha khoa, spa, bắt SĐT &amp; nhắc lịch hẹn</span></div>
+              </a>
+              <a href="/doi-ngu-profile-seeding" class="mega-item">
+                <div class="mega-icon purple"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Đội Ngũ Profile &amp; Seeding</span><span class="mega-desc">Dàn nick cá nhân, tin nhắn chờ, Chrome độc lập</span></div>
+              </a>
+              <a href="/chu-doanh-nghiep-quan-ly" class="mega-item">
+                <div class="mega-icon orange"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Chủ Doanh Nghiệp &amp; Quản Lý</span><span class="mega-desc">Phân quyền nhân viên trực theo từng nick/page</span></div>
+              </a>
+            </div>
+            <div class="mega-col">
+              <div class="mega-col-title">Thực chứng &amp; Đánh giá</div>
+              <a href="/doi-tac-thuong-hieu" class="mega-item">
+                <div class="mega-icon indigo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 16v1a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v1"/><path d="M18 8h4a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-4"/><circle cx="8" cy="12" r="2"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Đối tác &amp; Thương hiệu</span><span class="mega-desc">TexaCoat, Heracons, Bupa Store, Thảo Mộc Xưa...</span></div>
+              </a>
+              <a href="/danh-gia-khach-hang" class="mega-item">
+                <div class="mega-icon pink"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Đánh giá 5 sao (Review)</span><span class="mega-desc">Phản hồi thực chiến từ các đội sale hàng đầu</span></div>
+              </a>
+              <a href="/loi-ich-khach-hang" class="mega-item">
+                <div class="mega-icon green"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Lợi ích khách hàng</span><span class="mega-desc">Giải pháp thực tế riêng cho từng ngành dịch vụ</span></div>
+              </a>
+            </div>
+          </div>
+          <div class="mega-footer">
+            <span style="color:#64748b;">Được tin dùng bởi hơn 200+ nhà bán hàng online</span>
+            <a href="/danh-gia-khach-hang">Xem tất cả đánh giá →</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="nav-dropdown">
+        <a href="/tinh-nang" class="nav-dropdown-trigger">
+          <span>Tính năng</span>
+          <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        </a>
+        <div class="mega-dropdown-menu mega-menu-features-3col">
+          <div class="mega-grid-3">
+            <div class="mega-col">
+              <div class="mega-col-title">Hội thoại &amp; Kênh FB</div>
+              <a href="/hoi-thoai-tap-trung" class="mega-item">
+                <div class="mega-icon blue"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Hội thoại tập trung (Inbox)</span><span class="mega-desc">Gom Fanpage &amp; Nick cá nhân về 1 màn hình</span></div>
+              </a>
+              <a href="/tinh-nang#nhom-1" class="mega-item">
+                <div class="mega-icon indigo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Gom Comment &amp; Tin chờ</span><span class="mega-desc">Kéo tin nhắn người lạ &amp; bình luận bài viết</span></div>
+              </a>
+              <a href="/tinh-nang#nhom-1" class="mega-item">
+                <div class="mega-icon purple"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Đồng bộ Page &amp; Dàn Nick</span><span class="mega-desc">Chạy nhiều nick trên Chrome Profile độc lập</span></div>
+              </a>
+            </div>
+            <div class="mega-col">
+              <div class="mega-col-title">CRM &amp; Dữ liệu</div>
+              <a href="/tu-dong-lay-so" class="mega-item">
+                <div class="mega-icon orange"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Tự động bắt số điện thoại</span><span class="mega-desc">Nhận diện SĐT VN/QT, chuông báo Lead nóng</span></div>
+              </a>
+              <a href="/tim-kiem-toan-van" class="mega-item">
+                <div class="mega-icon green"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Tìm kiếm &amp; Lọc nâng cao</span><span class="mega-desc">Tra cứu &lt; 3s, lọc ngày, trạng thái, tag màu</span></div>
+              </a>
+              <a href="/tinh-nang#nhom-2" class="mega-item">
+                <div class="mega-icon blue"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Nhắc lịch &amp; Xuất Excel</span><span class="mega-desc">Hẹn giờ gọi lại, lưu hồ sơ &amp; xuất Excel 1-click</span></div>
+              </a>
+            </div>
+            <div class="mega-col">
+              <div class="mega-col-title">Tự động hóa &amp; Quản trị</div>
+              <a href="/dual-ai-chatbot" class="mega-item">
+                <div class="mega-icon purple"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Tự động trả lời theo từ khóa</span><span class="mega-desc">Kịch bản cụm từ soạn sẵn &amp; mẫu câu 1-click</span></div>
+              </a>
+              <a href="/chien-dich-gui-hang-loat" class="mega-item">
+                <div class="mega-icon pink"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Chiến dịch gửi hàng loạt</span><span class="mega-desc">Remarketing tệp cũ, tự dừng khi khách rep</span></div>
+              </a>
+              <a href="/easychat-mobile" class="mega-item">
+                <div class="mega-icon green"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Phân quyền &amp; Mobile 24/7</span><span class="mega-desc">Chia ca trực bảo mật &amp; báo tin trên điện thoại</span></div>
+              </a>
+            </div>
+          </div>
+          <div class="mega-footer">
+            <span style="color:#64748b;">Trọn bộ 21 tính năng thực chiến cho đội ngũ bán hàng</span>
+            <a href="/tinh-nang">Xem toàn bộ 21 tính năng →</a>
+          </div>
+        </div>
+      </div>
+
+      <a href="/huong-dan">Hướng dẫn</a>
+
+      <a href="/bang-gia">Bảng giá</a>
+
+      <a href="/lien-he">Liên hệ</a>
+    </nav>
+    <div class="header-actions">
+      <a class="btn btn-primary" href="/#tai-app">Tải app ngay</a>
+    </div>
+    <button id="menuToggle" class="menu-toggle" aria-label="Mở menu" aria-expanded="false" aria-controls="mobileNav">
+      <span class="ham-bar"></span><span class="ham-bar"></span><span class="ham-bar"></span>
+    </button>
+  </div>
+
+  <div id="mobileNav" class="mobile-nav" aria-hidden="true">
+    <div class="mobile-nav-inner">
+      <div class="mobile-nav-links">
+        <div class="mobile-accordion">
+          <button type="button" class="mobile-accordion-toggle" id="mobileAboutToggle">
+            <span>Giới thiệu</span>
+            <svg class="chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="mobile-sublinks" id="mobileAboutSublinks">
+            <a href="/ve-easychat" class="current">🏢 Về EasyChat CRM</a>
+            <a href="/bao-mat-du-lieu" class="">🔒 Bảo mật dữ liệu Local 100%</a>
+            <a href="/hop-nhat-page-nick" class="">🌐 Hợp nhất Page &amp; Nick</a>
+            <a href="/hieu-nang-automation" class="">⚡ Hiệu năng &amp; Số liệu 24/7</a>
+          </div>
+        </div>
+        <div class="mobile-accordion">
+          <button type="button" class="mobile-accordion-toggle" id="mobileClientToggle">
+            <span>Khách hàng</span>
+            <svg class="chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="mobile-sublinks" id="mobileClientSublinks">
+            <a href="/shop-ban-le-tmdt" class="">🛍️ Shop Bán lẻ &amp; TMĐT</a>
+            <a href="/doanh-nghiep-dich-vu" class="">🏥 Doanh nghiệp Dịch vụ</a>
+            <a href="/doi-ngu-profile-seeding" class="">👥 Đội ngũ Profile &amp; Seeding</a>
+            <a href="/chu-doanh-nghiep-quan-ly" class="">👔 Chủ Doanh nghiệp &amp; Quản lý</a>
+            <a href="/doi-tac-thuong-hieu" class="">🤝 Đối tác &amp; Thương hiệu</a>
+            <a href="/danh-gia-khach-hang" class="">⭐ Đánh giá 5 sao (Review)</a>
+            <a href="/loi-ich-khach-hang" class="">🚀 Lợi ích khách hàng theo ngành</a>
+          </div>
+        </div>
+        <div class="mobile-accordion">
+          <button type="button" class="mobile-accordion-toggle" id="mobileFeatToggle">
+            <span>Tính năng</span>
+            <svg class="chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="mobile-sublinks" id="mobileFeatSublinks">
+            <a href="/tinh-nang" style="color:var(--primary);font-weight:700;">⭐ Xem trọn bộ 21 tính năng</a>
+            <a href="/hoi-thoai-tap-trung">💬 Hội thoại tập trung (Inbox)</a>
+            <a href="/tu-dong-lay-so">📞 Tự động bắt số điện thoại</a>
+            <a href="/tim-kiem-toan-van">🔍 Tìm kiếm &amp; Lọc nâng cao</a>
+            <a href="/dual-ai-chatbot">⚡ Tự động trả lời theo từ khóa</a>
+            <a href="/chien-dich-gui-hang-loat">📢 Chiến dịch gửi hàng loạt</a>
+            <a href="/easychat-mobile">📱 Phân quyền &amp; Mobile 24/7</a>
+          </div>
+        </div>
+        <a href="/huong-dan">Hướng dẫn</a>
+        <a href="/bang-gia">Bảng giá</a>
+        <a href="/lien-he">Liên hệ</a>
+      </div>
+      <div class="mobile-nav-actions">
+        <a class="btn btn-primary" href="/#tai-app">Tải app Windows</a>
+        <a class="btn btn-ghost" href="https://t.me/ADSUP_SUPPORT" target="_blank" rel="noopener noreferrer">Tư vấn báo giá</a>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="breadcrumb-bar">
+  <div class="container">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <a href="/">Trang chủ</a>
+      <span class="sep">/</span>
+      <a href="/#gioi-thieu">Giới thiệu</a>
+      <span class="sep">/</span>
+      <span class="curr">Về EasyChat CRM</span>
+    </nav>
+  </div>
+</div>
+
+<main>
+<section class="tech-hero">
+  <div class="tech-grid-bg"></div>
+  <div class="container hero-split">
+    <div>
+      <div class="tech-badge"><span class="pulse-dot"></span><span>EASYCHAT CRM ARCHITECTURE · LOCAL-FIRST & AI</span></div>
+      <h1>Nền Tảng CRM Hội Thoại &amp; <span class="grad">Automation Thực Chiến</span> Cho Doanh Nghiệp Việt</h1>
+      <p class="hero-lead">EasyChat được sinh ra để giải quyết triệt để bài toán thất thoát đơn hàng, phụ thuộc nền tảng đám mây đắt đỏ và rủi ro lộ tệp khách hàng của các đội ngũ kinh doanh trên Facebook.</p>
+      <div class="hero-cta">
+        <a class="btn btn-glow" href="/#tai-app">Tải EasyChat trải nghiệm →</a>
+        <a class="btn btn-ghost" href="/bang-gia">Xem bảng giá bản quyền</a>
+      </div>
+      <div class="hero-metrics"><div class="hm-item"><strong>100%</strong><span>Chủ động dữ liệu Local</span></div><div class="hm-item"><strong>2 Luồng</strong><span>Fanpage + Nick cá nhân</span></div><div class="hm-item"><strong>24/7</strong><span>Automation & Dual-AI</span></div></div>
+    </div>
+
+    <div class="auto-panel" aria-label="Sơ đồ luồng công nghệ tự động hóa">
+      <div class="auto-panel-top">
+        <div class="dots"><i></i><i></i><i></i></div>
+        <span>easychat-core-pipeline.ts · Active</span>
+        <span class="status-pill">● ONLINE</span>
+      </div>
+      <div class="flow-steps"><div class="flow-node"><div class="flow-ico ">💬</div><div><strong>1. Tiếp nhận đa kênh (Ingestion)</strong><span>Meta Webhook 24/7 + Chrome Profile Extension</span></div><span class="flow-tag">Real-time</span></div><div class="flow-arrow"></div><div class="flow-node"><div class="flow-ico purple">🤖</div><div><strong>2. Bộ xử lý Automation & Dual-AI</strong><span>Tự động trả lời từ khóa, gợi ý câu trả lời AI</span></div><span class="flow-tag">Auto-Reply</span></div><div class="flow-arrow"></div><div class="flow-node"><div class="flow-ico cyan">📞</div><div><strong>3. Nhận diện & Bắt SĐT tự động</strong><span>Tách số VN/Quốc tế, gắn trạng thái Lead nóng</span></div><span class="flow-tag">Lead Alert</span></div><div class="flow-arrow"></div><div class="flow-node"><div class="flow-ico green">🗄️</div><div><strong>4. Lưu trữ SQLite WAL + Phân quyền Sale</strong><span>Mã hóa cục bộ trên máy chủ doanh nghiệp</span></div><span class="flow-tag">100% Private</span></div></div>
+    </div>
+  </div>
+</section>
+
+
+<section class="sec">
+  <div class="container">
+    <div class="sec-head">
+      <span class="kicker">Sứ mệnh &amp; Giá trị cốt lõi</span>
+      <h2 class="sec-title">4 Trụ cột công nghệ giúp bạn làm chủ kênh bán hàng Facebook</h2>
+      <p class="sec-desc">Thay vì thuê Cloud và lo lộ dữ liệu trên máy chủ bên thứ ba, EasyChat trao toàn quyền kiểm soát cho chủ doanh nghiệp.</p>
+    </div>
+    <div class="grid-2">
+      <article class="card">
+        <div class="card-ico blue">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        </div>
+        <h3>1. Kiến trúc Local-First: Dữ liệu thuộc về bạn 100%</h3>
+        <p>Mọi lịch sử hội thoại, danh sách SĐT và ghi chú khách hàng đều được lưu trực tiếp trong SQLite ngay trên máy tính riêng của bạn. Không bên thứ ba nào có thể khai thác tệp khách hàng.</p>
+      </article>
+      <article class="card">
+        <div class="card-ico purple">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 6.1H3"/><path d="M21 12.1H3"/><path d="M15.1 18H3"/></svg>
+        </div>
+        <h3>2. Hợp nhất Fanpage Webhook &amp; Messenger cá nhân</h3>
+        <p>Phần lớn phần mềm chỉ hỗ trợ Fanpage hoặc chỉ hỗ trợ Nick cá nhân. EasyChat tích hợp song song cả 2 luồng vào chung 1 giao diện Inbox 3 cột và đồng bộ sạch mục Tin nhắn chờ.</p>
+      </article>
+      <article class="card">
+        <div class="card-ico green">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+        </div>
+        <h3>3. Tự động hóa khép kín từ tiếp nhận đến chốt đơn</h3>
+        <p>Tích hợp bộ trả lời tự động theo cụm từ khóa soạn sẵn 24/7, tự động bắt SĐT khách hàng để đổi trạng thái Lead nóng và phát chuông nhắc nhân viên gọi lại đúng giờ.</p>
+      </article>
+      <article class="card">
+        <div class="card-ico orange">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        </div>
+        <h3>4. Quản trị đội Sale chuyên nghiệp, không lộ mật khẩu</h3>
+        <p>Tạo tài khoản riêng cho từng nhân viên và phân quyền rõ ai được trực Fanpage hay nick Facebook nào. Nhân viên vào trực chat bình thường mà không bao giờ biết mật khẩu gốc hay tải trộm data.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="sec alt">
+  <div class="container">
+    <div class="sec-head center">
+      <span class="kicker">So sánh hiệu quả vận hành</span>
+      <h2 class="sec-title">Quản lý thủ công vs. EasyChat CRM Automation</h2>
+    </div>
+    <div class="comp-table-wrap">
+      <table class="comp-table">
+        <thead>
+          <tr>
+            <th>Tiêu chí vận hành</th>
+            <th>Trực chat thủ công (Nhiều tab Chrome)</th>
+            <th class="hl-col">EasyChat CRM Automation</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Gom tin nhắn đa nguồn</td>
+            <td>Phải mở nhiều trình duyệt, dễ sót tin nhắn chờ</td>
+            <td class="hl-col"><span class="badge-yes">✓</span> Gom 100% Fanpage + Nick cá nhân về 1 màn hình</td>
+          </tr>
+          <tr>
+            <td>Phản hồi ngoài giờ làm việc</td>
+            <td>Khách nhắn ban đêm không ai trả lời, sáng mất đơn</td>
+            <td class="hl-col"><span class="badge-yes">✓</span> Dual-AI trực 24/7, tự động xin SĐT &amp; báo về Mobile</td>
+          </tr>
+          <tr>
+            <td>Lưu trữ &amp; tìm kiếm khách cũ</td>
+            <td>Lướt mỏi tay không thấy tin nhắn cách đây vài tháng</td>
+            <td class="hl-col"><span class="badge-yes">✓</span> Tìm toàn văn FTS5 dưới 1 giây, xuất Excel 1 click</td>
+          </tr>
+          <tr>
+            <td>Bảo mật tệp SĐT &amp; Tài khoản</td>
+            <td>Nhân viên nghỉ việc có thể tải data hoặc đổi pass nick</td>
+            <td class="hl-col"><span class="badge-yes">✓</span> Lưu SQLite nội bộ, phân quyền không lộ mật khẩu</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="sec">
+  <div class="container">
+    <div class="sec-head center">
+      <span class="kicker">Giao diện thực tế</span>
+      <h2 class="sec-title">Không gian làm việc Inbox 3 cột trực quan</h2>
+      <p class="sec-desc">Thiết kế tối ưu cho tốc độ phản hồi của đội Sale: Danh sách nguồn bên trái, luồng chat ở giữa và thông tin Lead / SĐT / Ghi chú ở cột phải.</p>
+    </div>
+            <div class="mock-stage">
+          <div class="vdemo-modal-backdrop" id="vdModalBackdrop"></div>
+          <div class="hero-mock" id="vdHeroMock">
+            <div class="mock-top">
+              <div class="dots"><i></i><i></i><i></i></div>
+              <div class="mock-url">EasyChat Desktop App · Inbox 3 Cột Hợp Nhất</div>
+              <div class="vdemo-controls">
+                <span class="status-pill">● ĐÃ ĐỒNG BỘ REAL-TIME</span>
+                <button type="button" id="vdRotateBtn" class="vdemo-rotate-btn" aria-label="Đổi hướng xoay ngang hoặc dọc">🔄 Xoay ngang</button>
+                <button type="button" id="vdemoToggleBtn" class="vdemo-toggle" aria-label="Tạm dừng hoặc phát demo">⏸
+                  Tạm dừng</button>
+                <button type="button" id="vdCollapseBtn" class="vdemo-collapse-btn" aria-label="Đóng khung phóng to">✕ Đóng</button>
+              </div>
+            </div>
+
+            <div class="vdemo-stage-wrap">
+              <button type="button" class="vdemo-expand-btn" id="vdExpandBtn" aria-label="Bấm xem toàn cảnh 3 cột">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                <span>⛶ Bấm xem toàn cảnh 3 cột</span>
+              </button>
+              <div class="vdemo-scale-outer" id="vdScaleOuter">
+                <div class="vdemo-scale-sizer" id="vdScaleSizer">
+                  <div class="vdemo-scale-inner" id="vdScaleInner">
+            <div class="vdemo-zones-bar" id="vdZonesBar" role="tablist" aria-label="4 vùng chức năng chính của EasyChat">
+              <button type="button" class="vdemo-zone-tab" data-vzone="1" title="1. Thanh chức năng">
+                <span class="z-num">1</span>
+              </button>
+              <button type="button" class="vdemo-zone-tab active" data-vzone="2">
+                <span class="z-num">2</span><span>Danh sách hội thoại</span>
+              </button>
+              <button type="button" class="vdemo-zone-tab" data-vzone="3">
+                <span class="z-num">3</span><span>Khung chat trực tiếp</span>
+              </button>
+              <button type="button" class="vdemo-zone-tab" data-vzone="4">
+                <span class="z-num">4</span><span>Hồ sơ khách hàng</span>
+              </button>
+            </div>
+            <div class="vdemo-zone-note" id="vdZoneNote">
+              <strong>② Danh sách hội thoại:</strong>
+              <span>Gom chung Nick Facebook cá nhân &amp; nhiều Fanpage, lọc Tin nhắn chờ và Khoảng ngày.</span>
+            </div>
+
+            <div class="vdemo-cam-viewport" id="vdCamViewport">
+              <div class="vdemo-cam-sheen" aria-hidden="true"></div>
+              <div class="vdemo-callout-pill pos-left" id="vdCalloutPill" aria-live="polite">
+                <span class="co-ico" id="vdCalloutIco">②</span>
+                <span class="co-txt" id="vdCalloutTxt">Gom chung Fanpage &amp; dàn Nick cá nhân về 1 màn hình</span>
+              </div>
+              <div class="vdemo-app with-zones cam-overview" id="heroVideoDemo"
+                aria-label="Mô phỏng giao diện EasyChat Desktop App 3 cột hợp nhất Messenger cá nhân và Fanpage">
+              <!-- Left SVG Icon Rail (authentic EasyChat Desktop) -->
+              <div class="vdemo-rail" data-zcol="1">
+                <div class="vdemo-fb">FB</div>
+                <div class="vdemo-rail-ico active" title="Hội thoại"><svg width="16" height="16" viewBox="0 0 24 24"
+                    fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                  </svg></div>
+                <div class="vdemo-rail-ico" title="Tìm kiếm"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2">
+                    <circle cx="11" cy="11" r="8" />
+                    <path d="m21 21-4.3-4.3" />
+                  </svg></div>
+                <div class="vdemo-rail-ico" title="Tự động hóa"><svg width="16" height="16" viewBox="0 0 24 24"
+                    fill="none" stroke="currentColor" stroke-width="2">
+                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                  </svg></div>
+                <div class="vdemo-rail-ico" title="Chiến dịch"><svg width="16" height="16" viewBox="0 0 24 24"
+                    fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="m3 11 18-5v12L3 14v-3z" />
+                    <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
+                  </svg></div>
+                <div class="vdemo-rail-ico" title="Số điện thoại"><svg width="16" height="16" viewBox="0 0 24 24"
+                    fill="none" stroke="currentColor" stroke-width="2">
+                    <path
+                      d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" />
+                  </svg></div>
+                <div class="vdemo-rail-ico" title="Nhân sự"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2">
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                    <circle cx="9" cy="7" r="4" />
+                    <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                  </svg></div>
+                <div class="vdemo-rail-ico" title="Cài đặt"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="3" />
+                    <path
+                      d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                  </svg></div>
+              </div>
+
+              <!-- Column 1: Conversation List (Personal Messenger + Fanpages) -->
+              <div class="vdemo-list" data-zcol="2">
+                <div class="vdemo-acc-bar">
+                  <div class="vdemo-acc-left">
+                    <div class="vdemo-acc-av">E</div>
+                    <div>
+                      <strong>EasyChat</strong>
+                      <small>● Facebook (4)</small>
+                    </div>
+                  </div>
+                  <div class="vdemo-acc-icons">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                      <polyline points="21 3 21 9 15 9" />
+                    </svg>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                    </svg>
+                  </div>
+                </div>
+                <div class="vdemo-list-head">
+                  <div class="vdemo-search">
+                    <span>Tìm kiếm hội thoại...</span>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                      stroke-width="2.2">
+                      <circle cx="11" cy="11" r="8" />
+                      <path d="m21 21-4.3-4.3" />
+                    </svg>
+                  </div>
+                  <div class="vdemo-tabs">
+                    <span class="on">Hội thoại</span>
+                    <span>Tin nhắn chờ</span>
+                    <span>Khoảng ngày</span>
+                  </div>
+                </div>
+                <div class="vdemo-convos">
+                  <!-- Trần Ngọc Lan: Messenger cá nhân -->
+                  <div class="vdemo-convo active" id="vdConvo0" data-scene="0">
+                    <div class="vdemo-av" style="background:#ef4444;">T<span class="vdemo-av-dot"
+                        style="background:#0284c7;"></span></div>
+                    <div class="vdemo-cinfo">
+                      <div class="vdemo-cname"><span>Trần Ngọc Lan</span><span class="vdemo-badge-new"
+                          id="vdBadge0">1</span></div>
+                      <div class="vdemo-cprev" id="vdPrev0">Shop tư vấn giúp mình gói 5 nhân viên...</div>
+                      <div class="vdemo-cmeta">
+                        <span class="vdemo-ctag" id="vdTag0">Chưa xử lý</span>
+                        <span class="vdemo-src-pill nick">Nick: Nguyễn Minh #1234</span>
+                      </div>
+                    </div>
+                  </div>
+                  <!-- Phạm Minh Tuấn: Fanpage EasyChat Official -->
+                  <div class="vdemo-convo" id="vdConvo1" data-scene="1">
+                    <div class="vdemo-av" style="background:#0d9488;">P<span class="vdemo-av-dot"
+                        style="background:#9333ea;"></span></div>
+                    <div class="vdemo-cinfo">
+                      <div class="vdemo-cname"><span>Phạm Minh Tuấn</span><span class="vdemo-badge-new"
+                          id="vdBadge1">1</span></div>
+                      <div class="vdemo-cprev" id="vdPrev1">Bên mình hỗ trợ gửi tin nhắn hàng loạt...</div>
+                      <div class="vdemo-cmeta">
+                        <span class="vdemo-ctag" id="vdTag1">Chưa xử lý</span>
+                        <span class="vdemo-src-pill page">Page: EasyChat Official</span>
+                      </div>
+                    </div>
+                  </div>
+                  <!-- Lê Hoàng Nam: Fanpage Thời Trang Official -->
+                  <div class="vdemo-convo">
+                    <div class="vdemo-av" style="background:#f59e0b;">L<span class="vdemo-av-dot"
+                        style="background:#9333ea;"></span></div>
+                    <div class="vdemo-cinfo">
+                      <div class="vdemo-cname"><span>Lê Hoàng Nam</span></div>
+                      <div class="vdemo-cprev">Mình đã chuyển khoản gia hạn xong rồi nhé!</div>
+                      <div class="vdemo-cmeta">
+                        <span class="vdemo-ctag captured">Đã chốt đơn</span>
+                        <span class="vdemo-src-pill page">Page: Thời Trang Official</span>
+                      </div>
+                    </div>
+                  </div>
+                  <!-- Nguyễn Thu Thủy: Messenger cá nhân -->
+                  <div class="vdemo-convo">
+                    <div class="vdemo-av" style="background:#2563eb;">N<span class="vdemo-av-dot"
+                        style="background:#0284c7;"></span></div>
+                    <div class="vdemo-cinfo">
+                      <div class="vdemo-cname"><span>Nguyễn Thu Thủy</span></div>
+                      <div class="vdemo-cprev">Gửi giúp mình bảng giá sỉ qua Zalo nhé shop</div>
+                      <div class="vdemo-cmeta">
+                        <span class="vdemo-ctag captured">Đã xin SĐT</span>
+                        <span class="vdemo-src-pill nick">Nick: Sale Lan Anh #02</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Column 2: Authentic Chat Stream -->
+              <div class="vdemo-chat" data-zcol="3">
+                <div class="vdemo-chat-head">
+                  <div class="vdemo-chat-user">
+                    <div class="vdemo-av" id="vdHeadAv" style="background:#ef4444;">T</div>
+                    <div>
+                      <strong id="vdHeadName">Trần Ngọc Lan</strong>
+                      <span class="vdemo-src-pill nick" id="vdHeadChannel">Gửi bằng: Nick Nguyễn Minh #1234</span>
+                    </div>
+                  </div>
+                  <div class="vdemo-chat-tools">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path
+                        d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" />
+                    </svg>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <circle cx="11" cy="11" r="8" />
+                      <path d="m21 21-4.3-4.3" />
+                    </svg>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                      <polyline points="21 3 21 9 15 9" />
+                    </svg>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <circle cx="12" cy="12" r="10" />
+                      <line x1="12" y1="16" x2="12" y2="12" />
+                      <line x1="12" y1="8" x2="12.01" y2="8" />
+                    </svg>
+                  </div>
+                </div>
+                <div class="vdemo-msgs" id="vdMsgs"></div>
+                <div class="vdemo-sender-strip">
+                  <span id="vdSenderBottom">Gửi bằng: Nick Nguyễn Minh #1234</span>
+                  <span id="vdSenderCode">#1234</span>
+                </div>
+                <div class="vdemo-composer">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <circle cx="12" cy="12" r="10" />
+                    <path d="M8 14s1.5 2 4 2 4-2 4-2" />
+                    <line x1="9" y1="9" x2="9.01" y2="9" />
+                    <line x1="15" y1="9" x2="15.01" y2="9" />
+                  </svg>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <rect x="3" y="3" width="18" height="18" rx="2" />
+                    <circle cx="8.5" cy="8.5" r="1.5" />
+                    <polyline points="21 15 16 10 5 21" />
+                  </svg>
+                  <span class="vdemo-input" id="vdComposerText">Nhập tin nhắn...</span>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="#1677ff">
+                    <path d="M22 2L11 13" />
+                    <path d="M22 2l-7 20-4-9-9-4 20-7z" />
+                  </svg>
+                </div>
+              </div>
+
+              <!-- Column 3: Authentic Thông Tin Khách Hàng Panel -->
+              <div class="vdemo-crm" data-zcol="4">
+                <div class="vdemo-crm-banner">
+                  <small>THÔNG TIN KHÁCH HÀNG</small>
+                </div>
+                <div class="vdemo-crm-head-profile">
+                  <div class="vdemo-crm-av" id="vdCrmAv">TL</div>
+                  <strong id="vdCrmName">Trần Ngọc Lan</strong>
+                  <div class="vdemo-crm-pills">
+                    <span class="vdemo-crm-pill" id="vdCrmPhonePill">• Chưa có liên hệ</span>
+                    <span class="vdemo-crm-pill warn" id="vdCrmStatusPill">Chưa xử lý</span>
+                  </div>
+                </div>
+                <div class="vdemo-crm-actions">
+                  <div class="vdemo-act a-call" id="vdActCall"><svg width="13" height="13" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="2.2">
+                      <path
+                        d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" />
+                    </svg>Gọi</div>
+                  <div class="vdemo-act a-vip" id="vdActVip"><svg width="13" height="13" viewBox="0 0 24 24" fill="none"
+                      stroke="currentColor" stroke-width="2.2">
+                      <polygon
+                        points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                    </svg>VIP</div>
+                  <div class="vdemo-act a-bell" id="vdActBell"><svg width="13" height="13" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="2.2">
+                      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                    </svg>Nhắc</div>
+                  <div class="vdemo-act a-save" id="vdActSave"><svg width="13" height="13" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="2.2">
+                      <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+                      <polyline points="17 21 17 13 7 13 7 21" />
+                    </svg>Lưu</div>
+                </div>
+                <div class="vdemo-crm-tabs">
+                  <span class="on">Thông tin</span>
+                  <span>Ghi chú</span>
+                  <span>Lịch sử</span>
+                </div>
+                <div class="vdemo-crm-fields">
+                  <div class="vdemo-crm-sec-title">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                      stroke-width="2.2">
+                      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                      <circle cx="12" cy="7" r="4" />
+                    </svg>
+                    <span>Chi tiết liên hệ</span>
+                  </div>
+                  <div class="vdemo-field" id="vdCrmPhoneTarget">
+                    <span>Số điện thoại</span>
+                    <strong id="vdValPhone">Chưa có SĐT</strong>
+                  </div>
+                  <div class="vdemo-field">
+                    <span>Nguồn</span>
+                    <strong id="vdValSource">Messenger cá nhân</strong>
+                  </div>
+                  <div class="vdemo-field">
+                    <span>Tài khoản</span>
+                    <strong id="vdValAccount">Nick Nguyễn Minh #1234</strong>
+                  </div>
+                </div>
+                <div class="vdemo-crm-foot">
+                  <div class="vdemo-save-btn" id="vdSaveBtn">Lưu thông tin</div>
+                  <div class="vdemo-export-row">
+                    <div class="vdemo-exp"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#16a34a"
+                        stroke-width="2.2">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                        <polyline points="14 2 14 8 20 8" />
+                      </svg>Excel</div>
+                    <div class="vdemo-exp"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#475569"
+                        stroke-width="2.2">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="7 10 12 15 17 10" />
+                        <line x1="12" y1="15" x2="12" y2="3" />
+                      </svg>CSV</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Dynamic SVG Arrow pointing from captured phone number -> Thông tin khách hàng -->
+              <svg class="vd-arrow-overlay" id="vdArrowSvg" aria-hidden="true">
+                <defs>
+                  <marker id="vdArrowHead" markerWidth="10" markerHeight="10" refX="7" refY="3.5" orient="auto">
+                    <polygon points="0 0, 8 3.5, 0 7" fill="#16a34a" />
+                  </marker>
+                </defs>
+                <path id="vdArrowPath" class="vd-arrow-path" d="" marker-end="url(#vdArrowHead)" style="opacity:0;" />
+                <g id="vdArrowLabel" class="vd-arrow-label">
+                  <rect id="vdArrowLabelBg" x="0" y="0" width="116" height="22" rx="11" fill="#16a34a" />
+                  <text id="vdArrowLabelTxt" x="58" y="14.5" text-anchor="middle" fill="#ffffff" font-size="10.5"
+                    font-weight="700">Tự động lưu SĐT</text>
+                </g>
+              </svg>
+              </div>
+            </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="vdemo-timeline">
+              <div class="vdemo-scene-pills">
+                <button type="button" class="vdemo-scene-btn on" data-vscene="0">Cảnh 1: Nick cá nhân (Trần Ngọc
+                  Lan)</button>
+                <button type="button" class="vdemo-scene-btn" data-vscene="1">Cảnh 2: Fanpage (Phạm Minh Tuấn)</button>
+              </div>
+              <div class="vdemo-bar-track">
+                <div class="vdemo-bar-fill" id="vdProgressFill"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+  </div>
+</section>
+
+<section class="sec alt">
+  <div class="container">
+    <div class="sec-head center">
+      <span class="kicker">Câu hỏi thường gặp</span>
+      <h2 class="sec-title">Giải đáp nhanh về EasyChat CRM</h2>
+    </div>
+    <div class="faq-list">
+      <details open>
+        <summary>EasyChat chạy trên hệ điều hành nào và có cần cài đặt phức tạp không?</summary>
+        <p>EasyChat đóng gói thành bộ cài chuẩn Windows (.exe) cài đặt trong 1 phút, đi kèm sẵn Chrome Extension tự động kết nối và ứng dụng EasyChat Mobile (Android/Web) giúp bạn nhận thông báo tin nhắn mọi lúc mọi nơi.</p>
+      </details>
+      <details>
+        <summary>Tôi vừa chạy quảng cáo Fanpage vừa dùng 10 nick cá nhân Seeding thì có gộp chung được không?</summary>
+        <p>Hoàn toàn được. Đây là thế mạnh cốt lõi của EasyChat: bạn kết nối Fanpage qua Webhook chính thức của Meta và đồng bộ dàn nick cá nhân qua Chrome Profile độc lập trên cùng một màn hình quản lý.</p>
+      </details>
+    </div>
+  </div>
+</section>
+
+<section class="sec alt">
+  <div class="container">
+    <div class="sec-head center">
+      <span class="kicker">Khám phá thêm về EasyChat</span>
+      <h2 class="sec-title">Các trụ cột công nghệ khác của hệ thống</h2>
+    </div>
+    <div class="related-grid"><a href="/bao-mat-du-lieu" class="related-card"><div><h4>Bảo mật dữ liệu 100%</h4><p>Kiến trúc Local-First SQLite bảo mật 100%.</p></div><span class="related-link">Khám phá chi tiết →</span></a><a href="/hop-nhat-page-nick" class="related-card"><div><h4>Hợp nhất Page & Nick</h4><p>Đồng bộ Fanpage, Nick cá nhân & Tin chờ.</p></div><span class="related-link">Khám phá chi tiết →</span></a><a href="/hieu-nang-automation" class="related-card"><div><h4>Hiệu năng & Automation 24/7</h4><p>Tìm kiếm FTS5, trả lời từ khóa & bắt SĐT.</p></div><span class="related-link">Khám phá chi tiết →</span></a></div>
+  </div>
+</section>
+</main>
+
+<section class="sec">
+  <div class="container">
+    <div class="cta-banner">
+      <div>
+        <h2>Sẵn sàng tự động hóa quy trình bán hàng Facebook?</h2>
+        <p>Làm chủ 100% dữ liệu tại máy, hợp nhất Fanpage &amp; Nick cá nhân và tự động trả lời 24/7.</p>
+      </div>
+      <div class="cta-actions">
+        <a class="btn btn-glow" href="/#tai-app">Tải EasyChat miễn phí →</a>
+        <a class="btn btn-ghost" href="https://t.me/ADSUP_SUPPORT" target="_blank" rel="noopener noreferrer">Tư vấn qua Telegram</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="container footer-inner">
+    <div>
+      <strong>EasyChat CRM</strong> — Nền tảng Quản lý Hội thoại &amp; Automation bán hàng Facebook.
+    </div>
+    <div class="f-nav">
+      <a href="/">Trang chủ</a>
+      <a href="/ve-easychat">Về EasyChat</a>
+      <a href="/bao-mat-du-lieu">Bảo mật 100%</a>
+      <a href="/hop-nhat-page-nick">Hợp nhất Page &amp; Nick</a>
+      <a href="/hieu-nang-automation">Hiệu năng 24/7</a>
+      <a href="/bang-gia">Bảng giá</a>
+          <a href="/dieu-khoan-su-dung">Điều khoản sử dụng</a>
+      <a href="/chinh-sach-bao-mat">Chính sách bảo mật</a>
+    </div>
+  </div>
+</footer>
+<script src="js/about-pages.js?v=14"></script>
+<script>
+      (function initHeroVideoDemo() {
+        var appEl = document.getElementById('heroVideoDemo');
+        var msgsBox = document.getElementById('vdMsgs');
+        if (!appEl || !msgsBox) return;
+
+        var scenes = [
+          {
+            idx: 0,
+            av: 'T', crmAv: 'TL', avBg: '#ef4444',
+            name: 'Trần Ngọc Lan',
+            channelType: 'nick',
+            channelText: 'Gửi bằng: Nick Nguyễn Minh #1234',
+            senderCode: '#1234',
+            source: 'Messenger cá nhân',
+            account: 'Nick Nguyễn Minh #1234',
+            phone: '0912345678',
+            phoneFmt: '0912.345.678',
+            convoId: 'vdConvo0', badgeId: 'vdBadge0', tagId: 'vdTag0', prevId: 'vdPrev0',
+            prevInit: 'Shop tư vấn giúp mình gói 5 nhân viên...',
+            tagInit: 'Chưa xử lý',
+            prevFinal: 'Số mình 0912345678 tư vấn giúp mình nhé',
+            tagFinal: 'Đã xin SĐT',
+            m1: 'Chào EasyChat, bên mình có 5 bạn sale trực fanpage và nick cá nhân thì dùng gói nào phù hợp ạ?',
+            m2: 'Dạ chào chị Ngọc Lan! Với đội ngũ 5 nhân sự, chị dùng gói Full Combo là tối ưu nhất ạ — gom toàn bộ Fanpage & Facebook cá nhân về 1 màn hình.',
+            m3: 'Tư vấn gói 1 năm giúp mình, SĐT: <span class="vd-phone-src" id="vdPhoneSrc">0912345678</span>'
+          },
+          {
+            idx: 1,
+            av: 'P', crmAv: 'PT', avBg: '#0d9488',
+            name: 'Phạm Minh Tuấn',
+            channelType: 'page',
+            channelText: 'Gửi bằng: Page EasyChat Official',
+            senderCode: '#6789',
+            source: 'Fanpage Facebook',
+            account: 'Page EasyChat Official',
+            phone: '0988765432',
+            phoneFmt: '0988.765.432',
+            convoId: 'vdConvo1', badgeId: 'vdBadge1', tagId: 'vdTag1', prevId: 'vdPrev1',
+            prevInit: 'Bên mình hỗ trợ gửi tin nhắn hàng loạt...',
+            tagInit: 'Chưa xử lý',
+            prevFinal: 'Gọi hoặc nhắn Zalo 0988765432 giúp anh',
+            tagFinal: 'Đã xin SĐT',
+            m1: 'Chào shop, bên mình có hỗ trợ tự động bắt số điện thoại và gửi tin nhắn chăm sóc lại khách cũ không ạ?',
+            m2: 'Dạ có sẵn luôn ạ! Ngay khi khách nhắn SĐT trong hội thoại, EasyChat tự động lưu vào hồ sơ khách hàng, gắn nhãn "Đã xin SĐT" và hỗ trợ xuất Excel 1-click.',
+            m3: 'Cài demo giúp anh nhé, SĐT Zalo: <span class="vd-phone-src" id="vdPhoneSrc">0988765432</span>'
+          }
+        ];
+
+        var currentScene = 0;
+        var paused = false;
+        var vdTimers = [];
+        var progInterval = null;
+        var sceneDuration = 12200;
+
+        var elHeadAv = document.getElementById('vdHeadAv');
+        var elHeadName = document.getElementById('vdHeadName');
+        var elHeadCh = document.getElementById('vdHeadChannel');
+        var elSenderBottom = document.getElementById('vdSenderBottom');
+        var elSenderCode = document.getElementById('vdSenderCode');
+        var elCrmAv = document.getElementById('vdCrmAv');
+        var elCrmName = document.getElementById('vdCrmName');
+        var elCrmPhonePill = document.getElementById('vdCrmPhonePill');
+        var elCrmStatusPill = document.getElementById('vdCrmStatusPill');
+        var elPhone = document.getElementById('vdValPhone');
+        var elSource = document.getElementById('vdValSource');
+        var elAccount = document.getElementById('vdValAccount');
+        var elPhoneTarget = document.getElementById('vdCrmPhoneTarget');
+        var elActBell = document.getElementById('vdActBell');
+        var elActSave = document.getElementById('vdActSave');
+        var elSaveBtn = document.getElementById('vdSaveBtn');
+        var elProg = document.getElementById('vdProgressFill');
+        var elToggle = document.getElementById('vdemoToggleBtn');
+        var camViewport = document.getElementById('vdCamViewport');
+        var crmTabSpans = document.querySelectorAll('.vdemo-crm-tabs span');
+
+        var arrowPath = document.getElementById('vdArrowPath');
+        var arrowLabel = document.getElementById('vdArrowLabel');
+        var arrowLabelBg = document.getElementById('vdArrowLabelBg');
+        var arrowLabelTxt = document.getElementById('vdArrowLabelTxt');
+
+        function hideArrow() {
+          if (arrowPath) { arrowPath.style.opacity = '0'; arrowPath.setAttribute('d', ''); }
+          if (arrowLabel) { arrowLabel.classList.remove('show'); arrowLabel.style.opacity = '0'; }
+        }
+
+        // Layout-invariant offset relative to appEl so SVG arrow is 100% accurate during 3D CSS transforms
+        function getOffsetInApp(el) {
+          var x = 0, y = 0, w = el.offsetWidth || 0, h = el.offsetHeight || 0;
+          var cur = el;
+          while (cur && cur !== appEl) {
+            x += cur.offsetLeft || 0;
+            y += cur.offsetTop || 0;
+            cur = cur.offsetParent;
+          }
+          return { left: x, top: y, right: x + w, bottom: y + h, width: w, height: h };
+        }
+
+        function drawPhoneToCrmArrow() {
+          var src = document.getElementById('vdPhoneSrc');
+          if (!src || !elPhoneTarget || !arrowPath) return;
+          if (arrowLabel) arrowLabel.style.opacity = '';
+          var srcRect = getOffsetInApp(src);
+          var dstRect = getOffsetInApp(elPhoneTarget);
+          if (!srcRect.width || !dstRect.width) return;
+
+          var x1 = srcRect.right + 8;
+          var y1 = srcRect.top + srcRect.height / 2;
+          var x2 = dstRect.left - 8;
+          var y2 = dstRect.top + dstRect.height / 2;
+
+          var d = 'M ' + x1 + ' ' + y1 + ' L ' + x2 + ' ' + y2;
+
+          arrowPath.setAttribute('d', d);
+          var len = arrowPath.getTotalLength ? arrowPath.getTotalLength() : Math.hypot(x2 - x1, y2 - y1);
+          arrowPath.style.transition = 'none';
+          arrowPath.style.strokeDasharray = len;
+          arrowPath.style.strokeDashoffset = len;
+          arrowPath.style.opacity = '1';
+
+          // Position floating pill label cleanly centered above the straight arrow
+          var midX = (x1 + x2) / 2;
+          var midY = (y1 + y2) / 2;
+          var lx = Math.max(10, midX - 58);
+          var ly = Math.max(12, midY - 28);
+          if (arrowLabelBg && arrowLabelTxt) {
+            arrowLabelBg.setAttribute('x', lx);
+            arrowLabelBg.setAttribute('y', ly);
+            arrowLabelTxt.setAttribute('x', lx + 58);
+            arrowLabelTxt.setAttribute('y', ly + 14.5);
+          }
+
+          // Trigger smooth draw animation
+          requestAnimationFrame(function () {
+            requestAnimationFrame(function () {
+              arrowPath.style.transition = 'stroke-dashoffset .75s cubic-bezier(0.22, 1, 0.36, 1), opacity .3s ease';
+              arrowPath.style.strokeDashoffset = '0';
+              if (arrowLabel) arrowLabel.classList.add('show');
+            });
+          });
+        }
+
+        // 4-Zone Interactive Spotlight & 3D Smart Camera Automation
+        var zoneInfo = {
+          1: ['① Thanh chức năng:', 'Chuyển nhanh Hội thoại, Tìm kiếm, Tự động hóa, Chiến dịch, Phân quyền & Cài đặt.'],
+          2: ['② Danh sách hội thoại:', 'Gom chung Nick Facebook cá nhân & nhiều Fanpage, lọc Tin nhắn chờ và Khoảng ngày.'],
+          3: ['③ Khung chat trực tiếp:', 'Trả lời đa nguồn, tự động phản hồi theo từ khóa soạn sẵn & nhận diện SĐT.'],
+          4: ['④ Hồ sơ khách hàng:', 'Tự động lưu SĐT, gắn nhãn trạng thái, ghi chú, hẹn chuông nhắc & xuất Excel 1-click.']
+        };
+        var zoneTabs = document.querySelectorAll('#vdZonesBar .vdemo-zone-tab');
+        var zoneCols = document.querySelectorAll('#heroVideoDemo [data-zcol]');
+        var zoneNote = document.getElementById('vdZoneNote');
+        var calloutPill = document.getElementById('vdCalloutPill');
+        var calloutIco = document.getElementById('vdCalloutIco');
+        var calloutTxt = document.getElementById('vdCalloutTxt');
+        var userLockedZone = false;
+        var camPoses = ['cam-overview', 'cam-col-1', 'cam-col-2', 'cam-col-bridge', 'cam-col-3'];
+
+        var zoneCallouts = {
+          1: { ico: '①', txt: 'Thanh công cụ: Inbox · Tìm kiếm · Auto-Reply · Chiến dịch', pos: 'pos-left', tone: '' },
+          2: { ico: '②', txt: 'Gom chung Fanpage & dàn Nick cá nhân về 1 màn hình', pos: 'pos-left', tone: '' },
+          3: { ico: '③', txt: 'Khung chat trực tiếp — Trả lời đa kênh & tự động bắt SĐT', pos: 'pos-center', tone: '' },
+          4: { ico: '④', txt: 'Tự lưu SĐT vào CRM · Đổi nhãn "Đã xin SĐT" & Xuất Excel', pos: 'pos-right', tone: 'tone-ok' }
+        };
+
+        function showCallout(ico, txt, pos, tone) {
+          if (!calloutPill || !calloutIco || !calloutTxt) return;
+          calloutIco.textContent = ico;
+          calloutTxt.textContent = txt;
+          calloutPill.className = 'vdemo-callout-pill ' + (pos || 'pos-center') + (tone ? ' ' + tone : '');
+          void calloutPill.offsetWidth;
+          calloutPill.classList.add('pop');
+        }
+
+        function triggerSheenSweep() {
+          if (!camViewport) return;
+          camViewport.classList.remove('sheen-sweep');
+          void camViewport.offsetWidth;
+          camViewport.classList.add('sheen-sweep');
+        }
+
+        function setCamera3D(pose, activeZCols, tabNum) {
+          camPoses.forEach(function (p) { appEl.classList.toggle(p, p === pose); });
+          triggerSheenSweep();
+
+          if (tabNum) {
+            zoneTabs.forEach(function (t) {
+              t.classList.toggle('active', Number(t.getAttribute('data-vzone')) === tabNum);
+            });
+            if (zoneNote && zoneInfo[tabNum]) {
+              zoneNote.innerHTML = '<strong>' + zoneInfo[tabNum][0] + '</strong> <span>' + zoneInfo[tabNum][1] + '</span>';
+            }
+            if (zoneCallouts[tabNum]) {
+              var co = zoneCallouts[tabNum];
+              showCallout(co.ico, co.txt, co.pos, co.tone);
+            }
+            if (typeof scrollExpandedToCol === 'function') {
+              scrollExpandedToCol(tabNum);
+            }
+          }
+
+          var isOverview = !activeZCols || activeZCols.length === 0;
+          zoneCols.forEach(function (c) {
+            var zc = Number(c.getAttribute('data-zcol'));
+            if (isOverview) {
+              c.classList.remove('zone-hl', 'zone-dim');
+            } else {
+              var isHit = activeZCols.indexOf(zc) !== -1;
+              c.classList.toggle('zone-hl', isHit);
+              c.classList.toggle('zone-dim', !isHit);
+            }
+          });
+        }
+
+        function highlightZone(zNum, isManual) {
+          if (!isManual && userLockedZone) return;
+          if (zNum === 1) {
+            setCamera3D('cam-overview', [1], 1);
+          } else if (zNum === 2) {
+            setCamera3D('cam-overview', [2], 2);
+          } else if (zNum === 3) {
+            setCamera3D('cam-overview', [3], 3);
+          } else if (zNum === 4) {
+            setCamera3D('cam-overview', [4], 4);
+          } else {
+            setCamera3D('cam-overview', [], 2);
+          }
+        }
+
+        zoneTabs.forEach(function (t) {
+          var z = Number(t.getAttribute('data-vzone'));
+          t.addEventListener('mouseenter', function () { userLockedZone = true; highlightZone(z, true); });
+          t.addEventListener('click', function () { userLockedZone = true; highlightZone(z, true); });
+        });
+        var zBarEl = document.getElementById('vdZonesBar');
+        if (zBarEl) {
+          zBarEl.addEventListener('mouseleave', function () { userLockedZone = false; });
+        }
+
+        function clearVd() {
+          vdTimers.forEach(clearTimeout);
+          vdTimers = [];
+          if (progInterval) { clearInterval(progInterval); progInterval = null; }
+          hideArrow();
+          crmTabSpans.forEach(function (sp) { sp.classList.remove('cam-spot'); });
+        }
+
+        function addBubble(cls, html, avLetter, avBg) {
+          var row = document.createElement('div');
+          row.className = 'vmsg-row ' + cls;
+          if (cls === 'cust') {
+            row.innerHTML =
+              '<div class="vmsg-mini-av" style="background:' + avBg + ';">' + avLetter + '</div>' +
+              '<div class="vmsg cust">' + html + '</div>';
+          } else {
+            row.innerHTML = '<div class="vmsg ai">' + html + '</div>';
+          }
+          msgsBox.appendChild(row);
+        }
+
+        function playScene(idx) {
+          clearVd();
+          currentScene = idx;
+          var s = scenes[idx];
+
+          // Reset conversation tags logically
+          scenes.forEach(function (sc) {
+            var pEl = document.getElementById(sc.prevId);
+            var tEl = document.getElementById(sc.tagId);
+            var bEl = document.getElementById(sc.badgeId);
+            if (sc.idx < idx) {
+              if (pEl) pEl.textContent = sc.prevFinal;
+              if (tEl) { tEl.textContent = sc.tagFinal; tEl.classList.add('captured'); }
+              if (bEl) bEl.style.display = 'none';
+            } else {
+              if (pEl) pEl.textContent = sc.prevInit;
+              if (tEl) { tEl.textContent = sc.tagInit; tEl.classList.remove('captured'); }
+              if (bEl) bEl.style.display = 'inline-block';
+            }
+          });
+
+          document.querySelectorAll('.vdemo-convo[data-scene]').forEach(function (c) {
+            c.classList.toggle('active', Number(c.getAttribute('data-scene')) === idx);
+          });
+          document.querySelectorAll('.vdemo-scene-btn').forEach(function (b) {
+            b.classList.toggle('on', Number(b.getAttribute('data-vscene')) === idx);
+          });
+
+          // Reset header & CRM panel
+          elHeadAv.textContent = s.av; elHeadAv.style.background = s.avBg;
+          elHeadName.textContent = s.name;
+          elHeadCh.textContent = s.channelText;
+          elHeadCh.className = 'vdemo-src-pill ' + s.channelType;
+          elSenderBottom.textContent = s.channelText;
+          elSenderCode.textContent = s.senderCode;
+
+          elCrmAv.textContent = s.crmAv; elCrmAv.style.background = s.avBg;
+          elCrmName.textContent = s.name;
+          elCrmPhonePill.textContent = '• Chưa có liên hệ';
+          elCrmPhonePill.className = 'vdemo-crm-pill';
+          elCrmStatusPill.textContent = 'Chưa xử lý';
+          elCrmStatusPill.className = 'vdemo-crm-pill warn';
+
+          elPhone.textContent = 'Chưa có SĐT';
+          elSource.textContent = s.source;
+          elAccount.textContent = s.account;
+          elPhoneTarget.classList.remove('lit');
+          elActBell.classList.remove('lit');
+          elActSave.classList.remove('lit');
+          elSaveBtn.classList.remove('saved');
+          elSaveBtn.textContent = 'Lưu thông tin';
+
+          msgsBox.innerHTML = '<div class="vdemo-day-pill">Hôm Nay</div>';
+
+          var startedAt = Date.now();
+          elProg.style.width = '0%';
+          progInterval = setInterval(function () {
+            if (paused) return;
+            var pct = Math.min(100, ((Date.now() - startedAt) / sceneDuration) * 100);
+            elProg.style.width = pct + '%';
+          }, 80);
+
+          // SHOT 1 (0ms -> 3100ms): Cột Danh sách hội thoại zoom nổi lên
+          if (!userLockedZone) {
+            setCamera3D('cam-overview', [2], 2);
+          }
+
+          // Customer incoming message arrives in conversation list while focused on Column 1
+          vdTimers.push(setTimeout(function () {
+            var bEl = document.getElementById(s.badgeId);
+            if (bEl) bEl.style.display = 'none';
+            addBubble('cust', s.m1, s.av, s.avBg);
+          }, 850));
+
+          // SHOT 2 (3100ms -> 7000ms): Cột Khung chat trực tiếp ở giữa zoom nổi lên
+          vdTimers.push(setTimeout(function () {
+            if (!userLockedZone) setCamera3D('cam-overview', [3], 3);
+          }, 3100));
+
+          // Typing indicator & Auto-reply inside Column 2
+          vdTimers.push(setTimeout(function () {
+            var tp = document.createElement('div');
+            tp.className = 'vmsg-typing'; tp.id = 'vdTyping';
+            tp.innerHTML = '<i></i><i></i><i></i>';
+            msgsBox.appendChild(tp);
+          }, 3450));
+
+          vdTimers.push(setTimeout(function () {
+            var tp = document.getElementById('vdTyping');
+            if (tp) tp.remove();
+            addBubble('ai', s.m2);
+            if (!userLockedZone) {
+              showCallout('⚡', 'Tự động trả lời khách theo từ khóa soạn sẵn 24/7', 'pos-center', 'tone-auto');
+            }
+          }, 4450));
+
+          // Customer replies with Phone Number inside Column 2 (auto-highlighted)
+          vdTimers.push(setTimeout(function () {
+            addBubble('cust', s.m3, s.av, s.avBg);
+          }, 5650));
+
+          // Straight arrow shoots from Phone Number -> Hồ sơ khách hàng
+          vdTimers.push(setTimeout(function () {
+            drawPhoneToCrmArrow();
+            if (!userLockedZone) {
+              showCallout('📞', 'Phát hiện SĐT khách gửi → Tự động bóc tách sang CRM', 'pos-center', 'tone-phone');
+            }
+            if (typeof panMobileCameraToStageX === 'function') {
+              panMobileCameraToStageX(650);
+            }
+          }, 6350));
+
+          // SHOT 3 (7000ms -> 10800ms): Cột Hồ sơ khách hàng bên phải zoom nổi lên
+          vdTimers.push(setTimeout(function () {
+            if (!userLockedZone) setCamera3D('cam-overview', [4], 4);
+
+            elPhone.textContent = s.phoneFmt;
+            elPhoneTarget.classList.add('lit');
+            elCrmPhonePill.textContent = s.phoneFmt;
+            elCrmPhonePill.className = 'vdemo-crm-pill ok';
+            elCrmStatusPill.textContent = 'Đã xin SĐT';
+            elCrmStatusPill.className = 'vdemo-crm-pill ok';
+            elActBell.classList.add('lit');
+            elActSave.classList.add('lit');
+            elSaveBtn.classList.add('saved');
+            elSaveBtn.textContent = 'Đã lưu vào CRM';
+
+            var prevEl = document.getElementById(s.prevId);
+            var tagEl = document.getElementById(s.tagId);
+            if (prevEl) prevEl.textContent = s.prevFinal;
+            if (tagEl) { tagEl.textContent = s.tagFinal; tagEl.classList.add('captured'); }
+          }, 7000));
+
+          // Subtle spotlight across Ghi chú & Lịch sử tabs while camera holds on Column 3
+          vdTimers.push(setTimeout(function () {
+            if (crmTabSpans[1]) crmTabSpans[1].classList.add('cam-spot');
+          }, 8750));
+          vdTimers.push(setTimeout(function () {
+            if (crmTabSpans[1]) crmTabSpans[1].classList.remove('cam-spot');
+            if (crmTabSpans[2]) crmTabSpans[2].classList.add('cam-spot');
+          }, 9550));
+          vdTimers.push(setTimeout(function () {
+            if (crmTabSpans[2]) crmTabSpans[2].classList.remove('cam-spot');
+          }, 10350));
+
+          // SHOT 4 (10900ms -> 12200ms): Cinematic Pull-Back về góc toàn cảnh 3 cột trước khi chuyển cảnh tiếp theo
+          vdTimers.push(setTimeout(function () {
+            if (!userLockedZone) {
+              setCamera3D('cam-overview', [], 4);
+              showCallout('✓', 'Hoàn tất tự động 100% — Dữ liệu lưu bảo mật tại máy', 'pos-center', 'tone-ok');
+            }
+            if (typeof panMobileCameraToStageX === 'function') {
+              panMobileCameraToStageX(160);
+            }
+          }, 10900));
+
+          // Next scene
+          vdTimers.push(setTimeout(function () {
+            if (!paused) playScene((idx + 1) % scenes.length);
+          }, sceneDuration));
+        }
+
+        elToggle.addEventListener('click', function () {
+          paused = !paused;
+          elToggle.textContent = paused ? '▶ Phát tiếp' : '⏸ Tạm dừng';
+          if (paused) clearVd();
+          else playScene(currentScene);
+        });
+
+        document.querySelectorAll('.vdemo-scene-btn').forEach(function (b) {
+          b.addEventListener('click', function () {
+            paused = false;
+            elToggle.textContent = '⏸ Tạm dừng';
+            playScene(Number(b.getAttribute('data-vscene')));
+          });
+        });
+
+        document.querySelectorAll('.vdemo-convo[data-scene]').forEach(function (c) {
+          c.addEventListener('click', function () {
+            paused = false;
+            elToggle.textContent = '⏸ Tạm dừng';
+            playScene(Number(c.getAttribute('data-scene')));
+          });
+        });
+
+        // Cách 1 + Click-to-Toggle Full 3-Column Overview ("Xem toàn cảnh 3 cột" <-> "Cận cảnh tự động trượt")
+        var scaleOuter = document.getElementById('vdScaleOuter');
+        var scaleSizer = document.getElementById('vdScaleSizer');
+        var scaleInner = document.getElementById('vdScaleInner');
+        var expandBtn = document.getElementById('vdExpandBtn');
+        var rotateBtn = document.getElementById('vdRotateBtn');
+        var currentMobileScale = 1;
+        var currentActiveTab = 2;
+        var userTouchPauseUntil = 0;
+        var isFullOverviewMobile = false;
+
+        function updateViewModeButtons() {
+          var labelTop = isFullOverviewMobile ? '🔍 Cận cảnh' : '⛶ Toàn cảnh';
+          var labelFloat = isFullOverviewMobile ? '🔍 Bấm xem cận cảnh từng cột' : '⛶ Bấm xem toàn cảnh 3 cột';
+          if (rotateBtn) rotateBtn.textContent = labelTop;
+          if (expandBtn) {
+            var sp = expandBtn.querySelector('span');
+            if (sp) sp.textContent = labelFloat;
+          }
+        }
+
+        function panMobileCameraToStageX(stageCenterX, forceImmediate) {
+          if (!scaleOuter || isFullOverviewMobile) return;
+          var winW = window.innerWidth || document.documentElement.clientWidth;
+          if (winW > 960) return;
+          if (!forceImmediate && Date.now() < userTouchPauseUntil) return;
+
+          var availW = scaleOuter.clientWidth || 320;
+          var maxScroll = Math.max(0, scaleOuter.scrollWidth - availW);
+          if (maxScroll <= 2) return;
+
+          var targetLeft = Math.round(stageCenterX * currentMobileScale - availW / 2);
+          targetLeft = Math.max(0, Math.min(maxScroll, targetLeft));
+          scaleOuter.scrollTo({ left: targetLeft, behavior: 'smooth' });
+        }
+
+        function scrollExpandedToCol(tabNum, isManual) {
+          currentActiveTab = tabNum || 2;
+          if (isFullOverviewMobile) return;
+          // Stage X centers: Zone 1/2 (0..300px) -> 150px; Zone 3 (300..712px) -> 506px; Zone 4 (712..960px) -> 835px
+          var centerX = 150;
+          if (currentActiveTab === 3) centerX = 506;
+          else if (currentActiveTab === 4) centerX = 835;
+          panMobileCameraToStageX(centerX, isManual);
+        }
+
+        function updateVdemoScale() {
+          if (!scaleOuter || !scaleInner || !scaleSizer) return;
+          var winW = window.innerWidth || document.documentElement.clientWidth;
+          var winH = window.innerHeight || document.documentElement.clientHeight;
+          var isLandscape = winW > winH;
+          updateViewModeButtons();
+
+          if (winW <= 960) {
+            scaleInner.style.width = '960px';
+            var natH = scaleInner.offsetHeight || 568;
+            var availW = scaleOuter.clientWidth || (winW - 32);
+
+            var sc;
+            if (isFullOverviewMobile || availW >= 540 || isLandscape) {
+              // Full 3-Column Overview mode or Tablet/Landscape: fit all 3 columns edge-to-edge on 1 screen!
+              sc = availW / 960;
+            } else {
+              // Close-up Auto-Pan mode on Portrait Phone (320px / 375px / 425px):
+              sc = Math.max(0.64, Math.min(0.86, availW / 440));
+            }
+            currentMobileScale = sc;
+            var sW = Math.round(960 * sc);
+            var sH = Math.round(natH * sc);
+
+            scaleInner.style.transform = 'scale(' + sc + ')';
+            scaleSizer.style.width = sW + 'px';
+            scaleSizer.style.height = sH + 'px';
+            scaleOuter.style.height = (isFullOverviewMobile ? sH : (sH + 6)) + 'px';
+            if (isFullOverviewMobile) {
+              scaleOuter.scrollTo({ left: 0, behavior: 'smooth' });
+            } else {
+              scrollExpandedToCol(currentActiveTab, true);
+            }
+          } else {
+            currentMobileScale = 1;
+            scaleInner.style.width = '';
+            scaleInner.style.transform = '';
+            scaleSizer.style.width = '';
+            scaleSizer.style.height = '';
+            scaleOuter.style.height = '';
+          }
+        }
+
+        function toggleMobileOverview(e) {
+          if ((window.innerWidth || 1024) > 960) return;
+          if (e) e.stopPropagation();
+          isFullOverviewMobile = !isFullOverviewMobile;
+          updateVdemoScale();
+        }
+
+        if (expandBtn) expandBtn.addEventListener('click', toggleMobileOverview);
+        if (rotateBtn) rotateBtn.addEventListener('click', toggleMobileOverview);
+        if (scaleOuter) {
+          scaleOuter.addEventListener('click', function (e) {
+            if ((window.innerWidth || 1024) > 960) return;
+            // Don't toggle if user clicked a zone tab or conversation card
+            if (e.target && e.target.closest && (e.target.closest('.vdemo-zone-tab') || e.target.closest('.vdemo-convo'))) {
+              return;
+            }
+            toggleMobileOverview(e);
+          });
+          scaleOuter.addEventListener('touchstart', function () {
+            userTouchPauseUntil = Date.now() + 4500;
+          }, { passive: true });
+          scaleOuter.addEventListener('touchmove', function () {
+            userTouchPauseUntil = Date.now() + 4500;
+          }, { passive: true });
+        }
+
+        updateVdemoScale();
+        window.addEventListener('resize', updateVdemoScale);
+        window.addEventListener('orientationchange', function () { setTimeout(updateVdemoScale, 150); });
+
+        playScene(0);
+      })();
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.EasyChat" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#0284C7</item>
+        <item name="android:windowBackground">#FFFFFF</item>
+    </style>
+</resources>

@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EasyChat Mobile 24/7 — Nhắn Tin & Thông Báo Đẩy Khi Tắt Máy PC</title>
+<meta name="description" content="Ứng dụng EasyChat Mobile (Android APK & Web PWA) nhận Push Notification 24/7 từ Meta Webhook Cloud Relay ngay cả khi bạn đi ra ngoài hoặc đã tắt máy tính PC ở cửa hàng.">
+<meta name="keywords" content="easychat mobile, app quản lý tin nhắn fanpage trên điện thoại, thông báo tin nhắn fanpage 24/7, trực page trên điện thoại khi tắt máy tính">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://easychat.vn/easychat-mobile">
+<meta property="og:type" content="article">
+<meta property="og:title" content="EasyChat Mobile 24/7 — Nhắn Tin & Thông Báo Đẩy Khi Tắt Máy PC">
+<meta property="og:description" content="Ứng dụng EasyChat Mobile (Android APK & Web PWA) nhận Push Notification 24/7 từ Meta Webhook Cloud Relay ngay cả khi bạn đi ra ngoài hoặc đã tắt máy tính PC ở cửa hàng.">
+<meta property="og:url" content="https://easychat.vn/easychat-mobile">
+<meta property="og:image" content="https://easychat.vn/gioi-thieu/inbox.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/about-pages.css?v=20">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "EasyChat Mobile 24/7 — Nhắn Tin & Thông Báo Đẩy Khi Tắt Máy PC",
+  "description": "Ứng dụng EasyChat Mobile (Android APK & Web PWA) nhận Push Notification 24/7 từ Meta Webhook Cloud Relay ngay cả khi bạn đi ra ngoài hoặc đã tắt máy tính PC ở cửa hàng.",
+  "url": "https://easychat.vn/easychat-mobile",
+  "author": { "@type": "Organization", "name": "EasyChat CRM" },
+  "publisher": { "@type": "Organization", "name": "EasyChat CRM" }
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    { "@type": "ListItem", "position": 1, "name": "Trang chủ", "item": "https://easychat.vn/" },
+    { "@type": "ListItem", "position": 2, "name": "Tính năng", "item": "https://easychat.vn/#chuc-nang" },
+    { "@type": "ListItem", "position": 3, "name": "EasyChat Mobile 24/7", "item": "https://easychat.vn/easychat-mobile" }
+  ]
+}
+</script>
+</head>
+<body>
+<header>
+  <div class="container header-inner">
+    <a href="/" class="logo">
+      <span class="mark">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      </span>
+      <span>Easy<span class="hl">Chat</span></span>
+    </a>
+    <nav class="desktop-nav" aria-label="Điều hướng chính">
+      <div class="nav-dropdown">
+        <a href="/ve-easychat" class="nav-dropdown-trigger">
+          <span>Giới thiệu</span>
+          <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        </a>
+        <div class="mega-dropdown-menu mega-menu-about">
+          <div class="mega-grid">
+            <div class="mega-col">
+              <div class="mega-col-title">Cốt lõi giải pháp</div>
+              <a href="/ve-easychat" class="mega-item">
+                <div class="mega-icon blue"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Về EasyChat CRM</span><span class="mega-desc">CRM hội thoại chuyên sâu cho doanh nghiệp Việt</span></div>
+              </a>
+              <a href="/bao-mat-du-lieu" class="mega-item">
+                <div class="mega-icon green"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Bảo mật dữ liệu 100%</span><span class="mega-desc">Lưu trữ SQLite cục bộ trên máy, không lo lộ tệp</span></div>
+              </a>
+            </div>
+            <div class="mega-col">
+              <div class="mega-col-title">Đột phá công nghệ</div>
+              <a href="/hop-nhat-page-nick" class="mega-item">
+                <div class="mega-icon purple"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 6.1H3"/><path d="M21 12.1H3"/><path d="M15.1 18H3"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Hợp nhất Page &amp; Nick</span><span class="mega-desc">Gom Fanpage Webhook + Nick cá nhân + Tin chờ</span></div>
+              </a>
+              <a href="/hieu-nang-automation" class="mega-item">
+                <div class="mega-icon orange"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Hiệu năng &amp; Số liệu 24/7</span><span class="mega-desc">Tìm FTS5 dưới 1s, Dual-AI tự động bắt SĐT</span></div>
+              </a>
+            </div>
+          </div>
+          <div class="mega-footer">
+            <span style="color:#64748b;">Sứ mệnh làm chủ kênh bán hàng Facebook không phụ thuộc</span>
+            <a href="/#gioi-thieu">Về trang tổng quan →</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="nav-dropdown">
+        <a href="/shop-ban-le-tmdt" class="nav-dropdown-trigger">
+          <span>Khách hàng</span>
+          <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        </a>
+        <div class="mega-dropdown-menu mega-menu-clients">
+          <div class="mega-grid">
+            <div class="mega-col">
+              <div class="mega-col-title">Đối tượng sử dụng phù hợp</div>
+              <a href="/shop-ban-le-tmdt" class="mega-item">
+                <div class="mega-icon blue"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Shop Bán Lẻ &amp; TMĐT</span><span class="mega-desc">Thời trang, mỹ phẩm, gom nhiều Fanpage</span></div>
+              </a>
+              <a href="/doanh-nghiep-dich-vu" class="mega-item">
+                <div class="mega-icon green"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Doanh Nghiệp Dịch Vụ</span><span class="mega-desc">Nha khoa, spa, bắt SĐT &amp; nhắc lịch hẹn</span></div>
+              </a>
+              <a href="/doi-ngu-profile-seeding" class="mega-item">
+                <div class="mega-icon purple"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Đội Ngũ Profile &amp; Seeding</span><span class="mega-desc">Dàn nick cá nhân, tin nhắn chờ, Chrome độc lập</span></div>
+              </a>
+              <a href="/chu-doanh-nghiep-quan-ly" class="mega-item">
+                <div class="mega-icon orange"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Chủ Doanh Nghiệp &amp; Quản Lý</span><span class="mega-desc">Phân quyền nhân viên trực theo từng nick/page</span></div>
+              </a>
+            </div>
+            <div class="mega-col">
+              <div class="mega-col-title">Thực chứng &amp; Đánh giá</div>
+              <a href="/doi-tac-thuong-hieu" class="mega-item">
+                <div class="mega-icon indigo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 16v1a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v1"/><path d="M18 8h4a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-4"/><circle cx="8" cy="12" r="2"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Đối tác &amp; Thương hiệu</span><span class="mega-desc">TexaCoat, Heracons, Bupa Store, Thảo Mộc Xưa...</span></div>
+              </a>
+              <a href="/danh-gia-khach-hang" class="mega-item">
+                <div class="mega-icon pink"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Đánh giá 5 sao (Review)</span><span class="mega-desc">Phản hồi thực chiến từ các đội sale hàng đầu</span></div>
+              </a>
+              <a href="/loi-ich-khach-hang" class="mega-item">
+                <div class="mega-icon green"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Lợi ích khách hàng</span><span class="mega-desc">Giải pháp thực tế riêng cho từng ngành dịch vụ</span></div>
+              </a>
+            </div>
+          </div>
+          <div class="mega-footer">
+            <span style="color:#64748b;">Được tin dùng bởi hơn 200+ nhà bán hàng online</span>
+            <a href="/danh-gia-khach-hang">Xem tất cả đánh giá →</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="nav-dropdown">
+        <a href="/hoi-thoai-tap-trung" class="nav-dropdown-trigger active">
+          <span>Tính năng</span>
+          <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        </a>
+        <div class="mega-dropdown-menu">
+          <div class="mega-grid">
+            <div class="mega-col">
+              <div class="mega-col-title">Bán hàng &amp; Chăm sóc</div>
+              <a href="/hoi-thoai-tap-trung" class="mega-item">
+                <div class="mega-icon blue"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Hội thoại tập trung (Inbox)</span><span class="mega-desc">Gộp Fanpage &amp; Profile, chia ca trực</span></div>
+              </a>
+              <a href="/tu-dong-lay-so" class="mega-item">
+                <div class="mega-icon orange"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Tự động lấy số (Lead Alert)</span><span class="mega-desc">Nhận diện SĐT, chuông báo lead nóng</span></div>
+              </a>
+              <a href="/tim-kiem-toan-van" class="mega-item">
+                <div class="mega-icon green"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Tìm kiếm toàn văn</span><span class="mega-desc">Tra cứu mọi tin nhắn trong tích tắc</span></div>
+              </a>
+            </div>
+            <div class="mega-col">
+              <div class="mega-col-title">Tự động hóa &amp; Tăng tốc</div>
+              <a href="/chien-dich-gui-hang-loat" class="mega-item">
+                <div class="mega-icon pink"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Chiến dịch gửi hàng loạt</span><span class="mega-desc">Remarketing tệp cũ, chống khóa nick</span></div>
+              </a>
+              <a href="/dual-ai-chatbot" class="mega-item">
+                <div class="mega-icon purple"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3"/><path d="M15 1v3"/><path d="M9 20v3"/><path d="M15 20v3"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Tự động trả lời theo từ khóa</span><span class="mega-desc">Kịch bản soạn sẵn theo cụm từ &amp; mẫu câu 1-click</span></div>
+              </a>
+              <a href="/easychat-mobile" class="mega-item current">
+                <div class="mega-icon indigo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg></div>
+                <div class="mega-info"><span class="mega-title">EasyChat Mobile 24/7</span><span class="mega-desc">Nhắn tin &amp; thông báo khi tắt máy PC</span></div>
+              </a>
+            </div>
+          </div>
+          <div class="mega-footer">
+            <span style="color:#64748b;">Trang bị đầy đủ công cụ cho đội ngũ kinh doanh</span>
+            <a href="/#chuc-nang">Xem toàn bộ tính năng →</a>
+          </div>
+        </div>
+      </div>
+
+      <a href="/huong-dan">Hướng dẫn</a>
+
+      <a href="/bang-gia">Bảng giá</a>
+
+      <a href="/lien-he">Liên hệ</a>
+    </nav>
+    <div class="header-actions">
+      <a class="btn btn-primary" href="/#tai-app">Tải app ngay</a>
+    </div>
+    <button id="menuToggle" class="menu-toggle" aria-label="Mở menu" aria-expanded="false" aria-controls="mobileNav">
+      <span class="ham-bar"></span><span class="ham-bar"></span><span class="ham-bar"></span>
+    </button>
+  </div>
+
+  <div id="mobileNav" class="mobile-nav" aria-hidden="true">
+    <div class="mobile-nav-inner">
+      <div class="mobile-nav-links">
+        <div class="mobile-accordion">
+          <button type="button" class="mobile-accordion-toggle" id="mobileAboutToggle">
+            <span>Giới thiệu</span>
+            <svg class="chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="mobile-sublinks" id="mobileAboutSublinks">
+            <a href="/ve-easychat" class="">🏢 Về EasyChat CRM</a>
+            <a href="/bao-mat-du-lieu" class="">🔒 Bảo mật dữ liệu Local 100%</a>
+            <a href="/hop-nhat-page-nick" class="">🌐 Hợp nhất Page &amp; Nick</a>
+            <a href="/hieu-nang-automation" class="">⚡ Hiệu năng &amp; Số liệu 24/7</a>
+          </div>
+        </div>
+        <div class="mobile-accordion">
+          <button type="button" class="mobile-accordion-toggle" id="mobileClientToggle">
+            <span>Khách hàng</span>
+            <svg class="chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="mobile-sublinks" id="mobileClientSublinks">
+            <a href="/shop-ban-le-tmdt" class="">🛍️ Shop Bán lẻ &amp; TMĐT</a>
+            <a href="/doanh-nghiep-dich-vu" class="">🏥 Doanh nghiệp Dịch vụ</a>
+            <a href="/doi-ngu-profile-seeding" class="">👥 Đội ngũ Profile &amp; Seeding</a>
+            <a href="/chu-doanh-nghiep-quan-ly" class="">👔 Chủ Doanh nghiệp &amp; Quản lý</a>
+            <a href="/doi-tac-thuong-hieu" class="">🤝 Đối tác &amp; Thương hiệu</a>
+            <a href="/danh-gia-khach-hang" class="">⭐ Đánh giá 5 sao (Review)</a>
+            <a href="/loi-ich-khach-hang" class="">🚀 Lợi ích khách hàng theo ngành</a>
+          </div>
+        </div>
+        <div class="mobile-accordion">
+          <button type="button" class="mobile-accordion-toggle" id="mobileFeatToggle">
+            <span>Tính năng</span>
+            <svg class="chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="mobile-sublinks" id="mobileFeatSublinks">
+            <a href="/tinh-nang" style="color:var(--primary);font-weight:700;">⭐ Xem trọn bộ 21 tính năng</a>
+            <a href="/hoi-thoai-tap-trung">💬 Hội thoại tập trung (Inbox)</a>
+            <a href="/tu-dong-lay-so">📞 Tự động bắt số điện thoại</a>
+            <a href="/tim-kiem-toan-van">🔍 Tìm kiếm &amp; Lọc nâng cao</a>
+            <a href="/dual-ai-chatbot">⚡ Tự động trả lời theo từ khóa</a>
+            <a href="/chien-dich-gui-hang-loat">📢 Chiến dịch gửi hàng loạt</a>
+            <a href="/easychat-mobile">📱 Phân quyền &amp; Mobile 24/7</a>
+          </div>
+        </div>
+        <a href="/huong-dan">Hướng dẫn</a>
+        <a href="/bang-gia">Bảng giá</a>
+        <a href="/lien-he">Liên hệ</a>
+      </div>
+      <div class="mobile-nav-actions">
+        <a class="btn btn-primary" href="/#tai-app">Tải app Windows</a>
+        <a class="btn btn-ghost" href="https://t.me/ADSUP_SUPPORT" target="_blank" rel="noopener noreferrer">Tư vấn báo giá</a>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="breadcrumb-bar">
+  <div class="container">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <a href="/">Trang chủ</a>
+      <span class="sep">/</span>
+      <a href="/#chuc-nang">Tính năng</a>
+      <span class="sep">/</span>
+      <span class="curr">EasyChat Mobile 24/7</span>
+    </nav>
+  </div>
+</div>
+
+<main>
+<section class="tech-hero">
+  <div class="tech-grid-bg"></div>
+  <div class="container hero-split">
+    <div>
+      <div class="tech-badge"><span class="pulse-dot"></span><span>CLOUD RELAY PUSH · 24/7 MOBILE COMPANION</span></div>
+      <h1>EasyChat <span class="grad">Mobile 24/7</span> — Tắt PC Vẫn Nhận Tin &amp; Chốt Đơn Trên Điện Thoại</h1>
+      <p class="hero-lead">Không cần ngồi dán mắt vào màn hình máy tính cả ngày. Hệ thống Cloud Relay Webhook đẩy thông báo tin nhắn khách hàng tức thì về điện thoại Android/iOS để bạn phản hồi mọi lúc, mọi nơi.</p>
+      <div class="hero-cta">
+        <a class="btn btn-glow" href="/#tai-app">Tải EasyChat trải nghiệm →</a>
+        <a class="btn btn-ghost" href="/bang-gia">Xem bảng giá bản quyền</a>
+      </div>
+      <div class="hero-metrics"><div class="hm-item"><strong>24/7 Push</strong><span>Thông báo kể cả khi tắt PC</span></div><div class="hm-item"><strong>Android & Web</strong><span>Hỗ trợ APK & PWA siêu nhẹ</span></div><div class="hm-item"><strong>Real-time</strong><span>Đồng bộ lịch sử với Desktop</span></div></div>
+    </div>
+
+    <div class="auto-panel" aria-label="Sơ đồ luồng tính năng tự động hóa">
+      <div class="auto-panel-top">
+        <div class="dots"><i></i><i></i><i></i></div>
+        <span>mobile-cloud-relay-push.ts · 24/7 Online</span>
+        <span class="status-pill">● ONLINE</span>
+      </div>
+      <div class="flow-steps"><div class="flow-node"><div class="flow-ico ">📩</div><div><strong>1. Khách nhắn tin vào Fanpage (lúc PC đã tắt)</strong><span>Meta Webhook bắn sự kiện trực tiếp tới Cloud Relay Server</span></div><span class="flow-tag">Always On</span></div><div class="flow-arrow"></div><div class="flow-node"><div class="flow-ico purple">🔔</div><div><strong>2. Đẩy thông báo Push Notification (FCM / WebPush)</strong><span>Điện thoại rung & reo chuông báo tên khách và nội dung tin</span></div><span class="flow-tag">< 1s Push</span></div><div class="flow-arrow"></div><div class="flow-node"><div class="flow-ico cyan">📱</div><div><strong>3. Mở EasyChat Mobile trả lời trực tiếp</strong><span>Gửi chữ, gửi ảnh nhanh, xem SĐT khách ngay trên điện thoại</span></div><span class="flow-tag">Mobile UI</span></div><div class="flow-arrow"></div><div class="flow-node"><div class="flow-ico green">🔄</div><div><strong>4. Tự động đồng bộ ngược về Desktop khi mở máy</strong><span>Toàn bộ lịch sử hội thoại luôn khớp 100% không mất tin</span></div><span class="flow-tag">Auto Sync</span></div></div>
+    </div>
+  </div>
+</section>
+
+
+<section class="sec">
+  <div class="container">
+    <div class="sec-head">
+      <span class="kicker">Tự do quản lý bán hàng từ xa</span>
+      <h2 class="sec-title">Chủ shop đi công tác hay nhân viên trực ca tối đều làm việc mượt mà</h2>
+    </div>
+    <div class="grid-3">
+      <article class="card">
+        <div class="card-ico indigo">🔔</div>
+        <h3>Push Notification 24/7 kể cả khi tắt PC</h3>
+        <p>Kiến trúc Cloud Relay thông minh luôn túc trực nhận Webhook từ Meta 24/7 và bắn thông báo tức thì xuống điện thoại, đảm bảo không mất bất kỳ khách hàng nào.</p>
+      </article>
+      <article class="card">
+        <div class="card-ico blue">📱</div>
+        <h3>Hỗ trợ cả App Android APK &amp; Web Mobile</h3>
+        <p>Cài đặt trực tiếp file APK cho Android hoặc thêm ra màn hình chính (PWA) trên iPhone chỉ trong 10 giây — giao diện mượt mà như ứng dụng nhắn tin gốc.</p>
+      </article>
+      <article class="card">
+        <div class="card-ico green">🔄</div>
+        <h3>Đồng bộ liền mạch với bản Desktop</h3>
+        <p>Mọi tin nhắn trả lời trên điện thoại được tự động đồng bộ về cơ sở dữ liệu SQLite trên máy tính khi mở app, giữ trọn lịch sử kinh doanh thống nhất.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="sec alt">
+  <div class="container">
+    <div class="sec-head center">
+      <span class="kicker">Hệ sinh thái tính năng EasyChat</span>
+      <h2 class="sec-title">Khám phá các công cụ tự động hóa khác</h2>
+    </div>
+    <div class="related-grid"><a href="/tinh-nang" class="related-card"><div><h4>Trọn bộ 21 tính năng EasyChat</h4><p>Trọn bộ 21 tính năng gom Page, Nick &amp; CRM.</p></div><span class="related-link">Khám phá chi tiết →</span></a><a href="/dual-ai-chatbot" class="related-card"><div><h4>Dual-AI Engine & Chatbot</h4><p>Trả lời từ khóa 24/7 & báo tin về Mobile.</p></div><span class="related-link">Khám phá chi tiết →</span></a><a href="/hoi-thoai-tap-trung" class="related-card"><div><h4>Hội thoại tập trung (Inbox)</h4><p>Giao diện Inbox 3 cột chuẩn trên Windows.</p></div><span class="related-link">Khám phá chi tiết →</span></a></div>
+  </div>
+</section>
+</main>
+
+<section class="sec">
+  <div class="container">
+    <div class="cta-banner">
+      <div>
+        <h2>Trải nghiệm công nghệ Automation EasyChat ngay hôm nay</h2>
+        <p>Cài đặt trong 1 phút, hỗ trợ 1-1 UltraViewer và đồng bộ Page &amp; Nick về 1 màn hình.</p>
+      </div>
+      <div class="cta-actions">
+        <a class="btn btn-glow" href="/#tai-app">Tải EasyChat miễn phí →</a>
+        <a class="btn btn-ghost" href="https://t.me/ADSUP_SUPPORT" target="_blank" rel="noopener noreferrer">Tư vấn báo giá</a>
+      </div>
+    </div>
+  </div>
+</section>
+<footer>
+  <div class="container footer-inner">
+    <div><strong>EasyChat CRM</strong> — Nền tảng Quản lý Hội thoại &amp; Automation bán hàng Facebook.</div>
+    <div class="f-nav">
+      <a href="/">Trang chủ</a>
+      <a href="/hoi-thoai-tap-trung">Inbox tập trung</a>
+      <a href="/tu-dong-lay-so">Tự động lấy số</a>
+      <a href="/tim-kiem-toan-van">Tìm kiếm FTS5</a>
+      <a href="/chien-dich-gui-hang-loat">Gửi hàng loạt</a>
+      <a href="/dual-ai-chatbot">Dual-AI</a>
+      <a href="/easychat-mobile">Mobile 24/7</a>
+          <a href="/dieu-khoan-su-dung">Điều khoản sử dụng</a>
+      <a href="/chinh-sach-bao-mat">Chính sách bảo mật</a>
+    </div>
+  </div>
+</footer>
+<script src="js/about-pages.js?v=14"></script>
+</body>
+</html>

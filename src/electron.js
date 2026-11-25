@@ -101,7 +101,7 @@ async function createWindow() {
     height: 800,
     minWidth: 1000,
     minHeight: 650,
-    title: 'AdsupCRM',
+    title: 'EasyChat',
     autoHideMenuBar: true,
     show: false,
     webPreferences: {
@@ -156,12 +156,12 @@ async function createWindow() {
     appendDesktopLog(`[startup] Failed: ${message}`);
     if (/EADDRINUSE/i.test(message)) {
       dialog.showErrorBox(
-        'AdsupCRM đã đang chạy',
-        'Đã có một cửa sổ CRM khác đang mở (cổng 5050 bận).\nHãy dùng cửa sổ đang chạy, hoặc đóng hẳn app (Task Manager → AdsupCRM) rồi mở lại.'
+        'EasyChat đã đang chạy',
+        'Đã có một cửa sổ CRM khác đang mở (cổng 5050 bận).\nHãy dùng cửa sổ đang chạy, hoặc đóng hẳn app (Task Manager → EasyChat) rồi mở lại.'
       );
     } else {
       dialog.showErrorBox(
-        'Không thể khởi động AdsupCRM',
+        'Không thể khởi động EasyChat',
         `Backend không khởi động được.\n\n${err?.message || err}\n\nLog: ${path.join(app.getPath('userData'), 'logs', 'desktop.log')}`
       );
     }

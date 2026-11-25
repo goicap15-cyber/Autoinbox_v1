@@ -1698,6 +1698,59 @@ const migrations = [
       `);
       console.log('[DB] Migration v20261015004: thêm bảng group_members.');
     }
+  },
+  {
+    // 2026-11-24: tự động đổi trạng thái sang "Đã xin SĐT" khi bắt được SĐT
+    // khách hàng (chỉ tiến lên từ Chưa đặt / Mới / Chưa xử lý, không hạ cấp
+    // khách đã xử lý). Seed trạng thái "Đã xin SĐT", bật sẵn rule toàn cục nếu
+    // chưa cấu hình, và backfill an toàn cho các contact cũ đã có SĐT.
+    version: 20261124001,
+    name: 'default_phone_captured_status_da_xin_sdt',
+    up: (db) => {
+      let targetStatus = db.prepare(`
+        SELECT id FROM lead_statuses
+        WHERE LOWER(TRIM(name)) = LOWER('Đã xin SĐT')
+        LIMIT 1
+      `).get();
+      if (!targetStatus) {
+        const inserted = db.prepare(`
+          INSERT INTO lead_statuses (name, color)
+          VALUES ('Đã xin SĐT', '#16A34A')
+        `).run();
+        targetStatus = { id: Number(inserted.lastInsertRowid) };
+      }
+      const targetStatusId = Number(targetStatus.id);
+
+      const currentSetting = db.prepare(`
+        SELECT is_enabled, status_id FROM phone_capture_automation_settings WHERE id = 1
+      `).get();
+      if (!currentSetting || (Number(currentSetting.is_enabled) === 0 && currentSetting.status_id == null)) {
+        db.prepare(`
+          INSERT INTO phone_capture_automation_settings (id, is_enabled, status_id, updated_at)
+          VALUES (1, 1, ?, CURRENT_TIMESTAMP)
+          ON CONFLICT(id) DO UPDATE SET
+            is_enabled = 1,
+            status_id = excluded.status_id,
+            updated_at = CURRENT_TIMESTAMP
+        `).run(targetStatusId);
+      }
+
+      const backfilled = db.prepare(`
+        UPDATE contacts
+        SET status_id = ?
+        WHERE phone IS NOT NULL
+          AND TRIM(phone) != ''
+          AND (
+            status_id IS NULL
+            OR status_id IN (
+              SELECT id FROM lead_statuses
+              WHERE LOWER(TRIM(name)) IN ('mới', 'chưa xử lý', 'chưa đặt')
+            )
+          )
+      `).run(targetStatusId).changes;
+
+      console.log(`[DB] Migration v20261124001: Seeded "Đã xin SĐT" (id=${targetStatusId}), enabled default phone automation, backfilled ${backfilled} contact(s).`);
+    }
   }
 ];
 

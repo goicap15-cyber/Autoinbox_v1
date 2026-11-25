@@ -1,0 +1,28 @@
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Đảm bảo index.html là file mặc định khi vào root
+  DirectoryIndex index.html
+
+  # Redirect /gioi-thieu và /gioi-thieu.html về root / sạch
+  RewriteCond %{THE_REQUEST} /gioi-thieu(\.html)? [NC]
+  RewriteRule ^gioi-thieu(\.html)?$ / [R=301,L]
+
+  # Redirect 6 trang hướng dẫn cũ về 1 trang hướng dẫn tổng hợp /huong-dan
+  RewriteRule ^huong-dan-dang-nhap(\.html)?$ /huong-dan#buoc-1 [R=301,NE,L]
+  RewriteRule ^huong-dan-ket-noi(\.html)?$ /huong-dan#buoc-2 [R=301,NE,L]
+  RewriteRule ^huong-dan-tra-loi-tin-nhan(\.html)?$ /huong-dan#buoc-4 [R=301,NE,L]
+  RewriteRule ^huong-dan-tu-dong-hoa(\.html)?$ /huong-dan#buoc-6 [R=301,NE,L]
+  RewriteRule ^huong-dan-gui-chien-dich(\.html)?$ /huong-dan#buoc-7 [R=301,NE,L]
+  RewriteRule ^huong-dan-phan-quyen(\.html)?$ /huong-dan#buoc-8 [R=301,NE,L]
+
+  # Redirect .html sang URL sạch cho toàn bộ trang con
+  RewriteCond %{THE_REQUEST} \s/+(ve-easychat|bao-mat-du-lieu|hop-nhat-page-nick|hieu-nang-automation|shop-ban-le-tmdt|doanh-nghiep-dich-vu|doi-ngu-profile-seeding|chu-doanh-nghiep-quan-ly|doi-tac-thuong-hieu|danh-gia-khach-hang|loi-ich-khach-hang|tinh-nang|hoi-thoai-tap-trung|tu-dong-lay-so|tim-kiem-toan-van|chien-dich-gui-hang-loat|dual-ai-chatbot|easychat-mobile|huong-dan|goi-spam-tin-nhan|goi-dong-bo-page|goi-dong-bo-nick|goi-full-combo|lien-he|dieu-khoan-su-dung|chinh-sach-bao-mat)\.html[\s?] [NC]
+  RewriteRule ^(.*)\.html$ /$1 [R=301,L]
+
+  # Serve file .html nội bộ khi truy cập URL sạch không đuôi
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteCond %{REQUEST_FILENAME}.html -f
+  RewriteRule ^(.+?)/?$ $1.html [L]
+</IfModule>

@@ -551,7 +551,7 @@ export default function PageSelectorModal({ account, onClose, onSourcesChanged, 
           <div className="mx-5 mt-3 p-3 bg-amber-500/15 border border-amber-500/40 rounded-xl text-xs text-amber-200 flex items-start gap-2">
             <AlertCircle size={15} className="text-amber-400 shrink-0 mt-0.5" />
             <span>
-              <strong>Cần khởi động lại phần mềm 1 lần:</strong> Bản cập nhật mới đã tải xong nhưng nhân hệ thống cũ vẫn đang chạy. Vui lòng <strong>đóng hẳn FB Messenger CRM rồi mở lại</strong> để mở Chrome tạo App &amp; Webhook bình thường.
+              <strong>Cần khởi động lại phần mềm 1 lần:</strong> Bản cập nhật mới đã tải xong nhưng nhân hệ thống cũ vẫn đang chạy. Vui lòng <strong>đóng hẳn EasyChat rồi mở lại</strong> để mở Chrome tạo App &amp; Webhook bình thường.
             </span>
           </div>
         )}

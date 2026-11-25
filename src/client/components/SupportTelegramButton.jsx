@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-const QR_URL = '/images/telegram-support-qr.png';
+const QR_URL = '/images/telegram-support-qr.png?v=adsup';
 
 export default function SupportTelegramButton() {
   const [open, setOpen] = useState(false);
@@ -38,7 +38,7 @@ export default function SupportTelegramButton() {
             className="fixed bottom-16 right-4 z-[9995] w-64 rounded-2xl border border-black/10 bg-white p-4 shadow-2xl dark:border-white/10 dark:bg-slate-900"
           >
             <div className="mb-2 flex items-center justify-between">
-              <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">Hỗ trợ AdsupCRM</p>
+              <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">Hỗ trợ EasyChat</p>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
@@ -48,12 +48,33 @@ export default function SupportTelegramButton() {
                 ×
               </button>
             </div>
-            <img
-              src={QR_URL}
-              alt="Mã QR Telegram hỗ trợ AdsupCRM"
-              className="aspect-square w-full rounded-xl border border-black/5 bg-white object-contain dark:border-white/10"
-            />
-            <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">Mở app Telegram và quét mã để được hỗ trợ</p>
+            <a
+              href="https://t.me/ADSUP_SUPPORT"
+              target="_blank"
+              rel="noreferrer"
+              title="Nhấn để mở Telegram @ADSUP_SUPPORT"
+              className="group block"
+            >
+              <img
+                src={QR_URL}
+                alt="Mã QR Telegram hỗ trợ EasyChat - @ADSUP_SUPPORT"
+                className="aspect-square w-full rounded-xl border border-black/5 bg-white object-contain transition-transform group-hover:scale-[1.02] dark:border-white/10"
+              />
+            </a>
+            <div className="mt-3 text-center">
+              <a
+                href="https://t.me/ADSUP_SUPPORT"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1B87B8] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#166F97]"
+              >
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="h-3.5 w-3.5">
+                  <path d="M9.04 15.31l-.38 5.32c.54 0 .78-.23 1.06-.5l2.55-2.44 5.28 3.87c.97.53 1.66.25 1.92-.89L22.9 4.02c.31-1.42-.51-1.98-1.45-1.63L2.7 9.62c-1.39.54-1.37 1.32-.24 1.67l4.69 1.46L18.2 6.18c.51-.34.98-.15.6.19L9.04 15.31z" />
+                </svg>
+                <span>Nhắn @ADSUP_SUPPORT</span>
+              </a>
+              <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">Hoặc quét mã QR bằng camera / app Telegram</p>
+            </div>
           </div>
         </React.Fragment>
       )}

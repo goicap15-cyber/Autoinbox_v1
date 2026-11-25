@@ -7,13 +7,17 @@
  *   scanPost:   POST /by-post/scan {url}  -> 202 chấp nhận quét (409 = đang quét)
  *   fetchLeads: GET  /by-post?url=&limit= -> status queued|running (chưa xong),
  *               idle (xong, có accounts[]), error (bài quét lỗi)
- *   enqueue:    mỗi lead 'new'/'failed' của bài: đẩy message_queue + row tin
- *               pending (insertCampaignDispatch) với thread_id=uid. KHÔNG tạo
- *               thread ở đây — hội thoại chỉ xuất hiện khi tin gửi THÀNH CÔNG
- *               (markQueueSent tạo thread id=uid + ghim); lead lỗi bị gỡ khỏi
- *               sidebar (markQueueFailed).
+ *   enqueue:    lead 'new'/'failed' — cả bài (post_url) hoặc theo lead_ids chọn
+ *               tay: đẩy message_queue + row tin pending (insertCampaignDispatch)
+ *               với thread_id=uid. KHÔNG tạo thread ở đây — hội thoại chỉ xuất
+ *               hiện khi tin gửi THÀNH CÔNG (markQueueSent tạo thread id=uid
+ *               + ghim).
+ *   Lỗi gửi:    markQueueFailed giữ lead lại ở 'failed' kèm lý do (không xóa
+ *               như trước — user 14-11 chốt nút "Gửi lại" trên view riêng);
+ *               gửi lại bằng enqueue lead_ids, xóa tay bằng deleteLead/deletePost.
  *   Trả lời:    replyWatcher quét messages is_outgoing=0 sau sent_at -> lead
- *               chuyển 'replied' + emit COMMENT_LEAD_REPLIED.
+ *               chuyển 'replied' + emit COMMENT_LEAD_REPLIED. Mỗi lần trạng
+ *               thái lead đổi còn emit COMMENT_LEAD_UPDATED cho view tự refresh.
  *
  * API key tái dùng KV 'vietseeding:global' (chung với nhập cookie). Key không
  * bao giờ được log hay trả về UI.
@@ -147,7 +151,30 @@ async function scanPost(postUrl) {
 }
 
 function looksLikeAccount(item) {
-  return item && typeof item === 'object' && !Array.isArray(item) && Boolean(item.author_uid || item.uid || item.user_id);
+  return item && typeof item === 'object' && !Array.isArray(item)
+    && Boolean(item.author_uid || item.uid || item.user_id || item.author_profile_url || item.profile_url);
+}
+
+// Khách có profile dạng username (facebook.com/ten-dang) không có UID số —
+// vendor trả author_uid rỗng cho nhóm này. Dùng username trong profile URL
+// làm định danh thay thế (vendor 14-11: ưu tiên author_profile_url làm khóa),
+// vì /messages/t/<username> cũng là link nhắn tin hợp lệ của Facebook.
+const VANITY_RESERVED_SEGMENTS = new Set([
+  'profile.php', 'people', 'pages', 'groups', 'photo.php', 'story.php',
+  'permalink.php', 'watch', 'share', 'events', 'marketplace', 'gaming', 'help'
+]);
+
+function vanityNameFromProfileUrl(url) {
+  try {
+    const parsed = new URL(url);
+    if (!/(^|\.)facebook\.com$/i.test(parsed.hostname)) return '';
+    const seg = parsed.pathname.split('/').filter(Boolean)[0] || '';
+    if (!seg || VANITY_RESERVED_SEGMENTS.has(seg.toLowerCase())) return '';
+    if (!/^[A-Za-z0-9._-]+$/.test(seg)) return '';
+    return seg;
+  } catch (_) {
+    return '';
+  }
 }
 
 // Tìm mảng accounts ở BẤT KỲ tầng nào của payload — tài liệu shape có thể
@@ -181,6 +208,11 @@ function extractAccounts(payload) {
       author_name: String((item.author_name ?? item.name) || '').trim() || null,
       author_profile_url: String((item.author_profile_url ?? item.profile_url) || '').trim() || null
     }))
+    .map((acc) => {
+      if (acc.author_uid || !acc.author_profile_url) return acc;
+      const vanity = vanityNameFromProfileUrl(acc.author_profile_url);
+      return vanity ? { ...acc, author_uid: vanity } : acc;
+    })
     .filter((item) => item.author_uid);
 }
 
@@ -254,6 +286,59 @@ function listLeads() {
   return { posts, leads: rows };
 }
 
+// ── Xóa tay & xuất (view riêng 14-11) ──
+
+function deleteLead(leadId) {
+  const database = getDb();
+  const id = String(leadId || '').trim();
+  if (!/^\d+$/.test(id)) {
+    const err = new Error('ID lead không hợp lệ.');
+    err.statusCode = 400;
+    throw err;
+  }
+  const lead = database.prepare('SELECT id, post_url, status FROM comment_leads WHERE id = ?').get(id);
+  if (!lead) {
+    const err = new Error('Không tìm thấy lead.');
+    err.statusCode = 404;
+    throw err;
+  }
+  if (lead.status === 'queued') {
+    const err = new Error('Khách đang chờ gửi — đợi gửi xong (hoặc lỗi) rồi mới xóa được.');
+    err.statusCode = 409;
+    throw err;
+  }
+  database.prepare('DELETE FROM comment_leads WHERE id = ?').run(id);
+  return { deleted: 1, post_url: lead.post_url };
+}
+
+function deletePost(postUrl) {
+  const normalized = normalizePostUrl(postUrl);
+  if (!normalized.ok) {
+    const err = new Error(normalized.error);
+    err.statusCode = 400;
+    throw err;
+  }
+  const database = getDb();
+  const info = database.prepare("DELETE FROM comment_leads WHERE post_url = ? AND status != 'queued'").run(normalized.url);
+  const keptQueued = database.prepare("SELECT COUNT(*) AS n FROM comment_leads WHERE post_url = ? AND status = 'queued'").get(normalized.url);
+  return { deleted: info.changes, kept_queued: Number(keptQueued?.n || 0) };
+}
+
+function listLeadsForExport(postUrl) {
+  const database = getDb();
+  const wantedUrl = String(postUrl || '').trim();
+  if (wantedUrl) {
+    const normalized = normalizePostUrl(wantedUrl);
+    if (!normalized.ok) {
+      const err = new Error(normalized.error);
+      err.statusCode = 400;
+      throw err;
+    }
+    return database.prepare('SELECT * FROM comment_leads WHERE post_url = ? ORDER BY id ASC').all(normalized.url);
+  }
+  return database.prepare('SELECT * FROM comment_leads ORDER BY id ASC').all();
+}
+
 // ── Đưa vào hàng chờ ──
 
 function fillTemplate(template, authorName) {
@@ -264,8 +349,8 @@ function fillTemplate(template, authorName) {
 const ConversationRepository = require('../repositories/ConversationRepository');
 const MessageQueueRepository = require('../repositories/MessageQueueRepository');
 
-function enqueue({ postUrl, accountId, content } = {}) {
-  debugLog(`enqueue: vào service postUrl=${postUrl ? 'có' : '(trống)'} accountId=${accountId || '(TRỐNG!)'} content=${content ? 'có' : '(trống)'}`);
+function enqueue({ postUrl, accountId, content, leadIds } = {}) {
+  debugLog(`enqueue: vào service postUrl=${postUrl ? 'có' : '(trống)'} accountId=${accountId || '(TRỐNG!)'} content=${content ? 'có' : '(trống)'} leadIds=${Array.isArray(leadIds) ? leadIds.length : 'không'}`);
   // postUrl trống = lấy TẤT CẢ lead mới/lỗi của mọi bài — nút trên UI không
   // bắt user dán lại link khi lead vẫn còn trong DB.
   const wantedUrl = String(postUrl || '').trim();
@@ -295,17 +380,31 @@ function enqueue({ postUrl, accountId, content } = {}) {
     err.statusCode = 400;
     throw err;
   }
-  const leads = wantedUrl
-    ? database.prepare(`
-        SELECT * FROM comment_leads
-        WHERE post_url = ? AND status IN ('new', 'failed')
-        ORDER BY id ASC
-      `).all(wantedUrl)
-    : database.prepare(`
-        SELECT * FROM comment_leads
-        WHERE status IN ('new', 'failed')
-        ORDER BY id ASC
-      `).all();
+  // leadIds (view riêng 14-11): chỉ đẩy đúng các lead được tick / nút "Gửi lại".
+  const wantedIds = Array.isArray(leadIds)
+    ? leadIds.map((v) => String(v || '').trim()).filter((v) => /^\d+$/.test(v))
+    : [];
+  let leads;
+  if (wantedIds.length) {
+    const placeholders = wantedIds.map(() => '?').join(',');
+    leads = database.prepare(`
+      SELECT * FROM comment_leads
+      WHERE id IN (${placeholders}) AND status IN ('new', 'failed')
+      ORDER BY id ASC
+    `).all(...wantedIds);
+  } else if (wantedUrl) {
+    leads = database.prepare(`
+      SELECT * FROM comment_leads
+      WHERE post_url = ? AND status IN ('new', 'failed')
+      ORDER BY id ASC
+    `).all(wantedUrl);
+  } else {
+    leads = database.prepare(`
+      SELECT * FROM comment_leads
+      WHERE status IN ('new', 'failed')
+      ORDER BY id ASC
+    `).all();
+  }
   if (!leads.length) return { queued: 0, skipped: 0 };
 
   let queued = 0;
@@ -402,6 +501,7 @@ function markQueueSent(queueId) {
     WHERE id = ? AND status = 'queued'
   `).run(threadId, lead.id);
   if (ioRef) {
+    ioRef.emit('COMMENT_LEAD_UPDATED', { lead_id: lead.id, status: 'sent', post_url: lead.post_url, thread_id: String(threadId) });
     ioRef.emit('THREAD_LIST_UPDATED', { thread_id: String(threadId), account_id: lead.account_id });
   }
   return lead;
@@ -418,13 +518,20 @@ function markQueueFailed(queueId, reason) {
   if (TRANSIENT_QUEUE_FAILURES.has(String(reason || ''))) return null;
   const database = getDb();
   const lead = database.prepare(
-    "SELECT id, thread_id FROM comment_leads WHERE queue_id = ? AND status = 'queued'"
+    "SELECT id, post_url, thread_id FROM comment_leads WHERE queue_id = ? AND status = 'queued'"
   ).get(String(queueId));
   if (!lead) return null;
-  // Lỗi gửi dứt điểm = tự xóa khỏi danh sách (user 14-10: "nếu lỗi thì tự xóa
-  // đi không để ở danh sách"). Quét lại bài sẽ trả lead về trạng thái mới.
-  database.prepare('DELETE FROM comment_leads WHERE id = ?').run(lead.id);
+  // Dọn row tin pending + thread rỗng (chưa từng nhắn được tin nào) như cũ.
   if (lead.thread_id) removeLeadThreadIfEmpty(lead.thread_id, `queue_${queueId}`, database);
+  // Giữ lead lại ở 'failed' kèm lý do (user 14-11 chốt nút "Gửi lại" trên view
+  // riêng) thay vì xóa như trước. "Gửi lại" = enqueue lead_ids — row queue cũ
+  // 'failed' với cùng idempotency_key được insertCampaignDispatch hồi sinh.
+  database.prepare(`
+    UPDATE comment_leads
+    SET status = 'failed', error = ?, thread_id = NULL
+    WHERE id = ? AND status = 'queued'
+  `).run(String(reason || 'Gửi thất bại.'), lead.id);
+  if (ioRef) ioRef.emit('COMMENT_LEAD_UPDATED', { lead_id: lead.id, status: 'failed', post_url: lead.post_url });
   return lead;
 }
 
@@ -525,6 +632,9 @@ module.exports = {
   fetchLeads,
   listLeads,
   enqueue,
+  deleteLead,
+  deletePost,
+  listLeadsForExport,
   markQueueSent,
   markQueueFailed,
   startReplyWatcher,

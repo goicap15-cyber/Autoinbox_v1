@@ -73,7 +73,7 @@ export default function PhoneAutomationSettingsModal({ leadStatuses = [], onClos
             </select>
           </label>
 
-          <div className="flex gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-600"><ShieldCheck size={16} className="mt-0.5 shrink-0 text-emerald-600" /><p><strong>Ưu tiên rõ ràng:</strong> Campaign có trạng thái đích riêng sẽ ưu tiên trạng thái đó. Nếu campaign không chọn trạng thái, quy tắc này vẫn áp dụng cho khách nhắn số.</p></div>
+          <div className="flex gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-600"><ShieldCheck size={16} className="mt-0.5 shrink-0 text-emerald-600" /><p><strong>An toàn &amp; ưu tiên rõ ràng:</strong> Chỉ tự động chuyển cho khách <em>Chưa đặt / Mới / Chưa xử lý</em> (không ghi đè khách Đang xử lý hoặc Đã chốt). Campaign có trạng thái đích riêng vẫn được ưu tiên.</p></div>
           {enabled && selectedStatus && <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: selectedStatus.color }} /><span>{saved ? 'Đã bật' : 'Sẽ bật sau khi lưu'}: khách gửi số sẽ thành <strong>{selectedStatus.name}</strong>.</span></div>}
           {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{error}</p>}
           {saved && <p role="status" className="flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700"><CheckCircle2 size={15} /> Đã lưu cài đặt. Đang đóng…</p>}

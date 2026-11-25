@@ -206,6 +206,29 @@ html, body, #root {
   grid-row: 1;
 }
 
+/* Trang "Khách bình luận bài viết" — chiếm cột 2..-1 như trang Nhân viên. */
+.comment-leads-view > :not(.app-sidebar-shell):not(.comment-leads-page):not(.fixed):not([role="dialog"]) {
+  display: none;
+}
+
+.comment-leads-view .comment-leads-page {
+  display: flex;
+  grid-column: 2 / -1;
+  grid-row: 1;
+}
+
+@media (max-width: 899px) {
+  .comment-leads-page .clp-columns {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 40%) minmax(0, 1fr);
+  }
+
+  .comment-leads-page .clp-left {
+    border-right: 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+}
+
 /* ═══════════════════════════════════════════════
    ≤ 1439px: Narrow panels
    ═══════════════════════════════════════════════ */

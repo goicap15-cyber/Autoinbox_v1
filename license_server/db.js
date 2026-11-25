@@ -120,6 +120,41 @@ async function initialize() {
       avatar_url TEXT NULL, INDEX idx_client_users_status (status),
       CONSTRAINT fk_users_license FOREIGN KEY (license_id) REFERENCES licenses(id) ON DELETE SET NULL,
       CONSTRAINT fk_users_admin FOREIGN KEY (company_admin_id) REFERENCES client_users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+    `CREATE TABLE IF NOT EXISTS cloud_page_tokens (
+      id BIGINT AUTO_INCREMENT PRIMARY KEY,
+      page_id VARCHAR(64) NOT NULL UNIQUE,
+      page_name VARCHAR(255) NULL,
+      access_token TEXT NOT NULL,
+      company_admin_id BIGINT NULL,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX idx_page_id (page_id),
+      INDEX idx_cadmin_id (company_admin_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+    `CREATE TABLE IF NOT EXISTS cloud_messages_cache (
+      id BIGINT AUTO_INCREMENT PRIMARY KEY,
+      fb_message_id VARCHAR(191) NOT NULL UNIQUE,
+      page_id VARCHAR(64) NOT NULL,
+      sender_id VARCHAR(64) NOT NULL,
+      recipient_id VARCHAR(64) NOT NULL,
+      content TEXT NULL,
+      media_type VARCHAR(32) DEFAULT 'text',
+      media_url TEXT NULL,
+      is_outgoing TINYINT(1) DEFAULT 0,
+      timestamp_ms BIGINT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_msg_page (page_id),
+      INDEX idx_msg_sender (sender_id),
+      INDEX idx_msg_time (timestamp_ms)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+    `CREATE TABLE IF NOT EXISTS cloud_device_tokens (
+      id BIGINT AUTO_INCREMENT PRIMARY KEY,
+      user_id BIGINT NULL,
+      token VARCHAR(255) NOT NULL UNIQUE,
+      platform VARCHAR(20) DEFAULT 'android',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX idx_device_user (user_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`
   ];
   for (const sql of statements) {

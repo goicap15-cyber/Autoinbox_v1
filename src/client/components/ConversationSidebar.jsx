@@ -103,7 +103,9 @@ export default function ConversationSidebar({
     if (activeTab === 'WAITING' && !isMessageRequest) return false;
     if (activeTab !== 'WAITING' && isMessageRequest) return false;
     if (activeTab === 'ASSIGNED' && thread.status !== 'ASSIGNED') return false;
-    if (activeTab === 'UNPROCESSED' && (thread.status !== 'UNPROCESSED' || !isThreadActiveToday(thread))) return false;
+    const normalizedLeadStatus = String(thread.status_name || '').trim().toLowerCase();
+    const hasProgressedLeadStatus = Boolean(normalizedLeadStatus) && !['mới', 'chưa xử lý', 'chưa đặt'].includes(normalizedLeadStatus);
+    if (activeTab === 'UNPROCESSED' && (thread.status !== 'UNPROCESSED' || !isThreadActiveToday(thread) || hasProgressedLeadStatus)) return false;
     if (activeTab === 'COMPLETED' && thread.status !== 'COMPLETED') return false;
 
     const query = searchQuery.trim().toLowerCase();
@@ -146,10 +148,10 @@ export default function ConversationSidebar({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 min-w-0">
             <div className="w-8 h-8 bg-[var(--color-accent)] rounded-full flex items-center justify-center shadow-sm shrink-0">
-              <span className="text-[var(--color-text-on-accent)] text-xs font-bold">A</span>
+              <span className="text-[var(--color-text-on-accent)] text-xs font-bold">E</span>
             </div>
             <div className="min-w-0">
-              <h1 className="text-sm font-bold text-[var(--color-text-primary)] truncate">AdsupCRM</h1>
+              <h1 className="text-sm font-bold text-[var(--color-text-primary)] truncate">EasyChat</h1>
               <div className="flex items-center gap-1.5 mt-0.5">
                 <span className={`w-2 h-2 rounded-full ${isConnected ? 'bg-[var(--color-success)]' : 'bg-[var(--color-danger)]'}`} />
                 <span className="text-xs text-[var(--color-text-muted)]">Facebook ({accounts.length || 0})</span>

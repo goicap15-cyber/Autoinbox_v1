@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hướng Dẫn Sử Dụng EasyChat CRM Từ A-Z (10 Bước Chi Tiết)</title>
+  <meta name="description" content="Hướng dẫn chi tiết 10 bước làm chủ trọn bộ 21 tính năng EasyChat CRM trên 1 trang duy nhất: cài đặt, Fanpage &amp; Nick cá nhân, bắt SĐT, trả lời từ khóa &amp; phân quyền.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://easychat.vn/huong-dan">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="EasyChat CRM">
+  <meta property="og:title" content="Hướng Dẫn Sử Dụng EasyChat CRM Từ A-Z (10 Bước Chi Tiết)">
+  <meta property="og:description" content="Lộ trình 10 bước đầy đủ từ cài đặt đến vận hành thực chiến kèm hình ảnh màn hình thật của EasyChat CRM.">
+  <meta property="og:url" content="https://easychat.vn/huong-dan">
+  <meta property="og:image" content="https://easychat.vn/gioi-thieu/inbox.png">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%232563eb'/%3E%3Cstop offset='1' stop-color='%234f46e5'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='url(%23g)'/%3E%3Cpath d='M9 11h14v9H14l-5 4v-4H9z' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,500;1,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/about-pages.css?v=20">
+  <style>
+    html, body, h1, h2, h3, h4, p, li, a, button, span {
+      font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+    }
+    .read-progress {
+      position: fixed; top: 0; left: 0; height: 3px; width: 0%; z-index: 9999;
+      background: linear-gradient(90deg, #2563eb, #4f46e5, #06b6d4);
+      transition: width .08s linear;
+    }
+    .guide-hero {
+      position: relative; overflow: hidden; padding: 52px 0 44px;
+      background:
+        radial-gradient(circle at 14% 18%, rgba(37, 99, 235, 0.11), transparent 44%),
+        radial-gradient(circle at 86% 20%, rgba(124, 58, 237, 0.10), transparent 42%),
+        linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+      border-bottom: 1px solid var(--border);
+    }
+    .guide-hero h1 {
+      font-size: clamp(28px, 4vw, 42px); font-weight: 800; line-height: 1.2;
+      letter-spacing: -0.025em; margin-bottom: 14px; color: var(--fg);
+    }
+    .guide-hero h1 .grad {
+      background: linear-gradient(135deg, #2563eb 0%, #4f46e5 55%, #06b6d4 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .guide-hero .lead { font-size: 16px; color: var(--fg-soft); max-width: 740px; margin-bottom: 22px; line-height: 1.72; }
+
+    /* Compact 2-column hero: intro left, download card right */
+    .guide-hero { padding: 40px 0 36px; }
+    .gh-grid {
+      display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 36px; align-items: center;
+    }
+    .gh-grid h1 { font-size: clamp(26px, 3.4vw, 38px); margin-bottom: 12px; }
+    .gh-grid .lead { font-size: 15px; margin-bottom: 16px; line-height: 1.65; max-width: 600px; }
+    .gh-meta { display: flex; flex-wrap: wrap; gap: 8px; }
+    .gh-meta span {
+      display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px;
+      background: #fff; border: 1px solid var(--border); border-radius: 999px;
+      font-size: 12.5px; font-weight: 700; color: #334155;
+    }
+    .gh-meta b { color: var(--primary); font-weight: 800; }
+
+    .dl-card {
+      position: relative; background: #fff; border: 1px solid #bfdbfe; border-radius: 20px;
+      padding: 20px; box-shadow: 0 22px 48px -24px rgba(37, 99, 235, 0.35);
+    }
+    .dl-card::before {
+      content: ''; position: absolute; inset: 0 0 auto 0; height: 4px; border-radius: 20px 20px 0 0;
+      background: linear-gradient(90deg, #2563eb, #4f46e5, #06b6d4);
+    }
+    .dl-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .dl-icon {
+      width: 46px; height: 46px; border-radius: 13px; flex: none; display: grid; place-items: center;
+      background: linear-gradient(135deg, #2563eb, #4f46e5); color: #fff;
+      box-shadow: 0 8px 18px -8px rgba(37, 99, 235, 0.6);
+    }
+    .dl-title { font-size: 16px; font-weight: 800; color: var(--fg); line-height: 1.3; margin: 0; }
+    .dl-sub { font-size: 12.5px; color: #64748b; margin: 2px 0 0; }
+    .dl-btn {
+      display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%;
+      padding: 13px 16px; border-radius: 13px; font-size: 15px; font-weight: 800; color: #fff;
+      background: linear-gradient(135deg, #2563eb, #4f46e5); text-decoration: none;
+      box-shadow: 0 12px 24px -12px rgba(37, 99, 235, 0.7); transition: transform .18s, box-shadow .18s;
+    }
+    .dl-btn:hover { transform: translateY(-2px); box-shadow: 0 16px 28px -12px rgba(37, 99, 235, 0.8); color: #fff; }
+    .dl-checks {
+      list-style: none; padding: 0; margin: 14px 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 7px 10px;
+    }
+    .dl-checks li { font-size: 12.5px; font-weight: 600; color: #334155; padding-left: 18px; position: relative; }
+    .dl-checks li::before { content: '✓'; position: absolute; left: 0; color: #16a34a; font-weight: 800; }
+    .dl-foot {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      margin-top: 14px; padding-top: 12px; border-top: 1px dashed #cbd5e1; font-size: 12.5px;
+    }
+    .dl-foot a { font-weight: 700; color: var(--primary); text-decoration: none; }
+    .dl-foot a:hover { text-decoration: underline; }
+    @media (max-width: 920px) {
+      .gh-grid { grid-template-columns: 1fr; gap: 20px; }
+      .guide-hero { padding: 28px 0 26px; }
+    }
+    @media (max-width: 480px) {
+      .dl-card { padding: 16px; }
+      .dl-checks { grid-template-columns: 1fr; }
+    }
+    .guide-quick-strip {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 22px;
+    }
+    .gq-pill {
+      display: flex; align-items: center; gap: 8px; padding: 9px 11px;
+      background: #fff; border: 1px solid var(--border); border-radius: 13px;
+      font-size: 12.2px; font-weight: 700; color: var(--fg);
+      transition: transform .2s, border-color .2s;
+      box-shadow: 0 4px 12px -6px rgba(15, 23, 42, 0.08);
+    }
+    .gq-pill:hover { transform: translateY(-2px); border-color: var(--primary); color: var(--primary); }
+    .gq-pill span {
+      width: 23px; height: 23px; border-radius: 7px; flex: none;
+      background: linear-gradient(135deg, #2563eb, #4f46e5); color: #fff;
+      display: grid; place-items: center; font-size: 10.5px; font-weight: 800;
+    }
+
+    .guide-layout {
+      display: grid; grid-template-columns: 290px 1fr; gap: 28px; align-items: start;
+    }
+    .guide-sidebar { position: sticky; top: 88px; display: flex; flex-direction: column; gap: 14px; }
+    .guide-toc {
+      background: #fff; border: 1px solid var(--border); border-radius: 20px;
+      padding: 16px; box-shadow: var(--shadow-sm); max-height: calc(100vh - 220px); overflow-y: auto;
+    }
+    .guide-toc-head {
+      font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em;
+      color: var(--muted-fg); margin: 10px 0 6px; padding-left: 6px;
+    }
+    .guide-toc-head:first-child { margin-top: 0; }
+    .guide-toc a {
+      display: flex; align-items: center; gap: 9px; padding: 7px 9px; border-radius: 10px;
+      font-size: 12.8px; font-weight: 500; color: #334155; transition: all .18s ease; margin-bottom: 2px;
+    }
+    .guide-toc a .toc-num {
+      flex: none; width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center;
+      font-size: 10.5px; font-weight: 800; background: #f1f5f9; color: #64748b; transition: all .18s;
+    }
+    .guide-toc a:hover { background: #f8fafc; color: var(--primary); }
+    .guide-toc a.active { background: rgba(37, 99, 235, 0.09); color: var(--primary); font-weight: 700; }
+    .guide-toc a.active .toc-num { background: linear-gradient(135deg, #2563eb, #4f46e5); color: #fff; }
+
+    .guide-side-cta {
+      background: linear-gradient(135deg, #0f172a, #1e293b); color: #f8fafc;
+      border-radius: 18px; padding: 16px 18px; border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    .guide-side-cta strong { display: block; font-size: 14px; margin-bottom: 5px; }
+    .guide-side-cta p { font-size: 12.5px; color: #94a3b8; margin-bottom: 11px; line-height: 1.5; }
+    .guide-side-cta a {
+      display: block; text-align: center; padding: 8px 12px; border-radius: 10px;
+      background: linear-gradient(135deg, #2563eb, #4f46e5); color: #fff; font-size: 12.8px; font-weight: 700;
+    }
+
+    .guide-steps { display: flex; flex-direction: column; gap: 24px; }
+    .guide-step-card {
+      background: #fff; border: 1px solid var(--border); border-radius: 22px;
+      padding: 28px 30px; box-shadow: 0 8px 24px -12px rgba(15, 23, 42, 0.08);
+      scroll-margin-top: 90px; transition: border-color .22s ease, box-shadow .22s ease;
+    }
+    .guide-step-card:hover { border-color: rgba(37, 99, 235, 0.3); box-shadow: 0 18px 38px -18px rgba(37, 99, 235, 0.16); }
+    .gs-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .gs-num {
+      display: inline-block; padding: 5px 12px; border-radius: 999px; font-size: 11.5px; font-weight: 800;
+      letter-spacing: .05em; background: linear-gradient(135deg, #2563eb, #4f46e5); color: #fff;
+    }
+    .gs-time {
+      font-size: 12px; font-weight: 700; color: #0f766e; background: #f0fdfa;
+      border: 1px solid #99f6e4; padding: 4px 10px; border-radius: 999px;
+    }
+    .guide-step-card h2 { font-size: 20.5px; font-weight: 800; color: var(--fg); margin-bottom: 8px; line-height: 1.32; }
+    .gs-desc { font-size: 14.8px; color: var(--fg-soft); margin-bottom: 16px; line-height: 1.7; }
+    .gs-list { list-style: none; padding: 0; margin: 0 0 18px; display: flex; flex-direction: column; gap: 9px; }
+    .gs-list li { position: relative; padding-left: 26px; font-size: 14.4px; color: #334155; line-height: 1.68; }
+    .gs-list li::before {
+      content: '✓'; position: absolute; left: 0; top: 3px; width: 18px; height: 18px; border-radius: 50%;
+      background: rgba(37, 99, 235, 0.11); color: var(--primary); display: grid; place-items: center;
+      font-size: 10.5px; font-weight: 800;
+    }
+    .gs-list code { background: #f1f5f9; padding: 1px 6px; border-radius: 5px; font-size: 13px; color: #0f172a; }
+
+    .gs-shots { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-bottom: 16px; }
+    .gs-shot {
+      margin: 0; border-radius: 14px; overflow: hidden; border: 1px solid var(--border);
+      background: #f8fafc; cursor: zoom-in; transition: transform .22s ease, box-shadow .22s ease;
+    }
+    .gs-shot:hover { transform: translateY(-3px); box-shadow: 0 14px 28px -12px rgba(15, 23, 42, 0.18); }
+    .gs-shot img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; display: block; }
+    .gs-shot figcaption {
+      padding: 8px 12px; font-size: 12px; color: #475569; font-weight: 600;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #fff;
+      border-top: 1px solid #f1f5f9;
+    }
+    .gs-shot figcaption span { font-size: 11px; color: var(--primary); font-weight: 700; white-space: nowrap; }
+    .gs-tip {
+      background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 12px;
+      padding: 12px 16px; font-size: 13.8px; color: #1e3a8a; line-height: 1.65;
+    }
+
+    .gs-lightbox {
+      position: fixed; inset: 0; z-index: 9999; background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; padding: 24px;
+    }
+    .gs-lightbox.open { display: flex; }
+    .gs-lb-box { max-width: 1120px; width: 100%; position: relative; }
+    .gs-lb-box img { width: 100%; max-height: 82vh; object-fit: contain; border-radius: 14px; background: #fff; }
+    .gs-lb-cap { color: #f8fafc; text-align: center; margin-top: 10px; font-size: 14px; font-weight: 600; }
+    .gs-lb-close {
+      position: absolute; top: -14px; right: -14px; width: 36px; height: 36px; border-radius: 50%;
+      border: 0; background: #fff; color: #0f172a; font-size: 20px; font-weight: 800; cursor: pointer;
+    }
+
+    @media (max-width: 1080px) { .guide-quick-strip { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 920px) {
+      .guide-layout { grid-template-columns: 1fr; }
+      .guide-sidebar { position: static; }
+      .guide-toc { max-height: none; }
+      .gs-shots { grid-template-columns: 1fr; }
+      .guide-step-card { padding: 22px 18px; }
+    }
+  </style>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"HowTo","name":"Hướng dẫn sử dụng EasyChat CRM trọn bộ 10 bước từ A-Z","description":"Hướng dẫn chi tiết 10 bước làm chủ toàn bộ 21 tính năng EasyChat CRM: cài đặt, kết nối Fanpage & Nick cá nhân, bắt SĐT, trả lời theo từ khóa, chiến dịch, phân quyền & bản quyền.","totalTime":"PT5M","step":[{"@type":"HowToStep","position":1,"name":"Bước 1: Cài đặt Windows, Đăng ký Gmail OTP & Đăng nhập","text":"Tải bộ cài EasyChat Windows (.exe), xác thực Gmail qua mã OTP 6 số và khởi tạo không gian làm việc CRM cục bộ cho doanh nghiệp.","url":"https://easychat.vn/huong-dan#buoc-1"},{"@type":"HowToStep","position":2,"name":"Bước 2: Kết nối nhiều Fanpage (Meta API / Webhook)","text":"Đồng bộ không giới hạn Fanpage bán hàng về ứng dụng để nhận và trả lời tin nhắn khách hàng theo thời gian thực 24/7.","url":"https://easychat.vn/huong-dan#buoc-2"},{"@type":"HowToStep","position":3,"name":"Bước 3: Đồng bộ dàn Nick Facebook cá nhân","text":"Quản lý song song nhiều tài khoản Messenger cá nhân của đội Sale/Seeding trên từng Chrome Profile độc lập, an toàn tuyệt đối.","url":"https://easychat.vn/huong-dan#buoc-3"},{"@type":"HowToStep","position":4,"name":"Bước 4: Sử dụng Inbox 3 cột, Tin nhắn chờ & Bình luận Fanpage","text":"Làm chủ giao diện bán hàng tập trung: xem toàn bộ tin nhắn Page & Nick cá nhân, kéo sạch Tin nhắn chờ, gom Bình luận bài viết và nhận cảnh báo cuộc gọi.","url":"https://easychat.vn/huong-dan#buoc-4"},{"@type":"HowToStep","position":5,"name":"Bước 5: Tìm kiếm < 3s, Lọc khoảng ngày, Ghi chú, Nhắc lịch & Xuất Excel","text":"Quản lý hồ sơ khách hàng chuyên nghiệp: tra cứu lịch sử cũ dưới 3 giây, lọc chính xác theo khoảng ngày, gắn thẻ màu, hẹn giờ gọi lại và xuất Excel 1-click.","url":"https://easychat.vn/huong-dan#buoc-5"},{"@type":"HowToStep","position":6,"name":"Bước 6: Cài đặt Tự động bắt SĐT & Trả lời theo từ khóa 24/7","text":"Thiết lập bộ máy tự động nhận diện số điện thoại khách gửi và tự động phản hồi ngay lập tức theo các cụm từ note sẵn (giá, địa chỉ, menu, ship...).","url":"https://easychat.vn/huong-dan#buoc-6"},{"@type":"HowToStep","position":7,"name":"Bước 7: Tạo Chiến dịch gửi tin hàng loạt & Xem thống kê","text":"Remarketing tệp khách hàng cũ, gửi thông báo ưu đãi/món mới tự động với nhịp nghỉ giãn cách an toàn và tự dừng ngay khi khách phản hồi.","url":"https://easychat.vn/huong-dan#buoc-7"},{"@type":"HowToStep","position":8,"name":"Bước 8: Tạo tài khoản & Phân quyền nhân viên trực Page/Nick","text":"Mở rộng đội ngũ Sale/CSKH chuyên nghiệp: giao chính xác từng Fanpage hoặc Nick cá nhân cho từng bạn trực mà không bao giờ lộ mật khẩu Facebook gốc.","url":"https://easychat.vn/huong-dan#buoc-8"},{"@type":"HowToStep","position":9,"name":"Bước 9: Cài đặt & Nhận thông báo EasyChat Mobile 24/7","text":"Tiếp tục theo dõi hội thoại và trả lời khách hàng ngay trên điện thoại khi bạn đi ra ngoài, gặp đối tác hoặc ngoài giờ hành chính.","url":"https://easychat.vn/huong-dan#buoc-9"},{"@type":"HowToStep","position":10,"name":"Bước 10: Kích hoạt, Gia hạn Bản quyền (VietQR) & Cập nhật tự động","text":"Quản lý gói bản quyền minh bạch ngay trong ứng dụng, gia hạn nhanh qua mã VietQR tự động và nhận các tính năng mới hoàn toàn miễn phí qua Auto-Update.","url":"https://easychat.vn/huong-dan#buoc-10"}]},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Trang chủ","item":"https://easychat.vn/"},{"@type":"ListItem","position":2,"name":"Hướng dẫn sử dụng (10 bước)","item":"https://easychat.vn/huong-dan"}]}]}</script>
+</head>
+<body>
+<div id="readProgress" class="read-progress" aria-hidden="true"></div>
+<header>
+  <div class="container header-inner">
+    <a href="/" class="logo">
+      <span class="mark">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      </span>
+      <span>Easy<span class="hl">Chat</span></span>
+    </a>
+    <nav class="desktop-nav" aria-label="Điều hướng chính">
+      <div class="nav-dropdown">
+        <a href="/ve-easychat" class="nav-dropdown-trigger">
+          <span>Giới thiệu</span>
+          <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        </a>
+        <div class="mega-dropdown-menu mega-menu-about">
+          <div class="mega-grid">
+            <div class="mega-col">
+              <div class="mega-col-title">Cốt lõi giải pháp</div>
+              <a href="/ve-easychat" class="mega-item">
+                <div class="mega-icon blue"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Về EasyChat CRM</span><span class="mega-desc">CRM hội thoại chuyên sâu cho doanh nghiệp Việt</span></div>
+              </a>
+              <a href="/bao-mat-du-lieu" class="mega-item">
+                <div class="mega-icon green"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Bảo mật dữ liệu 100%</span><span class="mega-desc">Lưu trữ SQLite cục bộ trên máy, không lo lộ tệp</span></div>
+              </a>
+            </div>
+            <div class="mega-col">
+              <div class="mega-col-title">Đột phá công nghệ</div>
+              <a href="/hop-nhat-page-nick" class="mega-item">
+                <div class="mega-icon purple"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 6.1H3"/><path d="M21 12.1H3"/><path d="M15.1 18H3"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Hợp nhất Page &amp; Nick</span><span class="mega-desc">Gom Fanpage Webhook + Nick cá nhân + Tin chờ</span></div>
+              </a>
+              <a href="/hieu-nang-automation" class="mega-item">
+                <div class="mega-icon orange"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Hiệu năng &amp; Số liệu 24/7</span><span class="mega-desc">Tìm FTS5 dưới 1s, Dual-AI tự động bắt SĐT</span></div>
+              </a>
+            </div>
+          </div>
+          <div class="mega-footer">
+            <span style="color:#64748b;">Sứ mệnh làm chủ kênh bán hàng Facebook không phụ thuộc</span>
+            <a href="/#gioi-thieu">Về trang tổng quan →</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="nav-dropdown">
+        <a href="/shop-ban-le-tmdt" class="nav-dropdown-trigger">
+          <span>Khách hàng</span>
+          <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        </a>
+        <div class="mega-dropdown-menu mega-menu-clients">
+          <div class="mega-grid">
+            <div class="mega-col">
+              <div class="mega-col-title">Đối tượng sử dụng phù hợp</div>
+              <a href="/shop-ban-le-tmdt" class="mega-item">
+                <div class="mega-icon blue"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Shop Bán Lẻ &amp; TMĐT</span><span class="mega-desc">Thời trang, mỹ phẩm, gom nhiều Fanpage</span></div>
+              </a>
+              <a href="/doanh-nghiep-dich-vu" class="mega-item">
+                <div class="mega-icon green"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Doanh Nghiệp Dịch Vụ</span><span class="mega-desc">Nha khoa, spa, bắt SĐT &amp; nhắc lịch hẹn</span></div>
+              </a>
+              <a href="/doi-ngu-profile-seeding" class="mega-item">
+                <div class="mega-icon purple"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Đội Ngũ Profile &amp; Seeding</span><span class="mega-desc">Dàn nick cá nhân, tin nhắn chờ, Chrome độc lập</span></div>
+              </a>
+              <a href="/chu-doanh-nghiep-quan-ly" class="mega-item">
+                <div class="mega-icon orange"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Chủ Doanh Nghiệp &amp; Quản Lý</span><span class="mega-desc">Phân quyền nhân viên trực theo từng nick/page</span></div>
+              </a>
+            </div>
+            <div class="mega-col">
+              <div class="mega-col-title">Thực chứng &amp; Đánh giá</div>
+              <a href="/doi-tac-thuong-hieu" class="mega-item">
+                <div class="mega-icon indigo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 16v1a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v1"/><path d="M18 8h4a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-4"/><circle cx="8" cy="12" r="2"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Đối tác &amp; Thương hiệu</span><span class="mega-desc">TexaCoat, Heracons, Bupa Store, Thảo Mộc Xưa...</span></div>
+              </a>
+              <a href="/danh-gia-khach-hang" class="mega-item">
+                <div class="mega-icon pink"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Đánh giá 5 sao (Review)</span><span class="mega-desc">Phản hồi thực chiến từ các đội sale hàng đầu</span></div>
+              </a>
+              <a href="/loi-ich-khach-hang" class="mega-item">
+                <div class="mega-icon green"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Lợi ích khách hàng</span><span class="mega-desc">Giải pháp thực tế riêng cho từng ngành dịch vụ</span></div>
+              </a>
+            </div>
+          </div>
+          <div class="mega-footer">
+            <span style="color:#64748b;">Được tin dùng bởi hơn 200+ nhà bán hàng online</span>
+            <a href="/danh-gia-khach-hang">Xem tất cả đánh giá →</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="nav-dropdown">
+        <a href="/tinh-nang" class="nav-dropdown-trigger">
+          <span>Tính năng</span>
+          <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        </a>
+        <div class="mega-dropdown-menu mega-menu-features-3col">
+          <div class="mega-grid-3">
+            <div class="mega-col">
+              <div class="mega-col-title">Hội thoại &amp; Kênh FB</div>
+              <a href="/hoi-thoai-tap-trung" class="mega-item">
+                <div class="mega-icon blue"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Hội thoại tập trung (Inbox)</span><span class="mega-desc">Gom Fanpage &amp; Nick cá nhân về 1 màn hình</span></div>
+              </a>
+              <a href="/tinh-nang#nhom-1" class="mega-item">
+                <div class="mega-icon indigo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Gom Comment &amp; Tin chờ</span><span class="mega-desc">Kéo tin nhắn người lạ &amp; bình luận bài viết</span></div>
+              </a>
+              <a href="/tinh-nang#nhom-1" class="mega-item">
+                <div class="mega-icon purple"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Đồng bộ Page &amp; Dàn Nick</span><span class="mega-desc">Chạy nhiều nick trên Chrome Profile độc lập</span></div>
+              </a>
+            </div>
+            <div class="mega-col">
+              <div class="mega-col-title">CRM &amp; Dữ liệu</div>
+              <a href="/tu-dong-lay-so" class="mega-item">
+                <div class="mega-icon orange"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Tự động bắt số điện thoại</span><span class="mega-desc">Nhận diện SĐT VN/QT, chuông báo Lead nóng</span></div>
+              </a>
+              <a href="/tim-kiem-toan-van" class="mega-item">
+                <div class="mega-icon green"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Tìm kiếm &amp; Lọc nâng cao</span><span class="mega-desc">Tra cứu &lt; 3s, lọc ngày, trạng thái, tag màu</span></div>
+              </a>
+              <a href="/tinh-nang#nhom-2" class="mega-item">
+                <div class="mega-icon blue"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Nhắc lịch &amp; Xuất Excel</span><span class="mega-desc">Hẹn giờ gọi lại, lưu hồ sơ &amp; xuất Excel 1-click</span></div>
+              </a>
+            </div>
+            <div class="mega-col">
+              <div class="mega-col-title">Tự động hóa &amp; Quản trị</div>
+              <a href="/dual-ai-chatbot" class="mega-item">
+                <div class="mega-icon purple"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Tự động trả lời theo từ khóa</span><span class="mega-desc">Kịch bản cụm từ soạn sẵn &amp; mẫu câu 1-click</span></div>
+              </a>
+              <a href="/chien-dich-gui-hang-loat" class="mega-item">
+                <div class="mega-icon pink"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Chiến dịch gửi hàng loạt</span><span class="mega-desc">Remarketing tệp cũ, tự dừng khi khách rep</span></div>
+              </a>
+              <a href="/easychat-mobile" class="mega-item">
+                <div class="mega-icon green"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg></div>
+                <div class="mega-info"><span class="mega-title">Phân quyền &amp; Mobile 24/7</span><span class="mega-desc">Chia ca trực bảo mật &amp; báo tin trên điện thoại</span></div>
+              </a>
+            </div>
+          </div>
+          <div class="mega-footer">
+            <span style="color:#64748b;">Trọn bộ 21 tính năng thực chiến cho đội ngũ bán hàng</span>
+            <a href="/tinh-nang">Xem toàn bộ 21 tính năng →</a>
+          </div>
+        </div>
+      </div>
+
+      <a href="/huong-dan" class="active">Hướng dẫn</a>
+
+      <a href="/bang-gia">Bảng giá</a>
+
+      <a href="/lien-he">Liên hệ</a>
+    </nav>
+    <div class="header-actions">
+      <a class="btn btn-primary" href="/#tai-app">Tải app ngay</a>
+    </div>
+    <button id="menuToggle" class="menu-toggle" aria-label="Mở menu" aria-expanded="false" aria-controls="mobileNav">
+      <span class="ham-bar"></span><span class="ham-bar"></span><span class="ham-bar"></span>
+    </button>
+  </div>
+
+  <div id="mobileNav" class="mobile-nav" aria-hidden="true">
+    <div class="mobile-nav-inner">
+      <div class="mobile-nav-links">
+        <div class="mobile-accordion">
+          <button type="button" class="mobile-accordion-toggle" id="mobileAboutToggle">
+            <span>Giới thiệu</span>
+            <svg class="chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="mobile-sublinks" id="mobileAboutSublinks">
+            <a href="/ve-easychat" class="">🏢 Về EasyChat CRM</a>
+            <a href="/bao-mat-du-lieu" class="">🔒 Bảo mật dữ liệu Local 100%</a>
+            <a href="/hop-nhat-page-nick" class="">🌐 Hợp nhất Page &amp; Nick</a>
+            <a href="/hieu-nang-automation" class="">⚡ Hiệu năng &amp; Số liệu 24/7</a>
+          </div>
+        </div>
+        <div class="mobile-accordion">
+          <button type="button" class="mobile-accordion-toggle" id="mobileClientToggle">
+            <span>Khách hàng</span>
+            <svg class="chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="mobile-sublinks" id="mobileClientSublinks">
+            <a href="/shop-ban-le-tmdt" class="">🛍️ Shop Bán lẻ &amp; TMĐT</a>
+            <a href="/doanh-nghiep-dich-vu" class="">🏥 Doanh nghiệp Dịch vụ</a>
+            <a href="/doi-ngu-profile-seeding" class="">👥 Đội ngũ Profile &amp; Seeding</a>
+            <a href="/chu-doanh-nghiep-quan-ly" class="">👔 Chủ Doanh nghiệp &amp; Quản lý</a>
+            <a href="/doi-tac-thuong-hieu" class="">🤝 Đối tác &amp; Thương hiệu</a>
+            <a href="/danh-gia-khach-hang" class="">⭐ Đánh giá 5 sao (Review)</a>
+            <a href="/loi-ich-khach-hang" class="">🚀 Lợi ích khách hàng theo ngành</a>
+          </div>
+        </div>
+        <div class="mobile-accordion">
+          <button type="button" class="mobile-accordion-toggle" id="mobileFeatToggle">
+            <span>Tính năng</span>
+            <svg class="chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="mobile-sublinks" id="mobileFeatSublinks">
+            <a href="/tinh-nang" style="color:var(--primary);font-weight:700;">⭐ Xem trọn bộ 21 tính năng</a>
+            <a href="/hoi-thoai-tap-trung">💬 Hội thoại tập trung (Inbox)</a>
+            <a href="/tu-dong-lay-so">📞 Tự động bắt số điện thoại</a>
+            <a href="/tim-kiem-toan-van">🔍 Tìm kiếm &amp; Lọc nâng cao</a>
+            <a href="/dual-ai-chatbot">⚡ Tự động trả lời theo từ khóa</a>
+            <a href="/chien-dich-gui-hang-loat">📢 Chiến dịch gửi hàng loạt</a>
+            <a href="/easychat-mobile">📱 Phân quyền &amp; Mobile 24/7</a>
+          </div>
+        </div>
+        <a href="/huong-dan">Hướng dẫn</a>
+        <a href="/bang-gia">Bảng giá</a>
+        <a href="/lien-he">Liên hệ</a>
+      </div>
+      <div class="mobile-nav-actions">
+        <a class="btn btn-primary" href="/#tai-app">Tải app Windows</a>
+        <a class="btn btn-ghost" href="https://t.me/ADSUP_SUPPORT" target="_blank" rel="noopener noreferrer">Tư vấn báo giá</a>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="guide-hero">
+    <div class="container">
+      <div class="breadcrumb" style="margin-bottom:14px;">
+        <a href="/">Trang chủ</a>
+        <span>/</span>
+        <span>Hướng dẫn sử dụng (10 bước)</span>
+      </div>
+      <div class="gh-grid">
+        <div>
+          <div class="pill">HƯỚNG DẪN TRỌN BỘ A–Z · PHỦ 100% 21 TÍNH NĂNG</div>
+          <h1>Làm chủ EasyChat CRM <span class="grad">chỉ với 10 bước trực quan</span></h1>
+          <p class="lead">Từ cài đặt, kết nối Fanpage &amp; Nick cá nhân, bắt SĐT, trả lời tự động đến phân quyền nhân viên — gom trọn trên 1 trang kèm ảnh màn hình thật.</p>
+          <div class="gh-meta">
+            <span><b>10</b> bước</span>
+            <span>⏱ <b>~5</b> phút đọc</span>
+            <span>🖼 Ảnh giao diện thật</span>
+          </div>
+        </div>
+
+        <div class="dl-card" id="tai-app">
+          <div class="dl-head">
+            <div class="dl-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.5 4.4v7.1H3zM11.5 4.3 21 3v8.5h-9.5zM3 12.5h7.5v7.1L3 18.5zM11.5 12.5H21V21l-9.5-1.3z"/></svg>
+            </div>
+            <div>
+              <p class="dl-title">Tải EasyChat CRM cho Windows</p>
+              <p class="dl-sub">Windows 10/11 · Bộ cài .exe kèm Extension</p>
+            </div>
+          </div>
+          <a class="dl-btn" href="/api/downloads/windows">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+            Tải bản cài đặt (.exe)
+          </a>
+          <ul class="dl-checks">
+            <li>Cài đặt 1-click</li>
+            <li>Tự động cập nhật</li>
+            <li>Dữ liệu lưu trên máy</li>
+            <li>Hỗ trợ cài đặt 1-1</li>
+          </ul>
+          <div class="dl-foot">
+            <a href="#buoc-1">Xem cách cài đặt ↓</a>
+            <a href="/lien-he">Cần hỗ trợ?</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" style="background:#f8fafc;">
+    <div class="container">
+      <div class="guide-layout">
+        <aside class="guide-sidebar" aria-label="Mục lục 10 bước hướng dẫn">
+          <div class="guide-toc">
+            <div class="guide-toc-head">Giai đoạn 1 · Khởi tạo &amp; Bán hàng</div>
+            <a href="#buoc-1"><span class="toc-num">01</span><span>Cài đặt & Đăng nhập OTP</span></a>
+          <a href="#buoc-2"><span class="toc-num">02</span><span>Kết nối nhiều Fanpage</span></a>
+          <a href="#buoc-3"><span class="toc-num">03</span><span>Đồng bộ dàn Nick cá nhân</span></a>
+          <a href="#buoc-4"><span class="toc-num">04</span><span>Inbox 3 cột, Tin chờ & Comment</span></a>
+          <a href="#buoc-5"><span class="toc-num">05</span><span>Tìm kiếm, Lọc ngày & Xuất Excel</span></a>
+            <div class="guide-toc-head">Giai đoạn 2 · Tự động hóa &amp; Quản trị</div>
+            <a href="#buoc-6"><span class="toc-num">06</span><span>Bắt SĐT & Trả lời theo từ khóa</span></a>
+          <a href="#buoc-7"><span class="toc-num">07</span><span>Chiến dịch gửi hàng loạt</span></a>
+          <a href="#buoc-8"><span class="toc-num">08</span><span>Phân quyền nhân viên</span></a>
+          <a href="#buoc-9"><span class="toc-num">09</span><span>EasyChat Mobile 24/7</span></a>
+          <a href="#buoc-10"><span class="toc-num">10</span><span>Bản quyền VietQR & Cập nhật</span></a>
+          </div>
+          <div class="guide-side-cta">
+            <strong>Cần cài đặt trực tiếp 1-1?</strong>
+            <p>Kỹ thuật viên EasyChat hỗ trợ cài đặt trọn gói qua UltraViewer / TeamViewer hoàn toàn miễn phí.</p>
+            <a href="/lien-he">Đặt lịch hỗ trợ 1-1 →</a>
+          </div>
+        </aside>
+
+        <div class="guide-steps">
+          
+        <article class="guide-step-card" id="buoc-1">
+          <div class="gs-head">
+            <span class="gs-num">BƯỚC 01 / 10</span>
+            <span class="gs-time">⏱ 30 giây</span>
+          </div>
+          <h2>Bước 1: Cài đặt Windows, Đăng ký Gmail OTP & Đăng nhập</h2>
+          <p class="gs-desc">Tải bộ cài EasyChat Windows (.exe), xác thực Gmail qua mã OTP 6 số và khởi tạo không gian làm việc CRM cục bộ cho doanh nghiệp.</p>
+          <ul class="gs-list">
+            <li><strong>Tải & cài đặt 1-click:</strong> Tải <code>EasyChat-Setup.exe</code> tại trang chủ, mở file để ứng dụng tự cài đặt nhanh trong 15 giây.</li>
+            <li><strong>Đăng ký bằng Gmail + OTP:</strong> Nhập địa chỉ Gmail và tên doanh nghiệp, hệ thống gửi mã xác thực 6 số tức thì vào hộp thư.</li>
+            <li><strong>Tạo tài khoản Admin gốc:</strong> Tài khoản quản trị gốc có toàn quyền kết nối Fanpage/Nick, cài tự động hóa và phân quyền nhân viên.</li>
+          </ul>
+          <div class="gs-shots">
+            
+            <figure class="gs-shot" data-zoom="gioi-thieu/register.png" data-cap="Đăng ký tài khoản mới & xác thực mã OTP 6 số qua Gmail">
+              <img src="gioi-thieu/register.png" alt="Đăng ký tài khoản mới & xác thực mã OTP 6 số qua Gmail" loading="lazy">
+              <figcaption>Đăng ký tài khoản mới & xác thực mã OTP 6 số qua Gmail <span>Phóng to</span></figcaption>
+            </figure>
+            <figure class="gs-shot" data-zoom="gioi-thieu/login.png" data-cap="Đăng nhập vào phần mềm EasyChat Desktop CRM">
+              <img src="gioi-thieu/login.png" alt="Đăng nhập vào phần mềm EasyChat Desktop CRM" loading="lazy">
+              <figcaption>Đăng nhập vào phần mềm EasyChat Desktop CRM <span>Phóng to</span></figcaption>
+            </figure>
+          </div>
+          <div class="gs-tip"><strong>Mẹo thực chiến:</strong> Cơ sở dữ liệu SQLite Local được tạo tự động ngay trên máy tính của bạn — toàn bộ tin nhắn và SĐT khách hàng luôn nằm trọn trong tay doanh nghiệp.</div>
+        </article>
+
+        <article class="guide-step-card" id="buoc-2">
+          <div class="gs-head">
+            <span class="gs-num">BƯỚC 02 / 10</span>
+            <span class="gs-time">⏱ 1 phút</span>
+          </div>
+          <h2>Bước 2: Kết nối nhiều Fanpage (Meta API / Webhook)</h2>
+          <p class="gs-desc">Đồng bộ không giới hạn Fanpage bán hàng về ứng dụng để nhận và trả lời tin nhắn khách hàng theo thời gian thực 24/7.</p>
+          <ul class="gs-list">
+            <li><strong>Đăng nhập tài khoản quản trị Fanpage:</strong> Mở mục <em>Quản lý Fanpage</em> và kết nối tài khoản Facebook đang giữ quyền quản trị Page.</li>
+            <li><strong>Tích chọn danh sách Fanpage cần trực:</strong> Chọn một hoặc hàng chục Fanpage cùng lúc để kích hoạt đồng bộ Webhook tức thì.</li>
+            <li><strong>Kiểm tra trạng thái kết nối:</strong> Các Page đã đồng bộ sẽ hiển thị chấm xanh hoạt động và tự động đổ tin nhắn về Inbox chính.</li>
+          </ul>
+          <div class="gs-shots">
+            
+            <figure class="gs-shot" data-zoom="gioi-thieu/fanpage.png" data-cap="Danh sách Fanpage đã kết nối & trạng thái đồng bộ">
+              <img src="gioi-thieu/fanpage.png" alt="Danh sách Fanpage đã kết nối & trạng thái đồng bộ" loading="lazy">
+              <figcaption>Danh sách Fanpage đã kết nối & trạng thái đồng bộ <span>Phóng to</span></figcaption>
+            </figure>
+            <figure class="gs-shot" data-zoom="gioi-thieu/fanpage-modal.png" data-cap="Cửa sổ chọn nhanh các Fanpage cần kích hoạt đồng bộ">
+              <img src="gioi-thieu/fanpage-modal.png" alt="Cửa sổ chọn nhanh các Fanpage cần kích hoạt đồng bộ" loading="lazy">
+              <figcaption>Cửa sổ chọn nhanh các Fanpage cần kích hoạt đồng bộ <span>Phóng to</span></figcaption>
+            </figure>
+          </div>
+          <div class="gs-tip"><strong>Mẹo thực chiến:</strong> Kết nối qua Meta API chính thức giúp tin nhắn đổ về ổn định ngay cả khi bạn chạy quảng cáo đổ hàng nghìn inbox mỗi ngày.</div>
+        </article>
+
+        <article class="guide-step-card" id="buoc-3">
+          <div class="gs-head">
+            <span class="gs-num">BƯỚC 03 / 10</span>
+            <span class="gs-time">⏱ 1 phút</span>
+          </div>
+          <h2>Bước 3: Đồng bộ dàn Nick Facebook cá nhân</h2>
+          <p class="gs-desc">Quản lý song song nhiều tài khoản Messenger cá nhân của đội Sale/Seeding trên từng Chrome Profile độc lập, an toàn tuyệt đối.</p>
+          <ul class="gs-list">
+            <li><strong>Thêm tài khoản cá nhân mới:</strong> Vào mục <em>Tài khoản Facebook</em>, bấm thêm nick để mở trình duyệt Chrome Profile tách biệt riêng cho từng nick.</li>
+            <li><strong>Đăng nhập & tự động đồng bộ:</strong> Sau khi đăng nhập Facebook trên cửa sổ đó, EasyChat tự động đồng bộ danh sách bạn bè, hội thoại và tin nhắn mới.</li>
+            <li><strong>Theo dõi trạng thái từng nick:</strong> Kiểm soát toàn bộ danh sách nick đang online, dễ dàng bật/tắt đồng bộ từng tài khoản khi cần.</li>
+          </ul>
+          <div class="gs-shots">
+            
+            <figure class="gs-shot" data-zoom="gioi-thieu/accounts.png" data-cap="Giao diện quản lý đồng thời nhiều tài khoản Facebook cá nhân">
+              <img src="gioi-thieu/accounts.png" alt="Giao diện quản lý đồng thời nhiều tài khoản Facebook cá nhân" loading="lazy">
+              <figcaption>Giao diện quản lý đồng thời nhiều tài khoản Facebook cá nhân <span>Phóng to</span></figcaption>
+            </figure>
+            <figure class="gs-shot" data-zoom="gioi-thieu/account-list.png" data-cap="Danh sách nick cá nhân & trạng thái hoạt động trực quan">
+              <img src="gioi-thieu/account-list.png" alt="Danh sách nick cá nhân & trạng thái hoạt động trực quan" loading="lazy">
+              <figcaption>Danh sách nick cá nhân & trạng thái hoạt động trực quan <span>Phóng to</span></figcaption>
+            </figure>
+          </div>
+          <div class="gs-tip"><strong>Mẹo thực chiến:</strong> Mỗi tài khoản cá nhân chạy trên một Chrome Profile hoàn toàn độc lập giúp hạn chế tối đa checkpoint và không bị lẫn phiên đăng nhập.</div>
+        </article>
+
+        <article class="guide-step-card" id="buoc-4">
+          <div class="gs-head">
+            <span class="gs-num">BƯỚC 04 / 10</span>
+            <span class="gs-time">⏱ 1 phút</span>
+          </div>
+          <h2>Bước 4: Sử dụng Inbox 3 cột, Tin nhắn chờ & Bình luận Fanpage</h2>
+          <p class="gs-desc">Làm chủ giao diện bán hàng tập trung: xem toàn bộ tin nhắn Page & Nick cá nhân, kéo sạch Tin nhắn chờ, gom Bình luận bài viết và nhận cảnh báo cuộc gọi.</p>
+          <ul class="gs-list">
+            <li><strong>Trả lời đa kênh trên 1 màn hình:</strong> Cột trái hiển thị rõ nguồn <em>Gửi bằng Page / Nick nào</em>, cột giữa gửi chữ/ảnh/emoji nhanh, cột phải hiện đầy đủ hồ sơ khách.</li>
+            <li><strong>Xử lý Tin nhắn chờ từ người lạ:</strong> Chuyển sang tab <em>Tin nhắn chờ</em> để xem, chấp nhận và trả lời ngay khách lạ nhắn vào nick cá nhân mà không sót đơn.</li>
+            <li><strong>Gom Bình luận bài viết & Báo cuộc gọi:</strong> Theo dõi bình luận khách để lại trên Fanpage và nhận cửa sổ cảnh báo ngay khi khách gọi Messenger.</li>
+          </ul>
+          <div class="gs-shots">
+            
+            <figure class="gs-shot" data-zoom="gioi-thieu/inbox.png" data-cap="Giao diện Inbox 3 cột hợp nhất Fanpage & Nick cá nhân">
+              <img src="gioi-thieu/inbox.png" alt="Giao diện Inbox 3 cột hợp nhất Fanpage & Nick cá nhân" loading="lazy">
+              <figcaption>Giao diện Inbox 3 cột hợp nhất Fanpage & Nick cá nhân <span>Phóng to</span></figcaption>
+            </figure>
+            <figure class="gs-shot" data-zoom="gioi-thieu/accounts-login.png" data-cap="Chuyển đổi và quản lý phiên trả lời tin nhắn đa tài khoản">
+              <img src="gioi-thieu/accounts-login.png" alt="Chuyển đổi và quản lý phiên trả lời tin nhắn đa tài khoản" loading="lazy">
+              <figcaption>Chuyển đổi và quản lý phiên trả lời tin nhắn đa tài khoản <span>Phóng to</span></figcaption>
+            </figure>
+          </div>
+          <div class="gs-tip"><strong>Mẹo thực chiến:</strong> Tất cả ảnh và tệp khách gửi đều được lưu cục bộ an toàn — bạn xem lại lịch sử bất cứ lúc nào mà không lo link ảnh Facebook bị hết hạn.</div>
+        </article>
+
+        <article class="guide-step-card" id="buoc-5">
+          <div class="gs-head">
+            <span class="gs-num">BƯỚC 05 / 10</span>
+            <span class="gs-time">⏱ 1 phút</span>
+          </div>
+          <h2>Bước 5: Tìm kiếm < 3s, Lọc khoảng ngày, Ghi chú, Nhắc lịch & Xuất Excel</h2>
+          <p class="gs-desc">Quản lý hồ sơ khách hàng chuyên nghiệp: tra cứu lịch sử cũ dưới 3 giây, lọc chính xác theo khoảng ngày, gắn thẻ màu, hẹn giờ gọi lại và xuất Excel 1-click.</p>
+          <ul class="gs-list">
+            <li><strong>Tìm kiếm toàn văn siêu tốc (&lt; 3s):</strong> Gõ tên khách, số điện thoại hoặc một từ khóa bất kỳ trong tin nhắn cũ để tìm ra ngay hội thoại cần xem.</li>
+            <li><strong>Lọc theo khoảng ngày &amp; trạng thái Lead:</strong> Dùng bộ lọc nâng cao để lọc khách chưa xử lý, khách đã có SĐT hoặc khách nhắn trong tuần/tháng.</li>
+            <li><strong>Ghi chú, Nhắc lịch &amp; Xuất Excel/CSV:</strong> Đặt biệt danh CRM riêng, gắn thẻ màu trạng thái, hẹn chuông nhắc gọi lại và bấm xuất Excel/CSV chỉ với 1 click.</li>
+          </ul>
+          <div class="gs-shots">
+            
+            <figure class="gs-shot" data-zoom="gioi-thieu/search.png" data-cap="Tìm kiếm toàn văn tức thì theo tên, SĐT và nội dung hội thoại">
+              <img src="gioi-thieu/search.png" alt="Tìm kiếm toàn văn tức thì theo tên, SĐT và nội dung hội thoại" loading="lazy">
+              <figcaption>Tìm kiếm toàn văn tức thì theo tên, SĐT và nội dung hội thoại <span>Phóng to</span></figcaption>
+            </figure>
+            <figure class="gs-shot" data-zoom="gioi-thieu/date-filter.png" data-cap="Bộ lọc khoảng ngày & trạng thái chăm sóc khách hàng">
+              <img src="gioi-thieu/date-filter.png" alt="Bộ lọc khoảng ngày & trạng thái chăm sóc khách hàng" loading="lazy">
+              <figcaption>Bộ lọc khoảng ngày & trạng thái chăm sóc khách hàng <span>Phóng to</span></figcaption>
+            </figure>
+          </div>
+          <div class="gs-tip"><strong>Mẹo thực chiến:</strong> Cuối mỗi ngày, bạn chỉ cần lọc "Hôm nay" + "Đã xin SĐT" rồi bấm Xuất Excel để bàn giao danh sách chốt đơn cho bộ phận Telesale/Kho trong 3 giây.</div>
+        </article>
+
+        <article class="guide-step-card" id="buoc-6">
+          <div class="gs-head">
+            <span class="gs-num">BƯỚC 06 / 10</span>
+            <span class="gs-time">⏱ 2 phút</span>
+          </div>
+          <h2>Bước 6: Cài đặt Tự động bắt SĐT & Trả lời theo từ khóa 24/7</h2>
+          <p class="gs-desc">Thiết lập bộ máy tự động nhận diện số điện thoại khách gửi và tự động phản hồi ngay lập tức theo các cụm từ note sẵn (giá, địa chỉ, menu, ship...).</p>
+          <ul class="gs-list">
+            <li><strong>Bật Tự động hoá số điện thoại:</strong> Khi bật tính năng này, hễ khách hàng nhắn SĐT trong hội thoại thì phần mềm tự động đổi trạng thái khách về <em>Đã xin SĐT</em>, đồng thời <strong>tự động dừng chiến dịch gửi tin của riêng khách đó</strong> (nếu khách đang nằm trong chiến dịch đang chạy) và gửi tin cảm ơn tự động.</li>
+            <li><strong>Tạo kịch bản trả lời theo cụm từ soạn sẵn:</strong> Thêm danh sách từ khóa khách hay hỏi kèm câu trả lời và hình ảnh sản phẩm/bảng giá để phần mềm tự động gửi 24/7.</li>
+            <li><strong>Mẫu trả lời nhanh 1-click:</strong> Soạn sẵn các mẫu câu tư vấn dài để nhân viên chỉ cần 1 bấm là gửi xong.</li>
+          </ul>
+          <div class="gs-shots">
+            
+            <figure class="gs-shot" data-zoom="gioi-thieu/phone-automation.png" data-cap="Bật Tự động hoá số điện thoại: đổi trạng thái & tự dừng chiến dịch của khách khi nhắn SĐT">
+              <img src="gioi-thieu/phone-automation.png" alt="Bật Tự động hoá số điện thoại: đổi trạng thái & tự dừng chiến dịch của khách khi nhắn SĐT" loading="lazy">
+              <figcaption>Tự đổi trạng thái &amp; tự dừng chiến dịch khi khách nhắn SĐT <span>Phóng to</span></figcaption>
+            </figure>
+            <figure class="gs-shot" data-zoom="gioi-thieu/autoreply.png" data-cap="Thiết lập kịch bản trả lời tự động theo cụm từ soạn sẵn">
+              <img src="gioi-thieu/autoreply.png" alt="Thiết lập kịch bản trả lời tự động theo cụm từ soạn sẵn" loading="lazy">
+              <figcaption>Thiết lập kịch bản trả lời tự động theo cụm từ soạn sẵn <span>Phóng to</span></figcaption>
+            </figure>
+          </div>
+          <div class="gs-tip"><strong>Mẹo thực chiến:</strong> Nên cài ít nhất 5 bộ từ khóa phổ biến nhất của ngành bạn ("giá", "địa chỉ", "ship", "tư vấn", "khuyến mãi") để giữ chân khách ngay cả giờ cao điểm và ban đêm.</div>
+        </article>
+
+        <article class="guide-step-card" id="buoc-7">
+          <div class="gs-head">
+            <span class="gs-num">BƯỚC 07 / 10</span>
+            <span class="gs-time">⏱ 2 phút</span>
+          </div>
+          <h2>Bước 7: Tạo Chiến dịch gửi tin hàng loạt & Xem thống kê</h2>
+          <p class="gs-desc">Remarketing tệp khách hàng cũ, gửi thông báo ưu đãi/món mới tự động với nhịp nghỉ giãn cách an toàn và tự dừng ngay khi khách phản hồi.</p>
+          <ul class="gs-list">
+            <li><strong>Chọn tệp khách hàng mục tiêu:</strong> Lọc danh sách người nhận theo Fanpage, Nick cá nhân, trạng thái Lead hoặc khoảng thời gian đã tương tác.</li>
+            <li><strong>Soạn nội dung &amp; cài giãn cách an toàn:</strong> Gửi kèm hình ảnh, cá nhân hóa tên khách và cài đặt thời gian nghỉ giữa mỗi tin để bảo vệ tài khoản.</li>
+            <li><strong>Tự dừng khi khách nhắn lại &amp; xem báo cáo:</strong> Hệ thống tự dừng chuỗi gửi nếu khách phản hồi/gửi SĐT và hiển thị thống kê tỷ lệ thành công real-time.</li>
+          </ul>
+          <div class="gs-shots">
+            
+            <figure class="gs-shot" data-zoom="gioi-thieu/campaign-create.png" data-cap="Tạo chiến dịch gửi tin nhắn hàng loạt kèm ảnh & độ trễ an toàn">
+              <img src="gioi-thieu/campaign-create.png" alt="Tạo chiến dịch gửi tin nhắn hàng loạt kèm ảnh & độ trễ an toàn" loading="lazy">
+              <figcaption>Tạo chiến dịch gửi tin nhắn hàng loạt kèm ảnh & độ trễ an toàn <span>Phóng to</span></figcaption>
+            </figure>
+            <figure class="gs-shot" data-zoom="gioi-thieu/campaign-stats.png" data-cap="Theo dõi tiến độ gửi & thống kê phản hồi theo thời gian thực">
+              <img src="gioi-thieu/campaign-stats.png" alt="Theo dõi tiến độ gửi & thống kê phản hồi theo thời gian thực" loading="lazy">
+              <figcaption>Theo dõi tiến độ gửi & thống kê phản hồi theo thời gian thực <span>Phóng to</span></figcaption>
+            </figure>
+          </div>
+          <div class="gs-tip"><strong>Mẹo thực chiến:</strong> Cài khoảng nghỉ từ 15–45 giây giữa các tin và ưu tiên gửi vào khung giờ khách dễ đọc (9h–11h hoặc 19h–21h) để tối đa tỷ lệ chốt đơn lại.</div>
+        </article>
+
+        <article class="guide-step-card" id="buoc-8">
+          <div class="gs-head">
+            <span class="gs-num">BƯỚC 08 / 10</span>
+            <span class="gs-time">⏱ 1 phút</span>
+          </div>
+          <h2>Bước 8: Tạo tài khoản & Phân quyền nhân viên trực Page/Nick</h2>
+          <p class="gs-desc">Mở rộng đội ngũ Sale/CSKH chuyên nghiệp: giao chính xác từng Fanpage hoặc Nick cá nhân cho từng bạn trực mà không bao giờ lộ mật khẩu Facebook gốc.</p>
+          <ul class="gs-list">
+            <li><strong>Tạo tài khoản nhân viên riêng:</strong> Admin vào mục <em>Quản lý nhân viên</em>, cấp tên đăng nhập và mật khẩu riêng cho từng bạn Sale / CSKH.</li>
+            <li><strong>Gán đúng Fanpage &amp; Nick cá nhân:</strong> Tích chọn những Page/Nick nào nhân viên đó được phép xem và trả lời — nhân viên chỉ thấy đúng kênh được giao.</li>
+            <li><strong>Thu hồi quyền trong 1 giây:</strong> Khi nhân sự chuyển bộ phận hoặc nghỉ việc, Admin khóa tài khoản ngay lập tức mà toàn bộ data &amp; nick vẫn an toàn tuyệt đối.</li>
+          </ul>
+          <div class="gs-shots">
+            
+            <figure class="gs-shot" data-zoom="gioi-thieu/employee-create.png" data-cap="Tạo tài khoản riêng cho nhân viên Sale / CSKH">
+              <img src="gioi-thieu/employee-create.png" alt="Tạo tài khoản riêng cho nhân viên Sale / CSKH" loading="lazy">
+              <figcaption>Tạo tài khoản riêng cho nhân viên Sale / CSKH <span>Phóng to</span></figcaption>
+            </figure>
+            <figure class="gs-shot" data-zoom="gioi-thieu/employee-assign.png" data-cap="Phân công chi tiết từng Fanpage & Nick cá nhân cho nhân viên">
+              <img src="gioi-thieu/employee-assign.png" alt="Phân công chi tiết từng Fanpage & Nick cá nhân cho nhân viên" loading="lazy">
+              <figcaption>Phân công chi tiết từng Fanpage & Nick cá nhân cho nhân viên <span>Phóng to</span></figcaption>
+            </figure>
+          </div>
+          <div class="gs-tip"><strong>Mẹo thực chiến:</strong> Kết hợp phân quyền với tính năng lọc theo trạng thái giúp chủ doanh nghiệp dễ dàng kiểm soát chất lượng chăm sóc khách của từng bạn Sale.</div>
+        </article>
+
+        <article class="guide-step-card" id="buoc-9">
+          <div class="gs-head">
+            <span class="gs-num">BƯỚC 09 / 10</span>
+            <span class="gs-time">⏱ 1 phút</span>
+          </div>
+          <h2>Bước 9: Cài đặt & Nhận thông báo EasyChat Mobile 24/7</h2>
+          <p class="gs-desc">Tiếp tục theo dõi hội thoại và trả lời khách hàng ngay trên điện thoại khi bạn đi ra ngoài, gặp đối tác hoặc ngoài giờ hành chính.</p>
+          <ul class="gs-list">
+            <li><strong>Đăng nhập cùng tài khoản EasyChat:</strong> Mở giao diện EasyChat Mobile trên điện thoại và đăng nhập bằng tài khoản đã kích hoạt trên máy tính.</li>
+            <li><strong>Bật thông báo đẩy (Push Notification):</strong> Cho phép nhận thông báo để điện thoại reo ngay khi có tin nhắn mới hoặc có khách vừa gửi số điện thoại.</li>
+            <li><strong>Trả lời &amp; cập nhật trạng thái tức thì:</strong> Gửi tin nhắn, xem nhanh SĐT khách và gọi điện chốt đơn ngay trên điện thoại chỉ với 1 chạm.</li>
+          </ul>
+          <div class="gs-shots" style="grid-template-columns:1fr;">
+            <figure class="gs-shot" data-zoom="gioi-thieu/inbox.png" data-cap="Đồng bộ tức thì hội thoại & hồ sơ khách hàng giữa PC và EasyChat Mobile">
+              <img src="gioi-thieu/inbox.png" alt="Đồng bộ tức thì hội thoại & hồ sơ khách hàng giữa PC và EasyChat Mobile" loading="lazy" style="max-height:360px;">
+              <figcaption>Đồng bộ tức thì hội thoại &amp; hồ sơ khách hàng giữa PC và EasyChat Mobile <span>Phóng to</span></figcaption>
+            </figure>
+          </div>
+          <div class="gs-tip"><strong>Mẹo thực chiến:</strong> Rất phù hợp cho chủ shop hay di chuyển hoặc quản lý muốn giám sát tình hình tin nhắn & chốt đơn ngoài giờ hành chính.</div>
+        </article>
+
+        <article class="guide-step-card" id="buoc-10">
+          <div class="gs-head">
+            <span class="gs-num">BƯỚC 10 / 10</span>
+            <span class="gs-time">⏱ 1 phút</span>
+          </div>
+          <h2>Bước 10: Kích hoạt, Gia hạn Bản quyền (VietQR) & Cập nhật tự động</h2>
+          <p class="gs-desc">Quản lý gói bản quyền minh bạch ngay trong ứng dụng, gia hạn nhanh qua mã VietQR tự động và nhận các tính năng mới hoàn toàn miễn phí qua Auto-Update.</p>
+          <ul class="gs-list">
+            <li><strong>Kiểm tra thông tin gói đang dùng:</strong> Vào mục <em>Quản lý bản quyền</em> để xem tên gói, hạn sử dụng và các quyền lợi đang được mở khóa.</li>
+            <li><strong>Gia hạn &amp; nâng cấp qua VietQR:</strong> Chọn gói phù hợp, quét mã VietQR — hệ thống tự động gia hạn chỉ trong vài giây không cần chờ duyệt thủ công.</li>
+            <li><strong>Cập nhật tự động (Auto-Update):</strong> Khi có phiên bản mới, phần mềm hiện thông báo ngay trong app — chỉ cần bấm 1 nút để nâng cấp mà vẫn giữ nguyên 100% dữ liệu.</li>
+          </ul>
+          <div class="gs-shots">
+            
+            <figure class="gs-shot" data-zoom="gioi-thieu/license-manage.png" data-cap="Quản lý thông tin gói bản quyền & thời hạn sử dụng trong app">
+              <img src="gioi-thieu/license-manage.png" alt="Quản lý thông tin gói bản quyền & thời hạn sử dụng trong app" loading="lazy">
+              <figcaption>Quản lý thông tin gói bản quyền & thời hạn sử dụng trong app <span>Phóng to</span></figcaption>
+            </figure>
+            <figure class="gs-shot" data-zoom="gioi-thieu/license-payment.png" data-cap="Thanh toán & gia hạn bản quyền nhanh chóng qua mã VietQR">
+              <img src="gioi-thieu/license-payment.png" alt="Thanh toán & gia hạn bản quyền nhanh chóng qua mã VietQR" loading="lazy">
+              <figcaption>Thanh toán & gia hạn bản quyền nhanh chóng qua mã VietQR <span>Phóng to</span></figcaption>
+            </figure>
+          </div>
+          <div class="gs-tip"><strong>Mẹo thực chiến:</strong> Nếu cần hỗ trợ chuyển đổi máy tính hoặc nâng cấp gói đội ngũ lớn, hãy bấm nút Telegram/Zalo ở góc màn hình để kỹ thuật viên hỗ trợ 1-1 ngay.</div>
+        </article>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="container">
+      <div class="cta-banner">
+        <div>
+          <h2>Sẵn sàng thực hành ngay trên máy tính của bạn?</h2>
+          <p>Tải EasyChat Windows mới nhất và đồng bộ Fanpage + Nick chỉ trong 5 phút.</p>
+        </div>
+        <div class="cta-actions">
+          <a class="btn btn-glow" href="/#tai-app">Tải EasyChat miễn phí →</a>
+          <a class="btn btn-ghost" href="/tinh-nang">Xem trọn bộ 21 tính năng</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="gs-lightbox" id="gsLightbox" role="dialog" aria-modal="true" aria-label="Phóng to ảnh hướng dẫn">
+  <div class="gs-lb-box">
+    <button type="button" class="gs-lb-close" id="gsLbClose" aria-label="Đóng">×</button>
+    <img id="gsLbImg" src="" alt="">
+    <div class="gs-lb-cap" id="gsLbCap"></div>
+  </div>
+</div>
+
+<footer>
+  <div class="container footer-inner">
+    <div>
+      <strong>EasyChat CRM</strong> — Nền tảng Quản lý Hội thoại &amp; Automation bán hàng Facebook.
+    </div>
+    <div class="f-nav">
+      <a href="/">Trang chủ</a>
+      <a href="/ve-easychat">Về EasyChat</a>
+      <a href="/tinh-nang">Tính năng</a>
+      <a href="/bang-gia">Bảng giá</a>
+      <a href="/lien-he">Liên hệ</a>
+      <a href="/dieu-khoan-su-dung">Điều khoản sử dụng</a>
+      <a href="/chinh-sach-bao-mat">Chính sách bảo mật</a>
+    </div>
+  </div>
+</footer>
+
+<script src="js/about-pages.js?v=14"></script>
+<script>
+  // Fallback direct download if /api/downloads/windows is unavailable
+  (function () {
+    var DIRECT = '/tai-app/EasyChat-Setup-1.0.22.exe';
+    document.querySelectorAll('a[href*="/api/downloads/windows"]').forEach(function (a) {
+      a.addEventListener('click', function () {
+        setTimeout(function () { if (!document.hidden) window.location.assign(DIRECT); }, 1500);
+      });
+    });
+  })();
+</script>
+<script>
+(function () {
+  var bar = document.getElementById('readProgress');
+  function updateProgress() {
+    if (!bar) return;
+    var st = window.scrollY || document.documentElement.scrollTop;
+    var dh = document.documentElement.scrollHeight - window.innerHeight;
+    bar.style.width = (dh > 0 ? Math.min(100, Math.max(0, (st / dh) * 100)) : 0) + '%';
+  }
+  window.addEventListener('scroll', updateProgress, { passive: true });
+  updateProgress();
+
+  var cards = document.querySelectorAll('.guide-step-card');
+  var tocLinks = document.querySelectorAll('.guide-toc a[href^="#"]');
+  if ('IntersectionObserver' in window) {
+    var spy = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          var id = entry.target.getAttribute('id');
+          tocLinks.forEach(function (a) {
+            a.classList.toggle('active', a.getAttribute('href') === '#' + id);
+          });
+        }
+      });
+    }, { rootMargin: '-18% 0px -65% 0px' });
+    cards.forEach(function (c) { spy.observe(c); });
+  }
+  if (tocLinks.length) tocLinks[0].classList.add('active');
+
+  var lb = document.getElementById('gsLightbox');
+  var lbImg = document.getElementById('gsLbImg');
+  var lbCap = document.getElementById('gsLbCap');
+  var lbClose = document.getElementById('gsLbClose');
+  document.querySelectorAll('.gs-shot[data-zoom]').forEach(function (fig) {
+    fig.addEventListener('click', function () {
+      lbImg.src = fig.getAttribute('data-zoom');
+      lbImg.alt = fig.getAttribute('data-cap') || '';
+      lbCap.textContent = fig.getAttribute('data-cap') || '';
+      lb.classList.add('open');
+    });
+  });
+  function closeLb() { lb.classList.remove('open'); }
+  lbClose.addEventListener('click', closeLb);
+  lb.addEventListener('click', function (e) { if (e.target === lb) closeLb(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeLb(); });
+})();
+</script>
+</body>
+</html>

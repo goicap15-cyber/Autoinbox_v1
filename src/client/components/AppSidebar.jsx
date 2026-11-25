@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { MessageSquare, Search, Zap, Megaphone, Cpu, UserCheck, Users, ShieldAlert, ChevronLeft, ChevronRight, Sun, Moon, Phone, Key, CreditCard, LogOut, DownloadCloud } from 'lucide-react';
+import { MessageSquare, MessageSquareDot, Search, Zap, Megaphone, Cpu, UserCheck, Users, ShieldAlert, ChevronLeft, ChevronRight, Sun, Moon, Phone, Key, CreditCard, LogOut, DownloadCloud } from 'lucide-react';
 import { SIDEBAR_CLOSE_DELAY_MS, shouldKeepSidebarExpanded } from '../utils/appSidebarPresentation.js';
 
 const ICON_SIZE = 18;
@@ -21,6 +21,7 @@ export default function AppSidebar({ activeView, onSelectView, onOpenModal, them
 
   const navItems = [
     { id: 'chat', label: 'Hội thoại', icon: MessageSquare },
+    { id: 'commentLeads', label: 'Khách bình luận', icon: MessageSquareDot },
     { id: 'search', label: 'Tìm kiếm', icon: Search, isModal: true },
     { id: 'autoReply', label: 'Tự động hóa', icon: Zap, isModal: true },
     { id: 'campaigns', label: 'Chiến dịch', icon: Megaphone, isModal: true },
@@ -109,7 +110,7 @@ export default function AppSidebar({ activeView, onSelectView, onOpenModal, them
         <div className="app-sidebar-brand">
           <div className="app-sidebar-logo">FB</div>
           <div className="app-sidebar-label app-sidebar-brand-copy" aria-hidden={!isExpanded}>
-            <strong>AdsupCRM</strong>
+            <strong>EasyChat</strong>
             <span>Phiên bản {updateStatus?.currentVersion || __APP_VERSION__}</span>
             <span>Facebook workspace</span>
           </div>

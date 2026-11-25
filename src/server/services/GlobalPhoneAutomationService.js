@@ -1,8 +1,29 @@
 /** Global phone automation (Spec 037).
- * A deliberately opt-in CRM rule: valid incoming phone captures can change
- * the contact status even when no campaign is involved. Campaign status
- * automation runs after this and therefore remains the explicit override. */
+ * Applies a forward-only CRM status transition whenever a valid incoming
+ * customer phone number is captured. Only contacts with no status (NULL) or
+ * an initial unprocessed status ("Mới", "Chưa xử lý", "Chưa đặt") are
+ * promoted, so progressed leads ("Đang xử lý", "Đã chốt", etc.) are never
+ * downgraded. Campaign status automation runs after this and remains the
+ * explicit per-campaign override. */
+const INITIAL_STATUS_NAMES = new Set(['mới', 'chưa xử lý', 'chưa đặt']);
+
 class GlobalPhoneAutomationService {
+  static isInitialStatusName(name) {
+    if (!name) return true;
+    return INITIAL_STATUS_NAMES.has(String(name).trim().toLowerCase());
+  }
+
+  static getContactStatusPatch(threadId, database) {
+    if (!threadId || !database) return null;
+    return database.prepare(`
+      SELECT c.phone, c.phone_source, c.phone_captured_at,
+             c.status_id, ls.name AS status_name, ls.color AS status_color
+      FROM contacts c
+      LEFT JOIN lead_statuses ls ON ls.id = c.status_id
+      WHERE c.thread_id = ?
+    `).get(threadId) || null;
+  }
+
   static get(database) {
     database.prepare(`INSERT OR IGNORE INTO phone_capture_automation_settings (id, is_enabled, status_id) VALUES (1, 0, NULL)`).run();
     const row = database.prepare(`
@@ -47,6 +68,18 @@ class GlobalPhoneAutomationService {
     }
     const statusExists = database.prepare('SELECT id FROM lead_statuses WHERE id = ?').get(settings.status_id);
     if (!statusExists) return { applied: false, settings: { ...settings, enabled: false, status_id: null, status_name: null, status_color: null } };
+
+    const current = database.prepare(`
+      SELECT c.status_id, ls.name AS status_name
+      FROM contacts c
+      LEFT JOIN lead_statuses ls ON ls.id = c.status_id
+      WHERE c.thread_id = ?
+    `).get(threadId);
+    if (!current) return { applied: false, skippedReason: 'CONTACT_NOT_FOUND', settings };
+    if (current.status_id != null && current.status_name && !this.isInitialStatusName(current.status_name)) {
+      return { applied: false, skippedReason: 'STATUS_ALREADY_PROGRESSED', settings };
+    }
+
     const result = database.prepare('UPDATE contacts SET status_id = ? WHERE thread_id = ?').run(settings.status_id, threadId);
     return { applied: result.changes > 0, settings };
   }

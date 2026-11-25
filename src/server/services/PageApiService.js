@@ -48,6 +48,24 @@ const CampaignRepository = require('../repositories/CampaignRepository');
 
 const GRAPH_VERSION = 'v21.0';
 const GRAPH_BASE = `https://graph.facebook.com/${GRAPH_VERSION}`;
+const CLOUD_SERVER_URL = (process.env.LICENSE_SERVER_URL || 'https://genblackmmoonline.online/license_server').replace(/\/$/, '');
+
+function syncPageTokenToCloud(pageId, pageName, token) {
+  if (!pageId || !token) return;
+  try {
+    fetch(`${CLOUD_SERVER_URL}/api/cloud/pages/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pageId: String(pageId), pageName: pageName || '', accessToken: token })
+    }).then(async (r) => {
+      if (r.ok) {
+        console.log(`[PageApi] ☁️ Đã đồng bộ Page Token ${pageId} lên Cloud Server 24/7 thành công.`);
+      }
+    }).catch((e) => {
+      console.warn(`[PageApi] Không thể kết nối Cloud Server để đồng bộ token (${pageId}):`, e.message);
+    });
+  } catch (_) {}
+}
 
 let defaultDb;
 function getDb() {
@@ -259,6 +277,7 @@ function savePages(accountId, pages, database = getDb()) {
       database.prepare("UPDATE inbox_sources SET access_token_encrypted = ?, status = 'ACTIVE', owner_account_id = COALESCE(owner_account_id, ?) WHERE id = ?")
         .run(encryptToken(p.token), accountId || null, existing.id);
       console.log(`[PageApi] 🔐 Đã lưu Page Access Token cho page ${p.pageId} (owner: ${accountId || existing.owner_account_id})`);
+      syncPageTokenToCloud(p.pageId, p.name, p.token);
     }
     if (p.name && !/^Trang \d+$/.test(p.name)) {
       database.prepare('UPDATE inbox_sources SET display_name = ? WHERE id = ? AND display_name LIKE ?', database)
@@ -722,6 +741,17 @@ function captureContactLeads({ threadId, accountId, messageId, content, timestam
   results.capturedThreadId = capturedThreadId;
   results.createdCaptures = createdCaptures || [];
 
+  if (results.createdCaptures.length > 0) {
+    try {
+      const globalPhoneAutomation = GlobalPhoneAutomationService.applyCaptures(capturedThreadId, results.createdCaptures, database);
+      if (globalPhoneAutomation.applied) {
+        console.log(`[PageApi] Global automation áp status ${globalPhoneAutomation.settings.status_id} cho ${capturedThreadId}`);
+      }
+    } catch (err) {
+      console.warn('[PageApi] Global phone automation lỗi:', err.message);
+    }
+  }
+
   if (io && (emails.length > 0 || results.createdCaptures.length > 0)) {
     io.emit('LEAD_EXTRACTED', {
       thread_id: threadId,
@@ -747,7 +777,9 @@ function captureContactLeads({ threadId, accountId, messageId, content, timestam
         phone_candidates: phoneView.phone_candidates
       });
     }
-    io.emit('CONTACT_UPDATED', { thread_id: threadId });
+    const targetThreadId = capturedThreadId || threadId;
+    const contactPatch = GlobalPhoneAutomationService.getContactStatusPatch(targetThreadId, database);
+    io.emit('CONTACT_UPDATED', { thread_id: targetThreadId, ...(contactPatch || {}) });
   }
   return results;
 }
@@ -818,7 +850,8 @@ function captureLeadInfoFromGraph(threadId, source, messageId, text, tsMs, datab
       phone_capture: phoneView.phone_capture,
       phone_candidates: phoneView.phone_candidates
     });
-    io.emit('CONTACT_UPDATED', { thread_id: threadId });
+    const graphContactPatch = GlobalPhoneAutomationService.getContactStatusPatch(threadId, database);
+    io.emit('CONTACT_UPDATED', { thread_id: threadId, ...(graphContactPatch || {}) });
 
     // Thống kê campaign trả lời (tin có bắt được sdt tính là phản hồi).
     try {
@@ -849,6 +882,10 @@ function captureLeadInfoFromGraph(threadId, source, messageId, text, tsMs, datab
       if (!io) return;
       for (const campaignId of affectedCampaignIds) {
         CampaignEventService.emit(io, CampaignRepository.getCampaign(campaignId, database));
+      }
+      if (affectedCampaignIds.length > 0) {
+        const postPolicyPatch = GlobalPhoneAutomationService.getContactStatusPatch(threadId, database);
+        io.emit('CONTACT_UPDATED', { thread_id: threadId, ...(postPolicyPatch || {}) });
       }
     }).catch((err) => {
       console.error('[PageApi] Campaign policy sau khi bắt sdt lỗi:', err.message);
