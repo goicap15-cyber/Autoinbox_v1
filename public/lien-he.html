@@ -171,6 +171,28 @@
     background: #fff; border-color: var(--primary);
     box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
   }
+  .field-req { color: #dc2626; font-weight: 700; }
+  .dispatch-feedback {
+    display: none;
+    margin-bottom: 10px;
+    padding: 10px 13px;
+    border-radius: 11px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.45;
+  }
+  .dispatch-feedback.ok {
+    display: block;
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    color: #065f46;
+  }
+  .dispatch-feedback.err {
+    display: block;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #991b1b;
+  }
 
   /* Compact 3-Step Strip */
   .support-steps {
@@ -514,10 +536,10 @@
       </div>
 
       <!-- Right: Concise Quick-Dispatch Form -->
-      <div class="dispatch-card">
+      <form class="dispatch-card" id="supportRequestForm" novalidate>
         <div>
           <h2 style="font-size:19px; font-weight:800; margin-bottom:4px; color:var(--fg);">Gửi nhanh yêu cầu hỗ trợ</h2>
-          <p style="font-size:13px; color:var(--muted-fg); margin-bottom:14px;">Chọn nhu cầu — tin nhắn tự soạn sẵn gửi thẳng tới kỹ thuật.</p>
+          <p style="font-size:13px; color:var(--muted-fg); margin-bottom:14px;">Chọn nhu cầu &amp; để lại SĐT — kỹ thuật EasyChat sẽ liên hệ hỗ trợ trong 5 phút.</p>
 
           <div class="topic-pills" id="topicPills">
             <button type="button" class="topic-pill selected" data-topic="Tư vấn báo giá Gói Full Combo">⭐ Full Combo</button>
@@ -528,23 +550,31 @@
 
           <div class="field-row-2">
             <div class="field-group">
-              <label for="cName">Tên / Shop của bạn</label>
-              <input type="text" id="cName" placeholder="VD: Anh Hùng - Shop ABC">
+              <label for="cName">Tên / Shop của bạn <span class="field-req">*</span></label>
+              <input type="text" id="cName" placeholder="VD: Anh Hùng - Shop ABC" maxlength="120" required>
             </div>
             <div class="field-group">
-              <label for="cScale">Số Page / Nick / Sale</label>
-              <input type="text" id="cScale" placeholder="VD: 5 Page, 10 Nick, 4 Sale">
+              <label for="cPhone">Số điện thoại / Zalo <span class="field-req">*</span></label>
+              <input type="tel" id="cPhone" placeholder="VD: 0976 347 697" maxlength="40" autocomplete="tel" required>
             </div>
           </div>
           <div class="field-group">
-            <label for="cNote">Ghi chú (tùy chọn)</label>
-            <textarea id="cNote" rows="2" placeholder="Nhập thêm yêu cầu nếu có..."></textarea>
+            <label for="cScale">Số Page / Nick / Sale</label>
+            <input type="text" id="cScale" placeholder="VD: 5 Page, 10 Nick, 4 Sale" maxlength="160">
           </div>
+          <div class="field-group">
+            <label for="cNote">Ghi chú (tùy chọn)</label>
+            <textarea id="cNote" rows="2" placeholder="Nhập thêm yêu cầu nếu có..." maxlength="1000"></textarea>
+          </div>
+          <input type="text" id="cWebsite" name="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;opacity:0;pointer-events:none;" aria-hidden="true">
         </div>
-        <button type="button" id="dispatchTelegramBtn" class="btn btn-glow" style="width:100%; padding:12px 18px; font-size:14.5px; margin-top:4px;">
-          ✈️ Mở Telegram &amp; Gửi Yêu Cầu →
-        </button>
-      </div>
+        <div>
+          <div id="dispatchFeedback" class="dispatch-feedback" role="status" aria-live="polite"></div>
+          <button type="submit" id="dispatchSupportBtn" class="btn btn-glow" style="width:100%; padding:12px 18px; font-size:14.5px; margin-top:4px;">
+            📩 Gửi Yêu Cầu Hỗ Trợ →
+          </button>
+        </div>
+      </form>
     </div>
   </div>
 </section>
@@ -605,18 +635,81 @@
     });
   });
 
-  var dispatchBtn = document.getElementById('dispatchTelegramBtn');
-  if (dispatchBtn) {
-    dispatchBtn.addEventListener('click', function () {
-      var name = (document.getElementById('cName').value || '').trim();
-      var scale = (document.getElementById('cScale').value || '').trim();
-      var note = (document.getElementById('cNote').value || '').trim();
-      var lines = ['Chào EasyChat, mình cần hỗ trợ: ' + selectedTopic];
-      if (name) lines.push('- Tên/Shop: ' + name);
-      if (scale) lines.push('- Quy mô: ' + scale);
-      if (note) lines.push('- Ghi chú: ' + note);
-      var url = 'https://t.me/ADSUP_SUPPORT?text=' + encodeURIComponent(lines.join('\n'));
-      window.open(url, '_blank', 'noopener,noreferrer');
+  var form = document.getElementById('supportRequestForm');
+  var submitBtn = document.getElementById('dispatchSupportBtn');
+  var feedback = document.getElementById('dispatchFeedback');
+
+  function showFeedback(type, msg) {
+    if (!feedback) return;
+    feedback.className = 'dispatch-feedback ' + type;
+    feedback.textContent = msg;
+  }
+
+  if (form && submitBtn) {
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var nameEl = document.getElementById('cName');
+      var phoneEl = document.getElementById('cPhone');
+      var scaleEl = document.getElementById('cScale');
+      var noteEl = document.getElementById('cNote');
+      var hpEl = document.getElementById('cWebsite');
+
+      var name = (nameEl.value || '').trim();
+      var phone = (phoneEl.value || '').trim();
+      var scale = (scaleEl.value || '').trim();
+      var note = (noteEl.value || '').trim();
+      var website = hpEl ? (hpEl.value || '').trim() : '';
+
+      if (!name) {
+        showFeedback('err', 'Vui lòng nhập Tên / Shop của bạn.');
+        nameEl.focus();
+        return;
+      }
+      var digits = phone.replace(/\D/g, '');
+      if (digits.length < 8 || digits.length > 15) {
+        showFeedback('err', 'Vui lòng nhập Số điện thoại / Zalo hợp lệ (8–15 chữ số).');
+        phoneEl.focus();
+        return;
+      }
+
+      submitBtn.disabled = true;
+      var origLabel = submitBtn.textContent;
+      submitBtn.textContent = 'Đang gửi yêu cầu...';
+      if (feedback) feedback.className = 'dispatch-feedback';
+
+      fetch('/api/public/support-requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          topic: selectedTopic,
+          name: name,
+          phone: phone,
+          scale: scale,
+          note: note,
+          website: website,
+          referrer: document.referrer || location.href
+        })
+      })
+        .then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (j) {
+            if (!r.ok || !j.success) throw new Error(j.message || 'Không thể gửi yêu cầu. Vui lòng thử lại.');
+            return j;
+          });
+        })
+        .then(function () {
+          showFeedback('ok', '✓ Đã nhận yêu cầu! Đội ngũ kỹ thuật EasyChat sẽ liên hệ qua số ' + phone + ' trong ít phút.');
+          nameEl.value = '';
+          phoneEl.value = '';
+          scaleEl.value = '';
+          noteEl.value = '';
+        })
+        .catch(function (err) {
+          showFeedback('err', err.message || 'Có lỗi kết nối. Vui lòng thử lại sau.');
+        })
+        .finally(function () {
+          submitBtn.disabled = false;
+          submitBtn.textContent = origLabel;
+        });
     });
   }
 

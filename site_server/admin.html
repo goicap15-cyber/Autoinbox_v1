@@ -39,6 +39,17 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .nav button:hover{background:var(--hover);color:var(--accent-deep)}
 .nav button.active{color:var(--accent-deep);background:#eaf3ff;box-shadow:inset 3px 0 var(--accent)}
 .count{margin-left:auto;padding:1px 7px;border-radius:99px;background:#dbeafe;color:#2563eb;font-size:10px}
+.count.alert{background:#fee2e2;color:#b91c1c;font-weight:700}
+.req-note-input{width:100%;min-width:160px;padding:6px 8px;border:1px solid #d1d5db;border-radius:7px;font-size:12px;background:#fff;color:var(--text)}
+.req-note-input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px #2684ff22}
+.req-actions{display:flex;gap:5px;flex-wrap:wrap;margin-top:4px}
+.req-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:6px;font-size:11px;font-weight:600;text-decoration:none;border:1px solid #e2e8f0;background:#f8fafc;color:#334155}
+.req-chip:hover{background:#eaf3ff;border-color:#93c5fd;color:var(--accent-deep)}
+.req-status-sel{height:30px;padding:0 8px;border-radius:7px;font-size:11.5px;font-weight:700;border:1px solid #d1d5db;background:#fff;cursor:pointer}
+.req-status-sel.st-new{background:#fef2f2;color:#b91c1c;border-color:#fecaca}
+.req-status-sel.st-contacted{background:#fffbeb;color:#b45309;border-color:#fde68a}
+.req-status-sel.st-done{background:#ecfdf5;color:#047857;border-color:#a7f3d0}
+.req-status-sel.st-spam{background:#f1f5f9;color:#475569;border-color:#cbd5e1}
 .server{margin-top:auto;padding:14px 10px;border-top:1px solid var(--border)}
 .server-row{display:flex;gap:9px;align-items:center;margin-bottom:10px}
 .dot{width:8px;height:8px;border-radius:50%;background:#10b981;box-shadow:0 0 0 5px #10b98118;flex:none}
@@ -174,6 +185,7 @@ tbody tr:hover{background:#f5f9ff}
     <div class="nav-label">QUẢN LÝ</div>
     <nav class="nav">
       <button class="active" data-view="overview">▦ Tổng quan</button>
+      <button data-view="requests">✉ Yêu cầu hỗ trợ <span id="requestNewCount" class="count alert hidden">0</span></button>
       <button data-view="companies">👥 Doanh nghiệp &amp; Key <span id="companyCount" class="count">0</span></button>
       <button data-view="logs">⤓ Nhật ký tải về</button>
       <button data-view="contact">☎ Icon Liên Hệ Nổi</button>
@@ -262,6 +274,82 @@ tbody tr:hover{background:#f5f9ff}
               <thead><tr><th>Nguồn</th><th>Số lượt</th></tr></thead>
               <tbody id="srcBody"></tbody>
             </table>
+          </div>
+        </section>
+      </section>
+
+      <section id="view-requests" class="hidden">
+        <div class="stats">
+          <article class="stat"><div class="stat-head">TỔNG YÊU CẦU <span class="stat-ico">✉</span></div><div id="rAll" class="stat-value">0</div><div class="stat-note">Từ form /lien-he</div></article>
+          <article class="stat amber"><div class="stat-head">CHƯA XỬ LÝ (MỚI) <span class="stat-ico">!</span></div><div id="rNew" class="stat-value">0</div><div class="stat-note">Cần liên hệ sớm</div></article>
+          <article class="stat violet"><div class="stat-head">ĐANG TƯ VẤN <span class="stat-ico">☎</span></div><div id="rContacted" class="stat-value">0</div><div class="stat-note">Đang theo dõi</div></article>
+          <article class="stat green"><div class="stat-head">ĐÃ HOÀN TẤT <span class="stat-ico">✓</span></div><div id="rDone" class="stat-value">0</div><div class="stat-note">Đã xử lý xong</div></article>
+        </div>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Thông báo tự động về Gmail</h2>
+              <p id="mailCfgMeta">Khi khách gửi form trên /lien-he, hệ thống lưu vào bảng bên dưới và tự bắn thêm 1 email về Gmail.</p>
+            </div>
+            <div class="filters">
+              <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;cursor:pointer;margin-right:4px;">
+                <input type="checkbox" id="mailEnabled"> Bật gửi Gmail
+              </label>
+              <button id="testMailBtn" class="btn small">✉ Gửi email test</button>
+              <button id="saveMailBtn" class="btn small" style="background:linear-gradient(135deg,#2684ff,#0f6eea);color:#fff;border:0;font-weight:700;">💾 Lưu cài đặt Gmail</button>
+            </div>
+          </div>
+          <div style="padding:16px 17px;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;">
+            <div>
+              <label class="label" for="mailTo">Gmail nhận thông báo (có thể nhiều mail, cách nhau dấu phẩy)</label>
+              <input id="mailTo" class="input" style="height:38px" placeholder="VD: cskh.easychat@gmail.com">
+            </div>
+            <div>
+              <label class="label" for="mailSmtpUser">Gmail dùng để gửi (SMTP User)</label>
+              <input id="mailSmtpUser" class="input" style="height:38px" placeholder="VD: easychat.notify@gmail.com">
+            </div>
+            <div>
+              <label class="label" for="mailSmtpPass">Mật khẩu ứng dụng Gmail (App Password 16 ký tự)</label>
+              <input id="mailSmtpPass" class="input" type="password" style="height:38px" placeholder="Để trống nếu giữ nguyên mật khẩu đã lưu" autocomplete="new-password">
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div><h2>Danh sách yêu cầu hỗ trợ</h2><p id="reqMeta">Khách gửi mẫu nhanh từ trang /lien-he</p></div>
+            <div class="filters">
+              <input id="reqSearch" class="input" style="width:230px;height:36px" placeholder="Tìm tên, SĐT, nhu cầu, ghi chú...">
+              <select id="reqStatus" class="select">
+                <option value="all">Tất cả trạng thái</option>
+                <option value="new">Mới</option>
+                <option value="contacted">Đang tư vấn</option>
+                <option value="done">Đã xong</option>
+                <option value="spam">Spam</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Thời gian</th>
+                  <th>Khách hàng &amp; SĐT</th>
+                  <th>Nhu cầu &amp; Quy mô</th>
+                  <th>Ghi chú khách</th>
+                  <th>Trạng thái &amp; Ghi chú sale</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="reqBody"></tbody>
+            </table>
+            <div id="reqEmpty" class="empty hidden"><div><strong>Chưa có yêu cầu nào</strong><br>Khi khách gửi form trên trang /lien-he, yêu cầu sẽ hiển thị ngay tại đây.</div></div>
+          </div>
+          <div class="pager">
+            <span id="reqPageInfo"></span>
+            <button id="reqPrevBtn" class="btn small">‹ Trước</button>
+            <button id="reqNextBtn" class="btn small">Sau ›</button>
           </div>
         </section>
       </section>
@@ -635,10 +723,251 @@ $('companyKey').addEventListener('change', renderCompanies);
 
 const viewMeta = {
   overview: ['Tổng quan', 'Lượt tải, phễu khách hàng và giờ cao điểm'],
+  requests: ['Yêu cầu hỗ trợ', 'Danh sách mẫu nhanh khách gửi từ trang /lien-he'],
   companies: ['Doanh nghiệp & Key', 'Dữ liệu đồng bộ trực tiếp từ License Admin (VPS)'],
   logs: ['Nhật ký tải về', 'Chi tiết từng lượt click tải installer'],
   contact: ['Icon Liên Hệ Nổi', 'Cấu hình số Hotline, Zalo, Telegram & Messenger áp dụng toàn bộ website'],
 };
+
+let reqPage = 1, reqTotalPages = 1;
+function updateRequestBadges(counts) {
+  if (!counts) return;
+  const n = Number(counts.new) || 0;
+  const badge = $('requestNewCount');
+  badge.textContent = n;
+  badge.classList.toggle('hidden', n <= 0);
+  if ($('rAll')) $('rAll').textContent = counts.all || 0;
+  if ($('rNew')) $('rNew').textContent = counts.new || 0;
+  if ($('rContacted')) $('rContacted').textContent = counts.contacted || 0;
+  if ($('rDone')) $('rDone').textContent = counts.done || 0;
+}
+async function loadRequestBadgeOnly() {
+  try {
+    const d = await api('/api/admin/support-requests?limit=1');
+    updateRequestBadges(d.counts);
+  } catch (err) {
+    if (err.message !== 'unauthorized') console.error(err);
+  }
+}
+async function loadRequests() {
+  const q = ($('reqSearch').value || '').trim();
+  const status = $('reqStatus').value || 'all';
+  const params = new URLSearchParams({ page: reqPage, limit: 25, status });
+  if (q) params.set('q', q);
+  const d = await api('/api/admin/support-requests?' + params.toString());
+  updateRequestBadges(d.counts);
+  reqTotalPages = Math.max(1, Math.ceil(d.total / d.limit));
+  $('reqPageInfo').textContent = 'Trang ' + reqPage + '/' + reqTotalPages + ' · ' + d.total + ' yêu cầu';
+  $('reqMeta').textContent = d.total + ' yêu cầu phù hợp · ' + (d.counts?.new || 0) + ' yêu cầu mới chưa xử lý';
+
+  $('reqBody').innerHTML = d.rows.map((r) => {
+    const digits = String(r.phone || '').replace(/\D/g, '');
+    const telHref = digits ? 'tel:' + digits : '';
+    const zaloHref = digits ? 'https://zalo.me/' + digits : '';
+    const loc = [r.city, r.country].filter(Boolean).join(', ');
+    let mailTag = '';
+    if (r.email_status === 'sent') {
+      mailTag = '<span class="sub" style="color:#059669;font-weight:600">✉ Đã báo Gmail</span>';
+    } else if (r.email_status === 'failed') {
+      mailTag = '<span class="sub" style="color:#dc2626;font-weight:600" title="' + esc(r.email_error || '') + '">⚠ Lỗi gửi Gmail <button type="button" class="req-chip" style="margin-left:4px;padding:1px 6px" data-req-resend="' + r.id + '">Gửi lại</button></span>';
+    }
+    return '<tr data-req-id="' + r.id + '">' +
+      '<td><strong>' + relTime(r.created_at) + '</strong><span class="sub">' + fmtTime(r.created_at) + '</span>' + (loc ? '<span class="sub">' + esc(loc) + '</span>' : '') + mailTag + '</td>' +
+      '<td><strong>' + esc(r.name) + '</strong>' +
+        '<div style="margin-top:4px;display:flex;align-items:center;gap:4px;"><code class="key">' + esc(r.phone) + '</code>' +
+        '<button class="copy" data-copy-phone="' + esc(r.phone) + '" title="Sao chép SĐT">⧉</button></div>' +
+        '<div class="req-actions">' +
+          (telHref ? '<a class="req-chip" href="' + telHref + '">📞 Gọi</a>' : '') +
+          (zaloHref ? '<a class="req-chip" href="' + zaloHref + '" target="_blank" rel="noopener">💬 Zalo</a>' : '') +
+        '</div>' +
+      '</td>' +
+      '<td><span class="badge ok" style="background:#eaf3ff;color:#0f6eea">' + esc(r.topic) + '</span>' +
+        (r.scale ? '<span class="sub" style="margin-top:6px;color:#374151">' + esc(r.scale) + '</span>' : '<span class="sub muted">Chưa ghi quy mô</span>') +
+      '</td>' +
+      '<td style="max-width:260px;white-space:pre-wrap;word-break:break-word;">' + (r.note ? esc(r.note) : '<span class="muted">—</span>') + '</td>' +
+      '<td style="min-width:200px;">' +
+        '<select class="req-status-sel st-' + esc(r.status) + '" data-req-status="' + r.id + '">' +
+          '<option value="new"' + (r.status === 'new' ? ' selected' : '') + '>● Mới</option>' +
+          '<option value="contacted"' + (r.status === 'contacted' ? ' selected' : '') + '>● Đang tư vấn</option>' +
+          '<option value="done"' + (r.status === 'done' ? ' selected' : '') + '>● Đã xong</option>' +
+          '<option value="spam"' + (r.status === 'spam' ? ' selected' : '') + '>● Spam</option>' +
+        '</select>' +
+        '<input class="req-note-input" style="margin-top:6px" data-req-note="' + r.id + '" value="' + esc(r.admin_note || '') + '" placeholder="Ghi chú sale (Enter để lưu)...">' +
+      '</td>' +
+      '<td><button class="btn small danger" data-req-del="' + r.id + '" title="Xóa yêu cầu">✕</button></td>' +
+    '</tr>';
+  }).join('');
+  $('reqEmpty').classList.toggle('hidden', d.rows.length > 0);
+
+  document.querySelectorAll('[data-copy-phone]').forEach((b) => b.onclick = async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copyPhone); toast('Đã sao chép SĐT: ' + b.dataset.copyPhone); }
+    catch { toast('Không thể sao chép.', true); }
+  });
+  document.querySelectorAll('[data-req-status]').forEach((sel) => {
+    sel.onchange = async () => {
+      const id = sel.dataset.reqStatus;
+      const st = sel.value;
+      sel.className = 'req-status-sel st-' + st;
+      try {
+        const res = await fetch('/api/admin/support-requests/' + id, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+          body: JSON.stringify({ status: st }),
+        });
+        if (res.status === 401) { logout(); return; }
+        const j = await res.json();
+        if (!j.success) throw new Error(j.message || 'Lỗi cập nhật');
+        updateRequestBadges(j.data.counts);
+        toast('Đã cập nhật trạng thái yêu cầu #' + id);
+      } catch (err) {
+        toast(err.message, true);
+        loadRequests().catch(console.error);
+      }
+    };
+  });
+  document.querySelectorAll('[data-req-note]').forEach((inp) => {
+    let lastSaved = inp.value;
+    const saveNote = async () => {
+      if (inp.value === lastSaved) return;
+      const id = inp.dataset.reqNote;
+      try {
+        const res = await fetch('/api/admin/support-requests/' + id, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+          body: JSON.stringify({ admin_note: inp.value }),
+        });
+        if (res.status === 401) { logout(); return; }
+        const j = await res.json();
+        if (!j.success) throw new Error(j.message || 'Lỗi lưu ghi chú');
+        lastSaved = inp.value;
+        toast('Đã lưu ghi chú cho yêu cầu #' + id);
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+    inp.addEventListener('blur', saveNote);
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
+  });
+  document.querySelectorAll('[data-req-resend]').forEach((btn) => {
+    btn.onclick = async () => {
+      const id = btn.dataset.reqResend;
+      btn.disabled = true;
+      btn.textContent = 'Đang gửi...';
+      try {
+        const res = await fetch('/api/admin/support-requests/' + id + '/resend-email', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token },
+        });
+        if (res.status === 401) { logout(); return; }
+        const j = await res.json();
+        if (!j.success) throw new Error(j.message || 'Gửi lại thất bại');
+        toast(j.message || 'Đã gửi lại email.');
+        loadRequests().catch(console.error);
+      } catch (err) {
+        toast(err.message, true);
+        btn.disabled = false;
+        btn.textContent = 'Gửi lại';
+      }
+    };
+  });
+  document.querySelectorAll('[data-req-del]').forEach((btn) => {
+    btn.onclick = async () => {
+      const id = btn.dataset.reqDel;
+      if (!confirm('Xóa yêu cầu #' + id + '?')) return;
+      try {
+        const res = await fetch('/api/admin/support-requests/' + id, {
+          method: 'DELETE',
+          headers: { Authorization: 'Bearer ' + token },
+        });
+        if (res.status === 401) { logout(); return; }
+        const j = await res.json();
+        if (!j.success) throw new Error(j.message || 'Lỗi xóa');
+        toast('Đã xóa yêu cầu #' + id);
+        loadRequests().catch(console.error);
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  });
+}
+let reqSearchTimer = null;
+$('reqSearch').addEventListener('input', () => {
+  clearTimeout(reqSearchTimer);
+  reqSearchTimer = setTimeout(() => { reqPage = 1; loadRequests().catch(console.error); }, 250);
+});
+$('reqStatus').addEventListener('change', () => { reqPage = 1; loadRequests().catch(console.error); });
+$('reqPrevBtn').addEventListener('click', () => { if (reqPage > 1) { reqPage--; loadRequests().catch(console.error); } });
+$('reqNextBtn').addEventListener('click', () => { if (reqPage < reqTotalPages) { reqPage++; loadRequests().catch(console.error); } });
+
+async function loadNotifyEmailConfig() {
+  try {
+    const c = await api('/api/admin/notify-email-config');
+    $('mailEnabled').checked = !!c.enabled;
+    $('mailTo').value = c.to_email || '';
+    $('mailSmtpUser').value = c.smtp_user || '';
+    $('mailSmtpPass').value = '';
+    $('mailSmtpPass').placeholder = c.has_smtp_pass
+      ? 'Đã lưu App Password (để trống nếu giữ nguyên)'
+      : 'Nhập App Password 16 ký tự từ Google Account';
+    const srcText = c.smtp_source === 'admin'
+      ? 'Đang dùng cấu hình SMTP lưu trong Admin'
+      : (c.smtp_source === 'env' ? 'Đang dùng SMTP từ file .env' : 'Chưa cấu hình tài khoản Gmail gửi (SMTP)');
+    $('mailCfgMeta').textContent = srcText + ' · Tạo App Password tại myaccount.google.com/apppasswords';
+  } catch (err) {
+    if (err.message !== 'unauthorized') toast('Không tải được cài đặt Gmail: ' + err.message, true);
+  }
+}
+async function saveNotifyEmailConfig() {
+  const btn = $('saveMailBtn');
+  btn.disabled = true;
+  btn.textContent = 'Đang lưu...';
+  try {
+    const payload = {
+      enabled: $('mailEnabled').checked,
+      to_email: $('mailTo').value,
+      smtp_user: $('mailSmtpUser').value,
+      smtp_pass: $('mailSmtpPass').value,
+    };
+    const res = await fetch('/api/admin/notify-email-config', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify(payload),
+    });
+    if (res.status === 401) { logout(); return; }
+    const j = await res.json();
+    if (!j.success) throw new Error(j.message || 'Lỗi lưu cài đặt Gmail');
+    $('mailSmtpPass').value = '';
+    await loadNotifyEmailConfig();
+    toast('Đã lưu cài đặt thông báo Gmail.');
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '💾 Lưu cài đặt Gmail';
+  }
+}
+async function testNotifyEmail() {
+  const btn = $('testMailBtn');
+  btn.disabled = true;
+  btn.textContent = 'Đang gửi test...';
+  try {
+    const res = await fetch('/api/admin/notify-email-config/test', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token },
+    });
+    if (res.status === 401) { logout(); return; }
+    const j = await res.json();
+    if (!j.success) throw new Error(j.message || 'Gửi test thất bại');
+    toast(j.message || 'Đã gửi email test thành công!');
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '✉ Gửi email test';
+  }
+}
+$('saveMailBtn').addEventListener('click', saveNotifyEmailConfig);
+$('testMailBtn').addEventListener('click', testNotifyEmail);
 async function loadContactConfig() {
   try {
     const c = await api('/api/admin/contact-config');
@@ -701,18 +1030,25 @@ function refreshView() {
     loadSummary().catch(console.error);
     loadTrend().catch(console.error);
     loadFunnel().catch(console.error);
+    loadRequestBadgeOnly();
+  } else if (currentView === 'requests') {
+    loadRequests().catch(console.error);
+    loadNotifyEmailConfig();
   } else if (currentView === 'companies') {
     loadCompanies();
+    loadRequestBadgeOnly();
   } else if (currentView === 'contact') {
     loadContactConfig();
+    loadRequestBadgeOnly();
   } else {
     loadLogs().catch(console.error);
+    loadRequestBadgeOnly();
   }
 }
 function setView(v) {
   currentView = v;
   document.querySelectorAll('.nav button').forEach((x) => x.classList.toggle('active', x.dataset.view === v));
-  ['overview', 'companies', 'logs', 'contact'].forEach((n) => $('view-' + n).classList.toggle('hidden', n !== v));
+  ['overview', 'requests', 'companies', 'logs', 'contact'].forEach((n) => $('view-' + n).classList.toggle('hidden', n !== v));
   $('viewTitle').textContent = viewMeta[v][0];
   $('viewSub').textContent = viewMeta[v][1];
   $('sidebar').classList.remove('open');

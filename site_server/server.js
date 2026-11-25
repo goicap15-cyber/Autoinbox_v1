@@ -6,6 +6,7 @@ const express = require('express');
 const geoip = require('geoip-lite');
 const { UAParser } = require('ua-parser-js');
 const { DatabaseSync } = require('node:sqlite');
+const nodemailer = require('nodemailer');
 
 const PORT = process.env.PORT || 3006;
 const PUBLIC_DIR = path.resolve(__dirname, '..', 'public');
@@ -13,6 +14,7 @@ const DATA_DIR = path.join(__dirname, 'data');
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 const LICENSE_BASE = (process.env.LICENSE_ADMIN_URL || '').replace(/\/+$/, '');
 const LICENSE_PASSWORD = process.env.LICENSE_ADMIN_PASSWORD || '';
+const SITE_PUBLIC_URL = (process.env.SITE_PUBLIC_URL || 'https://easychat.vn').replace(/\/+$/, '');
 
 const app = express();
 app.use(express.json());
@@ -45,7 +47,33 @@ db.exec(`
     value TEXT NOT NULL,
     updated_at INTEGER
   );
+  CREATE TABLE IF NOT EXISTS support_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    topic TEXT NOT NULL,
+    name TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    scale TEXT,
+    note TEXT,
+    status TEXT NOT NULL DEFAULT 'new',
+    admin_note TEXT,
+    ip_address TEXT,
+    city TEXT,
+    country TEXT,
+    referrer TEXT,
+    user_agent TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_support_status ON support_requests(status);
+  CREATE INDEX IF NOT EXISTS idx_support_created ON support_requests(created_at);
 `);
+
+// Safe migration for email notification tracking columns on existing DBs
+(() => {
+  const cols = new Set(db.prepare('PRAGMA table_info(support_requests)').all().map((c) => c.name));
+  if (!cols.has('email_status')) db.exec('ALTER TABLE support_requests ADD COLUMN email_status TEXT');
+  if (!cols.has('email_error')) db.exec('ALTER TABLE support_requests ADD COLUMN email_error TEXT');
+})();
 
 const DEFAULT_CONTACT_CONFIG = {
   phone: { enabled: true, number: '0976347697', label: 'Gọi Hotline: 0976.347.697' },
@@ -506,6 +534,460 @@ app.put('/api/admin/contact-config', requireAdmin, (req, res) => {
     res.json({ success: true, data: saved });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+/* ---------- Quick Support Requests (Contact Form -> Admin) ---------- */
+
+const ALLOWED_REQUEST_STATUSES = new Set(['new', 'contacted', 'done', 'spam']);
+const REQUEST_RATE_WINDOW_MS = 10 * 60 * 1000;
+const REQUEST_RATE_MAX = 5;
+const requestRateMap = new Map();
+
+function checkRequestRateLimit(ip) {
+  const key = ip || 'unknown';
+  const now = Date.now();
+  const list = (requestRateMap.get(key) || []).filter((t) => now - t < REQUEST_RATE_WINDOW_MS);
+  if (list.length >= REQUEST_RATE_MAX) {
+    requestRateMap.set(key, list);
+    return false;
+  }
+  list.push(now);
+  requestRateMap.set(key, list);
+  if (requestRateMap.size > 2000) {
+    for (const [k, arr] of requestRateMap.entries()) {
+      const fresh = arr.filter((t) => now - t < REQUEST_RATE_WINDOW_MS);
+      if (fresh.length) requestRateMap.set(k, fresh);
+      else requestRateMap.delete(k);
+    }
+  }
+  return true;
+}
+
+function getSupportRequestCounts() {
+  const counts = { all: 0, new: 0, contacted: 0, done: 0, spam: 0 };
+  const rows = db.prepare('SELECT status, COUNT(*) AS n FROM support_requests GROUP BY status').all();
+  for (const r of rows) {
+    const n = Number(r.n) || 0;
+    counts.all += n;
+    if (Object.prototype.hasOwnProperty.call(counts, r.status)) {
+      counts[r.status] = n;
+    }
+  }
+  return counts;
+}
+
+const insertSupportRequest = db.prepare(`
+  INSERT INTO support_requests (
+    topic, name, phone, scale, note, status, admin_note,
+    ip_address, city, country, referrer, user_agent, created_at, updated_at
+  ) VALUES (?, ?, ?, ?, ?, 'new', '', ?, ?, ?, ?, ?, ?, ?)
+`);
+
+/* ---------- Gmail Notification Config & Mailer ---------- */
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function parseEmailList(raw) {
+  return String(raw || '')
+    .split(/[,;\s]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function getRawNotifyEmailConfig() {
+  try {
+    const row = db.prepare('SELECT value FROM site_settings WHERE key = ?').get('notify_email_config');
+    if (row && row.value) return JSON.parse(row.value);
+  } catch (err) {
+    console.error('[notify-email] read config error:', err.message);
+  }
+  return null;
+}
+
+function getEffectiveNotifyEmailConfig() {
+  const saved = getRawNotifyEmailConfig() || {};
+  const envHost = String(process.env.SMTP_HOST || 'smtp.gmail.com').trim();
+  const envPort = parseInt(process.env.SMTP_PORT || '465', 10) || 465;
+  const envUser = String(process.env.SMTP_USER || '').trim();
+  const envPass = String(process.env.SMTP_PASS || '').trim();
+  const envTo = String(process.env.NOTIFY_EMAIL || envUser || '').trim();
+
+  const savedUser = String(saved.smtp_user || '').trim();
+  const savedPass = String(saved.smtp_pass || '').trim();
+  const smtp_user = savedUser || envUser;
+  const smtp_pass = savedPass || envPass;
+  const to_email = saved.to_email !== undefined ? String(saved.to_email || '').trim() : envTo;
+  const enabled = saved.enabled !== undefined ? Boolean(saved.enabled) : Boolean(smtp_user && smtp_pass && to_email);
+  const smtp_source = (savedUser && savedPass) ? 'admin' : (envUser && envPass ? 'env' : 'none');
+
+  return {
+    enabled,
+    to_email,
+    smtp_host: String(saved.smtp_host || envHost || 'smtp.gmail.com').trim(),
+    smtp_port: Number(saved.smtp_port) || envPort,
+    smtp_user,
+    smtp_pass,
+    smtp_source,
+  };
+}
+
+function getSafeNotifyEmailConfig() {
+  const c = getEffectiveNotifyEmailConfig();
+  return {
+    enabled: c.enabled,
+    to_email: c.to_email,
+    smtp_host: c.smtp_host,
+    smtp_port: c.smtp_port,
+    smtp_user: c.smtp_user,
+    has_smtp_pass: Boolean(c.smtp_pass),
+    smtp_source: c.smtp_source,
+  };
+}
+
+function saveNotifyEmailConfig(input = {}) {
+  const prev = getRawNotifyEmailConfig() || {};
+  const enabled = Boolean(input.enabled);
+  const toEmails = parseEmailList(input.to_email);
+  for (const em of toEmails) {
+    if (!EMAIL_RE.test(em)) {
+      throw new Error('Địa chỉ Gmail nhận không hợp lệ: ' + em);
+    }
+  }
+  const smtpUser = String(input.smtp_user || '').trim();
+  if (smtpUser && !EMAIL_RE.test(smtpUser)) {
+    throw new Error('Địa chỉ Gmail gửi (SMTP) không hợp lệ: ' + smtpUser);
+  }
+  const smtpPassRaw = typeof input.smtp_pass === 'string' ? input.smtp_pass.replace(/\s+/g, '') : '';
+  const smtpPass = input.clear_smtp_pass ? '' : (smtpPassRaw || prev.smtp_pass || '');
+
+  const next = {
+    enabled,
+    to_email: toEmails.join(', '),
+    smtp_host: String(input.smtp_host || prev.smtp_host || process.env.SMTP_HOST || 'smtp.gmail.com').trim(),
+    smtp_port: parseInt(input.smtp_port, 10) || prev.smtp_port || parseInt(process.env.SMTP_PORT || '465', 10) || 465,
+    smtp_user: smtpUser,
+    smtp_pass: smtpPass,
+  };
+
+  db.prepare(`
+    INSERT INTO site_settings (key, value, updated_at) VALUES (?, ?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+  `).run('notify_email_config', JSON.stringify(next), Date.now());
+
+  return getSafeNotifyEmailConfig();
+}
+
+function escHtmlEmail(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function formatVnTime(ms) {
+  return new Date(ms || Date.now()).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false });
+}
+
+function createSmtpTransporter(cfg) {
+  return nodemailer.createTransport({
+    host: cfg.smtp_host || 'smtp.gmail.com',
+    port: cfg.smtp_port || 465,
+    secure: (cfg.smtp_port || 465) === 465,
+    auth: { user: cfg.smtp_user, pass: cfg.smtp_pass },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
+  });
+}
+
+async function sendSupportRequestEmail(record, { force = false } = {}) {
+  const cfg = getEffectiveNotifyEmailConfig();
+  if (!force && !cfg.enabled) {
+    return { status: 'skipped', error: null };
+  }
+  const recipients = parseEmailList(cfg.to_email);
+  if (!recipients.length) {
+    return { status: 'skipped', error: 'Chưa cấu hình Gmail nhận thông báo' };
+  }
+  if (!cfg.smtp_user || !cfg.smtp_pass) {
+    return { status: 'failed', error: 'Chưa cấu hình tài khoản Gmail gửi (SMTP_USER / App Password)' };
+  }
+
+  const digits = String(record.phone || '').replace(/\D/g, '');
+  const loc = [record.city, record.country].filter(Boolean).join(', ') || 'Không xác định';
+  const timeStr = formatVnTime(record.created_at);
+  const subject = `[EasyChat] Yêu cầu mới #${record.id}: ${record.topic} — ${record.name} (${record.phone})`;
+
+  const textLines = [
+    `YÊU CẦU HỖ TRỢ MỚI #${record.id} — EASYCHAT`,
+    `----------------------------------------`,
+    `Nhu cầu:   ${record.topic}`,
+    `Khách hàng: ${record.name}`,
+    `SĐT / Zalo: ${record.phone}`,
+    `Quy mô:    ${record.scale || '(Không ghi)'}`,
+    `Ghi chú:   ${record.note || '(Không có)'}`,
+    `Thời gian: ${timeStr} (Giờ VN)`,
+    `Vị trí:    ${loc}`,
+    `Quản lý:   ${SITE_PUBLIC_URL}/admin`,
+  ];
+
+  const html = `
+    <div style="font-family:Arial,Helvetica,sans-serif;max-width:580px;margin:0 auto;border:1px solid #e5e7eb;border-radius:14px;overflow:hidden;background:#ffffff;color:#111827;">
+      <div style="background:linear-gradient(135deg,#2563eb,#1d4ed8);padding:18px 22px;color:#ffffff;">
+        <div style="font-size:12px;opacity:.88;letter-spacing:.05em;text-transform:uppercase;">EasyChat — Yêu cầu hỗ trợ mới #${record.id}</div>
+        <div style="font-size:19px;font-weight:700;margin-top:4px;">${escHtmlEmail(record.topic)}</div>
+      </div>
+      <div style="padding:20px 22px;">
+        <table style="width:100%;border-collapse:collapse;font-size:14px;">
+          <tr><td style="padding:8px 0;color:#6b7280;width:130px;">Khách hàng</td><td style="padding:8px 0;font-weight:700;">${escHtmlEmail(record.name)}</td></tr>
+          <tr><td style="padding:8px 0;color:#6b7280;border-top:1px solid #f1f5f9;">SĐT / Zalo</td><td style="padding:8px 0;border-top:1px solid #f1f5f9;font-weight:700;color:#1d4ed8;font-size:15px;">${escHtmlEmail(record.phone)}</td></tr>
+          <tr><td style="padding:8px 0;color:#6b7280;border-top:1px solid #f1f5f9;">Quy mô</td><td style="padding:8px 0;border-top:1px solid #f1f5f9;">${escHtmlEmail(record.scale || '—')}</td></tr>
+          <tr><td style="padding:8px 0;color:#6b7280;border-top:1px solid #f1f5f9;vertical-align:top;">Ghi chú</td><td style="padding:8px 0;border-top:1px solid #f1f5f9;white-space:pre-wrap;">${escHtmlEmail(record.note || '—')}</td></tr>
+          <tr><td style="padding:8px 0;color:#6b7280;border-top:1px solid #f1f5f9;">Thời gian</td><td style="padding:8px 0;border-top:1px solid #f1f5f9;">${escHtmlEmail(timeStr)} · ${escHtmlEmail(loc)}</td></tr>
+        </table>
+        <div style="margin-top:18px;display:flex;gap:10px;flex-wrap:wrap;">
+          ${digits ? `<a href="tel:${digits}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#16a34a;color:#fff;text-decoration:none;font-weight:700;font-size:13px;margin-right:8px;">📞 Gọi ngay</a>` : ''}
+          ${digits ? `<a href="https://zalo.me/${digits}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#0068ff;color:#fff;text-decoration:none;font-weight:700;font-size:13px;margin-right:8px;">💬 Nhắn Zalo</a>` : ''}
+          <a href="${escHtmlEmail(SITE_PUBLIC_URL)}/admin" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#f1f5f9;color:#1e293b;text-decoration:none;font-weight:700;font-size:13px;">Mở trang Admin →</a>
+        </div>
+      </div>
+    </div>
+  `;
+
+  try {
+    const transporter = createSmtpTransporter(cfg);
+    await transporter.sendMail({
+      from: `"EasyChat Support" <${cfg.smtp_user}>`,
+      to: recipients.join(', '),
+      subject,
+      text: textLines.join('\n'),
+      html,
+    });
+    return { status: 'sent', error: null };
+  } catch (err) {
+    return { status: 'failed', error: String(err.message || err).slice(0, 300) };
+  }
+}
+
+async function notifySupportRequestByEmail(record) {
+  const result = await sendSupportRequestEmail(record);
+  try {
+    db.prepare('UPDATE support_requests SET email_status = ?, email_error = ? WHERE id = ?')
+      .run(result.status, result.error, record.id);
+  } catch (err) {
+    console.error('[notify-email] update status error:', err.message);
+  }
+  if (result.status === 'failed') {
+    console.error(`[notify-email] request #${record.id} failed:`, result.error);
+  }
+  return result;
+}
+
+app.post('/api/public/support-requests', (req, res) => {
+  try {
+    const body = req.body || {};
+    // Honeypot anti-bot field: silently accept without saving
+    if (String(body.website || '').trim()) {
+      return res.status(201).json({ success: true, data: { id: 0 } });
+    }
+
+    const ip = getClientIp(req);
+    if (!checkRequestRateLimit(ip)) {
+      return res.status(429).json({
+        success: false,
+        message: 'Bạn đã gửi quá nhiều yêu cầu trong thời gian ngắn. Vui lòng thử lại sau vài phút.',
+      });
+    }
+
+    const clean = (v, max) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, max);
+    const topic = clean(body.topic, 160) || 'Tư vấn báo giá Gói Full Combo';
+    const name = clean(body.name, 120);
+    const phoneRaw = clean(body.phone, 40);
+    const phoneDigits = phoneRaw.replace(/[^\d+]/g, '');
+    const scale = clean(body.scale, 160);
+    const note = String(body.note || '').trim().slice(0, 1000);
+
+    if (!name) {
+      return res.status(400).json({ success: false, message: 'Vui lòng nhập Tên / Shop của bạn.' });
+    }
+    const digitCount = phoneDigits.replace(/\D/g, '').length;
+    if (digitCount < 8 || digitCount > 15) {
+      return res.status(400).json({
+        success: false,
+        message: 'Vui lòng nhập Số điện thoại / Zalo hợp lệ (8–15 chữ số).',
+      });
+    }
+
+    const geo = geoip.lookup(ip) || {};
+    const now = Date.now();
+    const referrer = String(body.referrer || req.headers.referer || '').trim().slice(0, 400) || null;
+    const ua = String(req.headers['user-agent'] || '').trim().slice(0, 400) || null;
+
+    const info = insertSupportRequest.run(
+      topic,
+      name,
+      phoneRaw,
+      scale || null,
+      note || null,
+      ip || null,
+      geo.city || null,
+      geo.country || null,
+      referrer,
+      ua,
+      now,
+      now
+    );
+
+    const newId = Number(info.lastInsertRowid);
+    const savedRecord = {
+      id: newId,
+      topic,
+      name,
+      phone: phoneRaw,
+      scale: scale || null,
+      note: note || null,
+      city: geo.city || null,
+      country: geo.country || null,
+      created_at: now,
+    };
+
+    res.status(201).json({
+      success: true,
+      data: { id: newId, created_at: now },
+    });
+
+    setImmediate(() => {
+      notifySupportRequestByEmail(savedRecord).catch((e) => console.error('[notify-email]', e.message));
+    });
+  } catch (err) {
+    console.error('[support-requests] create error:', err.message);
+    res.status(500).json({ success: false, message: 'Không thể gửi yêu cầu lúc này. Vui lòng thử lại sau.' });
+  }
+});
+
+app.get('/api/admin/support-requests', requireAdmin, (req, res) => {
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 25));
+  const q = String(req.query.q || '').trim();
+  const status = String(req.query.status || 'all').trim();
+
+  const where = [];
+  const params = [];
+  if (status && status !== 'all' && ALLOWED_REQUEST_STATUSES.has(status)) {
+    where.push('status = ?');
+    params.push(status);
+  }
+  if (q) {
+    where.push('(name LIKE ? OR phone LIKE ? OR topic LIKE ? OR scale LIKE ? OR note LIKE ? OR admin_note LIKE ? OR city LIKE ?)');
+    const like = `%${q}%`;
+    params.push(like, like, like, like, like, like, like);
+  }
+  const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : '';
+
+  const total = db.prepare(`SELECT COUNT(*) AS n FROM support_requests ${whereSql}`).get(...params).n;
+  const rows = db
+    .prepare(`SELECT * FROM support_requests ${whereSql} ORDER BY created_at DESC LIMIT ? OFFSET ?`)
+    .all(...params, limit, (page - 1) * limit);
+
+  res.json({
+    success: true,
+    data: { total, page, limit, rows, counts: getSupportRequestCounts() },
+  });
+});
+
+app.patch('/api/admin/support-requests/:id', requireAdmin, (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ success: false, message: 'ID không hợp lệ' });
+  }
+  const existing = db.prepare('SELECT * FROM support_requests WHERE id = ?').get(id);
+  if (!existing) {
+    return res.status(404).json({ success: false, message: 'Không tìm thấy yêu cầu' });
+  }
+
+  const body = req.body || {};
+  let nextStatus = existing.status;
+  if (body.status !== undefined) {
+    const s = String(body.status).trim();
+    if (!ALLOWED_REQUEST_STATUSES.has(s)) {
+      return res.status(400).json({ success: false, message: 'Trạng thái không hợp lệ' });
+    }
+    nextStatus = s;
+  }
+  const nextNote = body.admin_note !== undefined
+    ? String(body.admin_note || '').trim().slice(0, 1000)
+    : (existing.admin_note || '');
+  const now = Date.now();
+
+  db.prepare('UPDATE support_requests SET status = ?, admin_note = ?, updated_at = ? WHERE id = ?')
+    .run(nextStatus, nextNote, now, id);
+
+  const updated = db.prepare('SELECT * FROM support_requests WHERE id = ?').get(id);
+  res.json({ success: true, data: { row: updated, counts: getSupportRequestCounts() } });
+});
+
+app.delete('/api/admin/support-requests/:id', requireAdmin, (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ success: false, message: 'ID không hợp lệ' });
+  }
+  const info = db.prepare('DELETE FROM support_requests WHERE id = ?').run(id);
+  if (!info.changes) {
+    return res.status(404).json({ success: false, message: 'Không tìm thấy yêu cầu' });
+  }
+  res.json({ success: true, data: { counts: getSupportRequestCounts() } });
+});
+
+app.post('/api/admin/support-requests/:id/resend-email', requireAdmin, async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ success: false, message: 'ID không hợp lệ' });
+  }
+  const record = db.prepare('SELECT * FROM support_requests WHERE id = ?').get(id);
+  if (!record) {
+    return res.status(404).json({ success: false, message: 'Không tìm thấy yêu cầu' });
+  }
+  const result = await sendSupportRequestEmail(record, { force: true });
+  db.prepare('UPDATE support_requests SET email_status = ?, email_error = ? WHERE id = ?')
+    .run(result.status, result.error, id);
+  if (result.status !== 'sent') {
+    return res.status(400).json({ success: false, message: result.error || 'Gửi email thất bại' });
+  }
+  res.json({ success: true, message: 'Đã gửi lại thông báo Gmail thành công.' });
+});
+
+app.get('/api/admin/notify-email-config', requireAdmin, (_req, res) => {
+  res.json({ success: true, data: getSafeNotifyEmailConfig() });
+});
+
+app.put('/api/admin/notify-email-config', requireAdmin, (req, res) => {
+  try {
+    const saved = saveNotifyEmailConfig(req.body || {});
+    res.json({ success: true, data: saved });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+app.post('/api/admin/notify-email-config/test', requireAdmin, async (_req, res) => {
+  const cfg = getEffectiveNotifyEmailConfig();
+  const recipients = parseEmailList(cfg.to_email);
+  if (!recipients.length) {
+    return res.status(400).json({ success: false, message: 'Vui lòng nhập Gmail nhận thông báo rồi bấm Lưu trước khi test.' });
+  }
+  if (!cfg.smtp_user || !cfg.smtp_pass) {
+    return res.status(400).json({ success: false, message: 'Chưa có Gmail gửi hoặc App Password (16 ký tự). Vui lòng nhập rồi bấm Lưu trước.' });
+  }
+  try {
+    const transporter = createSmtpTransporter(cfg);
+    await transporter.sendMail({
+      from: `"EasyChat Support" <${cfg.smtp_user}>`,
+      to: recipients.join(', '),
+      subject: '[EasyChat] Email kiểm tra kết nối Gmail thành công',
+      text: `Kết nối gửi thông báo Gmail từ EasyChat Admin hoạt động tốt.\nThời gian: ${formatVnTime(Date.now())}\nTrang quản lý: ${SITE_PUBLIC_URL}/admin`,
+      html: `<div style="font-family:Arial,sans-serif;padding:16px;border:1px solid #d1fae5;border-radius:10px;background:#ecfdf5;color:#065f46;"><strong>✓ Kết nối Gmail thành công!</strong><p style="margin:8px 0 0;font-size:13px;">Từ giờ khi có khách gửi form trên trang <b>/lien-he</b>, hệ thống sẽ tự động lưu vào Admin và bắn thông báo tới địa chỉ này.<br>Thời gian test: ${escHtmlEmail(formatVnTime(Date.now()))}</p></div>`,
+    });
+    res.json({ success: true, message: 'Đã gửi email test tới ' + recipients.join(', ') });
+  } catch (err) {
+    res.status(400).json({ success: false, message: 'Gửi test thất bại: ' + (err.message || err) });
   }
 });
 
