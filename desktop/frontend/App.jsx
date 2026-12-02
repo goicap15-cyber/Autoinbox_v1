@@ -1,182 +1,51 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { getReminderDueState, reminderBellKey } from './utils/reminderPresentation.js';
-import { playReminderSound } from './utils/notificationSound.js';
 import AppSidebar from './components/AppSidebar.jsx';
 import ConversationSidebar from './components/ConversationSidebar.jsx';
 import ChatHeader from './components/ChatHeader.jsx';
 import MessageList from './components/MessageList.jsx';
 import MessageComposer from './components/MessageComposer.jsx';
 import MessageRequestActions from './components/MessageRequestActions.jsx';
-import LeadDetailsPanel from './components/LeadDetailsPanel.jsx';
 import EmptyState from './components/EmptyState.jsx';
-import SearchOverlay from './components/SearchOverlay.jsx';
-import AccountManagerModal from './components/AccountManagerModal.jsx';
-import AutoReplyModal from './components/AutoReplyModal.jsx';
-import CampaignCreateModal from './components/CampaignCreateModal.jsx';
 import CommentLeadsView from './components/CommentLeadsView.jsx';
-import { PERMISSIONS, hasPermission, isCompanyAdmin as checkCompanyAdmin } from './utils/permissions.js';
-import CampaignDetail from './components/CampaignDetail.jsx';
-import AiConfigModal from './components/AiConfigModal.jsx';
-import PhoneAutomationSettingsModal from './components/PhoneAutomationSettingsModal.jsx';
-import IncomingCallModal from './components/IncomingCallModal.jsx';
-import PaymentModal from './components/PaymentModal.jsx';
-import LicenseManagerModal from './components/LicenseManagerModal.jsx';
 import LicenseLockScreen from './components/LicenseLockScreen.jsx';
 import LicenseExpiryBanner, { computeLicenseDaysLeft, formatLicenseExpiryDate } from './components/LicenseExpiryBanner.jsx';
 import SupportTelegramButton from './components/SupportTelegramButton.jsx';
 import AuthScreen from './components/AuthScreen.jsx';
 import EmployeeManagementModal from './components/EmployeeManagementModal.jsx';
-import AppUpdateModal from './components/AppUpdateModal.jsx';
-import { useSocket } from './hooks/useSocket.js';
 import { MessageSquare } from 'lucide-react';
-import { sortThreadsByActivity } from './utils/threadActivity.js';
+import {
+  PERMISSIONS,
+  hasPermission,
+  isCompanyAdmin as checkCompanyAdmin,
+  sortThreadsByActivity,
+  isPlaceholderContactName,
+  getVerifiedContactName,
+  extractBareSnowflakeId,
+  extractSnowflakeBigInt,
+  extractSnowflakeTimestampMs,
+  messageTime,
+  messageMinuteMs,
+  sortMessagesChronologically,
+  messageIdentities,
+  messageSnapshotSignature,
+  messageText,
+  hasRenderableMessagePayload,
+  filterRenderableMessages,
+  preserveOrderAnchors,
+} from './models/index.js';
+import { crmApi } from './services/crmApi.service.js';
+import {
+  useSocket,
+  useReminderBellController,
+  useIncomingCallController,
+} from './controllers/index.js';
+import {
+  LeadPanelWorkspaceView,
+  AppModalsView,
+} from './views/index.js';
 
 const THEME_VERSION = 'chat-redesign-v1';
 const WAITING_REQUEST_REFRESH_MS = 15000;
-
-// Older/background sync payloads can create a thread before Messenger returns
-// the actual display name.  Do not keep showing that placeholder once the
-// contact record has a verified name.
-function isPlaceholderContactName(value) {
-  const normalized = String(value || '').trim().toLocaleLowerCase('vi-VN');
-  return !normalized || normalized === 'khách hàng' || normalized === 'customer';
-}
-
-function getVerifiedContactName(contact) {
-  const name = String(contact?.name || contact?.contact_name || '').trim();
-  return isPlaceholderContactName(name) ? '' : name;
-}
-
-const extractBareSnowflakeId = (fbMessageId) => {
-  const raw = String(fbMessageId || '').trim();
-  if (!raw || raw.includes('__bubble_') || raw.endsWith('_media')) return null;
-  const cleaned = raw.replace(/::[^:]+$/, '');
-  const m = cleaned.match(/^(?:\d+@msgr\.)?(\d{15,21})$/);
-  return m ? m[1] : null;
-};
-
-const extractSnowflakeBigInt = (fbMessageId) => {
-  const raw = String(fbMessageId || '').replace(/__bubble_\d+$/, '').trim();
-  const m = raw.match(/(?:@msgr\.|^)(\d{17,21})$/);
-  if (!m) return null;
-  try {
-    const sf = BigInt(m[1]);
-    const ts = Number(sf >> 22n);
-    if (ts >= 1577836800000 && ts <= Date.now() + 86400000) return sf;
-  } catch (_) {}
-  return null;
-};
-
-const extractSnowflakeTimestampMs = (fbMessageId) => {
-  const sf = extractSnowflakeBigInt(fbMessageId);
-  return sf !== null ? Number(sf >> 22n) : 0;
-};
-
-const messageTime = (message) => {
-  // Local outgoing placeholders keep this anchor for their whole lifetime.
-  // Delivery confirmation may arrive later, but it must not move the bubble.
-  const anchor = Number(message?.order_anchor_ms);
-  if (Number.isFinite(anchor) && anchor > 0) return anchor;
-  const sfTs = extractSnowflakeTimestampMs(message?.fb_message_id);
-  if (sfTs > 0) return sfTs;
-  const numeric = Number(message?.timestamp_ms);
-  if (Number.isFinite(numeric) && numeric > 0) return numeric;
-  const parsed = Date.parse(message?.created_at || '');
-  return Number.isFinite(parsed) ? parsed : 0;
-};
-
-const messageMinuteMs = (message) => {
-  const t = messageTime(message);
-  return t > 0 ? Math.floor(t / 60000) : 0;
-};
-
-const sortMessagesChronologically = (items = []) => items
-  .map((message, originalIndex) => ({ message, originalIndex }))
-  .sort((left, right) => {
-    const sfA = extractSnowflakeBigInt(left.message?.fb_message_id);
-    const sfB = extractSnowflakeBigInt(right.message?.fb_message_id);
-    if (sfA !== null && sfB !== null && sfA !== sfB) {
-      return sfA < sfB ? -1 : 1;
-    }
-    const tsA = messageTime(left.message);
-    const tsB = messageTime(right.message);
-    if ((sfA !== null || sfB !== null) && tsA > 0 && tsB > 0 && tsA !== tsB) {
-      return tsA - tsB;
-    }
-    const minuteA = messageMinuteMs(left.message);
-    const minuteB = messageMinuteMs(right.message);
-    if (minuteA > 0 && minuteB > 0 && minuteA !== minuteB) return minuteA - minuteB;
-    if ((minuteA > 0) !== (minuteB > 0)) return minuteA > 0 ? -1 : 1;
-    const sequenceA = Number(left.message?.sequence_order ?? left.message?.id);
-    const sequenceB = Number(right.message?.sequence_order ?? right.message?.id);
-    if (Number.isFinite(sequenceA) && Number.isFinite(sequenceB) && sequenceA !== sequenceB) {
-      return sequenceA - sequenceB;
-    }
-    return left.originalIndex - right.originalIndex;
-  })
-  .map(({ message }) => message);
-
-const messageIdentities = (message) => {
-  const bareSf = extractBareSnowflakeId(message?.fb_message_id);
-  return [
-    message?.client_message_id ? `client:${message.client_message_id}` : null,
-    message?.attachment_id ? `attachment:${message.attachment_id}` : null,
-    message?.fb_message_id ? `fb:${message.fb_message_id}` : null,
-    bareSf ? `sf:${bareSf}` : null,
-    message?.id != null ? `id:${message.id}` : null
-  ].filter(Boolean);
-};
-
-const messageSnapshotSignature = (items = []) => items.map((message) => JSON.stringify([
-  messageIdentities(message),
-  message?.content,
-  message?.text_content,
-  message?.media_url,
-  message?.local_media_path,
-  message?.attachment_id,
-  message?.attachment,
-  message?.media_type,
-  message?.timestamp_ms,
-  message?.sequence_order,
-  message?.is_outgoing,
-  message?.status,
-  message?.delivery_status,
-  message?.error
-])).join('\u001e');
-
-const messageText = (message) => String(
-  message?.content ?? message?.text_content ?? message?.text ?? message?.message ?? ''
-).trim();
-
-const hasRenderableMessagePayload = (message) => Boolean(
-  messageText(message)
-  || message?.media_url
-  || message?.local_media_path
-  || message?.attachment_id
-  || message?.attachment?.preview_url
-  || message?.attachment?.media_url
-  || message?.attachment?.local_media_path
-  || message?.attachment?.id
-  || message?.media_type === 'call'
-);
-
-const filterRenderableMessages = (items = []) => items.filter((message) => {
-  if (hasRenderableMessagePayload(message)) return true;
-  const status = String(message?.status || message?.delivery_status || '').toLowerCase();
-  return Boolean(message?.client_message_id && ['sending', 'pending', 'failed'].includes(status));
-});
-
-const preserveOrderAnchors = (incoming = [], existing = []) => {
-  const byClientId = new Map(existing.filter((m) => m?.client_message_id).map((m) => [String(m.client_message_id), m]));
-  const byFacebookId = new Map(existing.filter((m) => m?.fb_message_id).map((m) => [String(m.fb_message_id), m]));
-  return incoming.map((message) => {
-    const previous = (message.client_message_id && byClientId.get(String(message.client_message_id)))
-      || (message.fb_message_id && byFacebookId.get(String(message.fb_message_id)));
-    return previous?.order_anchor_ms
-      ? { ...message, order_anchor_ms: previous.order_anchor_ms }
-      : message;
-  });
-};
 
 // Live chat is append-only. Database/history snapshots are completeness
 // updates, not a reason to rebuild and sort the visible conversation. Keep
@@ -689,15 +558,7 @@ export default function App() {
 
   const handleCreateLeadStatus = useCallback(async (name, color) => {
     try {
-      const res = await fetch('/api/lead-statuses', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, color })
-      });
-      const created = await res.json().catch(() => null);
-      if (!res.ok) {
-        throw new Error(created?.error || 'Không thể tạo trạng thái mới.');
-      }
+      const created = await crmApi.createLeadStatus(name, color);
       if (created?.id != null) {
         setLeadStatuses((prev) => (prev.some((s) => s.id === created.id) ? prev : [...prev, created]));
       }
@@ -710,7 +571,7 @@ export default function App() {
 
   const handleDeleteLeadStatus = useCallback(async (id) => {
     try {
-      await fetch(`/api/lead-statuses/${id}`, { method: 'DELETE' });
+      await crmApi.deleteLeadStatus(id);
       setLeadStatuses((prev) => prev.filter((s) => s.id !== id));
       setThreads((prev) => prev.map((t) => (t.status_id === id ? { ...t, status_id: null, status_name: null, status_color: null } : t)));
       setContacts((prev) => {
@@ -729,12 +590,10 @@ export default function App() {
 
   const loadAccounts = useCallback(async () => {
     try {
-      const res = await fetch('/api/accounts');
-      const data = await res.json();
-      const accountList = Array.isArray(data) ? data : [];
+      const accountList = await crmApi.fetchAccounts();
       setAccounts(accountList);
       accountsRef.current = accountList;
-      setHasCheckpoint(accountList.some(a => a.status === 'CHECKPOINT'));
+      setHasCheckpoint(accountList.some((a) => a.status === 'CHECKPOINT'));
     } catch (e) {
       console.warn('Failed to load accounts:', e);
       setAccounts([]);
@@ -775,64 +634,9 @@ export default function App() {
   const loadThreadsRef = useRef(loadThreads);
   useEffect(() => { loadThreadsRef.current = loadThreads; }, [loadThreads]);
 
-  // Chuông lời nhắc: hội thoại chuyển sang "đến hạn" (kể cả phát hiện bằng
-  // timer khi danh sách không đổi) thì kêu chime 3 nốt riêng (2 cụm liên tiếp),
-  // lặp lại mỗi 1 phút đến khi khách bấm chuông đỏ trên row (menu: tắt chuông /
-  // hoàn thành / hủy nhắc). Nhắc đã quá hạn TRƯỚC khi mở app chỉ ghi nhận,
-  // không dội.
-  const reminderBellRungRef = useRef(new Set());
-  const reminderBellFirstPassRef = useRef(true);
-  const [reminderBellMuted, setReminderBellMuted] = useState(() => new Set());
-  const reminderBellMutedRef = useRef(reminderBellMuted);
-  useEffect(() => { reminderBellMutedRef.current = reminderBellMuted; }, [reminderBellMuted]);
+  const { reminderBellMuted, handleToggleReminderBell } = useReminderBellController(threads);
+  const handleAnswerIncomingCall = useIncomingCallController(socket);
 
-  const evaluateReminderBells = useCallback(() => {
-    if (!reminderBellFirstPassRef.current && threadsRef.current.length === 0) return;
-    const now = Date.now();
-    const dueKeys = [];
-    for (const thread of threadsRef.current) {
-      if (getReminderDueState(thread, now).isDue) dueKeys.push(reminderBellKey(thread));
-    }
-    if (reminderBellFirstPassRef.current) {
-      for (const key of dueKeys) reminderBellRungRef.current.add(key);
-      reminderBellFirstPassRef.current = false;
-      return;
-    }
-    let hasNewDue = false;
-    for (const key of dueKeys) {
-      if (reminderBellMutedRef.current.has(key) || reminderBellRungRef.current.has(key)) continue;
-      reminderBellRungRef.current.add(key);
-      hasNewDue = true;
-    }
-    if (hasNewDue) playReminderSound();
-  }, []);
-
-  useEffect(() => { evaluateReminderBells(); }, [threads, evaluateReminderBells]);
-  useEffect(() => {
-    const detectTimer = setInterval(evaluateReminderBells, 30000);
-    const repeatTimer = setInterval(() => {
-      const now = Date.now();
-      const hasUrgent = threadsRef.current.some((thread) =>
-        getReminderDueState(thread, now).isDue
-        && !reminderBellMutedRef.current.has(reminderBellKey(thread)));
-      if (hasUrgent) playReminderSound();
-    }, 60000);
-    return () => { clearInterval(detectTimer); clearInterval(repeatTimer); };
-  }, [evaluateReminderBells]);
-
-  const handleToggleReminderBell = useCallback((thread) => {
-    const key = reminderBellKey(thread);
-    setReminderBellMuted((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  }, []);
-
-  // Page API tự đồng bộ (auto-backfill): server bắn THREAD_LIST_UPDATED khi có
-  // tin mới được kéo về — refresh danh sách hội thoại, chat đang mở tự cập nhật
-  // qua vòng reconcile 1s. Throttle 1.5s tránh dồn khi nhiều page cùng về.
   const threadListRefreshTimerRef = useRef(null);
   const refreshThreadListThrottled = useCallback(() => {
     if (threadListRefreshTimerRef.current) return;
@@ -842,7 +646,6 @@ export default function App() {
     }, 1500);
   }, []);
 
-  // Ghim / bỏ ghim hội thoại: cập nhật LOCAL ngay, server là nguồn chân lý.
   const handleToggleThreadPinned = useCallback(async (thread, nextPinned) => {
     const threadId = String(thread?.id || '');
     if (!threadId) return;
@@ -850,18 +653,12 @@ export default function App() {
       ? { ...t, pinned: nextPinned ? 1 : 0, pinned_at: nextPinned ? new Date().toISOString() : null }
       : t))));
     try {
-      const res = await fetch('/api/threads/' + encodeURIComponent(threadId) + '/pin', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pinned: nextPinned })
-      });
-      if (!res.ok) throw new Error('fail');
+      await crmApi.setThreadPinned(threadId, nextPinned);
     } catch (_) {
       loadThreadsRef.current();
     }
   }, []);
 
-  // Đánh dấu chưa đọc/đã đọc: cập nhật LOCAL ngay cho mượt, server là nguồn chân lý.
   const handleToggleThreadUnread = useCallback(async (thread, nextUnread) => {
     const threadId = String(thread?.id || '');
     if (!threadId) return;
@@ -869,12 +666,7 @@ export default function App() {
       ? { ...t, is_unread: nextUnread ? 1 : 0, unread_manual: nextUnread ? 1 : -1 }
       : t))));
     try {
-      const res = await fetch('/api/threads/' + encodeURIComponent(threadId) + '/unread', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ unread: nextUnread })
-      });
-      if (!res.ok) throw new Error('fail');
+      await crmApi.setThreadUnread(threadId, nextUnread);
     } catch (_) {
       loadThreadsRef.current();
     }
@@ -1916,37 +1708,13 @@ export default function App() {
   }, []);
 
   const handleStageAttachment = useCallback(async (file) => {
-    if (!activeThreadId) throw new Error('ChÆ°a chá»n hội thoại.');
-    const threadId = String(activeThreadId);
-    const formData = new FormData();
-    formData.append('file', file, file.name);
-    formData.append('client_upload_id', 'upload_' + Date.now());
-
-    const response = await fetch(
-      '/api/threads/' + encodeURIComponent(threadId) + '/outbound-attachments',
-      { method: 'POST', body: formData }
-    );
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const error = new Error(data.error || 'Không tải được file đính kèm.');
-      error.code = data.code;
-      throw error;
-    }
-    return data.attachment;
+    if (!activeThreadId) throw new Error('Chưa chọn hội thoại.');
+    return crmApi.stageOutboundAttachment(activeThreadId, file);
   }, [activeThreadId]);
 
   const handleDiscardAttachment = useCallback(async (attachmentId) => {
-    if (!activeThreadId) throw new Error('ChÆ°a chá»n hội thoại.');
-    const response = await fetch(
-      '/api/threads/' + encodeURIComponent(String(activeThreadId)) +
-        '/outbound-attachments/' + encodeURIComponent(attachmentId),
-      { method: 'DELETE' }
-    );
-    if (response.status === 204) return;
-    const data = await response.json().catch(() => ({}));
-    const error = new Error(data.error || 'Không gỡ được file đính kèm.');
-    error.code = data.code;
-    throw error;
+    if (!activeThreadId) throw new Error('Chưa chọn hội thoại.');
+    return crmApi.discardOutboundAttachment(activeThreadId, attachmentId);
   }, [activeThreadId]);
 
   const handleSendMessage = async (payloadOrText, legacyClientMessageId = null) => {
@@ -2060,38 +1828,36 @@ export default function App() {
   const handleAssignStaff = async (threadId) => {
     const threadIdStr = String(threadId);
     try {
-      await fetch(`/api/threads/${threadIdStr}/assign`, { method: 'POST' });
-      setThreads(prev => prev.map(t => String(t.id) === threadIdStr ? { ...t, status: 'ASSIGNED', assigned_user_id: sessionUser.id } : t));
+      await crmApi.assignThread(threadIdStr);
+      setThreads((prev) => prev.map((t) => (String(t.id) === threadIdStr ? { ...t, status: 'ASSIGNED', assigned_user_id: sessionUser.id } : t)));
     } catch (e) { console.error('Assign error:', e); }
   };
 
   const handleCompleteThread = async (threadId) => {
     const threadIdStr = String(threadId);
-    await fetch(`/api/threads/${threadIdStr}/complete`, { method: 'POST' });
-    setThreads(prev => prev.map(t => String(t.id) === threadIdStr ? { ...t, status: 'COMPLETED' } : t));
+    await crmApi.completeThread(threadIdStr);
+    setThreads((prev) => prev.map((t) => (String(t.id) === threadIdStr ? { ...t, status: 'COMPLETED' } : t)));
   };
 
   const handlePauseAi = async (threadId) => {
     const threadIdStr = String(threadId);
-    const res = await fetch(`/api/threads/${threadIdStr}/ai/pause`, { method: 'POST' });
-    const data = await res.json();
-    setThreads(prev => prev.map(t => String(t.id) === threadIdStr ? { ...t, ai_paused_until: data.until } : t));
+    const data = await crmApi.pauseThreadAi(threadIdStr);
+    setThreads((prev) => prev.map((t) => (String(t.id) === threadIdStr ? { ...t, ai_paused_until: data.until } : t)));
   };
 
   const handleResumeAi = async (threadId) => {
     const threadIdStr = String(threadId);
-    await fetch(`/api/threads/${threadIdStr}/ai/resume`, { method: 'POST' });
-    setThreads(prev => prev.map(t => String(t.id) === threadIdStr ? { ...t, ai_paused_until: null } : t));
+    await crmApi.resumeThreadAi(threadIdStr);
+    setThreads((prev) => prev.map((t) => (String(t.id) === threadIdStr ? { ...t, ai_paused_until: null } : t)));
   };
 
   const handleResyncThread = async (threadId) => {
     if (!threadId) return;
     const threadIdStr = String(threadId);
     try {
-      const res = await fetch(`/api/threads/${encodeURIComponent(threadIdStr)}/resync`, { method: 'POST' });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data?.success) {
-        setThreads((prev) => prev.map((t) => String(t.id) === threadIdStr ? { ...t, history_completed: 0 } : t));
+      const { ok, data } = await crmApi.resyncThread(threadIdStr);
+      if (ok && data?.success) {
+        setThreads((prev) => prev.map((t) => (String(t.id) === threadIdStr ? { ...t, history_completed: 0 } : t)));
         requestThreadMessageSync(threadIdStr, 'older', -500);
       }
     } catch (e) {
@@ -2100,40 +1866,30 @@ export default function App() {
   };
 
   const handleSetReminder = async (threadId, dueAt, note) => {
-    const res = await fetch('/api/threads/' + encodeURIComponent(threadId) + '/reminder', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ due_at: dueAt, note }) });
-    const data = await res.json(); if (!res.ok) throw new Error(data.error || 'Không thể lưu nhắc.');
-    await loadThreads(); return data;
+    const data = await crmApi.setReminder(threadId, dueAt, note);
+    await loadThreads();
+    return data;
   };
-  const handleCompleteReminder = async (threadId) => { const res=await fetch('/api/threads/'+encodeURIComponent(threadId)+'/reminder/complete',{method:'POST'}); const data=await res.json().catch(() => ({})); if(!res.ok) throw new Error(data.error || 'Không thể hoàn thành nhắc.'); await loadThreads(); };
-  const handleCancelReminder = async (threadId) => { const res=await fetch('/api/threads/'+encodeURIComponent(threadId)+'/reminder',{method:'DELETE'}); const data=await res.json().catch(() => ({})); if(!res.ok) throw new Error(data.error || 'Không thể hủy nhắc.'); await loadThreads(); };
-  const handleArchiveThread = async (threadId, restore=false) => { const res=await fetch('/api/threads/'+encodeURIComponent(threadId)+(restore?'/restore':'/archive'),{method:'POST'}); if(!res.ok) throw new Error('Không thể cập nhật lưu trữ.'); await loadThreads(); };
+  const handleCompleteReminder = async (threadId) => { await crmApi.completeReminder(threadId); await loadThreads(); };
+  const handleCancelReminder = async (threadId) => { await crmApi.cancelReminder(threadId); await loadThreads(); };
+  const handleArchiveThread = async (threadId, restore = false) => { await crmApi.archiveThread(threadId, restore); await loadThreads(); };
 
   const handleSaveContact = async (updatedContact) => {
     const contactThreadId = String(updatedContact.thread_id);
-    const res = await fetch(`/api/contacts/${contactThreadId}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updatedContact)
-    });
-    const responsePayload = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(responsePayload?.error || `Lưu liên hệ thất bại (${res.status})`);
-    }
+    const responsePayload = await crmApi.updateContact(contactThreadId, updatedContact);
     const persistedContact = { ...updatedContact, ...(responsePayload.contact || {}) };
 
-    // Commit only server-confirmed provenance so choosing a candidate always
-    // displays the original customer-message timestamp rather than detection time.
     contactRequestVersionRef.current.set(
       contactThreadId,
       (contactRequestVersionRef.current.get(contactThreadId) || 0) + 1
     );
-    setContacts(prev => ({ ...prev, [contactThreadId]: persistedContact }));
-    setThreads(prev => prev.map((thread) => String(thread.id) === contactThreadId
+    setContacts((prev) => ({ ...prev, [contactThreadId]: persistedContact }));
+    setThreads((prev) => prev.map((thread) => (String(thread.id) === contactThreadId
       ? { ...thread, nickname: persistedContact.nickname || null }
-      : thread));
+      : thread)));
     const verifiedName = getVerifiedContactName(persistedContact);
     if (verifiedName) {
-      setThreads(prev => prev.map((thread) => (
+      setThreads((prev) => prev.map((thread) => (
         String(thread.id) === contactThreadId && isPlaceholderContactName(thread.contact_name || thread.name)
           ? { ...thread, contact_name: verifiedName }
           : thread
@@ -2141,19 +1897,14 @@ export default function App() {
     }
     if ('status_id' in persistedContact) {
       const matchedStatus = leadStatuses.find((s) => s.id === persistedContact.status_id) || null;
-      setThreads(prev => prev.map(t => String(t.id) === contactThreadId
+      setThreads((prev) => prev.map((t) => (String(t.id) === contactThreadId
         ? { ...t, status_id: persistedContact.status_id ?? null, status_name: matchedStatus?.name ?? null, status_color: matchedStatus?.color ?? null }
-        : t));
+        : t)));
     }
   };
 
   const handleExportLeads = async (format = 'excel') => {
-    const res = await fetch(`/api/leads/export/${format}`, { method: 'POST' });
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = `leads.${format === 'excel' ? 'xlsx' : 'csv'}`; a.click();
-    URL.revokeObjectURL(url);
+    await crmApi.exportLeads(format);
   };
 
   const startCampaignSelection = useCallback(() => {
@@ -2189,7 +1940,7 @@ export default function App() {
   };
 
   const handleLogout = async () => {
-    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    await crmApi.logout();
     setSessionUser(null);
     setLicenseStatus(null);
     setThreads([]);
@@ -2520,148 +2271,52 @@ export default function App() {
         )}
       </div>
 
-      {/* Column 4: Lead Details Panel */}
-      {!leadPanelCollapsed && !isNarrow && (
-        <LeadDetailsPanel contactInfo={activeContact} onSaveContact={handleSaveContact} onExportLeads={hasPermission(sessionUser, PERMISSIONS.EXPORT_EXCEL) ? handleExportLeads : null} leadStatuses={leadStatuses} onCreateLeadStatus={handleCreateLeadStatus} onDeleteLeadStatus={handleDeleteLeadStatus} onSetReminder={handleSetReminder} onCompleteReminder={handleCompleteReminder} onCancelReminder={handleCancelReminder} onArchiveThread={handleArchiveThread} />
-      )}
+      <LeadPanelWorkspaceView
+        sessionUser={sessionUser}
+        leadPanelCollapsed={leadPanelCollapsed}
+        isNarrow={isNarrow}
+        showLeadDrawer={showLeadDrawer}
+        setShowLeadDrawer={setShowLeadDrawer}
+        activeContact={activeContact}
+        onSaveContact={handleSaveContact}
+        onExportLeads={handleExportLeads}
+        leadStatuses={leadStatuses}
+        onCreateLeadStatus={handleCreateLeadStatus}
+        onDeleteLeadStatus={handleDeleteLeadStatus}
+        onSetReminder={handleSetReminder}
+        onCompleteReminder={handleCompleteReminder}
+        onCancelReminder={handleCancelReminder}
+        onArchiveThread={handleArchiveThread}
+      />
 
-      {/* Lead Drawer for ≤1199px */}
-      {showLeadDrawer && (
-        <>
-          <div className="lead-drawer-backdrop open" onClick={() => setShowLeadDrawer(false)} role="presentation" />
-          <div className="lead-drawer open" role="dialog" aria-modal="true">
-            <LeadDetailsPanel contactInfo={activeContact} onSaveContact={handleSaveContact} onExportLeads={hasPermission(sessionUser, PERMISSIONS.EXPORT_EXCEL) ? handleExportLeads : null} onCloseDrawer={() => setShowLeadDrawer(false)} leadStatuses={leadStatuses} onCreateLeadStatus={handleCreateLeadStatus} onDeleteLeadStatus={handleDeleteLeadStatus} onSetReminder={handleSetReminder} onCompleteReminder={handleCompleteReminder} onCancelReminder={handleCancelReminder} onArchiveThread={handleArchiveThread} />
-          </div>
-        </>
-      )}
-
-      {/* Modals */}
-      {activeModal === 'search' && hasPermission(sessionUser, PERMISSIONS.SEARCH_USE) && <SearchOverlay onClose={() => setActiveModal(null)} onSelectThread={(tid) => { setActiveThreadId(tid); setActiveModal(null); }} />}
-      {activeModal === 'accounts' && <AccountManagerModal sessionUser={sessionUser} socket={socket} onClose={() => { setActiveModal(null); loadAccounts(); loadInboxSources(); }} onSourcesChanged={() => { loadInboxSources(); loadThreads(); }} onFacebookSyncStart={(accountId, started) => {
-        if (!started) {
-          if (String(requestedFacebookSyncRef.current || '') === String(accountId)) requestedFacebookSyncRef.current = null;
-          setAccountSyncing(null);
-          return;
-        }
-        requestedFacebookSyncRef.current = String(accountId);
-        setAccountSyncing({ accountId: String(accountId), tabCount: null });
-      }} />}
-      {activeModal === 'autoReply' && hasPermission(sessionUser, PERMISSIONS.AUTOMATION_CONFIG) && <AutoReplyModal onClose={() => setActiveModal(null)} />}
-      {activeModal === 'campaigns' && hasPermission(sessionUser, PERMISSIONS.CAMPAIGNS_MANAGE) && (
-        <CampaignCreateModal
-          selectedThreads={selectedCampaignThreads}
-          onClose={() => setActiveModal(null)}
-          onStartSelection={startCampaignSelection}
-          onCreated={handleCampaignCreated}
-          onOpenCampaign={openCampaign}
-          leadStatuses={leadStatuses}
-        />
-      )}
-      {activeModal === 'campaignDetail' && activeCampaignId && hasPermission(sessionUser, PERMISSIONS.CAMPAIGNS_MANAGE) && (
-        <CampaignDetail
-          campaignId={activeCampaignId}
-          refreshVersion={campaignRefreshVersion}
-          leadStatuses={leadStatuses}
-          socket={socket}
-          onClose={() => { setActiveModal(null); setActiveCampaignId(null); }}
-          onBackToList={() => { setActiveModal('campaigns'); setActiveCampaignId(null); }}
-        />
-      )}
-      {activeModal === 'aiConfig' && hasPermission(sessionUser, PERMISSIONS.AUTOMATION_CONFIG) && <AiConfigModal onClose={() => setActiveModal(null)} />}
-      {activeModal === 'phoneAutomation' && hasPermission(sessionUser, PERMISSIONS.AUTOMATION_CONFIG) && <PhoneAutomationSettingsModal leadStatuses={leadStatuses} onClose={() => setActiveModal(null)} />}
-      {activeModal === 'payment' && (
-        <PaymentModal
-          isOpen={true}
-          onClose={() => setActiveModal(null)}
-          onActivated={checkLicenseStatus}
-          existingLicense={licenseStatus?.isLicensed ? licenseStatus : null}
-        />
-      )}
-      {activeModal === 'license' && (
-        <LicenseManagerModal
-          isOpen={true}
-          onClose={() => setActiveModal(null)}
-          onOpenPayment={() => setActiveModal('payment')}
-        />
-      )}
-      {(activeModal === 'appUpdate' ||
-        ['downloading', 'applying', 'restarting'].includes(appUpdateStatus?.state) ||
-        (appUpdateStatus?.updateAvailable && updateBannerDismissedVersion !== appUpdateStatus?.latestVersion)) && (
-        <AppUpdateModal
-          isOpen={true}
-          onClose={() => {
-            if (activeModal === 'appUpdate') setActiveModal(null);
-            if (appUpdateStatus?.latestVersion) {
-              setUpdateBannerDismissedVersion(appUpdateStatus.latestVersion);
-            }
-          }}
-          updateStatus={appUpdateStatus}
-          onStatusChange={setAppUpdateStatus}
-        />
-      )}
-
-      {/* Real-time Incoming Call Overlay */}
-      <IncomingCallModal
-        callInfo={incomingCallInfo}
-        onClose={() => setIncomingCallInfo(null)}
-        onSelectThread={(tid) => setActiveThreadId(tid)}
-        onAnswerCall={(action, thread_id, callback, source_tab_id = null, source_frame_id = 0, account_id = null, call_id = null) => {
-          if (!socket) {
-            callback?.(false, 'Extension Facebook chưa kết nối');
-            return;
-          }
-
-          console.log(`[App] 🎯 Emitting ANSWER_INCOMING_CALL (${action}) for thread ${thread_id}`);
-
-          let settled = false;
-          let timeoutId = null;
-
-          const cleanup = () => {
-            if (timeoutId) {
-              clearTimeout(timeoutId);
-              timeoutId = null;
-            }
-            socket.off?.('ANSWER_INCOMING_CALL_RESULT', resultHandler);
-            socket.off?.('ANSWER_INCOMING_CALL_RESPONSE', ackHandler);
-          };
-
-          const finish = (ok, msg) => {
-            if (settled) return;
-            settled = true;
-            cleanup();
-            callback?.(!!ok, msg);
-          };
-
-          const matchesThread = (payloadThreadId, payloadExternalThreadId) => {
-            if (!thread_id) return true;
-            const expected = String(thread_id);
-            return String(payloadThreadId || '') === expected || String(payloadExternalThreadId || '') === expected;
-          };
-
-          const resultHandler = (payload = {}) => {
-            if (payload.action !== action) return;
-            if (!matchesThread(payload.thread_id, payload.external_thread_id)) return;
-            finish(
-              !!payload.success,
-              payload.success
-                ? (action === 'accept' ? 'ÄÃ£ cháº¥p nháº­n cuá»™c gá»i' : 'ÄÃ£ tá»« chá»‘i cuá»™c gá»i')
-                : (payload.error || 'Extension khÃ´ng báº¥m Ä‘Æ°á»£c nÃºt cuá»™c gá»i')
-            );
-          };
-
-          const ackHandler = (payload = {}) => {
-            if (payload?.success) return;
-            finish(false, payload?.error || 'Không gửi được lệnh tới extension');
-          };
-
-          socket.on?.('ANSWER_INCOMING_CALL_RESULT', resultHandler);
-          socket.on?.('ANSWER_INCOMING_CALL_RESPONSE', ackHandler);
-          timeoutId = setTimeout(() => {
-            finish(false, 'Háº¿t thá»i gian chá» extension phản hồi');
-          }, 10000);
-
-          socket.emit('ANSWER_INCOMING_CALL', { action, thread_id, source_tab_id, source_frame_id, account_id, call_id });
-        }}
+      <AppModalsView
+        activeModal={activeModal}
+        setActiveModal={setActiveModal}
+        sessionUser={sessionUser}
+        socket={socket}
+        setActiveThreadId={setActiveThreadId}
+        loadAccounts={loadAccounts}
+        loadInboxSources={loadInboxSources}
+        loadThreads={loadThreads}
+        requestedFacebookSyncRef={requestedFacebookSyncRef}
+        setAccountSyncing={setAccountSyncing}
+        selectedCampaignThreads={selectedCampaignThreads}
+        startCampaignSelection={startCampaignSelection}
+        handleCampaignCreated={handleCampaignCreated}
+        openCampaign={openCampaign}
+        leadStatuses={leadStatuses}
+        activeCampaignId={activeCampaignId}
+        setActiveCampaignId={setActiveCampaignId}
+        campaignRefreshVersion={campaignRefreshVersion}
+        checkLicenseStatus={checkLicenseStatus}
+        licenseStatus={licenseStatus}
+        appUpdateStatus={appUpdateStatus}
+        setAppUpdateStatus={setAppUpdateStatus}
+        updateBannerDismissedVersion={updateBannerDismissedVersion}
+        setUpdateBannerDismissedVersion={setUpdateBannerDismissedVersion}
+        incomingCallInfo={incomingCallInfo}
+        setIncomingCallInfo={setIncomingCallInfo}
+        onAnswerIncomingCall={handleAnswerIncomingCall}
       />
 
       {/* FULL LOCK OVERLAY IF NOT LICENSED */}

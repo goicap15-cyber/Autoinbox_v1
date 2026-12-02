@@ -1,4 +1,4 @@
-﻿# EasyChat CRM — 4-Pillar MVCS Architecture
+# EasyChat CRM — 4-Pillar MVCS Architecture
 
 ## Overview
 
