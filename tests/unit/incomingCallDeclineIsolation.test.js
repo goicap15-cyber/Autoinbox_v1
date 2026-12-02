@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const contentPath = path.join(__dirname, '..', '..', 'src', 'extension', 'content.js');
+const contentPath = path.join(__dirname, '..', '..', 'desktop', 'extension', 'content.js');
 
 test('decline execution never uses the accept-neighbor fallback', () => {
   const source = fs.readFileSync(contentPath, 'utf8');

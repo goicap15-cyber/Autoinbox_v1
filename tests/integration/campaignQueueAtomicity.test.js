@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const MessageQueueRepository = require('../../src/server/repositories/MessageQueueRepository');
+const MessageQueueRepository = require('../../desktop/backend/repositories/MessageQueueRepository');
 const { seedPageThread, withCampaignDatabase } = require('./campaignTestUtils');
 
 function dispatchPayload() {

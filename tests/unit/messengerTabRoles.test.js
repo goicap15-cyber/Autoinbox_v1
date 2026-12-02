@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const Roles = require('../../src/extension/messengerTabRoles');
+const Roles = require('../../desktop/extension/messengerTabRoles');
 
 test('maps registered tabs to independent chat, campaign, discovery and history roles', () => {
   const entries = [
@@ -40,7 +40,7 @@ test('only chat and discovery surfaces forward realtime events', () => {
 });
 
 test('background reuses the stable interaction tab for operator sends', () => {
-  const background = fs.readFileSync(path.join(__dirname, '../../src/extension/background.js'), 'utf8');
+  const background = fs.readFileSync(path.join(__dirname, '../../desktop/extension/background.js'), 'utf8');
   assert.match(background, /case 'SEND_MESSAGE':[\s\S]+?await handleSendMessage\(message\.data\)/);
   assert.match(background, /const personalRole = \(data\.campaign_id \|\| data\.send_via_profile\) \? 'campaign' : 'interaction'/);
   assert.ok(background.includes("runPersonalSendSerialized(`${data.account_id || user_id}:${personalRole}`"));
@@ -52,7 +52,7 @@ test('background reuses the stable interaction tab for operator sends', () => {
 });
 
 test('discovery/history automation tabs cannot be adopted as the interaction tab', () => {
-  const background = fs.readFileSync(path.join(__dirname, '../../src/extension/background.js'), 'utf8');
+  const background = fs.readFileSync(path.join(__dirname, '../../desktop/extension/background.js'), 'utf8');
   assert.match(background, /const DEDICATED_MESSENGER_ROLES = new Set/);
   assert.match(background, /isDedicatedMessengerRoleTab\(accountId, registered\.id\)/);
   assert.match(background, /if \(!await isDedicatedMessengerRoleTab\(accountId, candidate\.id\)\)/);

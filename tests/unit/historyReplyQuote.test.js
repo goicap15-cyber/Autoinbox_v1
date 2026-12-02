@@ -4,7 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { getTestDatabase } = require('../helpers/testDatabase');
-const ConversationRepository = require('../../src/server/repositories/ConversationRepository');
+const ConversationRepository = require('../../desktop/backend/repositories/ConversationRepository');
 
 function withDatabase(run) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'autochatbot-test-'));

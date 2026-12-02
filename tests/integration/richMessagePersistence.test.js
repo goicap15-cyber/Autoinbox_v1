@@ -1,11 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { getTestDatabase } = require('../helpers/testDatabase');
-const OutboundAttachmentRepository = require('../../src/server/repositories/OutboundAttachmentRepository');
-const OutboundAttemptRepository = require('../../src/server/repositories/OutboundAttemptRepository');
-const MessageQueueRepository = require('../../src/server/repositories/MessageQueueRepository');
+const OutboundAttachmentRepository = require('../../desktop/backend/repositories/OutboundAttachmentRepository');
+const OutboundAttemptRepository = require('../../desktop/backend/repositories/OutboundAttemptRepository');
+const MessageQueueRepository = require('../../desktop/backend/repositories/MessageQueueRepository');
 const { seedPageThread } = require('./campaignTestUtils');
-const { resolveInternalThreadId } = require('../../src/server/utils/threadIdResolver');
+const { resolveInternalThreadId } = require('../../desktop/backend/utils/threadIdResolver');
 
 function withDatabase(run) {
   const db = getTestDatabase(':memory:');

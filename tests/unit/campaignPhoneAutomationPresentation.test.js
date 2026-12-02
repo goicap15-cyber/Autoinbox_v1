@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getPhoneAutomationRecommendation, preservePhoneAutomationDraft } from '../../src/client/utils/campaignPhoneAutomation.js';
+import { getPhoneAutomationRecommendation, preservePhoneAutomationDraft } from '../../desktop/frontend/utils/campaignPhoneAutomation.js';
 
 test('recommends Đã có số and safe-stop for a new campaign', () => {
   const recommendation = getPhoneAutomationRecommendation([

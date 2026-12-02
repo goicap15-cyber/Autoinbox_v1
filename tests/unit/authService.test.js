@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { getTestDatabase } = require('../helpers/testDatabase');
-const { AuthService, hashToken, parseCookies } = require('../../src/server/services/AuthService');
-const { ALL_PERMISSIONS } = require('../../src/server/utils/permissions');
+const { AuthService, hashToken, parseCookies } = require('../../desktop/backend/services/AuthService');
+const { ALL_PERMISSIONS } = require('../../desktop/backend/utils/permissions');
 
 test('registration creates STAFF and login creates a hashed server-side session', () => {
   const db = getTestDatabase();

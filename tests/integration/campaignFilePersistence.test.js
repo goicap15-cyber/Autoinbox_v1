@@ -4,9 +4,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const JSZip = require('jszip');
-const CampaignService = require('../../src/server/services/CampaignService');
-const CampaignAttachmentService = require('../../src/server/services/CampaignAttachmentService');
-const CampaignRepository = require('../../src/server/repositories/CampaignRepository');
+const CampaignService = require('../../desktop/backend/services/CampaignService');
+const CampaignAttachmentService = require('../../desktop/backend/services/CampaignAttachmentService');
+const CampaignRepository = require('../../desktop/backend/repositories/CampaignRepository');
 const { seedPageThread, withCampaignDatabase } = require('./campaignTestUtils');
 
 function jpegBytes() {

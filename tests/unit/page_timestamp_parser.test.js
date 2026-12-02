@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 // We test both CommonJS direct require and window global UMD execution
-const { parsePageTimestamp, parseTimeFromLabel, parseDateSeparator } = require('../../src/extension/pageTimestampParser.js');
+const { parsePageTimestamp, parseTimeFromLabel, parseDateSeparator } = require('../../desktop/extension/pageTimestampParser.js');
 
 test('T001: bóc tách timestamp từ data-utime hoặc time[datetime]', () => {
   const nodeWithUtime = {

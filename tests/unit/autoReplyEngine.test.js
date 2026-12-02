@@ -4,7 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { getTestDatabase } = require('../helpers/testDatabase');
-const autoReplyEngine = require('../../src/server/services/AutoReplyEngine');
+const autoReplyEngine = require('../../desktop/backend/services/AutoReplyEngine');
 
 // Helper chạy test trên DB tạm cô lập, bơm vào engine qua _setDbForTests
 async function withTestDb(run) {

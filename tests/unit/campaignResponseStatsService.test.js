@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Database = require('better-sqlite3');
-const CampaignResponseStatsService = require('../../src/server/services/CampaignResponseStatsService');
+const CampaignResponseStatsService = require('../../desktop/backend/services/CampaignResponseStatsService');
 
 function createDb() {
   const db = new Database(':memory:');

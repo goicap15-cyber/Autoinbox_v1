@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { getTestDatabase } = require('../helpers/testDatabase');
-const ConversationRepository = require('../../src/server/repositories/ConversationRepository');
+const ConversationRepository = require('../../desktop/backend/repositories/ConversationRepository');
 
 function insertRow(db, id, ts, created, seq) {
   db.prepare(`INSERT INTO messages (thread_id, fb_message_id, sender_id, content, timestamp_ms, created_at, sequence_order)

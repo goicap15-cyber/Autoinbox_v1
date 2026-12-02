@@ -80,8 +80,13 @@ function addDirToZip(zip, fsDir, zipPrefix) {
   }
   collectVendorPkg('@puppeteer/browsers');
   zip.file('package.json', fs.readFileSync(pkgPath));
-  zip.file('src/electron.js', fs.readFileSync(path.join(ROOT, 'src', 'electron.js')));
-  zip.file('src/preload.js', fs.readFileSync(path.join(ROOT, 'src', 'preload.js')));
+  const electronSrc = fs.readFileSync(path.join(ROOT, 'desktop', 'electron', 'electron.js'));
+  const preloadSrc = fs.readFileSync(path.join(ROOT, 'desktop', 'electron', 'preload.js'));
+  // Kèm cả đường dẫn MVCS mới lẫn đường dẫn cũ (src/*) để tương thích ngược 100% với bản cài khách hàng
+  zip.file('desktop/electron/electron.js', electronSrc);
+  zip.file('desktop/electron/preload.js', preloadSrc);
+  zip.file('src/electron.js', electronSrc);
+  zip.file('src/preload.js', preloadSrc);
   zip.file('version.json', JSON.stringify(versionMeta, null, 2));
 
   const zipBuf = await zip.generateAsync({
@@ -90,10 +95,10 @@ function addDirToZip(zip, fsDir, zipPrefix) {
     compressionOptions: { level: 9 },
   });
 
-  const updatesDir = path.join(ROOT, 'updates');
-  fs.mkdirSync(updatesDir, { recursive: true });
-  const zipOutPath = path.join(updatesDir, 'crm-update.zip');
-  fs.writeFileSync(zipOutPath, zipBuf);
+  const releaseHotDir = path.join(ROOT, 'release', 'desktop', 'hot-updates');
+  const legacyUpdatesDir = path.join(ROOT, 'updates');
+  fs.mkdirSync(releaseHotDir, { recursive: true });
+  fs.mkdirSync(legacyUpdatesDir, { recursive: true });
 
   const sha256 = crypto.createHash('sha256').update(zipBuf).digest('hex');
   const finalManifest = {
@@ -101,13 +106,18 @@ function addDirToZip(zip, fsDir, zipPrefix) {
     sizeBytes: zipBuf.length,
     sha256,
   };
-  fs.writeFileSync(path.join(updatesDir, 'version.json'), JSON.stringify(finalManifest, null, 2) + '\n', 'utf8');
+  const manifestJson = JSON.stringify(finalManifest, null, 2) + '\n';
+
+  fs.writeFileSync(path.join(releaseHotDir, 'crm-update.zip'), zipBuf);
+  fs.writeFileSync(path.join(releaseHotDir, 'version.json'), manifestJson, 'utf8');
+  fs.writeFileSync(path.join(legacyUpdatesDir, 'crm-update.zip'), zipBuf);
+  fs.writeFileSync(path.join(legacyUpdatesDir, 'version.json'), manifestJson, 'utf8');
 
   console.log(`=== Đã tạo xong gói cập nhật ===`);
   console.log(`- Phiên bản : v${nextVersion}`);
   console.log(`- Dung lượng: ${(zipBuf.length / 1024 / 1024).toFixed(2)} MB`);
-  console.log(`- File gói  : updates/crm-update.zip`);
-  console.log(`- Manifest  : updates/version.json`);
+  console.log(`- Release   : release/desktop/hot-updates/crm-update.zip`);
+  console.log(`- Compat    : updates/crm-update.zip & updates/version.json`);
 
   if (shouldPush) {
     console.log('3. Đang đẩy bản cập nhật lên nhánh phát hành GitHub (origin & autoinbox_v1 -> prod-owner-only)...');

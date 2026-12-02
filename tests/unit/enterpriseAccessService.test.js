@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { getTestDatabase } = require('../helpers/testDatabase');
-const { EnterpriseAccessService } = require('../../src/server/services/EnterpriseAccessService');
+const { EnterpriseAccessService } = require('../../desktop/backend/services/EnterpriseAccessService');
 
 test('company admin assigns accounts and employee only sees assigned accounts', () => {
   const db = getTestDatabase();

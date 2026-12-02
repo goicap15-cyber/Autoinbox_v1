@@ -25,6 +25,7 @@ function resolveExtensionPath() {
     candidates.push(path.join(process.resourcesPath, 'app.asar.unpacked', 'dist', 'extension'));
   }
   candidates.push(path.join(REPO_ROOT, 'dist', 'extension'));
+  candidates.push(path.join(REPO_ROOT, 'desktop', 'extension'));
   candidates.push(path.join(REPO_ROOT, 'src', 'extension'));
 
   for (const dir of candidates) {
@@ -38,7 +39,7 @@ function resolveExtensionPath() {
   return path.resolve(
     isPackaged() && process.resourcesPath
       ? path.join(process.resourcesPath, 'extension')
-      : path.join(REPO_ROOT, 'src', 'extension')
+      : path.join(REPO_ROOT, 'desktop', 'extension')
   );
 }
 

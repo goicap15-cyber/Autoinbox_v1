@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { classifyTabsForAudit, pickPageTabEviction } = require('../../src/extension/tabAudit');
+const { classifyTabsForAudit, pickPageTabEviction } = require('../../desktop/extension/tabAudit');
 
 const bs = (id, pageId, extra = {}) => ({
   id, url: `https://business.facebook.com/latest/inbox/all/?asset_id=${pageId}&mailbox_id=${pageId}`, active: false, ...extra

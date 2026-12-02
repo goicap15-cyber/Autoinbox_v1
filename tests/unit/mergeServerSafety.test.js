@@ -4,11 +4,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { getTestDatabase } = require('../helpers/testDatabase');
-const ConversationRepository = require('../../src/server/repositories/ConversationRepository');
-const OutboundDomCorrelationService = require('../../src/server/services/OutboundDomCorrelationService');
-const { cleanMessageText, isSystemOrMetadataText, isSidebarActivitySummary } = require('../../src/server/utils/textFilter');
+const ConversationRepository = require('../../desktop/backend/repositories/ConversationRepository');
+const OutboundDomCorrelationService = require('../../desktop/backend/services/OutboundDomCorrelationService');
+const { cleanMessageText, isSystemOrMetadataText, isSidebarActivitySummary } = require('../../desktop/backend/utils/textFilter');
 
-const serverSource = fs.readFileSync(path.resolve(__dirname, '../../src/server/server.js'), 'utf8').replace(/\r\n/g, '\n');
+const serverSource = fs.readFileSync(path.resolve(__dirname, '../../desktop/backend/server.js'), 'utf8').replace(/\r\n/g, '\n');
 const THREAD = 'merge-server-safety';
 const FAMILY = 'mid.$merge_safety_family';
 const TS = Date.parse('2026-11-01T12:00:00Z');

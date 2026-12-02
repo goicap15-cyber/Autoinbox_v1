@@ -11,7 +11,7 @@ const fs = require('node:fs');
 // 100004449999465). Reproduce 2026-10-08: "nhắn gì đó"/"allo"/"alo" của
 // operator hiện thêm bản sao bên trái khách trong thread 1411372724455599.
 test('WS insert path skips bubble-family phantoms (flipped, far anchor, or same-leaf re-render)', () => {
-  const server = fs.readFileSync('src/server/server.js', 'utf8');
+  const server = fs.readFileSync('desktop/backend/server.js', 'utf8');
   assert.equal(server.includes("syncDebug('WS_SKIP_BUBBLE_FAMILY_PHANTOM'"), true);
   assert.equal(/__bubble_\\d\+\$\/\.test\(String\(stableMessageId\)\)/.test(server), true);
   assert.equal(/bubbleFamilyId\.length >= 12/.test(server), true);
@@ -23,7 +23,7 @@ test('WS insert path skips bubble-family phantoms (flipped, far anchor, or same-
 });
 
 test('startup heal deletes flipped-direction bubble phantoms and keeps bases', () => {
-  const server = fs.readFileSync('src/server/server.js', 'utf8');
+  const server = fs.readFileSync('desktop/backend/server.js', 'utf8');
   assert.equal(server.includes('(2c-bis) Phantom LẬT CHIỀU'), true);
   assert.equal(server.includes('const familyBaseStmt = db.prepare('), true);
   assert.equal(/Number\(familyBase\.is_outgoing\) !== Number\(m\.is_outgoing\)/.test(server), true);
@@ -36,9 +36,9 @@ test('startup heal deletes flipped-direction bubble phantoms and keeps bases', (
 // DUNG (300s) — 5 tin "alo" nhắn tay 2026-10-09 chỉ còn 1 vào CRM. Cả 3 cửa
 // phải đi qua cho echo có mid thật; server khớp theo mid thay vì nội dung.
 test('Messenger-typed outgoing text passes all three gates when it has a real mid', () => {
-  const content = fs.readFileSync('src/extension/content.js', 'utf8');
-  const background = fs.readFileSync('src/extension/background.js', 'utf8');
-  const server = fs.readFileSync('src/server/server.js', 'utf8');
+  const content = fs.readFileSync('desktop/extension/content.js', 'utf8');
+  const background = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  const server = fs.readFileSync('desktop/backend/server.js', 'utf8');
   // gate 1 - observer chỉ nhường khi CHƯA có native id (merge 04/11: bản
   // ghi markObservedOutgoing trước khi return cho thuật toán nhận echo sidebar)
   assert.equal(/if \(isPlainOutgoingDomText && !parsed\.native_id\) \{\s*\n\s*markObservedOutgoing\(thread_id, parsed\.content\);\s*\n\s*return;/.test(content), true);
@@ -63,7 +63,7 @@ test('Messenger-typed outgoing text passes all three gates when it has a real mi
 // vào DB thì reading thật quay lại với CÙNG id bị INSERT OR IGNORE nuốt câm
 // (reproduce 2026-10-09 12:00: 4 "alo" chỉ 1 vào DB, row ma out=0 đứng yên).
 test('flipped squatter of a synthetic bubble id is corrected when the real OUT reading arrives', () => {
-  const server = fs.readFileSync('src/server/server.js', 'utf8');
+  const server = fs.readFileSync('desktop/backend/server.js', 'utf8');
   // chỉ chạy khi insert bị IGNORE và id là id tổng hợp __bubble_N
   assert.equal(/if \(insertMsgResult\.changes === 0 && \/__bubble_\\d\+\$\/\.test\(String\(stableMessageId\)\)\)/.test(server), true);
   // cửa sổ 15 phút: replay lịch sử cũ không được lật tin đã chốt
@@ -79,8 +79,8 @@ test('flipped squatter of a synthetic bubble id is corrected when the real OUT r
 // 7 row số trần - 2 out=1 là tin thật, 5 out=0 TOÀN ma lật chiều ("alo"/
 // "sdsdsd" user tự gõ). (id>>22) decode khớp giây gửi thật.
 test('bare-numeric otid rows claiming incoming are rejected on every save path', () => {
-  const server = fs.readFileSync('src/server/server.js', 'utf8');
-  const repo = fs.readFileSync('src/server/repositories/ConversationRepository.js', 'utf8');
+  const server = fs.readFileSync('desktop/backend/server.js', 'utf8');
+  const repo = fs.readFileSync('desktop/backend/repositories/ConversationRepository.js', 'utf8');
   // guard WS: chặn trước promoteSidebarPreview
   assert.equal(server.includes("syncDebug('WS_SKIP_OTID_FLIPPED'"), true);
   assert.equal(server.includes('const otidFamilyId = String(stableMessageId).replace(/__bubble_'), true);
@@ -97,7 +97,7 @@ test('bare-numeric otid rows claiming incoming are rejected on every save path',
 // đã tồn tại nên lọt. Base đổ vào 1ms sau phải tự dọn ma.
 test('flipped bubble sibling inserted before its base is collapsed when the base lands', () => {
   const Database = require('better-sqlite3');
-  const ConversationRepository = require('../../src/server/repositories/ConversationRepository');
+  const ConversationRepository = require('../../desktop/backend/repositories/ConversationRepository');
   const db = new Database(':memory:');
   db.exec(`CREATE TABLE messages (id INTEGER PRIMARY KEY, thread_id TEXT, fb_message_id TEXT UNIQUE, client_message_id TEXT, sender_id TEXT, content TEXT, media_type TEXT, media_url TEXT, timestamp_ms INTEGER, timestamp_source TEXT, is_outgoing INTEGER, sender_role TEXT, sequence_order REAL, direction_status TEXT, created_at TEXT)`);
   const tid = '61586667541379';
@@ -115,7 +115,7 @@ test('flipped bubble sibling inserted before its base is collapsed when the base
 
 test('same-direction like-group sibling, emoji and media flips are never collapsed', () => {
   const Database = require('better-sqlite3');
-  const ConversationRepository = require('../../src/server/repositories/ConversationRepository');
+  const ConversationRepository = require('../../desktop/backend/repositories/ConversationRepository');
   const db = new Database(':memory:');
   db.exec(`CREATE TABLE messages (id INTEGER PRIMARY KEY, thread_id TEXT, fb_message_id TEXT UNIQUE, client_message_id TEXT, sender_id TEXT, content TEXT, media_type TEXT, media_url TEXT, timestamp_ms INTEGER, timestamp_source TEXT, is_outgoing INTEGER, sender_role TEXT, sequence_order REAL, direction_status TEXT, created_at TEXT)`);
   const tid = 't1';
@@ -142,8 +142,8 @@ test('same-direction like-group sibling, emoji and media flips are never collaps
 // Sweep phải được gọi sau MỖI insert thành công ở cả 2 đường (WS realtime +
 // repo history) - nếu không race flip-trước-base sẽ sống cả session.
 test('flipped-sibling sweep is wired after insert on WS and repo paths', () => {
-  const server = fs.readFileSync('src/server/server.js', 'utf8');
-  const repo = fs.readFileSync('src/server/repositories/ConversationRepository.js', 'utf8');
+  const server = fs.readFileSync('desktop/backend/server.js', 'utf8');
+  const repo = fs.readFileSync('desktop/backend/repositories/ConversationRepository.js', 'utf8');
   assert.equal(server.includes('ConversationRepository.collapseFlippedBubbleSiblings(m.thread_id, stableMessageId, m.content, db)'), true);
   assert.equal(server.includes("syncDebug('WS_HEAL_FLIPPED_BUBBLE_SIBLING'"), true);
   assert.equal(repo.includes('ConversationRepository.collapseFlippedBubbleSiblings(threadId, stableId, content, database)'), true);

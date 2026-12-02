@@ -1,4 +1,4 @@
-const processManager = require('../src/server/services/ProcessManager');
+const processManager = require('../desktop/backend/services/ProcessManager');
 
 const accountId = process.argv[2];
 if (!accountId) throw new Error('Missing Facebook account id');

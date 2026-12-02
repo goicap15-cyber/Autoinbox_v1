@@ -4,7 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { getTestDatabase } = require('../helpers/testDatabase');
-const ContactService = require('../../src/server/services/ContactService');
+const ContactService = require('../../desktop/backend/services/ContactService');
 
 test('persists a manually entered customer address without overwriting phone or email', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'autochatbot-address-'));

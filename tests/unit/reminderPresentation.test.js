@@ -4,7 +4,7 @@ import {
   getReminderDueState,
   getReminderDueAriaLabel,
   sortDueReminders
-} from '../../src/client/utils/reminderPresentation.js';
+} from '../../desktop/frontend/utils/reminderPresentation.js';
 
 const NOW = Date.parse('2026-08-14T08:00:00.000Z');
 

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { ThreadScanStateMachine } = require('../../src/extension/threadScanStateMachine');
+const { ThreadScanStateMachine } = require('../../desktop/extension/threadScanStateMachine');
 
 test('T006: state machine chuyển UNINITIALIZED -> BASELINING -> READY khi nhận ACK committed', () => {
   const sm = new ThreadScanStateMachine('thread_123');

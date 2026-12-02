@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 
 // Import module pageDiscovery (hỗ trợ CommonJS trong Node.js test runner)
-const pageDiscovery = require('../../src/extension/pageDiscovery');
+const pageDiscovery = require('../../desktop/extension/pageDiscovery');
 
 test('Unit Test: pageDiscovery.cleanPageName', async (t) => {
   await t.test('làm sạch tên Page hợp lệ và loại bỏ khoảng trắng / ngoặc kép thừa', () => {

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const FbPageVideoDetector = require('../../src/extension/pageVideoDetector');
-const FbPageVideoUploader = require('../../src/extension/pageVideoUploader');
+const FbPageVideoDetector = require('../../desktop/extension/pageVideoDetector');
+const FbPageVideoUploader = require('../../desktop/extension/pageVideoUploader');
 
 // Minimal mock DOM node builder for headless Node environment
 function createMockElement(tagName, attrs = {}, children = [], text = '') {

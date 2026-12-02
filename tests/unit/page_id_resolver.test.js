@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Database = require('better-sqlite3');
-const { resolvePageIdFromUrl, verifyPageOwnership } = require('../../src/server/utils/pageContextResolver');
+const { resolvePageIdFromUrl, verifyPageOwnership } = require('../../desktop/backend/utils/pageContextResolver');
 
 test('T003: trích xuất page_id từ URL query asset_id hoặc path', () => {
   const url1 = 'https://business.facebook.com/latest/inbox/all?asset_id=100092115712908&mailbox_id=100092115712908';

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { isMessagesUrl, planMessengerTabs } = require('../../src/extension/messengerTabDeduplicator');
+const { isMessagesUrl, planMessengerTabs } = require('../../desktop/extension/messengerTabDeduplicator');
 
 test('keeps one Messenger tab and closes duplicate Messenger tabs', () => {
   const result = planMessengerTabs([

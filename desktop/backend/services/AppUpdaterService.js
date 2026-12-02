@@ -41,6 +41,10 @@ function getResourcesPath() {
   if (process.resourcesPath && fs.existsSync(process.resourcesPath)) {
     return process.resourcesPath;
   }
+  const unpackedDesktopResources = path.resolve(__dirname, '../../../release/desktop/win-unpacked/resources');
+  if (fs.existsSync(unpackedDesktopResources)) {
+    return unpackedDesktopResources;
+  }
   const unpackedResources = path.resolve(__dirname, '../../../release/win-unpacked/resources');
   if (fs.existsSync(unpackedResources)) {
     return unpackedResources;

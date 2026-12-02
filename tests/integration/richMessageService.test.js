@@ -5,11 +5,11 @@ const os = require('os');
 const path = require('path');
 const { getTestDatabase } = require('../helpers/testDatabase');
 const { seedPageThread, seedPersonalThread } = require('./campaignTestUtils');
-const OutboundAttachmentRepository = require('../../src/server/repositories/OutboundAttachmentRepository');
-const OutboundAttemptRepository = require('../../src/server/repositories/OutboundAttemptRepository');
-const OutboundAttachmentService = require('../../src/server/services/OutboundAttachmentService');
-const RichMessageCapabilityService = require('../../src/server/services/RichMessageCapabilityService');
-const RichMessageService = require('../../src/server/services/RichMessageService');
+const OutboundAttachmentRepository = require('../../desktop/backend/repositories/OutboundAttachmentRepository');
+const OutboundAttemptRepository = require('../../desktop/backend/repositories/OutboundAttemptRepository');
+const OutboundAttachmentService = require('../../desktop/backend/services/OutboundAttachmentService');
+const RichMessageCapabilityService = require('../../desktop/backend/services/RichMessageCapabilityService');
+const RichMessageService = require('../../desktop/backend/services/RichMessageService');
 
 const CONNECTED = () => ({ readyState: 1 });
 const TEST_CONFIG = {

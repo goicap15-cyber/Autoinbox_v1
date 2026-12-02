@@ -3,9 +3,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Database = require('better-sqlite3');
-const { resolveInternalThreadId } = require('../../src/server/utils/threadIdResolver');
-const ConversationRepository = require('../../src/server/repositories/ConversationRepository');
-const { InboxSyncScheduler } = require('../../src/server/services/InboxSyncScheduler');
+const { resolveInternalThreadId } = require('../../desktop/backend/utils/threadIdResolver');
+const ConversationRepository = require('../../desktop/backend/repositories/ConversationRepository');
+const { InboxSyncScheduler } = require('../../desktop/backend/services/InboxSyncScheduler');
 
 function extractBareThreadId(threadId) {
   if (!threadId) return '';

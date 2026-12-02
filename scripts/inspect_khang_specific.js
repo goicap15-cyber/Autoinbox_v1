@@ -1,4 +1,4 @@
-const db = require('../src/server/database/db');
+const db = require('../desktop/backend/database/db');
 const tid = '100004449999465';
 const msgs = db.prepare('SELECT id, sequence_order, fb_message_id, is_outgoing, sender_role, content, media_type, media_url, local_media_path, timestamp_ms, created_at FROM messages WHERE thread_id = ? ORDER BY COALESCE(sequence_order, id) ASC, id ASC').all(tid);
 console.log('Total msgs:', msgs.length);

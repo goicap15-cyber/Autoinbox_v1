@@ -5,7 +5,7 @@ import {
   createSidebarPresentationState,
   shouldKeepSidebarExpanded,
   nextSidebarPresentationState
-} from '../../src/client/utils/appSidebarPresentation.js';
+} from '../../desktop/frontend/utils/appSidebarPresentation.js';
 
 describe('app sidebar hover presentation (Spec 034)', () => {
   test('starts compact and declares the intended close delay', () => {

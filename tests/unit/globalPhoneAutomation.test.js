@@ -2,10 +2,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { getTestDatabase } = require('../helpers/testDatabase');
 const { seedPageThread } = require('../integration/campaignTestUtils');
-const GlobalPhoneAutomationService = require('../../src/server/services/GlobalPhoneAutomationService');
-const PhoneCaptureService = require('../../src/server/services/PhoneCaptureService');
-const CampaignRepository = require('../../src/server/repositories/CampaignRepository');
-const CampaignPhoneCaptureService = require('../../src/server/services/CampaignPhoneCaptureService');
+const GlobalPhoneAutomationService = require('../../desktop/backend/services/GlobalPhoneAutomationService');
+const PhoneCaptureService = require('../../desktop/backend/services/PhoneCaptureService');
+const CampaignRepository = require('../../desktop/backend/repositories/CampaignRepository');
+const CampaignPhoneCaptureService = require('../../desktop/backend/services/CampaignPhoneCaptureService');
 
 function withDb(run) { const db = getTestDatabase(':memory:'); try { return run(db); } finally { db.close(); } }
 

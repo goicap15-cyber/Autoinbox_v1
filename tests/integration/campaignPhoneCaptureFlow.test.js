@@ -2,9 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { getTestDatabase } = require('../helpers/testDatabase');
 const { seedPageThread } = require('./campaignTestUtils');
-const CampaignRepository = require('../../src/server/repositories/CampaignRepository');
-const CampaignPhoneCaptureService = require('../../src/server/services/CampaignPhoneCaptureService');
-const PhoneCaptureService = require('../../src/server/services/PhoneCaptureService');
+const CampaignRepository = require('../../desktop/backend/repositories/CampaignRepository');
+const CampaignPhoneCaptureService = require('../../desktop/backend/services/CampaignPhoneCaptureService');
+const PhoneCaptureService = require('../../desktop/backend/services/PhoneCaptureService');
 
 async function withDatabase(run) {
   const db = getTestDatabase(':memory:');

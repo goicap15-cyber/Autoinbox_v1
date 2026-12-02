@@ -10,7 +10,7 @@ import {
   addCustomField,
   removeCustomField,
   areCustomFieldsEqual
-} from '../../src/client/utils/customFields.js';
+} from '../../desktop/frontend/utils/customFields.js';
 
 describe('customFields.js utilities', () => {
   describe('limit constants', () => {

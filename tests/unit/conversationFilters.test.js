@@ -9,7 +9,7 @@ import {
   areFiltersEqual,
   sanitizeFilters,
   matchesConversationFilters
-} from '../../src/client/utils/conversationFilters.js';
+} from '../../desktop/frontend/utils/conversationFilters.js';
 
 describe('conversationFilters.js pure utility', () => {
   describe('Basic constructors & counters', () => {

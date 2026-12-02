@@ -3,9 +3,9 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 
 test('client normalizes SQLite UTC timestamps in every sidebar ordering path', () => {
-  const app = fs.readFileSync('src/client/App.jsx', 'utf8');
-  const item = fs.readFileSync('src/client/components/ConversationItem.jsx', 'utf8');
-  const util = fs.readFileSync('src/client/utils/threadActivity.js', 'utf8');
+  const app = fs.readFileSync('desktop/frontend/App.jsx', 'utf8');
+  const item = fs.readFileSync('desktop/frontend/components/ConversationItem.jsx', 'utf8');
+  const util = fs.readFileSync('desktop/frontend/utils/threadActivity.js', 'utf8');
   assert.match(util, /SQLITE_UTC_TIMESTAMP/);
   assert.match(util, /replace\(' ', 'T'\).*Z/);
   assert.ok((app.match(/sortThreadsByActivity\(/g) || []).length >= 3);
@@ -13,8 +13,8 @@ test('client normalizes SQLite UTC timestamps in every sidebar ordering path', (
 });
 
 test('REST starts bounded background media hydration and downloader follows Facebook redirects', () => {
-  const server = fs.readFileSync('src/server/server.js', 'utf8');
-  const downloader = fs.readFileSync('src/server/services/RobustMediaDownloader.js', 'utf8');
+  const server = fs.readFileSync('desktop/backend/server.js', 'utf8');
+  const downloader = fs.readFileSync('desktop/backend/services/RobustMediaDownloader.js', 'utf8');
   assert.match(server, /const mediaDownloader = require\('\.\/services\/RobustMediaDownloader'\)/);
   assert.match(server, /app\.get\('\/api\/threads\/:id\/messages', async/);
   assert.match(server, /inboundMediaHydration\.hydrateThread\(req\.params\.id\)/);
@@ -23,9 +23,9 @@ test('REST starts bounded background media hydration and downloader follows Face
 });
 
 test('Facebook account avatar is persisted instead of reverting to a letter', () => {
-  const schema = fs.readFileSync('src/server/database/schema.sql', 'utf8');
-  const database = fs.readFileSync('src/server/database/db.js', 'utf8');
-  const server = fs.readFileSync('src/server/server.js', 'utf8');
+  const schema = fs.readFileSync('desktop/backend/database/schema.sql', 'utf8');
+  const database = fs.readFileSync('desktop/backend/database/db.js', 'utf8');
+  const server = fs.readFileSync('desktop/backend/server.js', 'utf8');
   assert.match(schema, /CREATE TABLE IF NOT EXISTS accounts \([\s\S]*?avatar_url TEXT/);
   assert.match(database, /version: 60[\s\S]*?ALTER TABLE accounts ADD COLUMN avatar_url TEXT/);
   assert.match(server, /saveAvatarFromBase64OrUrl\(avatar_url, `account_\$\{account_id\}`\)/);

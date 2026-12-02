@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { getTestDatabase } = require('../helpers/testDatabase');
-const ContactService = require('../../src/server/services/ContactService');
-const PhoneCaptureService = require('../../src/server/services/PhoneCaptureService');
+const ContactService = require('../../desktop/backend/services/ContactService');
+const PhoneCaptureService = require('../../desktop/backend/services/PhoneCaptureService');
 
 function withDatabase(run) {
   const db = getTestDatabase(':memory:');

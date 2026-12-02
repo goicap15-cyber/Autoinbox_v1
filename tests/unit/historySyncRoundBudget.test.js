@@ -5,7 +5,7 @@ const vm = require('vm');
 
 const context = { console };
 vm.createContext(context);
-vm.runInContext(fs.readFileSync('src/extension/historySyncRoundBudget.js', 'utf8'), context);
+vm.runInContext(fs.readFileSync('desktop/extension/historySyncRoundBudget.js', 'utf8'), context);
 const { getMaxRounds, decideStopReason } = context.FbCrmHistorySyncRoundBudget;
 
 test('round-budget matches the modes actually sent by the server', () => {

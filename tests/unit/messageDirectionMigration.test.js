@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Database = require('better-sqlite3');
-const { ensureMessageDirectionStatus } = require('../../src/server/database/messageDirectionMigration');
+const { ensureMessageDirectionStatus } = require('../../desktop/backend/database/messageDirectionMigration');
 
 test('legacy messages receive confirmed direction status without changing is_outgoing', () => {
   const db = new Database(':memory:');

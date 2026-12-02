@@ -3,10 +3,10 @@
   "version": "1.0.38",
   "description": "FB Personal Messenger CRM - Desktop Application",
   "author": "Adsup <contact@adsup.vn>",
-  "main": "src/electron.js",
+  "main": "desktop/electron/electron.js",
   "scripts": {
-    "start": "node src/server/index.js",
-    "dev:server": "node src/server/index.js",
+    "start": "node desktop/backend/index.js",
+    "dev:server": "node desktop/backend/index.js",
     "dev:ui": "vite",
     "build:ui": "vite build",
     "build:mobile": "npm --prefix mobile/frontend run build",
@@ -23,8 +23,8 @@
     "fetch-chrome:mac": "node chrome-bundling/fetchChromeForTesting.js mac",
     "fetch-chrome:mac-arm": "node chrome-bundling/fetchChromeForTesting.js mac_arm",
     "fetch-chrome:linux": "node chrome-bundling/fetchChromeForTesting.js linux64",
-    "test:db": "node src/server/database/db.js",
-    "test:services": "node -e \"require('./src/server/services/AutoReplyEngine'); require('./src/server/services/BroadcastEngine'); require('./src/server/services/AIMediator'); console.log('All Sprint 4 services OK')\"",
+    "test:db": "node desktop/backend/database/db.js",
+    "test:services": "node -e \"require('./desktop/backend/services/AutoReplyEngine'); require('./desktop/backend/services/BroadcastEngine'); require('./desktop/backend/services/AIMediator'); console.log('All Sprint 4 services OK')\"",
     "test:persistence": "node --test tests/integration/*.test.js tests/unit/*.test.js"
   },
   "dependencies": {

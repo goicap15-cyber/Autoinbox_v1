@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const OutboundAttachmentService = require('../../src/server/services/OutboundAttachmentService');
+const OutboundAttachmentService = require('../../desktop/backend/services/OutboundAttachmentService');
 
 test('rich-message multipart parser returns a zero-copy video slice', () => {
   const boundary = 'crm-video-boundary';

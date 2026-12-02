@@ -5,7 +5,7 @@ const {
   shouldFlipUnreadFromPreview,
   shouldBumpUnreadFromSidebar,
   HintUnreadTracker
-} = require('../../src/server/utils/unreadGuard');
+} = require('../../desktop/backend/utils/unreadGuard');
 
 test('normalizePreviewText strips prefix and collapses whitespace', () => {
   assert.equal(normalizePreviewText('  Bạn:   xin   chào '), 'xin chào');

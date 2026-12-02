@@ -4,11 +4,11 @@ const path = require('path');
 const app = express();
 const PORT = 3005;
 
-// Phục vụ thư mục public-site tĩnh
-app.use(express.static(path.join(__dirname, 'public-site')));
+// Phục vụ thư mục portal/public tĩnh
+app.use(express.static(path.join(__dirname, 'portal', 'public')));
 
 app.get('*', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public-site', 'index.html'));
+  res.sendFile(path.join(__dirname, 'portal', 'public', 'index.html'));
 });
 
 app.listen(PORT, '127.0.0.1', () => {

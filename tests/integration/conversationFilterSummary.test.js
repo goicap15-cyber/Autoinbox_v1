@@ -4,7 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { getTestDatabase } = require('../helpers/testDatabase');
-const { AssignmentManager } = require('../../src/server/services/AssignmentManager');
+const { AssignmentManager } = require('../../desktop/backend/services/AssignmentManager');
 
 test('thread summary exposes tags and contact completeness fields for local filtering', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'autochatbot-filter-summary-'));

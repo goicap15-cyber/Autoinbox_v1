@@ -3,10 +3,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 
 test('sidebar polling is opt-in for one minute and the icon can stop it early', () => {
-  const app = fs.readFileSync('src/client/App.jsx', 'utf8');
-  const sidebar = fs.readFileSync('src/client/components/ConversationSidebar.jsx', 'utf8');
-  const scheduler = fs.readFileSync('src/server/services/InboxSyncScheduler.js', 'utf8');
-  const server = fs.readFileSync('src/server/server.js', 'utf8');
+  const app = fs.readFileSync('desktop/frontend/App.jsx', 'utf8');
+  const sidebar = fs.readFileSync('desktop/frontend/components/ConversationSidebar.jsx', 'utf8');
+  const scheduler = fs.readFileSync('desktop/backend/services/InboxSyncScheduler.js', 'utf8');
+  const server = fs.readFileSync('desktop/backend/server.js', 'utf8');
   assert.equal(app.includes('SET_SIDEBAR_SYNC_WINDOW'), true);
   assert.equal(/(?:duration_ms:\s*120000|duration_ms:\s*60000)/.test(app), true);
   assert.equal(app.includes('sidebarSyncActive && socket && isConnected'), true);
@@ -19,7 +19,7 @@ test('sidebar polling is opt-in for one minute and the icon can stop it early', 
 });
 
 test('turning polling off closes only discovery and requests tabs', () => {
-  const background = fs.readFileSync('src/extension/background.js', 'utf8');
+  const background = fs.readFileSync('desktop/extension/background.js', 'utf8');
   assert.equal(background.includes('async function closeSidebarSyncTabs(accountId)'), true);
   assert.equal(background.includes("for (const roleName of ['discovery', 'requests'])"), true);
   assert.equal(background.includes("case 'SET_SIDEBAR_SYNC_WINDOW'"), true);

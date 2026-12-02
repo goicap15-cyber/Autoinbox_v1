@@ -5,7 +5,7 @@ const {
   getMessageDateKey,
   formatDateSeparatorLabel,
   isConfirmedOutgoing
-} = require('../../src/client/utils/messageTimestampPresentation');
+} = require('../../desktop/frontend/utils/messageTimestampPresentation');
 
 test('T007: getMessageDisplayTime không fallback sang created_at khi timestamp_ms <= 0', () => {
   const msgWithCreatedAtOnly = {

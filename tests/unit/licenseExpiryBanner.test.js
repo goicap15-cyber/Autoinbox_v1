@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 
-const bannerPath = path.join(__dirname, '../../src/client/components/LicenseExpiryBanner.jsx');
-const appPath = path.join(__dirname, '../../src/client/App.jsx');
+const bannerPath = path.join(__dirname, '../../desktop/frontend/components/LicenseExpiryBanner.jsx');
+const appPath = path.join(__dirname, '../../desktop/frontend/App.jsx');
 
 test('license expiry banner warns exactly when 1..5 days remain', () => {
   const content = fs.readFileSync(bannerPath, 'utf8');

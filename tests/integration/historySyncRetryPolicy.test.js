@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const HistorySyncRetryPolicy = require('../../src/server/services/HistorySyncRetryPolicy');
+const HistorySyncRetryPolicy = require('../../desktop/backend/services/HistorySyncRetryPolicy');
 
 test('transient failure retries automatically and stops once it succeeds', (t) => {
   HistorySyncRetryPolicy._reset();

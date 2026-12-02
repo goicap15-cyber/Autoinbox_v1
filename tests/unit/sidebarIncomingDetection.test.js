@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { isChangedIncomingSidebarPreview } = require('../../src/server/utils/sidebarIncomingDetection');
+const { isChangedIncomingSidebarPreview } = require('../../desktop/backend/utils/sidebarIncomingDetection');
 
 test('accepts an explicitly incoming changed preview even when unread is already cleared', () => {
   assert.equal(isChangedIncomingSidebarPreview({
@@ -48,6 +48,6 @@ test('rejects outgoing, unchanged, unknown-direction, and activity previews', ()
 
 test('server grants weak sidebar previews a one-hour outbound echo lookback', () => {
   const fs = require('node:fs');
-  const server = fs.readFileSync('src/server/server.js', 'utf8');
+  const server = fs.readFileSync('desktop/backend/server.js', 'utf8');
   assert.match(server, /hasRecentMatchingOutgoing[\s\S]+?windowMs: 60 \* 60 \* 1000/);
 });

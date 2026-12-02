@@ -1,4 +1,4 @@
-const db = require('../src/server/database/db');
+const db = require('../desktop/backend/database/db');
 const contact = db.prepare("SELECT * FROM contacts WHERE name LIKE '%Khang%' OR name LIKE '%Lê Văn%'").all();
 console.log('Contacts:', contact);
 if (contact.length > 0) {

@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { sidebarShouldSkipSweep, isStaleThreadLastActivity, normalizePreviewText } = require('../../src/server/utils/sidebarCompare');
+const { sidebarShouldSkipSweep, isStaleThreadLastActivity, normalizePreviewText } = require('../../desktop/backend/utils/sidebarCompare');
 
 // Vietnamese via unicode escapes so this source stays ASCII.
 const PREVIEW = 'H\u00f4m nay em t\u1eb7ng \u01b0u \u0111\u00e3i gi\u1ea3m gi\u00e1 mua h\u00e0ng cho anh qua s\u1ed1 zalo n\u00e0o \u0111\u01b0\u1ee3c a?';

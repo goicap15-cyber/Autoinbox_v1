@@ -10,7 +10,7 @@ import {
   getContrastRatio,
   getContrastTextColor,
   getStatusBadgeStyle
-} from '../../src/client/utils/color.js';
+} from '../../desktop/frontend/utils/color.js';
 
 describe('color.js utilities', () => {
   describe('isValidHexColor', () => {

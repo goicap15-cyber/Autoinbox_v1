@@ -7,7 +7,7 @@ const {
   isSafeArchiveEntryPath,
   validateZipArchiveEntries,
   validateAttachmentAsync
-} = require(process.cwd() + '/src/server/services/attachmentValidation');
+} = require(process.cwd() + '/desktop/backend/services/attachmentValidation');
 
 test('Spec 040 accepts arbitrary declared file types and preserves checksum', () => {
   const result = validateAttachment({

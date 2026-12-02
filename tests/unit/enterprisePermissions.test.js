@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { getTestDatabase } = require('../helpers/testDatabase');
-const { AuthService } = require('../../src/server/services/AuthService');
-const { EnterpriseAccessService } = require('../../src/server/services/EnterpriseAccessService');
+const { AuthService } = require('../../desktop/backend/services/AuthService');
+const { EnterpriseAccessService } = require('../../desktop/backend/services/EnterpriseAccessService');
 const {
   PERMISSIONS,
   ALL_PERMISSIONS,
@@ -11,7 +11,7 @@ const {
   hasPermission,
   resolveRequiredPermission,
   createApiPermissionGuard,
-} = require('../../src/server/utils/permissions');
+} = require('../../desktop/backend/utils/permissions');
 
 function withDb(run) {
   const db = getTestDatabase(':memory:');

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const schedulerSingleton = require('../../src/server/services/InboxSyncScheduler');
+const schedulerSingleton = require('../../desktop/backend/services/InboxSyncScheduler');
 const { InboxSyncScheduler } = schedulerSingleton;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const enableTestSyncWindow = (scheduler, accountId = 'acc') => {

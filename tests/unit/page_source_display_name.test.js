@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Database = require('better-sqlite3');
-const InboxSourceService = require('../../src/server/services/InboxSourceService.js');
+const InboxSourceService = require('../../desktop/backend/services/InboxSourceService.js');
 
 function createTestDb() {
   const db = new Database(':memory:');

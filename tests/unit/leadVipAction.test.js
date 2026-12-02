@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hasTag, toggleTag } from '../../src/client/utils/tags.js';
+import { hasTag, toggleTag } from '../../desktop/frontend/utils/tags.js';
 
 describe('VIP quick action rules (Spec 030)', () => {
   test('adds one canonical VIP tag without changing existing tags', () => {

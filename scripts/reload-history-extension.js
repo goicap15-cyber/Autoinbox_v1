@@ -3,7 +3,7 @@ const path = require('path');
 
 async function install(port) {
   const browser = await puppeteer.connect({ browserURL: `http://127.0.0.1:${port}` });
-  const extension = await browser.installExtension(path.resolve('src/extension'));
+  const extension = await browser.installExtension(path.resolve('desktop/extension'));
   const result = { port, id: extension.id };
   await browser.disconnect();
   return result;

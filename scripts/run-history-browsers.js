@@ -2,7 +2,7 @@ const puppeteer = require('puppeteer-core');
 const path = require('path');
 
 const chromeExecutable = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-const extensionPath = path.resolve('src/extension');
+const extensionPath = path.resolve('desktop/extension');
 const profiles = [
   { port: 50870, path: path.resolve('data/profiles/pending_20260828080620_x5rli') },
   { port: 62824, path: path.resolve('data/profiles/pending_20260830065912_ztarm') }

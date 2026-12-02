@@ -4,9 +4,9 @@ const {
   cleanFacebookProfileUrl,
   isProfileLinkIndicator,
   extractProfileUrlFromElement
-} = require('../../src/extension/pageProfileUrlExtractor');
+} = require('../../desktop/extension/pageProfileUrlExtractor');
 const Database = require('better-sqlite3');
-const ContactService = require('../../src/server/services/ContactService');
+const ContactService = require('../../desktop/backend/services/ContactService');
 
 test('cleanFacebookProfileUrl cleans numeric profile.php URLs', () => {
   assert.equal(

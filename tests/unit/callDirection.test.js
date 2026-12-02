@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { directionFromAccessibilityLabel } = require('../../src/extension/callDirection');
+const { directionFromAccessibilityLabel } = require('../../desktop/extension/callDirection');
 
 test('call owned by the logged-in account is outgoing', () => {
   assert.equal(directionFromAccessibilityLabel('Nhấp, Tin nhắn do Bạn gửi lúc 15:14'), true);

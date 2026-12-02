@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const HistorySyncManager = require('../../src/server/services/HistorySyncManager');
+const HistorySyncManager = require('../../desktop/backend/services/HistorySyncManager');
 
 test('boundary actually reached -> SYNCED', () => {
   const status = HistorySyncManager.resolveStatusFromCheckpoint({ stop_reason: 'boundary_reached', boundary_reached: true });

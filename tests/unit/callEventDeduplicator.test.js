@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const CallEventDeduplicator = require('../../src/server/services/CallEventDeduplicator');
+const CallEventDeduplicator = require('../../desktop/backend/services/CallEventDeduplicator');
 
 test('deduplicates one outgoing call action during the cooldown', () => {
   const dedupe = new CallEventDeduplicator({ outgoingCooldownMs: 10000 });

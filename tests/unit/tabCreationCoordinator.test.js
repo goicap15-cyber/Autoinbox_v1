@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createTabCreationCoordinator } = require('../../src/extension/tabCreationCoordinator');
+const { createTabCreationCoordinator } = require('../../desktop/extension/tabCreationCoordinator');
 
 function deferred() {
   let resolve;

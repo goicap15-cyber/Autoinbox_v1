@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeHexColor, isValidHexColor, getStatusBadgeStyle } from '../../src/client/utils/color.js';
+import { normalizeHexColor, isValidHexColor, getStatusBadgeStyle } from '../../desktop/frontend/utils/color.js';
 
 describe('Lead Status Color Picker UI & State Logic (Spec 022 Phase 7)', () => {
   describe('Draft vs Committed State Transitions', () => {

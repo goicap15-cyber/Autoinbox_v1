@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const FbPageVideoUploader = require('../../src/extension/pageVideoUploader');
+const FbPageVideoUploader = require('../../desktop/extension/pageVideoUploader');
 
 test('evaluateBusinessSuiteUploadState returns ready: false while upload is busy or button is disabled', () => {
   const mockDoc = {
@@ -73,7 +73,7 @@ test('evaluateBusinessSuiteUploadState returns ready: true when upload finishes 
 });
 
 test('background.js implements waitForBusinessSuiteAttachmentReady and calls it in handleSendPageMessage', () => {
-  const source = fs.readFileSync(path.resolve(__dirname, '../../src/extension/background.js'), 'utf8');
+  const source = fs.readFileSync(path.resolve(__dirname, '../../desktop/extension/background.js'), 'utf8');
 
   assert.ok(
     source.includes('async function waitForBusinessSuiteAttachmentReady('),
@@ -103,7 +103,7 @@ test('background.js implements waitForBusinessSuiteAttachmentReady and calls it 
 });
 
 test('background.js checkFacebookCookiesAndRegister guards against infinite loops', () => {
-  const source = fs.readFileSync(path.resolve(__dirname, '../../src/extension/background.js'), 'utf8');
+  const source = fs.readFileSync(path.resolve(__dirname, '../../desktop/extension/background.js'), 'utf8');
   const checkFuncStart = source.indexOf('async function checkFacebookCookiesAndRegister()');
   assert.ok(checkFuncStart > 0, 'checkFacebookCookiesAndRegister must exist');
   const checkFuncEnd = source.indexOf('if (chrome?.cookies?.onChanged)', checkFuncStart);

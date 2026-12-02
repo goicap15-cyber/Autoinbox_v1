@@ -21,7 +21,7 @@
 const Database = require('better-sqlite3');
 const path = require('path');
 const fs = require('fs');
-const ConversationRepository = require('../src/server/repositories/ConversationRepository');
+const ConversationRepository = require('../desktop/backend/repositories/ConversationRepository');
 
 const DB_PATH = path.join(__dirname, '../data/database.db');
 const APPLY = process.argv.includes('--apply');

@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { stripBizSentByAttribution, isBizSentByAttributionOnly } = require('../../src/server/utils/textFilter');
+const { stripBizSentByAttribution, isBizSentByAttributionOnly } = require('../../desktop/backend/utils/textFilter');
 
 // Vietnamese via unicode escapes so this source stays ASCII.
 const NGUOI_GUI = 'Ng\u01b0\u1eddi g\u1eedi'; // "Người gửi"

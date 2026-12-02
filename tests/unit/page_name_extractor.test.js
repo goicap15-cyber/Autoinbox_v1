@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const PageNameExtractor = require('../../src/extension/pageNameExtractor.js');
+const PageNameExtractor = require('../../desktop/extension/pageNameExtractor.js');
 
 test('pageNameExtractor: cleanPageName loại bỏ rác, URL và giữ tên hợp lệ', () => {
   assert.equal(PageNameExtractor.cleanPageName('  Cà Phê Hà Nội - 299  '), 'Cà Phê Hà Nội - 299');

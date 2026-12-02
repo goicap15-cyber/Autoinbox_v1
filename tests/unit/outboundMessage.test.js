@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { getTestDatabase } = require('../helpers/testDatabase');
-const ConversationRepository = require('../../src/server/repositories/ConversationRepository');
-const { OUTBOUND_STATUS, OUTBOUND_ERROR_CODE, OutboundMessageService } = require('../../src/server/services/OutboundMessageService');
+const ConversationRepository = require('../../desktop/backend/repositories/ConversationRepository');
+const { OUTBOUND_STATUS, OUTBOUND_ERROR_CODE, OutboundMessageService } = require('../../desktop/backend/services/OutboundMessageService');
 
 test('outbound state constants expose the safe lifecycle', () => {
   assert.deepEqual(OUTBOUND_STATUS, { PENDING: 'pending', SENT: 'sent', FAILED: 'failed' });

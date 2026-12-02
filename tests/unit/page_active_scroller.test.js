@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 // Import helper module (sẽ được implement ở T002)
 let PageActiveScroller;
 try {
-  PageActiveScroller = require('../../src/extension/pageActiveScroller.js');
+  PageActiveScroller = require('../../desktop/extension/pageActiveScroller.js');
 } catch (err) {
   // Sẽ pass sau khi T002 hoàn thành
 }

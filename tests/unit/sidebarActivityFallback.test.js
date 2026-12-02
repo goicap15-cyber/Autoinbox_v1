@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 
 test('manifest installs the additive sidebar activity observer before the existing content observer', () => {
-  const manifest = JSON.parse(fs.readFileSync('src/extension/manifest.json', 'utf8'));
+  const manifest = JSON.parse(fs.readFileSync('desktop/extension/manifest.json', 'utf8'));
   const scripts = manifest.content_scripts.flatMap((entry) => entry.js || []);
   const hintIndex = scripts.indexOf('sidebarActivityObserver.js');
   const contentIndex = scripts.indexOf('content.js');
@@ -12,7 +12,7 @@ test('manifest installs the additive sidebar activity observer before the existi
 });
 
 test('sidebar observer fingerprints changes and debounces mutation bursts', () => {
-  const observer = fs.readFileSync('src/extension/sidebarActivityObserver.js', 'utf8');
+  const observer = fs.readFileSync('desktop/extension/sidebarActivityObserver.js', 'utf8');
   assert.match(observer, /new MutationObserver\(schedule\)/);
   assert.match(observer, /fingerprint === lastFingerprint/);
   assert.match(observer, /setTimeout\(emitIfChanged, \d+\)/);
@@ -22,7 +22,7 @@ test('sidebar observer fingerprints changes and debounces mutation bursts', () =
 });
 
 test('background reuses the existing sidebar parser for a non-terminal partial result', () => {
-  const background = fs.readFileSync('src/extension/background.js', 'utf8');
+  const background = fs.readFileSync('desktop/extension/background.js', 'utf8');
   assert.match(background, /message\.type === 'SIDEBAR_ACTIVITY_HINT'/);
   assert.match(background, /func: scrapeFacebookSidebar/);
   assert.match(background, /!threads\.length && Array\.isArray\(observedThreads\)/);
@@ -31,7 +31,7 @@ test('background reuses the existing sidebar parser for a non-terminal partial r
 });
 
 test('realtime hints update threads without completing or masking the legacy sync job', () => {
-  const server = fs.readFileSync('src/server/server.js', 'utf8');
+  const server = fs.readFileSync('desktop/backend/server.js', 'utf8');
   const start = server.indexOf(`case 'SYNC_THREADS_RESULT'`);
   const end = server.indexOf(`case 'THREAD_MESSAGES_SYNCED'`, start);
   const handler = server.slice(start, end);
@@ -42,7 +42,7 @@ test('realtime hints update threads without completing or masking the legacy syn
 });
 
 test('realtime scan stays anchored at the sidebar top; full scan still steps and stalls at the tail', () => {
-  const background = fs.readFileSync('src/extension/background.js', 'utf8');
+  const background = fs.readFileSync('desktop/extension/background.js', 'utf8');
   // merge v1.0.22-26: upstream thay vòng cuộn từng tick của realtime bằng
   // "giữ nguyên đầu danh sách" — tin mới luôn chèn ở đầu nên không cần cuộn.
   assert.match(background, /if \(isRealtimeInboxScan && !target\.requestSection\) \{[\s\S]{0,300}?break;/);
@@ -53,8 +53,8 @@ test('realtime scan stays anchored at the sidebar top; full scan still steps and
 });
 
 test('request polling scans both request buttons in its own lightweight mode', () => {
-  const background = fs.readFileSync('src/extension/background.js', 'utf8');
-  const scheduler = fs.readFileSync('src/server/services/InboxSyncScheduler.js', 'utf8');
+  const background = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  const scheduler = fs.readFileSync('desktop/backend/services/InboxSyncScheduler.js', 'utf8');
   assert.match(scheduler, /scanMode = fullDiscoveryDue \? 'full' : \(requestsDue \? 'realtime_requests' : 'realtime'\)/);
   assert.match(background, /const isRealtimeRequestScan = scan_mode === 'realtime_requests'/);
   assert.match(background, /\[role="tab"\], \[role="button"\], button, \[tabindex\]/);
@@ -74,7 +74,7 @@ test('request polling scans both request buttons in its own lightweight mode', (
 });
 
 test('sidebar scroll resolves the semantic left scroller', () => {
-  const background = fs.readFileSync('src/extension/background.js', 'utf8');
+  const background = fs.readFileSync('desktop/extension/background.js', 'utf8');
   assert.doesNotMatch(background, /const navContainer = null/);
   assert.match(background, /\[aria-label\*="Hội thoại" i\]/);
   assert.match(background, /scroller\.dataset\.crmDiscoveryScroller = 'true'/);

@@ -4,15 +4,15 @@ const fs = require('fs');
 const vm = require('vm');
 
 // Test both extension textFilter and server textFilter
-const serverFilter = require('../../src/server/utils/textFilter');
+const serverFilter = require('../../desktop/backend/utils/textFilter');
 
 const extContext = { console };
 vm.createContext(extContext);
-vm.runInContext(fs.readFileSync('src/extension/textFilter.js', 'utf8'), extContext);
+vm.runInContext(fs.readFileSync('desktop/extension/textFilter.js', 'utf8'), extContext);
 const extFilter = extContext.FbCrmTextFilter;
 
 test('T004: kiểm tra blacklist thread_id chặn UNKNOWN_THREAD và sentinel rác', () => {
-  const { isBlacklistedThreadId } = require('../../src/server/utils/threadGuard');
+  const { isBlacklistedThreadId } = require('../../desktop/backend/utils/threadGuard');
   assert.equal(isBlacklistedThreadId('UNKNOWN_THREAD'), true);
   assert.equal(isBlacklistedThreadId('unknown_dom'), true);
   assert.equal(isBlacklistedThreadId(''), true);

@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { InitialMessageSweepService } = require('../../src/server/services/InitialMessageSweepService');
+const { InitialMessageSweepService } = require('../../desktop/backend/services/InitialMessageSweepService');
 
 test('initial sweep queues each unsynced page thread once and remembers completion', async () => {
   const service = new InitialMessageSweepService({ tickMs: 1, jitterMs: 0, userQuietMs: 1, startDelayMs: 0 });

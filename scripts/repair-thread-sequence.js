@@ -21,7 +21,7 @@ if (!fs.existsSync(DB_PATH)) {
 const db = new Database(DB_PATH);
 db.pragma('journal_mode = WAL');
 
-const ConversationRepository = require('../src/server/repositories/ConversationRepository');
+const ConversationRepository = require('../desktop/backend/repositories/ConversationRepository');
 
 const args = process.argv.slice(2);
 const threadIdOpt = args.find(a => a.startsWith('--thread='));

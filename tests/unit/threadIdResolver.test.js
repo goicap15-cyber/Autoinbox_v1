@@ -3,8 +3,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Database = require('better-sqlite3');
-const { resolveInternalThreadId } = require('../../src/server/utils/threadIdResolver');
-const ConversationRepository = require('../../src/server/repositories/ConversationRepository');
+const { resolveInternalThreadId } = require('../../desktop/backend/utils/threadIdResolver');
+const ConversationRepository = require('../../desktop/backend/repositories/ConversationRepository');
 
 function setupTestDb() {
   const db = new Database(':memory:');

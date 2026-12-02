@@ -7,7 +7,7 @@ const fs = require('fs');
 // khi tin thực tế đã lên Messenger). Chỉ delete khi tin chắc chắn đã lưu ở
 // chỗ khác (echo/history bắt được mid thật riêng).
 test('30s ACK sweeper keeps pending rows and never marks them failed', () => {
-  const server = fs.readFileSync('src/server/server.js', 'utf8');
+  const server = fs.readFileSync('desktop/backend/server.js', 'utf8');
   const start = server.indexOf('Never leave the CRM bubble pending forever');
   assert.ok(start >= 0, 'sweeper entry marker missing');
   const end = server.indexOf('}, 30000);', start);
@@ -25,7 +25,7 @@ test('30s ACK sweeper keeps pending rows and never marks them failed', () => {
 });
 
 test('sweeper treats a real mid on the pending row as proof of delivery', () => {
-  const server = fs.readFileSync('src/server/server.js', 'utf8');
+  const server = fs.readFileSync('desktop/backend/server.js', 'utf8');
   const start = server.indexOf('Never leave the CRM bubble pending forever');
   const end = server.indexOf('}, 30000);', start);
   const sweeper = server.slice(start, end);
@@ -33,7 +33,7 @@ test('sweeper treats a real mid on the pending row as proof of delivery', () => 
 });
 
 test('tail reconcile no longer swallows outgoing text carrying a durable mid', () => {
-  const content = fs.readFileSync('src/extension/content.js', 'utf8');
+  const content = fs.readFileSync('desktop/extension/content.js', 'utf8');
   const start = content.indexOf('function reconcileLatestIncomingMessages');
   assert.ok(start >= 0, 'tail reconcile missing');
   const end = content.indexOf('\n  }\n', start);
@@ -44,7 +44,7 @@ test('tail reconcile no longer swallows outgoing text carrying a durable mid', (
 });
 
 test('background relays silent send gates into composer-debug via CONTENT_DEBUG', () => {
-  const background = fs.readFileSync('src/extension/background.js', 'utf8');
+  const background = fs.readFileSync('desktop/extension/background.js', 'utf8');
   assert.match(background, /stage: 'SEND_TRACE'/);
   assert.match(background, /stage: 'BG_SKIP_ROLE'/);
 });

@@ -7,15 +7,15 @@ const projectRoot = path.join(__dirname, '../..');
 
 test('managed Chrome profiles automatically block native Facebook notifications', () => {
   const manifest = JSON.parse(fs.readFileSync(
-    path.join(projectRoot, 'src/extension/manifest.json'),
+    path.join(projectRoot, 'desktop/extension/manifest.json'),
     'utf8'
   ));
   const background = fs.readFileSync(
-    path.join(projectRoot, 'src/extension/background.js'),
+    path.join(projectRoot, 'desktop/extension/background.js'),
     'utf8'
   );
   const processManager = fs.readFileSync(
-    path.join(projectRoot, 'src/server/services/ProcessManager.js'),
+    path.join(projectRoot, 'desktop/backend/services/ProcessManager.js'),
     'utf8'
   );
 

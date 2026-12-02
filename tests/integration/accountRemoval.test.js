@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { getTestDatabase } = require('../helpers/testDatabase');
-const AccountService = require('../../src/server/services/AccountService');
+const AccountService = require('../../desktop/backend/services/AccountService');
 
 test('removing an account clears CRM-owned data and preserves campaign history', () => {
   const db = getTestDatabase();

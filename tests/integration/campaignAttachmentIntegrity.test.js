@@ -6,8 +6,8 @@ const path = require('path');
 const crypto = require('crypto');
 const { getTestDatabase } = require('../helpers/testDatabase');
 const { seedPageThread } = require('./campaignTestUtils');
-const MessageQueueRepository = require('../../src/server/repositories/MessageQueueRepository');
-const queueWorker = require('../../src/server/services/QueueWorker');
+const MessageQueueRepository = require('../../desktop/backend/repositories/MessageQueueRepository');
+const queueWorker = require('../../desktop/backend/services/QueueWorker');
 
 function jpegBytes() {
   return Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0xff, 0xd9]);

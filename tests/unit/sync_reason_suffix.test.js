@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { stripSyncReasonSuffix } = require('../../src/extension/messengerTabRoles');
+const { stripSyncReasonSuffix } = require('../../desktop/extension/messengerTabRoles');
 
 test('strips _extension_replay suffix (the mass-failure case)', () => {
   assert.equal(stripSyncReasonSuffix('initial_sweep_extension_replay'), 'initial_sweep');

@@ -11,7 +11,7 @@ import {
   removeTag,
   toggleTag,
   areTagsEqual
-} from '../../src/client/utils/tags.js';
+} from '../../desktop/frontend/utils/tags.js';
 
 describe('Lead Tags Logic & State Transitions (Spec 028)', () => {
   describe('Direct Toggle & Optimistic Rollback', () => {

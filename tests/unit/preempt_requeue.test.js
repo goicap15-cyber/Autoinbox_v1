@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const schedulerModule = require('../../src/server/services/InboxSyncScheduler');
+const schedulerModule = require('../../desktop/backend/services/InboxSyncScheduler');
 const { InboxSyncScheduler } = schedulerModule;
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Database = require('better-sqlite3');
-const InboundMediaHydrationService = require('../../src/server/services/InboundMediaHydrationService');
+const InboundMediaHydrationService = require('../../desktop/backend/services/InboundMediaHydrationService');
 
 function createDatabase() {
   const database = new Database(':memory:');

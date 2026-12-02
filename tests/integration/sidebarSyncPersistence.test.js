@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { getTestDatabase } = require('../helpers/testDatabase');
-const ConversationRepository = require('../../src/server/repositories/ConversationRepository');
+const ConversationRepository = require('../../desktop/backend/repositories/ConversationRepository');
 
 test('partial sidebar snapshot preserves other conversations', () => {
   const db = getTestDatabase();

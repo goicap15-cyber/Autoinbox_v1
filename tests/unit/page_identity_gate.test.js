@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const gate = require('../../src/extension/pageIdentityGate');
+const gate = require('../../desktop/extension/pageIdentityGate');
 
 // Vietnamese action labels via unicode escapes so this source stays ASCII.
 const MOVE_TO_SPAM = 'Chuy\u1ec3n \u0111\u1ebfn th\u01b0 m\u1ee5c Spam';

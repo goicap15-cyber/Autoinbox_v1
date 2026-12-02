@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const ConversationRepository = require('../../src/server/repositories/ConversationRepository');
+const ConversationRepository = require('../../desktop/backend/repositories/ConversationRepository');
 
 test('T005: ghép batch lịch sử cũ có anchor tin nhắn trùng khớp', () => {
   const existingRows = [

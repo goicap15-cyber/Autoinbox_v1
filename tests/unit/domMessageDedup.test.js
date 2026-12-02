@@ -5,7 +5,7 @@ const vm = require('vm');
 
 const context = { console };
 vm.createContext(context);
-vm.runInContext(fs.readFileSync('src/extension/domMessageDedup.js', 'utf8'), context);
+vm.runInContext(fs.readFileSync('desktop/extension/domMessageDedup.js', 'utf8'), context);
 const { makeDomMessageId, shouldSkipObservation, createBubbleFamilyTracker } = context.FbCrmDomMessageDedup;
 
 test('same message re-scanned with a flipped is_outgoing produces the SAME id (SC-001)', () => {
@@ -58,7 +58,7 @@ test('separate physical bubbles with identical content keep separate ids', () =>
 });
 
 test('content observer has no delayed startup or thread-change baseline window', () => {
-  const source = fs.readFileSync('src/extension/content.js', 'utf8');
+  const source = fs.readFileSync('desktop/extension/content.js', 'utf8');
   assert.doesNotMatch(source, /Second seed after 3s/);
   assert.doesNotMatch(source, /seedBaseline\(thread_id\);\s*setTimeout/);
   assert.match(source, /chatObserver\.observe\(document\.body[\s\S]*observerPaused = false;/);
@@ -68,20 +68,20 @@ test('content observer has no delayed startup or thread-change baseline window',
 // cung noi dung + echo suppression 90s nut tin khach mang label ro rang. =====
 
 test('reread timer re-parses the exact bubble anchor, not the mutation root', () => {
-  const source = fs.readFileSync('src/extension/content.js', 'utf8');
+  const source = fs.readFileSync('desktop/extension/content.js', 'utf8');
   assert.match(source, /const rereadScope = parsed\.dom_anchor \|\| node;/);
   assert.match(source, /rereadAll\.find\(\(item\) => rereadContentMatch\(item\)\s*&& \(Number\(item\.bubble_idx\) \|\| 0\) === \(Number\(parsed\.bubble_idx\) \|\| 0\)\)/);
   assert.doesNotMatch(source, /const reread = parseMessagesFromDOMNode\(node, true\)/);
 });
 
 test('echo suppression exempts rows whose label proves an incoming customer sender', () => {
-  const source = fs.readFileSync('src/extension/content.js', 'utf8');
+  const source = fs.readFileSync('desktop/extension/content.js', 'utf8');
   assert.match(source, /const labelProvesIncoming = \/Tin nhắn do \.\+ gửi lúc\/i\.test/);
   assert.match(source, /!parsed\.native_id && !parsed\.is_outgoing && !labelProvesIncoming/);
 });
 
 test('loss-path diagnostics are instrumented for composer-debug', () => {
-  const source = fs.readFileSync('src/extension/content.js', 'utf8');
+  const source = fs.readFileSync('desktop/extension/content.js', 'utf8');
   assert.match(source, /stage: 'TRACKER_DUPLICATE'/);
   assert.match(source, /stage: 'ECHO_SUPPRESSED'/);
   assert.match(source, /stage: deferredVerdict \? 'REREAD_NATIVE_ID' : 'REREAD_SYNTHETIC'/);
@@ -187,8 +187,8 @@ test('tracker: markSeen idempotent và resolveBatch chỉ đọc khi chưa markS
 });
 
 test('tracker: content.js mirror đồng bộ với bản testable', () => {
-  const dedupSrc = fs.readFileSync('src/extension/domMessageDedup.js', 'utf8');
-  const contentSrc = fs.readFileSync('src/extension/content.js', 'utf8');
+  const dedupSrc = fs.readFileSync('desktop/extension/domMessageDedup.js', 'utf8');
+  const contentSrc = fs.readFileSync('desktop/extension/content.js', 'utf8');
   const grab = (src, name) => {
     const start = src.indexOf(`function ${name}()`);
     assert.ok(start >= 0, `${name} phải tồn tại`);

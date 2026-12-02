@@ -1,5 +1,5 @@
 const Database = require('better-sqlite3');
-const ConversationRepository = require('../src/server/repositories/ConversationRepository');
+const ConversationRepository = require('../desktop/backend/repositories/ConversationRepository');
 
 function runBenchmark() {
   console.log('[Benchmark] 🚀 Khởi tạo benchmark renumber sequence trên 10.000 records...');

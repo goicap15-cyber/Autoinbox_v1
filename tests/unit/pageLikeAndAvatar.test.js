@@ -18,7 +18,7 @@ test('like button aria-label matching identifies thumbs-up correctly', () => {
 });
 
 test('cleanMessageText normalizes like phrases to 👍', () => {
-  const { cleanMessageText } = require('../../src/server/utils/textFilter');
+  const { cleanMessageText } = require('../../desktop/backend/utils/textFilter');
 
   assert.equal(cleanMessageText('Thích'), '👍');
   assert.equal(cleanMessageText('like'), '👍');
@@ -289,7 +289,7 @@ test('deterministic contextual like IDs remain stable across viewport shifts', (
 });
 
 test('reconcileBatchWithAnchors preserves exact interleaved order of text and like messages', () => {
-  const ConversationRepository = require('../../src/server/repositories/ConversationRepository');
+  const ConversationRepository = require('../../desktop/backend/repositories/ConversationRepository');
 
   const existingRows = [
     { fb_message_id: 'msg_co_thay_tin_ko', content: 'có thấy tin ko', sequence_order: 1 },

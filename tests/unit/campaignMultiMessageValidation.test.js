@@ -3,10 +3,10 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const CampaignService = require('../../src/server/services/CampaignService');
-const CampaignRepository = require('../../src/server/repositories/CampaignRepository');
-const { CampaignRunner } = require('../../src/server/services/CampaignRunner');
-const CampaignAttachmentService = require('../../src/server/services/CampaignAttachmentService');
+const CampaignService = require('../../desktop/backend/services/CampaignService');
+const CampaignRepository = require('../../desktop/backend/repositories/CampaignRepository');
+const { CampaignRunner } = require('../../desktop/backend/services/CampaignRunner');
+const CampaignAttachmentService = require('../../desktop/backend/services/CampaignAttachmentService');
 const { seedPageThread, withCampaignDatabase } = require('../integration/campaignTestUtils');
 
 const { CAMPAIGN_ERROR_CODES } = CampaignService;

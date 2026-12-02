@@ -2,10 +2,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const FbPageVideoUploader = require('../../src/extension/pageVideoUploader');
+const FbPageVideoUploader = require('../../desktop/extension/pageVideoUploader');
 
 test('stageBusinessSuiteAttachment uses preferDirectInput: false to trigger trusted file chooser via paperclip', () => {
-  const source = fs.readFileSync(path.resolve(__dirname, '../../src/extension/background.js'), 'utf8');
+  const source = fs.readFileSync(path.resolve(__dirname, '../../desktop/extension/background.js'), 'utf8');
   const bsuiteStageStart = source.indexOf('async function stageBusinessSuiteAttachment(');
   assert.ok(bsuiteStageStart > 0, 'stageBusinessSuiteAttachment function should exist');
   const bsuiteStageEnd = source.indexOf('async function stagePersonalMessengerAttachment(', bsuiteStageStart);
@@ -19,7 +19,7 @@ test('stageBusinessSuiteAttachment uses preferDirectInput: false to trigger trus
 });
 
 test('stagePersonalMessengerAttachment uses preferDirectInput: true for ALL kinds (video freeze fix 2026-09-24)', () => {
-  const source = fs.readFileSync(path.resolve(__dirname, '../../src/extension/background.js'), 'utf8');
+  const source = fs.readFileSync(path.resolve(__dirname, '../../desktop/extension/background.js'), 'utf8');
   const personalStageStart = source.indexOf('async function stagePersonalMessengerAttachment(');
   assert.ok(personalStageStart > 0, 'stagePersonalMessengerAttachment function should exist');
   const personalStageEnd = source.indexOf('async function typeAndSubmitComposer(', personalStageStart);
@@ -41,7 +41,7 @@ test('stagePersonalMessengerAttachment uses preferDirectInput: true for ALL kind
 });
 
 test('findAttachButtonCenter scores combined photo/video labels positively for video preferredKind', () => {
-  const source = fs.readFileSync(path.resolve(__dirname, '../../src/extension/background.js'), 'utf8');
+  const source = fs.readFileSync(path.resolve(__dirname, '../../desktop/extension/background.js'), 'utf8');
   const findStart = source.indexOf('async function findAttachButtonCenter(');
   const findEnd = source.indexOf('async function pollForAttachmentEvidence(', findStart);
   const findBody = source.slice(findStart, findEnd);
@@ -52,7 +52,7 @@ test('findAttachButtonCenter scores combined photo/video labels positively for v
 });
 
 test('acceptsKind in stageAttachmentViaFileChooser allows wildcard and video mime formats', () => {
-  const source = fs.readFileSync(path.resolve(__dirname, '../../src/extension/background.js'), 'utf8');
+  const source = fs.readFileSync(path.resolve(__dirname, '../../desktop/extension/background.js'), 'utf8');
   const chooserStart = source.indexOf('async function stageAttachmentViaFileChooser(');
   const chooserEnd = source.indexOf('function assertValidImageAttachment(', chooserStart);
   const chooserBody = source.slice(chooserStart, chooserEnd);

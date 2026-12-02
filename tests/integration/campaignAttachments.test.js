@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const CampaignService = require('../../src/server/services/CampaignService');
-const CampaignAttachmentService = require('../../src/server/services/CampaignAttachmentService');
+const CampaignService = require('../../desktop/backend/services/CampaignService');
+const CampaignAttachmentService = require('../../desktop/backend/services/CampaignAttachmentService');
 const { seedPageThread, withCampaignDatabase } = require('./campaignTestUtils');
 
 test('valid image is stored once and invalid media fails before preview', () => withCampaignDatabase((db) => {

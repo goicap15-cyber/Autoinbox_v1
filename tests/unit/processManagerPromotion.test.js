@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const processManagerModule = require('../../src/server/services/ProcessManager');
+const processManagerModule = require('../../desktop/backend/services/ProcessManager');
 const { ProcessManager } = processManagerModule;
 
 test('promoting a pending profile stops the old account process and removes pending alias', () => {

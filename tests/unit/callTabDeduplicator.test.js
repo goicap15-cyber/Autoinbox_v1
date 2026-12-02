@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { planGroupCallTabs } = require('../../src/extension/callTabDeduplicator');
+const { planGroupCallTabs } = require('../../desktop/extension/callTabDeduplicator');
 
 test('deduplicates an old Messenger window navigated to groupcall and a new popup', () => {
   const result = planGroupCallTabs([

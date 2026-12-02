@@ -11,8 +11,8 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version)
   },
-  root: path.join(__dirname, 'src/client'),
-  publicDir: path.join(__dirname, 'public'),
+  root: path.join(__dirname, 'desktop/frontend'),
+  publicDir: path.join(__dirname, 'desktop/frontend/public'),
   build: {
     outDir: path.join(__dirname, 'dist/client'),
     emptyOutDir: true

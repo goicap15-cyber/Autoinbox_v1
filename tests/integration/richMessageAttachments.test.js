@@ -5,11 +5,11 @@ const os = require('os');
 const path = require('path');
 const { getTestDatabase } = require('../helpers/testDatabase');
 const { seedPageThread } = require('./campaignTestUtils');
-const OutboundAttachmentService = require('../../src/server/services/OutboundAttachmentService');
-const RichMessageService = require('../../src/server/services/RichMessageService');
-const OutboundConfirmationService = require('../../src/server/services/OutboundConfirmationService');
-const OutboundAttemptRepository = require('../../src/server/repositories/OutboundAttemptRepository');
-const queueWorker = require('../../src/server/services/QueueWorker');
+const OutboundAttachmentService = require('../../desktop/backend/services/OutboundAttachmentService');
+const RichMessageService = require('../../desktop/backend/services/RichMessageService');
+const OutboundConfirmationService = require('../../desktop/backend/services/OutboundConfirmationService');
+const OutboundAttemptRepository = require('../../desktop/backend/repositories/OutboundAttemptRepository');
+const queueWorker = require('../../desktop/backend/services/QueueWorker');
 
 const PAGE_CONFIG = {
   enabled: true,

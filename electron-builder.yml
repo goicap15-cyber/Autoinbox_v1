@@ -5,7 +5,7 @@ copyright: Copyright © 2024 EasyChat
 # ─── Directories ───────────────────────────────────────────────────────
 directories:
   buildResources: build
-  output: release
+  output: release/desktop
 
 asar: true
 asarUnpack:
@@ -17,11 +17,11 @@ files:
   - dist/server/**/*
   - dist/client/**/*
   - dist/extension/**/*
-  - mobile/web/dist/**/*
+  - release/mobile/web-build/**/*
   - chrome-bundling/resolveChromePath.js
   - .env
-  - src/electron.js
-  - src/preload.js
+  - desktop/electron/electron.js
+  - desktop/electron/preload.js
   - data/.gitkeep
   - node_modules/**/*
   - package.json

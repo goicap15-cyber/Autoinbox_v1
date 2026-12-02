@@ -9,8 +9,8 @@
 
 const path = require('path');
 const fs = require('fs');
-const db = require('../src/server/database/db');
-const { isSystemOrMetadataText, cleanMessageText } = require('../src/server/utils/textFilter');
+const db = require('../desktop/backend/database/db');
+const { isSystemOrMetadataText, cleanMessageText } = require('../desktop/backend/utils/textFilter');
 
 const args = process.argv.slice(2);
 const isApply = args.includes('--apply');

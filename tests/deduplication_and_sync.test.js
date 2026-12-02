@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Database = require('better-sqlite3');
-const ConversationRepository = require('../src/server/repositories/ConversationRepository');
+const ConversationRepository = require('../desktop/backend/repositories/ConversationRepository');
 
 function createTestDb() {
   const db = new Database(':memory:');
@@ -209,7 +209,7 @@ test('5. Pending message gets official Facebook ID without inserting a new row',
   assert.equal(rows[0].delivery_status, 'pending');
 
   // Official Facebook confirmation matches pending message
-  const OutboundDomCorrelationService = require('../src/server/services/OutboundDomCorrelationService');
+  const OutboundDomCorrelationService = require('../desktop/backend/services/OutboundDomCorrelationService');
   const matched = OutboundDomCorrelationService.findTemporaryIdUpgrade(db, threadId, {
     fb_message_id: 'mid.official_5555',
     content: 'Nội dung tin nhắn pending',

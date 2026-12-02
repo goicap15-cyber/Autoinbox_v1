@@ -1,6 +1,6 @@
 const Database = require('better-sqlite3');
 const path = require('path');
-const { isSystemOrMetadataText } = require('../src/server/utils/textFilter');
+const { isSystemOrMetadataText } = require('../desktop/backend/utils/textFilter');
 
 const dbPath = path.join(__dirname, '../data/database.db');
 const db = new Database(dbPath);

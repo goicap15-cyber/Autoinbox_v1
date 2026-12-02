@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const CampaignService = require('../../src/server/services/CampaignService');
-const CampaignRepository = require('../../src/server/repositories/CampaignRepository');
-const CampaignRecoveryService = require('../../src/server/services/CampaignRecoveryService');
+const CampaignService = require('../../desktop/backend/services/CampaignService');
+const CampaignRepository = require('../../desktop/backend/repositories/CampaignRepository');
+const CampaignRecoveryService = require('../../desktop/backend/services/CampaignRecoveryService');
 const { seedPageThread, withCampaignDatabase } = require('./campaignTestUtils');
 
 test('recovery marks orphaned in-flight work unknown without redispatching', () => withCampaignDatabase((db) => {

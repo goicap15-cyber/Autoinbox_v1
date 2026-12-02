@@ -13,7 +13,7 @@ import {
   removeTag,
   toggleTag,
   areTagsEqual
-} from '../../src/client/utils/tags.js';
+} from '../../desktop/frontend/utils/tags.js';
 
 describe('tags.js utilities', () => {
   describe('STARTER_TAGS constants', () => {

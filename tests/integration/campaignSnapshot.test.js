@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const CampaignService = require('../../src/server/services/CampaignService');
-const CampaignRepository = require('../../src/server/repositories/CampaignRepository');
+const CampaignService = require('../../desktop/backend/services/CampaignService');
+const CampaignRepository = require('../../desktop/backend/repositories/CampaignRepository');
 const { seedPageThread, seedPersonalThread, withCampaignDatabase } = require('./campaignTestUtils');
 
 test('campaign creation stores an immutable server-resolved recipient snapshot', () => withCampaignDatabase((db) => {

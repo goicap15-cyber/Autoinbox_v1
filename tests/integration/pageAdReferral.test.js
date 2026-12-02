@@ -4,7 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { getTestDatabase } = require('../helpers/testDatabase');
-const { buildAdPostLink, applyAdReferral } = require('../../src/server/services/PageApiService');
+const { buildAdPostLink, applyAdReferral } = require('../../desktop/backend/services/PageApiService');
 
 function withDatabase(run) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'autochatbot-test-'));

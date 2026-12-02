@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parsePageIdFromInput } = require('../../src/server/utils/pageIdParser');
+const { parsePageIdFromInput } = require('../../desktop/backend/utils/pageIdParser');
 
 test('accepts a raw numeric page id', () => {
   assert.equal(parsePageIdFromInput('61572034604426'), '61572034604426');

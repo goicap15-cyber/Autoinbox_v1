@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const HistorySyncManager = require('../../src/server/services/HistorySyncManager');
-const ConversationRepository = require('../../src/server/repositories/ConversationRepository');
+const HistorySyncManager = require('../../desktop/backend/services/HistorySyncManager');
+const ConversationRepository = require('../../desktop/backend/repositories/ConversationRepository');
 const { getTestDatabase } = require('../helpers/testDatabase');
 
 test('Incremental Sync - cursor transitions retain checkpoint on failure', () => {

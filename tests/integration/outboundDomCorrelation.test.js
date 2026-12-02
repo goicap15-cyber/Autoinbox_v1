@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { getTestDatabase } = require('../helpers/testDatabase');
-const OutboundDomCorrelationService = require('../../src/server/services/OutboundDomCorrelationService');
-const MessageQueueRepository = require('../../src/server/repositories/MessageQueueRepository');
+const OutboundDomCorrelationService = require('../../desktop/backend/services/OutboundDomCorrelationService');
+const MessageQueueRepository = require('../../desktop/backend/repositories/MessageQueueRepository');
 
 function withDatabase(run) {
   const db = getTestDatabase(':memory:');

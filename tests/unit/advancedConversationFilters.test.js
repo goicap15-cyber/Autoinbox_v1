@@ -6,7 +6,7 @@ import {
   normalizeFilters,
   toggleQuickFilter,
   getAvailableTagOptions
-} from '../../src/client/utils/conversationFilters.js';
+} from '../../desktop/frontend/utils/conversationFilters.js';
 
 const NOW = Date.parse('2026-08-14T08:00:00.000Z');
 const baseThread = {

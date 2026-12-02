@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const Database = require('better-sqlite3');
 const fs = require('fs');
 const path = require('path');
-const ConversationRepository = require('../../src/server/repositories/ConversationRepository');
+const ConversationRepository = require('../../desktop/backend/repositories/ConversationRepository');
 
 test('T009: luồng xử lý PAGE_THREAD_MESSAGES_SYNCED_V1, ACK và idempotency', () => {
   const tmpDbPath = path.join(__dirname, `tmp_test_batch_${Date.now()}.db`);

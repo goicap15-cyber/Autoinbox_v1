@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validateQueuedEnvelope } = require('../../src/extension/queueEnvelopeValidation');
+const { validateQueuedEnvelope } = require('../../desktop/extension/queueEnvelopeValidation');
 
 const CHECKSUM = 'a'.repeat(64);
 

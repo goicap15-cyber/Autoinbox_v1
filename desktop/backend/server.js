@@ -582,8 +582,12 @@ app.use('/api', createApiPermissionGuard());
 // Static: React Dashboard UI & Media files (Ưu tiên bản hot-update để áp dụng ngay không cần đóng app)
 const clientDistPath = path.join(__dirname, '../../dist/client');
 const getHotUpdateClientPath = () => {
-  const resRoot = process.resourcesPath || path.resolve(__dirname, '../../updates');
-  return path.join(resRoot, 'hot-update', 'dist', 'client');
+  if (process.resourcesPath) {
+    return path.join(process.resourcesPath, 'hot-update', 'dist', 'client');
+  }
+  const mvcsHotClient = path.join(path.resolve(__dirname, '../../release/desktop/hot-updates'), 'hot-update', 'dist', 'client');
+  if (fs.existsSync(mvcsHotClient)) return mvcsHotClient;
+  return path.join(path.resolve(__dirname, '../../updates'), 'hot-update', 'dist', 'client');
 };
 const staticCacheHeaders = (res, filePath) => {
   if (filePath.endsWith('index.html') || filePath.endsWith('.js') || filePath.endsWith('.css')) {

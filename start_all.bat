@@ -19,7 +19,7 @@ timeout /t 2 /nobreak >nul
 
 REM Khoi dong server trong cua so console rieng
 REM (co cua so = xem duoc log, can tat thi Ctrl+C)
-start "EasyChat CRM Server" cmd /k node src/server/index.js
+start "EasyChat CRM Server" cmd /k node desktop/backend/index.js
 
 REM Khoi dong tunnel fbcrm.adsup.vn neu chua mo cua so "EasyChat Tunnel"
 REM (check theo window title - co the co cloudflared cua tunnel khac dang chay)
@@ -36,7 +36,7 @@ REM (check theo port LISTENING - khong dung window title, khong dat ngoac trong 
 netstat -ano | findstr ":3005" | findstr "LISTENING" >nul
 if errorlevel 1 (
   echo Khoi dong site server port 3005...
-  start "EasyChat Site" cmd /k node site_server\server.js
+  start "EasyChat Site" cmd /k node portal\site_server\server.js
 ) else (
   echo Site server da dang chay, bo qua.
 )

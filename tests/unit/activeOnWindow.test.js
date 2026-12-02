@@ -1,7 +1,7 @@
 const test = require('node:test');
 const { describe } = require('node:test');
 const assert = require('node:assert/strict');
-const { resolveActiveOnWindow } = require('../../src/server/utils/activeOnWindow');
+const { resolveActiveOnWindow } = require('../../desktop/backend/utils/activeOnWindow');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

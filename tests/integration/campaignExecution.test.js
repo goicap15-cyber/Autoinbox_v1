@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const CampaignService = require('../../src/server/services/CampaignService');
-const CampaignRepository = require('../../src/server/repositories/CampaignRepository');
-const campaignRunnerModule = require('../../src/server/services/CampaignRunner');
+const CampaignService = require('../../desktop/backend/services/CampaignService');
+const CampaignRepository = require('../../desktop/backend/repositories/CampaignRepository');
+const campaignRunnerModule = require('../../desktop/backend/services/CampaignRunner');
 const { seedPageThread, withCampaignDatabase } = require('./campaignTestUtils');
 
 const { CampaignRunner } = campaignRunnerModule;

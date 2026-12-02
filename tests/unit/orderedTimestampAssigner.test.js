@@ -5,7 +5,7 @@ const vm = require('vm');
 
 const context = { console };
 vm.createContext(context);
-vm.runInContext(fs.readFileSync('src/extension/orderedTimestampAssigner.js', 'utf8'), context);
+vm.runInContext(fs.readFileSync('desktop/extension/orderedTimestampAssigner.js', 'utf8'), context);
 const { assignOrderedTimestamps } = context.FbCrmOrderedTimestampAssigner;
 
 test('live-evidence regression (2026-08-20): a message captured now is NOT stamped with a ~5-hour-stale anchor', () => {

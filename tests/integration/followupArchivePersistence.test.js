@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { getTestDatabase } = require('../helpers/testDatabase');
-const FollowupService = require('../../src/server/services/FollowupService');
+const FollowupService = require('../../desktop/backend/services/FollowupService');
 
 function withService(run) {
   const db = getTestDatabase();

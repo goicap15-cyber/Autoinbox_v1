@@ -7,7 +7,11 @@ const crypto = require('crypto');
 const Module = require('module');
 
 // Cho phép gói hot-update nằm ngoài app.asar nạp trực tiếp node_modules bên trong app.asar
-const asarNodeModules = path.join(__dirname, '../node_modules');
+// Tương thích cả vị trí mới (desktop/electron/electron.js) lẫn gói cũ (src/electron.js)
+const appRoot = fs.existsSync(path.join(__dirname, '../package.json'))
+  ? path.resolve(__dirname, '..')
+  : path.resolve(__dirname, '../..');
+const asarNodeModules = path.join(appRoot, 'node_modules');
 const origNodeModulePaths = Module._nodeModulePaths;
 Module._nodeModulePaths = function (from) {
   const paths = origNodeModulePaths.call(this, from);
@@ -217,8 +221,10 @@ app.whenReady().then(async () => {
   try {
     const hotUpdateDir = process.resourcesPath ? path.join(process.resourcesPath, 'hot-update') : '';
     const hotUpdateServer = hotUpdateDir ? path.join(hotUpdateDir, 'dist', 'server', 'index.js') : '';
-    const distServer = path.join(__dirname, '../dist/server/index.js');
-    const srcServer = path.join(__dirname, 'server/index.js');
+    const distServer = path.join(appRoot, 'dist', 'server', 'index.js');
+    const desktopBackendIndex = path.join(appRoot, 'desktop', 'backend', 'index.js');
+    const legacySrcServer = path.join(appRoot, 'src', 'server', 'index.js');
+    const srcServer = fs.existsSync(desktopBackendIndex) ? desktopBackendIndex : legacySrcServer;
 
     let useHotUpdate = Boolean(hotUpdateServer && fs.existsSync(hotUpdateServer));
     if (useHotUpdate) {
@@ -248,7 +254,7 @@ app.whenReady().then(async () => {
       console.log('[Electron] Loading compiled server from dist/server/index.js');
       backendRuntime = require(distServer);
     } else if (fs.existsSync(srcServer)) {
-      console.log('[Electron] Loading server from src/server/index.js');
+      console.log('[Electron] Loading server from desktop/backend/index.js');
       backendRuntime = require(srcServer);
     }
   } catch (err) {

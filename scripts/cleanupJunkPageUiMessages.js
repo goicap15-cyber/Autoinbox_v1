@@ -15,8 +15,8 @@
 //   node scripts/cleanupJunkPageUiMessages.js --thread 100092115712908 --apply
 
 const path = require('path');
-const db = require('../src/server/database/db');
-const { isSystemOrMetadataText } = require('../src/server/utils/textFilter');
+const db = require('../desktop/backend/database/db');
+const { isSystemOrMetadataText } = require('../desktop/backend/utils/textFilter');
 
 const args = process.argv.slice(2);
 const isApply = args.includes('--apply');
@@ -26,7 +26,7 @@ const threadArgIdx = args.indexOf('--thread');
 const targetThreadId = threadArgIdx !== -1 ? args[threadArgIdx + 1] : null;
 
 // Known Business Suite account/page-switcher panel strings, mirroring the
-// denylist added to src/extension/page_content.js (forwardResolvedMessage).
+// denylist added to desktop/extension/page_content.js (forwardResolvedMessage).
 // Incomplete by design: the switcher panel also renders arbitrary dynamic
 // text (Page names, contact names, BM handles - e.g. "Cà Phê Hà Nội - 299",
 // "Mai Nguyen Ngoc", "Bm14126.adsup13") that no fixed string list can ever
@@ -40,7 +40,7 @@ const JUNK_PATTERNS = [
 
 // `messages.fb_message_id` for a row with no real Facebook ID falls back to
 // ConversationRepository.fingerprint(), which stamps it 'history_<hash>'
-// (src/server/repositories/ConversationRepository.js ~L251). Checked against
+// (desktop/backend/repositories/ConversationRepository.js ~L251). Checked against
 // the live database: every single 'history_%' row that exists today is one
 // of these switcher-panel junk items (11/11, across every thread) - none are
 // genuine messages. This is a heuristic based on current data, not a

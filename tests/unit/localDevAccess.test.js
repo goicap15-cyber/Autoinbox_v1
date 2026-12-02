@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { isEnabled, isLoopbackAddress, isLocalDevRequest } = require('../../src/server/utils/localDevAccess');
+const { isEnabled, isLoopbackAddress, isLocalDevRequest } = require('../../desktop/backend/utils/localDevAccess');
 
 test('local dev flags require an explicit true value', () => {
   assert.equal(isEnabled('true'), true);

@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { parseCookieAccounts } = require('../../src/server/services/VietSeedingImportService');
+const { parseCookieAccounts } = require('../../desktop/backend/services/VietSeedingImportService');
 
 test('parse: chuỗi cookie "n=v; n2=v2" trong item', () => {
   const out = parseCookieAccounts([
@@ -97,7 +97,7 @@ test('parse: mảng lồng 1 tầng data.list', () => {
 });
 
 test('describePayload: chỉ in tên field + type, không in giá trị', () => {
-  const { describePayload } = require('../../src/server/services/VietSeedingImportService');
+  const { describePayload } = require('../../desktop/backend/services/VietSeedingImportService');
   const s = describePayload({ success: true, code: 200, data: [{ username: 'abc', cookie: 'c_user=1; xs=SECRET' }] });
   assert.ok(s.includes('success:boolean'));
   assert.ok(s.includes('cookie:string'));

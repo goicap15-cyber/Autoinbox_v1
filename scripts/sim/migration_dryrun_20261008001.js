@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const db = require('../../src/server/database/db');
+const db = require('../../desktop/backend/database/db');
 
 const cols = db.pragma('table_info(threads)').map((c) => c.name);
 for (const col of ['ad_post_link', 'ad_title', 'ad_photo_url']) {

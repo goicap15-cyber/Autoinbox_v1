@@ -5,7 +5,7 @@ const vm = require('vm');
 
 const context = { console };
 vm.createContext(context);
-vm.runInContext(fs.readFileSync('src/extension/textFilter.js', 'utf8'), context);
+vm.runInContext(fs.readFileSync('desktop/extension/textFilter.js', 'utf8'), context);
 const clean = context.FbCrmTextFilter.cleanMessageText;
 
 test('strips an unread divider concatenated with the first real message', () => {
@@ -116,7 +116,7 @@ test('rejects standalone middle dots, bullets, and separator noise leaking in fr
 
 // ── 2026-09-28: junk UI của AI-agent (Business Suite lead bot) ─────────────
 test('AI-agent junk: chip đánh giá + notice tiếp quản + zero-width bị lọc', () => {
-  require('../../src/extension/textFilter.js'); // IIFE gán vào globalThis
+  require('../../desktop/extension/textFilter.js'); // IIFE gán vào globalThis
   const f = globalThis.FbCrmTextFilter;
   const junk = ['Phản hồi tốt', 'Cải thiện phản hồi', 'Bạn đã tiếp quản đoạn chat này từ tác nhân AI.', 'Tác nhân AI sẽ phản hồi', '\u200B', ' \u200B '];
   for (const j of junk) {

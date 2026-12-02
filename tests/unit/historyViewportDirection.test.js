@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { isOlderHistoryBatch } = require('../../src/server/services/HistoryViewportDirection');
+const { isOlderHistoryBatch } = require('../../desktop/backend/services/HistoryViewportDirection');
 const fs = require('fs');
 
 test('CRM viewport scroll up stores the mounted page before existing messages', () => {
@@ -17,6 +17,6 @@ test('legacy older history modes remain unchanged', () => {
 });
 
 test('server preserves real CRM wheel delta for an older-page request', () => {
-  const source = fs.readFileSync('src/server/server.js', 'utf8');
+  const source = fs.readFileSync('desktop/backend/server.js', 'utf8');
   assert.match(source, /scroll_delta:\s*\['viewport', 'older'\]\.includes\(direction\)/);
 });

@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 test('background.js findAttachButtonCenter implements composer proximity and exact label boosting', () => {
-  const source = fs.readFileSync(path.resolve(__dirname, '../../src/extension/background.js'), 'utf8');
+  const source = fs.readFileSync(path.resolve(__dirname, '../../desktop/extension/background.js'), 'utf8');
   const funcStart = source.indexOf('async function findAttachButtonCenter(');
   assert.ok(funcStart > 0, 'findAttachButtonCenter must be defined');
   const funcEnd = source.indexOf('async function pollForAttachmentEvidence(', funcStart);
@@ -87,7 +87,7 @@ test('Scoring logic prioritizes paperclip button near composer over unrelated si
 });
 
 test('stageBusinessSuiteAttachment uses preferDirectInput: false', () => {
-  const source = fs.readFileSync(path.resolve(__dirname, '../../src/extension/background.js'), 'utf8');
+  const source = fs.readFileSync(path.resolve(__dirname, '../../desktop/extension/background.js'), 'utf8');
   const start = source.indexOf('async function stageBusinessSuiteAttachment(');
   const end = source.indexOf('async function stagePersonalMessengerAttachment(', start);
   const body = source.slice(start, end);
@@ -96,7 +96,7 @@ test('stageBusinessSuiteAttachment uses preferDirectInput: false', () => {
 });
 
 test('stageAttachmentViaFileChooser uses 8000ms timeout for file chooser', () => {
-  const source = fs.readFileSync(path.resolve(__dirname, '../../src/extension/background.js'), 'utf8');
+  const source = fs.readFileSync(path.resolve(__dirname, '../../desktop/extension/background.js'), 'utf8');
   const start = source.indexOf('async function stageAttachmentViaFileChooser(');
   const end = source.indexOf('function assertValidImageAttachment(', start);
   const body = source.slice(start, end);

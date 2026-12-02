@@ -8,7 +8,7 @@ const fs = require('fs');
 // enqueue, pageGraphSend INSERT lại cùng id -> nổ UNIQUE.
 
 test('pageGraphSend reuses the campaign pending row instead of inserting a duplicate', () => {
-  const server = fs.readFileSync('src/server/server.js', 'utf8');
+  const server = fs.readFileSync('desktop/backend/server.js', 'utf8');
   const start = server.indexOf('pageGraphSend: async (message) => {');
   assert.ok(start >= 0, 'pageGraphSend missing');
   const end = server.indexOf('onQueueFail:', start);
@@ -24,7 +24,7 @@ test('pageGraphSend reuses the campaign pending row instead of inserting a dupli
 });
 
 test('getDecryptedToken returns null on undecryptable token instead of throwing', () => {
-  const service = fs.readFileSync('src/server/services/InboxSourceService.js', 'utf8');
+  const service = fs.readFileSync('desktop/backend/services/InboxSourceService.js', 'utf8');
   const start = service.indexOf('static getDecryptedToken');
   assert.ok(start >= 0, 'getDecryptedToken missing');
   const end = service.indexOf('\n  }', start);

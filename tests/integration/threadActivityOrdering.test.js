@@ -4,7 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { getTestDatabase } = require('../helpers/testDatabase');
-const { AssignmentManager } = require('../../src/server/services/AssignmentManager');
+const { AssignmentManager } = require('../../desktop/backend/services/AssignmentManager');
 
 test('sidebar orders mixed SQLite and ISO activity timestamps by real time', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-thread-order-'));
@@ -46,7 +46,7 @@ test('threads without any message row sink below threads with real messages', ()
 });
 
 test('server and client agree on pinned, stored, manual unread and empty preview ordering', async () => {
-  const { sortThreadsByActivity } = await import('../../src/client/utils/threadActivity.js');
+  const { sortThreadsByActivity } = await import('../../desktop/frontend/utils/threadActivity.js');
   const db = getTestDatabase(':memory:');
   try {
     const now = Date.now();

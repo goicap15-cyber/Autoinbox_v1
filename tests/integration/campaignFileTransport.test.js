@@ -3,13 +3,13 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const CampaignAttachmentService = require('../../src/server/services/CampaignAttachmentService');
-const CampaignService = require('../../src/server/services/CampaignService');
-const CampaignRouteService = require('../../src/server/services/CampaignRouteService');
-const CampaignRepository = require('../../src/server/repositories/CampaignRepository');
-const MessageQueueRepository = require('../../src/server/repositories/MessageQueueRepository');
-const OutboundDomCorrelationService = require('../../src/server/services/OutboundDomCorrelationService');
-const queueWorker = require('../../src/server/services/QueueWorker');
+const CampaignAttachmentService = require('../../desktop/backend/services/CampaignAttachmentService');
+const CampaignService = require('../../desktop/backend/services/CampaignService');
+const CampaignRouteService = require('../../desktop/backend/services/CampaignRouteService');
+const CampaignRepository = require('../../desktop/backend/repositories/CampaignRepository');
+const MessageQueueRepository = require('../../desktop/backend/repositories/MessageQueueRepository');
+const OutboundDomCorrelationService = require('../../desktop/backend/services/OutboundDomCorrelationService');
+const queueWorker = require('../../desktop/backend/services/QueueWorker');
 const { seedPageThread, seedPersonalThread, withCampaignDatabase } = require('./campaignTestUtils');
 
 function withStorage(run) {

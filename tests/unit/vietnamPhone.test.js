@@ -8,7 +8,7 @@ const {
   normalizeVietnamMobile,
   findInternationalNumbers,
   findPhoneNumbers
-} = require('../../src/server/utils/vietnamPhone');
+} = require('../../desktop/backend/utils/vietnamPhone');
 
 describe('vietnamPhone.js', () => {
   describe('RULE_VERSION', () => {

@@ -11,7 +11,7 @@ const JavaScriptObfuscator = require('javascript-obfuscator');
 const fs = require('fs');
 const path = require('path');
 
-const SRC_DIR = path.join(__dirname, '../src/extension');
+const SRC_DIR = path.join(__dirname, '../desktop/extension');
 const OUT_DIR = path.join(__dirname, '../dist/extension');
 
 // Cấu hình obfuscation: mạnh nhưng vẫn chạy được trong Chrome Extension

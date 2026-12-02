@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
  * build-bytecode.js  (Task 5.1)
- * Copies src/server -> dist/server for packaging.
+ * Copies desktop/backend -> dist/server for packaging.
  *
  * NOT actually bytecode anymore - see the big comment below for why. Kept
  * the filename/output layout (dist/server/**\/*.js, same directory
- * structure) so electron-builder.yml and src/electron.js's
+ * structure) so electron-builder.yml and desktop/electron/electron.js's
  * dist/server/index.js lookup didn't need to change.
  *
  * Cách dùng: node scripts/build-bytecode.js
@@ -42,7 +42,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const SRC_DIR = path.join(__dirname, '../src/server');
+const SRC_DIR = path.join(__dirname, '../desktop/backend');
 const OUT_DIR = path.join(__dirname, '../dist/server');
 
 let copied = 0;

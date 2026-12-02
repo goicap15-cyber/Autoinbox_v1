@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const ConversationRepository = require('../../src/server/repositories/ConversationRepository');
+const ConversationRepository = require('../../desktop/backend/repositories/ConversationRepository');
 
 test('T002: getTimestampRank đánh giá chuẩn xác thang điểm từ 1 đến 6', () => {
   // Rank 6 (Level 5)

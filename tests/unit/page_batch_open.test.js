@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const InboxSourceService = require('../../src/server/services/InboxSourceService');
-const db = require('../../src/server/database/db');
+const InboxSourceService = require('../../desktop/backend/services/InboxSourceService');
+const db = require('../../desktop/backend/database/db');
 
 test('Unit Test: InboxSourceService.ensurePageSource for Auto-Discovery', async (t) => {
   const testPageId = '999888777' + Date.now();

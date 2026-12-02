@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const HistorySyncRetryPolicy = require('../../src/server/services/HistorySyncRetryPolicy');
+const HistorySyncRetryPolicy = require('../../desktop/backend/services/HistorySyncRetryPolicy');
 
 // Phase 1 (plan 2026-10-01): when the navigated_away guard cancels a retry,
 // the thread must be handed to the requeue handler (server re-enqueues it at

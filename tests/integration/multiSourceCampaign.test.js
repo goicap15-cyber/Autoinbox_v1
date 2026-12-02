@@ -1,10 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const CampaignService = require('../../src/server/services/CampaignService');
-const CampaignRepository = require('../../src/server/repositories/CampaignRepository');
-const CampaignEligibilityService = require('../../src/server/services/CampaignEligibilityService');
-const CampaignRouteService = require('../../src/server/services/CampaignRouteService');
-const MessageQueueRepository = require('../../src/server/repositories/MessageQueueRepository');
+const CampaignService = require('../../desktop/backend/services/CampaignService');
+const CampaignRepository = require('../../desktop/backend/repositories/CampaignRepository');
+const CampaignEligibilityService = require('../../desktop/backend/services/CampaignEligibilityService');
+const CampaignRouteService = require('../../desktop/backend/services/CampaignRouteService');
+const MessageQueueRepository = require('../../desktop/backend/repositories/MessageQueueRepository');
 const { seedPageThread, seedPersonalThread, withCampaignDatabase } = require('./campaignTestUtils');
 
 test('US1: creates mixed snapshot with immutable route data and source counts', () => withCampaignDatabase((db) => {

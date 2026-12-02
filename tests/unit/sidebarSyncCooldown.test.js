@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const SidebarSyncCooldown = require('../../src/server/services/SidebarSyncCooldown');
+const SidebarSyncCooldown = require('../../desktop/backend/services/SidebarSyncCooldown');
 
 test('first registration is never in cooldown', () => {
   SidebarSyncCooldown._reset();

@@ -8,7 +8,7 @@ import {
   hasActiveFilters,
   areFiltersEqual,
   sanitizeFilters
-} from '../../src/client/utils/conversationFilters.js';
+} from '../../desktop/frontend/utils/conversationFilters.js';
 
 describe('ConversationFilterPopover state & lifecycle logic', () => {
   describe('Draft Isolation', () => {

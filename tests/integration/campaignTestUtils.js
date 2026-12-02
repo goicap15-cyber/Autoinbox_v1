@@ -1,5 +1,5 @@
 const { getTestDatabase } = require('../helpers/testDatabase');
-const { encryptToken } = require('../../src/server/utils/tokenEncryption');
+const { encryptToken } = require('../../desktop/backend/utils/tokenEncryption');
 
 function seedOperator(db) {
   db.prepare("INSERT OR IGNORE INTO users (id, username, password_hash, role) VALUES (1, 'admin', 'test', 'ADMIN')").run();

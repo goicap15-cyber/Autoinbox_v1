@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { isSidebarActivitySummary } = require('../../src/server/utils/textFilter');
+const { isSidebarActivitySummary } = require('../../desktop/backend/utils/textFilter');
 
 test('attachment and missed-call sidebar summaries are signals, not chat bubbles', () => {
   assert.equal(isSidebarActivitySummary('Bạn đã gửi một ảnh.'), true);

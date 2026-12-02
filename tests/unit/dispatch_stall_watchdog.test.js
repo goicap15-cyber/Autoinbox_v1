@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { DispatchStallWatchdog } = require('../../src/server/services/DispatchStallWatchdog');
+const { DispatchStallWatchdog } = require('../../desktop/backend/services/DispatchStallWatchdog');
 
 test('shouldProbe fires once when dispatches reach the stall limit', () => {
   const wd = new DispatchStallWatchdog({ stallLimit: 3 });
