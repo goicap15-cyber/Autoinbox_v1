@@ -4,20 +4,20 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Trọn Bộ 22 Tính Năng EasyChat CRM — Quản Lý Tin Nhắn FB</title>
-  <meta name="description" content="Khám phá trọn bộ 21 tính năng thực tế của EasyChat CRM: gom Fanpage &amp; Nick cá nhân, bắt SĐT tự động, trả lời theo từ khóa, chiến dịch hàng loạt và phân quyền.">
+  <meta name="description" content="Khám phá trọn bộ 23 tính năng thực tế của EasyChat CRM: gom Fanpage &amp; Nick cá nhân, bắt SĐT tự động, trả lời theo từ khóa, chiến dịch hàng loạt và phân quyền.">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://easychat.vn/tinh-nang">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="EasyChat CRM">
   <meta property="og:title" content="Trọn Bộ 22 Tính Năng EasyChat CRM — Quản Lý Tin Nhắn FB">
-  <meta property="og:description" content="Đầy đủ 21 tính năng thực chiến giúp gom Fanpage &amp; Nick cá nhân, bắt SĐT tự động, trả lời theo từ khóa và bảo mật dữ liệu 100% tại máy bạn.">
+  <meta property="og:description" content="Đầy đủ 23 tính năng thực chiến giúp gom Fanpage &amp; Nick cá nhân, bắt SĐT tự động, trả lời theo từ khóa và bảo mật dữ liệu 100% tại máy bạn.">
   <meta property="og:url" content="https://easychat.vn/tinh-nang">
   <meta property="og:image" content="https://easychat.vn/gioi-thieu/inbox.png">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%232563eb'/%3E%3Cstop offset='1' stop-color='%234f46e5'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='url(%23g)'/%3E%3Cpath d='M9 11h14v9H14l-5 4v-4H9z' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,500;1,600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/about-pages.css?v=18">
+  <link rel="stylesheet" href="css/about-pages.css?v=22">
   <style>
     html, body, h1, h2, h3, h4, p, li, a, button, span {
       font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
@@ -64,6 +64,7 @@
     .fg-head p { font-size: 15px; color: var(--muted-fg); max-width: 720px; margin: 0; }
 
     .fg-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 20px; }
+    .fg-grid.fg-grid-2 { grid-template-columns: repeat(2, 1fr); }
     .fg-card {
       display: block; background: #fff; border: 1px solid var(--border); border-radius: 18px;
       padding: 20px 22px; box-shadow: 0 6px 18px -10px rgba(15, 23, 42, 0.08);
@@ -112,6 +113,29 @@
 
     @media (max-width: 980px) { .fg-grid { grid-template-columns: repeat(2, 1fr); } }
     @media (max-width: 640px) {
+      .feat-hero { padding: 34px 0 30px; }
+      .feat-hero .lead { font-size: 14.5px; margin-bottom: 18px; }
+      .feat-filters {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      .f-pill {
+        width: 100%;
+        padding: 9px 8px;
+        font-size: 11.8px;
+        line-height: 1.25;
+        text-align: center;
+        border-radius: 12px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .f-pill:first-child {
+        grid-column: 1 / -1;
+        padding: 10px 14px;
+        font-size: 13px;
+      }
       .fg-head { margin-bottom: 14px; }
       .fg-head h2 { font-size: 20px; line-height: 1.28; }
       .fg-head p { font-size: 13.5px; line-height: 1.55; }
@@ -120,24 +144,25 @@
       .fg-shots {
         display: flex;
         flex-wrap: nowrap;
-        gap: 12px;
+        gap: 16px;
         overflow-x: auto;
         scroll-snap-type: x mandatory;
         -webkit-overflow-scrolling: touch;
         scrollbar-width: none;
         -ms-overflow-style: none;
-        margin: 0 -16px 8px;
-        padding: 4px 16px 10px;
-        scroll-padding-left: 16px;
+        margin: 0 0 8px;
+        padding: 4px 0 10px;
+        scroll-padding-left: 0;
       }
       .fg-grid::-webkit-scrollbar,
       .fg-shots::-webkit-scrollbar { display: none; }
 
       .fg-card {
-        flex: 0 0 82%;
+        flex: 0 0 100%;
         min-width: 0;
-        scroll-snap-align: start;
-        padding: 16px 16px;
+        scroll-snap-align: center;
+        scroll-snap-stop: always;
+        padding: 18px 18px;
         border-radius: 16px;
       }
       .fg-card:hover { transform: none; }
@@ -148,16 +173,17 @@
 
       .fg-shots { margin-top: 12px; }
       .fg-shot {
-        flex: 0 0 88%;
+        flex: 0 0 100%;
         min-width: 0;
-        scroll-snap-align: start;
+        scroll-snap-align: center;
+        scroll-snap-stop: always;
         border-radius: 14px;
       }
       .fg-shot:hover { transform: none; }
       .fg-shot figcaption { padding: 8px 12px; font-size: 12px; }
     }
   </style>
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","name":"Trọn Bộ 22 Tính Năng EasyChat CRM — Quản Lý Tin Nhắn FB","url":"https://easychat.vn/tinh-nang","description":"Khám phá trọn bộ 21 tính năng thực tế của EasyChat CRM: gom Fanpage & Nick cá nhân, bắt SĐT tự động, trả lời theo từ khóa, chiến dịch hàng loạt và phân quyền.","inLanguage":"vi-VN"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Trang chủ","item":"https://easychat.vn/"},{"@type":"ListItem","position":2,"name":"Trọn bộ 21 tính năng","item":"https://easychat.vn/tinh-nang"}]},{"@type":"ItemList","name":"Danh sách 21 tính năng EasyChat CRM","numberOfItems":21,"itemListElement":[{"@type":"ListItem","position":1,"name":"Hội thoại tập trung (Inbox 3 cột)","description":"Hiển thị danh sách hội thoại, khung chat và hồ sơ khách hàng song song trên 1 màn hình duy nhất."},{"@type":"ListItem","position":2,"name":"Đồng bộ nhiều Fanpage (Meta API / Webhook)","description":"Kết nối và quản lý không giới hạn Fanpage bán hàng, đồng bộ tin nhắn tức thì theo thời gian thực."},{"@type":"ListItem","position":3,"name":"Đồng bộ dàn Nick Facebook cá nhân","description":"Chạy song song nhiều tài khoản Messenger cá nhân trên từng Chrome Profile độc lập, an toàn tuyệt đối."},{"@type":"ListItem","position":5,"name":"Kéo sạch & Xử lý Tin nhắn chờ","description":"Tự động gom, hiển thị và cho phép chấp nhận/trả lời tin nhắn từ người lạ ngay trong phần mềm."},{"@type":"ListItem","position":6,"name":"Gom & Bắt Lead từ Bình luận Fanpage","description":"Theo dõi và thu thập bình luận khách hàng quan tâm trực tiếp dưới các bài đăng Fanpage."},{"@type":"ListItem","position":7,"name":"Cảnh báo Cuộc gọi đến & Chuông báo tin mới","description":"Hiện cửa sổ thông báo cuộc gọi Messenger và phát âm thanh cảnh báo ngay khi có khách nhắn."},{"@type":"ListItem","position":8,"name":"Tự động bắt số điện thoại (VN & Quốc tế)","description":"Nhận diện tự động SĐT trong hội thoại, lưu vào hồ sơ CRM, tự đổi nhãn \"Đã xin SĐT\" và gửi tin cảm ơn."},{"@type":"ListItem","position":9,"name":"Hồ sơ khách, Ghi chú, Biệt danh & Thẻ màu","description":"Lưu thông tin liên hệ, đặt biệt danh riêng trong CRM (không đổi tên Messenger), gắn tag màu trạng thái Lead."},{"@type":"ListItem","position":10,"name":"Hẹn giờ & Chuông nhắc gọi lại (Follow-up)","description":"Đặt lịch hẹn chăm sóc lại khách hàng tiềm năng, hệ thống tự động nhắc đúng giờ để không trôi đơn."},{"@type":"ListItem","position":11,"name":"Tìm kiếm toàn văn tốc độ cao (< 3s)","description":"Tra cứu ngay lập tức theo tên khách, số điện thoại hoặc từ khóa bất kỳ trong toàn bộ lịch sử tin nhắn."},{"@type":"ListItem","position":12,"name":"Bộ lọc nâng cao & Lọc theo khoảng ngày","description":"Lọc hội thoại theo nguồn Page/Nick, trạng thái Lead, chưa đọc, đã có SĐT hoặc theo khoảng ngày tùy chọn."},{"@type":"ListItem","position":13,"name":"Xuất báo cáo Excel & CSV 1-click","description":"Xuất toàn bộ danh sách khách hàng, số điện thoại và trạng thái đơn hàng ra file Excel/CSV trong 1 giây."},{"@type":"ListItem","position":14,"name":"Gửi Ảnh, Tệp, Emoji & Lưu Media cục bộ","description":"Gửi nhanh ảnh sản phẩm, xem phóng to MediaViewer và tự lưu media về máy không lo ảnh Facebook hết hạn."},{"@type":"ListItem","position":15,"name":"Trả lời tự động theo cụm từ soạn sẵn","description":"Khách nhắn đúng từ khóa note sẵn (giá, địa chỉ, menu, ship...) là phần mềm tự động gửi mẫu câu & ảnh 24/7."},{"@type":"ListItem","position":16,"name":"Chiến dịch gửi tin nhắn hàng loạt (Drip)","description":"Gửi tin remarketing/ưu đãi theo tệp khách lọc sẵn, hỗ trợ gửi ảnh và đặt độ trễ giãn cách chống khóa nick."},{"@type":"ListItem","position":17,"name":"Tự dừng chiến dịch & Bắt SĐT tự động","description":"Ngay khi khách phản hồi hoặc để lại SĐT trong chiến dịch, hệ thống tự dừng chuỗi gửi và lưu Lead ngay."},{"@type":"ListItem","position":18,"name":"Thống kê hiệu quả chiến dịch Real-time","description":"Theo dõi trực quan số tin đã gửi, tỷ lệ phản hồi và số SĐT thu về cho từng chiến dịch remarketing."},{"@type":"ListItem","position":19,"name":"Phân quyền nhân viên & Chia ca trực","description":"Tạo tài khoản riêng cho từng Sale/CSKH, gán đúng Page/Nick được phép trực mà không lộ mật khẩu gốc."},{"@type":"ListItem","position":20,"name":"Bảo mật dữ liệu Local 100% & Mã hóa Token","description":"Toàn bộ tin nhắn và SĐT khách hàng lưu hoàn toàn tại máy tính doanh nghiệp (SQLite), mã hóa Token kết nối."},{"@type":"ListItem","position":21,"name":"EasyChat Mobile 24/7","description":"Nhận thông báo đẩy và trả lời tin nhắn khách hàng trực tiếp trên điện thoại ngay cả khi rời khỏi bàn làm việc."},{"@type":"ListItem","position":22,"name":"Tự động cập nhật (Auto-Update) & Quản lý gói","description":"Tự động nhận bản vá lỗi và tính năng mới ngay trong ứng dụng, theo dõi và gia hạn bản quyền tiện lợi."}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","name":"Trọn Bộ 22 Tính Năng EasyChat CRM — Quản Lý Tin Nhắn FB","url":"https://easychat.vn/tinh-nang","description":"Khám phá trọn bộ 23 tính năng thực tế của EasyChat CRM: gom Fanpage & Nick cá nhân, bắt SĐT tự động, trả lời theo từ khóa, chiến dịch hàng loạt và phân quyền.","inLanguage":"vi-VN"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Trang chủ","item":"https://easychat.vn/"},{"@type":"ListItem","position":2,"name":"Trọn bộ 23 tính năng","item":"https://easychat.vn/tinh-nang"}]},{"@type":"ItemList","name":"Danh sách 23 tính năng EasyChat CRM","numberOfItems":21,"itemListElement":[{"@type":"ListItem","position":1,"name":"Hội thoại tập trung (Inbox 3 cột)","description":"Hiển thị danh sách hội thoại, khung chat và hồ sơ khách hàng song song trên 1 màn hình duy nhất."},{"@type":"ListItem","position":2,"name":"Đồng bộ nhiều Fanpage (Meta API / Webhook)","description":"Kết nối và quản lý không giới hạn Fanpage bán hàng, đồng bộ tin nhắn tức thì theo thời gian thực."},{"@type":"ListItem","position":3,"name":"Đồng bộ dàn Nick Facebook cá nhân","description":"Chạy song song nhiều tài khoản Messenger cá nhân trên từng Chrome Profile độc lập, an toàn tuyệt đối."},{"@type":"ListItem","position":5,"name":"Kéo sạch & Xử lý Tin nhắn chờ","description":"Tự động gom, hiển thị và cho phép chấp nhận/trả lời tin nhắn từ người lạ ngay trong phần mềm."},{"@type":"ListItem","position":6,"name":"Gom & Bắt Lead từ Bình luận Fanpage","description":"Theo dõi và thu thập bình luận khách hàng quan tâm trực tiếp dưới các bài đăng Fanpage."},{"@type":"ListItem","position":7,"name":"Cảnh báo Cuộc gọi đến & Chuông báo tin mới","description":"Hiện cửa sổ thông báo cuộc gọi Messenger và phát âm thanh cảnh báo ngay khi có khách nhắn."},{"@type":"ListItem","position":8,"name":"Tự động bắt số điện thoại (VN & Quốc tế)","description":"Nhận diện tự động SĐT trong hội thoại, lưu vào hồ sơ CRM, tự đổi nhãn \"Đã xin SĐT\" và gửi tin cảm ơn."},{"@type":"ListItem","position":9,"name":"Hồ sơ khách, Ghi chú, Biệt danh & Thẻ màu","description":"Lưu thông tin liên hệ, đặt biệt danh riêng trong CRM (không đổi tên Messenger), gắn tag màu trạng thái Lead."},{"@type":"ListItem","position":10,"name":"Hẹn giờ & Chuông nhắc gọi lại (Follow-up)","description":"Đặt lịch hẹn chăm sóc lại khách hàng tiềm năng, hệ thống tự động nhắc đúng giờ để không trôi đơn."},{"@type":"ListItem","position":11,"name":"Tìm kiếm toàn văn tốc độ cao (< 3s)","description":"Tra cứu ngay lập tức theo tên khách, số điện thoại hoặc từ khóa bất kỳ trong toàn bộ lịch sử tin nhắn."},{"@type":"ListItem","position":12,"name":"Bộ lọc nâng cao & Lọc theo khoảng ngày","description":"Lọc hội thoại theo nguồn Page/Nick, trạng thái Lead, chưa đọc, đã có SĐT hoặc theo khoảng ngày tùy chọn."},{"@type":"ListItem","position":13,"name":"Xuất báo cáo Excel & CSV 1-click","description":"Xuất toàn bộ danh sách khách hàng, số điện thoại và trạng thái đơn hàng ra file Excel/CSV trong 1 giây."},{"@type":"ListItem","position":14,"name":"Gửi Ảnh, Tệp, Emoji & Lưu Media cục bộ","description":"Gửi nhanh ảnh sản phẩm, xem phóng to MediaViewer và tự lưu media về máy không lo ảnh Facebook hết hạn."},{"@type":"ListItem","position":15,"name":"Trả lời tự động theo cụm từ soạn sẵn","description":"Khách nhắn đúng từ khóa note sẵn (giá, địa chỉ, menu, ship...) là phần mềm tự động gửi mẫu câu & ảnh 24/7."},{"@type":"ListItem","position":16,"name":"Chiến dịch gửi tin nhắn hàng loạt (Drip)","description":"Gửi tin remarketing/ưu đãi theo tệp khách lọc sẵn, hỗ trợ gửi ảnh và đặt độ trễ giãn cách chống khóa nick."},{"@type":"ListItem","position":17,"name":"Tự dừng chiến dịch & Bắt SĐT tự động","description":"Ngay khi khách phản hồi hoặc để lại SĐT trong chiến dịch, hệ thống tự dừng chuỗi gửi và lưu Lead ngay."},{"@type":"ListItem","position":18,"name":"Thống kê hiệu quả chiến dịch Real-time","description":"Theo dõi trực quan số tin đã gửi, tỷ lệ phản hồi và số SĐT thu về cho từng chiến dịch remarketing."},{"@type":"ListItem","position":19,"name":"Phân quyền nhân viên & Chia ca trực","description":"Tạo tài khoản riêng cho từng Sale/CSKH, gán đúng Page/Nick được phép trực mà không lộ mật khẩu gốc."},{"@type":"ListItem","position":20,"name":"Bảo mật dữ liệu Local 100% & Mã hóa Token","description":"Toàn bộ tin nhắn và SĐT khách hàng lưu hoàn toàn tại máy tính doanh nghiệp (SQLite), mã hóa Token kết nối."},{"@type":"ListItem","position":21,"name":"EasyChat Mobile 24/7","description":"Nhận thông báo đẩy và trả lời tin nhắn khách hàng trực tiếp trên điện thoại ngay cả khi rời khỏi bàn làm việc."},{"@type":"ListItem","position":22,"name":"Tự động cập nhật (Auto-Update) & Quản lý gói","description":"Tự động nhận bản vá lỗi và tính năng mới ngay trong ứng dụng, theo dõi và gia hạn bản quyền tiện lợi."}]}]}</script>
 </head>
 <body>
 <header>
@@ -208,7 +234,7 @@
 
       <div class="nav-dropdown">
         <a href="/shop-ban-le-tmdt" class="nav-dropdown-trigger">
-          <span>Khách hàng</span>
+          <span>Ứng dụng</span>
           <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
         </a>
         <div class="mega-dropdown-menu mega-menu-clients">
@@ -309,8 +335,8 @@
             </div>
           </div>
           <div class="mega-footer">
-            <span style="color:#64748b;">Trọn bộ 21 tính năng thực chiến cho đội ngũ bán hàng</span>
-            <a href="/tinh-nang">Xem toàn bộ 21 tính năng →</a>
+            <span style="color:#64748b;">Trọn bộ 23 tính năng thực chiến cho đội ngũ bán hàng</span>
+            <a href="/tinh-nang">Xem toàn bộ 23 tính năng →</a>
           </div>
         </div>
       </div>
@@ -346,7 +372,7 @@
         </div>
         <div class="mobile-accordion">
           <button type="button" class="mobile-accordion-toggle" id="mobileClientToggle">
-            <span>Khách hàng</span>
+            <span>Ứng dụng</span>
             <svg class="chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
           </button>
           <div class="mobile-sublinks" id="mobileClientSublinks">
@@ -365,7 +391,7 @@
             <svg class="chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
           </button>
           <div class="mobile-sublinks" id="mobileFeatSublinks">
-            <a href="/tinh-nang" style="color:var(--primary);font-weight:700;">⭐ Xem trọn bộ 21 tính năng</a>
+            <a href="/tinh-nang" style="color:var(--primary);font-weight:700;">⭐ Xem trọn bộ 23 tính năng</a>
             <a href="/hoi-thoai-tap-trung">💬 Hội thoại tập trung (Inbox)</a>
             <a href="/tu-dong-lay-so">📞 Tự động bắt số điện thoại</a>
             <a href="/tim-kiem-toan-van">🔍 Tìm kiếm &amp; Lọc nâng cao</a>
@@ -392,16 +418,16 @@
       <div class="breadcrumb" style="margin-bottom:14px;">
         <a href="/">Trang chủ</a>
         <span>/</span>
-        <span>Trọn bộ 21 tính năng</span>
+        <span>Trọn bộ 23 tính năng</span>
       </div>
       <div class="pill">HỆ SINH THÁI TÍNH NĂNG THỰC CHIẾN · EASYCHAT CRM</div>
-      <h1>Trọn bộ <span class="grad">21 tính năng thực tế</span> tối ưu bán hàng Facebook</h1>
+      <h1>Trọn bộ <span class="grad">23 tính năng thực tế</span> tối ưu bán hàng Facebook</h1>
       <p class="lead">Tất cả công cụ đã được xây dựng hoàn chỉnh bên trong ứng dụng EasyChat Desktop &amp; Mobile — từ gom Fanpage và dàn Nick cá nhân, tự động bắt SĐT, trả lời theo từ khóa đến quản trị phân quyền nhân sự.</p>
 
       <div class="feat-filters" id="featFilters" role="tablist">
-        <button type="button" class="f-pill active" data-filter="all">Tất cả (21)</button>
+        <button type="button" class="f-pill active" data-filter="all">Tất cả (23)</button>
         <button type="button" class="f-pill" data-filter="inbox">Hội thoại &amp; Facebook (6)</button>
-        <button type="button" class="f-pill" data-filter="crm">CRM &amp; Dữ liệu (7)</button>
+        <button type="button" class="f-pill" data-filter="crm">CRM &amp; Dữ liệu (9)</button>
         <button type="button" class="f-pill" data-filter="auto">Tự động hóa &amp; Chiến dịch (4)</button>
         <button type="button" class="f-pill" data-filter="admin">Quản trị &amp; Bảo mật (4)</button>
       </div>
@@ -488,7 +514,7 @@
       <section class="feat-group" id="nhom-2" data-group="crm">
         <div class="fg-head">
           <div>
-            <span class="fg-badge">NHÓM 02 · 7 TÍNH NĂNG</span>
+            <span class="fg-badge">NHÓM 02 · 9 TÍNH NĂNG</span>
             <h2>Nhóm 2: CRM Chăm sóc Khách hàng & Dữ liệu</h2>
             <p>Không bỏ sót bất kỳ số điện thoại nào — lưu trữ hồ sơ đầy đủ, tìm kiếm dưới 3 giây và xuất báo cáo Excel 1-click.</p>
           </div>
@@ -552,6 +578,22 @@
             <h3>Gửi Ảnh, Tệp, Emoji & Lưu Media cục bộ</h3>
             <p>Gửi nhanh ảnh sản phẩm, xem phóng to MediaViewer và tự lưu media về máy không lo ảnh Facebook hết hạn.</p>
           </a>
+          <a href="/hoi-thoai-tap-trung" class="fg-card">
+            <div class="fg-card-top">
+              <span class="fg-num">14</span>
+              <span class="fg-arrow">→</span>
+            </div>
+            <h3>Ghim hội thoại VIP & Lưu trữ gọn gàng</h3>
+            <p>Ghim cố định khách đang chốt lên đầu danh sách và lưu trữ các hội thoại đã xử lý xong để hộp thư luôn sạch sẽ.</p>
+          </a>
+          <a href="/hoi-thoai-tap-trung" class="fg-card">
+            <div class="fg-card-top">
+              <span class="fg-num">15</span>
+              <span class="fg-arrow">→</span>
+            </div>
+            <h3>Trả lời trích dẫn & Mẫu câu nhanh 1-click</h3>
+            <p>Trích dẫn trực tiếp tin nhắn gốc của khách như Messenger thật, kèm kho mẫu câu soạn sẵn gửi nhanh chỉ 1 chạm.</p>
+          </a>
         </div>
 
         <div class="fg-shots">
@@ -576,11 +618,11 @@
           </div>
         </div>
 
-        <div class="fg-grid">
+        <div class="fg-grid fg-grid-2">
           
           <a href="/dual-ai-chatbot" class="fg-card">
             <div class="fg-card-top">
-              <span class="fg-num">14</span>
+              <span class="fg-num">16</span>
               <span class="fg-arrow">→</span>
             </div>
             <h3>Trả lời tự động theo cụm từ soạn sẵn</h3>
@@ -588,7 +630,7 @@
           </a>
           <a href="/chien-dich-gui-hang-loat" class="fg-card">
             <div class="fg-card-top">
-              <span class="fg-num">15</span>
+              <span class="fg-num">17</span>
               <span class="fg-arrow">→</span>
             </div>
             <h3>Chiến dịch gửi tin nhắn hàng loạt (Drip)</h3>
@@ -596,7 +638,7 @@
           </a>
           <a href="/chien-dich-gui-hang-loat" class="fg-card">
             <div class="fg-card-top">
-              <span class="fg-num">16</span>
+              <span class="fg-num">18</span>
               <span class="fg-arrow">→</span>
             </div>
             <h3>Tự dừng chiến dịch & Bắt SĐT tự động</h3>
@@ -604,7 +646,7 @@
           </a>
           <a href="/chien-dich-gui-hang-loat" class="fg-card">
             <div class="fg-card-top">
-              <span class="fg-num">17</span>
+              <span class="fg-num">19</span>
               <span class="fg-arrow">→</span>
             </div>
             <h3>Thống kê hiệu quả chiến dịch Real-time</h3>
@@ -634,11 +676,11 @@
           </div>
         </div>
 
-        <div class="fg-grid">
+        <div class="fg-grid fg-grid-2">
           
           <a href="/hoi-thoai-tap-trung" class="fg-card">
             <div class="fg-card-top">
-              <span class="fg-num">18</span>
+              <span class="fg-num">20</span>
               <span class="fg-arrow">→</span>
             </div>
             <h3>Phân quyền nhân viên & Chia ca trực</h3>
@@ -646,7 +688,7 @@
           </a>
           <a href="/hoi-thoai-tap-trung" class="fg-card">
             <div class="fg-card-top">
-              <span class="fg-num">19</span>
+              <span class="fg-num">21</span>
               <span class="fg-arrow">→</span>
             </div>
             <h3>Bảo mật dữ liệu Local 100% & Mã hóa Token</h3>
@@ -654,7 +696,7 @@
           </a>
           <a href="/easychat-mobile" class="fg-card">
             <div class="fg-card-top">
-              <span class="fg-num">20</span>
+              <span class="fg-num">22</span>
               <span class="fg-arrow">→</span>
             </div>
             <h3>EasyChat Mobile 24/7</h3>
@@ -662,7 +704,7 @@
           </a>
           <a href="/easychat-mobile" class="fg-card">
             <div class="fg-card-top">
-              <span class="fg-num">21</span>
+              <span class="fg-num">23</span>
               <span class="fg-arrow">→</span>
             </div>
             <h3>Tự động cập nhật (Auto-Update) & Quản lý gói</h3>
@@ -689,12 +731,12 @@
     <div class="container">
       <div class="cta-banner">
         <div>
-          <h2>Trải nghiệm đầy đủ 21 tính năng ngay trên máy tính của bạn</h2>
-          <p>Tải bộ cài Windows mới nhất hoặc xem so sánh 4 gói bản quyền để chọn đúng gói phù hợp nhất.</p>
+          <h2>Trải nghiệm đầy đủ 23 tính năng ngay trên máy tính của bạn</h2>
+          <p>Cài đặt nhanh trong 1 phút, dùng thử trực tiếp trên Fanpage &amp; Nick cá nhân của bạn — kỹ thuật hỗ trợ cài đặt 1-1 miễn phí.</p>
         </div>
         <div class="cta-actions">
-          <a class="btn btn-glow" href="/#tai-app">Tải EasyChat miễn phí →</a>
-          <a class="btn btn-ghost" href="/bang-gia">So sánh 4 gói bản quyền</a>
+          <a class="btn btn-glow" href="/#tai-app"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg> Tải EasyChat miễn phí</a>
+          <a class="btn btn-ghost" href="https://t.me/ADSUP_SUPPORT" target="_blank" rel="noopener noreferrer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> Liên hệ hỗ trợ cài đặt nhanh</a>
         </div>
       </div>
     </div>

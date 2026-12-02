@@ -1058,8 +1058,16 @@
       display: none !important;
     }
 
+    .vdemo-stage-wrap {
+      position: relative;
+    }
+
     .vdemo-expand-btn,
     .vdemo-rotate-btn {
+      display: none;
+    }
+
+    .fs-mobile-stage {
       display: none;
     }
 
@@ -1070,9 +1078,14 @@
       }
 
       .mock-top {
-        padding: 4px 6px 8px;
+        padding: 4px 4px 8px;
         gap: 6px;
         flex-wrap: nowrap;
+        overflow: hidden;
+      }
+
+      .mock-top .dots {
+        display: none;
       }
 
       .mock-url {
@@ -1080,16 +1093,47 @@
       }
 
       .vdemo-controls {
-        margin-left: auto;
-        gap: 5px;
+        width: 100%;
+        justify-content: space-between;
+        gap: 4px;
         flex-wrap: nowrap;
         align-items: center;
       }
 
       .vdemo-controls .status-pill {
-        font-size: 10px;
-        padding: 2px 8px;
+        font-size: 9.5px;
+        padding: 3px 7px;
         white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        min-width: 0;
+      }
+
+      .hero-mock:not(.mobile-expanded) .vdemo-zone-note {
+        display: none !important;
+      }
+
+      .hero-mock:not(.mobile-expanded) .vdemo-callout-pill,
+      .hero-mock:not(.mobile-expanded) .vdemo-callout-pill.pos-left,
+      .hero-mock:not(.mobile-expanded) .vdemo-callout-pill.pos-center,
+      .hero-mock:not(.mobile-expanded) .vdemo-callout-pill.pos-right {
+        left: 50% !important;
+        right: auto !important;
+        --co-tx: -50%;
+        bottom: 44px !important;
+        max-width: calc(100% - 16px) !important;
+        padding: 6px 12px 6px 8px;
+        font-size: 11.5px;
+        gap: 7px;
+        z-index: 44;
+      }
+
+      .hero-mock:not(.mobile-expanded) .vdemo-callout-pill .co-txt {
+        white-space: normal;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        line-height: 1.3;
       }
 
       .vdemo-rotate-btn {
@@ -1157,9 +1201,11 @@
       .vdemo-scale-outer::-webkit-scrollbar {
         height: 5px;
       }
+
       .vdemo-scale-outer::-webkit-scrollbar-track {
         background: #f1f5f9;
       }
+
       .vdemo-scale-outer::-webkit-scrollbar-thumb {
         background: #93c5fd;
         border-radius: 999px;
@@ -1383,6 +1429,75 @@
       font-size: 13px;
       font-weight: 700;
       color: #60a5fa;
+    }
+
+    .wf-flow-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 46px minmax(0, 1fr) 46px minmax(0, 1fr);
+      align-items: stretch;
+      gap: 0;
+    }
+
+    .wf-flow-arrow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .wf-flow-arrow-chip {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: rgba(37, 99, 235, 0.22);
+      border: 1px solid rgba(96, 165, 250, 0.45);
+      color: #60a5fa;
+      box-shadow: 0 0 18px rgba(59, 130, 246, 0.35);
+      animation: wfArrowPulse 1.8s ease-in-out infinite;
+    }
+
+    @keyframes wfArrowPulse {
+      0%, 100% {
+        transform: translateX(-2px);
+        opacity: 0.78;
+        box-shadow: 0 0 14px rgba(59, 130, 246, 0.28);
+      }
+      50% {
+        transform: translateX(3px);
+        opacity: 1;
+        box-shadow: 0 0 22px rgba(96, 165, 250, 0.58);
+      }
+    }
+
+    @media (max-width: 900px) {
+      .wf-flow-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .wf-flow-arrow {
+        height: 40px;
+      }
+
+      .wf-flow-arrow-chip {
+        animation: wfArrowPulseY 1.8s ease-in-out infinite;
+      }
+
+      .wf-flow-arrow-chip svg {
+        transform: rotate(90deg);
+      }
+    }
+
+    @keyframes wfArrowPulseY {
+      0%, 100% {
+        transform: translateY(-2px);
+        opacity: 0.8;
+      }
+      50% {
+        transform: translateY(3px);
+        opacity: 1;
+      }
     }
 
     /* Compact Pricing Cards */
@@ -2399,11 +2514,13 @@
       padding: 40px 30px 34px;
       box-shadow: 0 20px 46px -26px rgba(37, 99, 235, 0.26);
     }
+
     .home-val-head {
       text-align: center;
       max-width: 1020px;
       margin: 0 auto 28px;
     }
+
     .home-val-head h2 {
       font-size: clamp(25px, 3.1vw, 35px);
       font-weight: 800;
@@ -2412,13 +2529,26 @@
       color: #0f172a;
       margin-bottom: 8px;
     }
+
     .home-val-head h2 .grad {
       background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
-    .home-val-head p { font-size: 15px; color: #475569; margin: 0; line-height: 1.65; }
-    .home-kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+
+    .home-val-head p {
+      font-size: 15px;
+      color: #475569;
+      margin: 0;
+      line-height: 1.65;
+    }
+
+    .home-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 18px;
+    }
+
     .home-kpi-card {
       background: #ffffff;
       border: 1px solid rgba(37, 99, 235, 0.14);
@@ -2430,17 +2560,23 @@
       overflow: hidden;
       transition: transform .24s cubic-bezier(0.16, 1, 0.3, 1), border-color .22s ease, box-shadow .24s ease;
     }
+
     .home-kpi-card::before {
       content: '';
       position: absolute;
-      top: 0; left: 0; right: 0; height: 4px;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
       background: linear-gradient(90deg, #2563eb, #4f46e5);
     }
+
     .home-kpi-card:hover {
       transform: translateY(-5px);
       border-color: #2563eb;
       box-shadow: 0 22px 42px -16px rgba(37, 99, 235, 0.28);
     }
+
     .home-kpi-top {
       display: flex;
       align-items: center;
@@ -2448,6 +2584,7 @@
       gap: 10px;
       margin-bottom: 12px;
     }
+
     .home-kpi-ico {
       width: 40px;
       height: 40px;
@@ -2459,6 +2596,7 @@
       flex: none;
       box-shadow: 0 8px 18px -6px rgba(37, 99, 235, 0.55);
     }
+
     .home-kpi-card strong {
       display: block;
       font-size: 27px;
@@ -2470,53 +2608,86 @@
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
-    .home-kpi-card h3 { font-size: 15.5px; font-weight: 800; color: #0f172a; margin-bottom: 7px; }
-    .home-kpi-card p { font-size: 13.5px; color: #475569; line-height: 1.6; margin: 0; }
-    @media (max-width: 980px) { .home-kpi-grid { grid-template-columns: repeat(2, 1fr); } .home-val-box { padding: 30px 20px; } }
+
+    .home-kpi-card h3 {
+      font-size: 15.5px;
+      font-weight: 800;
+      color: #0f172a;
+      margin-bottom: 7px;
+    }
+
+    .home-kpi-card p {
+      font-size: 13.5px;
+      color: #475569;
+      line-height: 1.6;
+      margin: 0;
+    }
+
+    @media (max-width: 980px) {
+      .home-kpi-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .home-val-box {
+        padding: 30px 20px;
+      }
+    }
+
     @media (max-width: 640px) {
       .home-val-box {
         margin-top: 24px;
         padding: 22px 12px 18px;
         border-radius: 20px;
       }
+
       .home-val-head {
         margin-bottom: 18px;
       }
+
       .home-val-head h2 {
         font-size: 21px;
       }
+
       .home-val-head p {
         font-size: 13.2px;
       }
+
       .home-kpi-grid {
         grid-template-columns: repeat(2, 1fr);
         gap: 10px;
       }
+
       .home-kpi-card {
         padding: 14px 12px;
         border-radius: 15px;
       }
+
       .home-kpi-top {
         margin-bottom: 8px;
         gap: 6px;
       }
+
       .home-kpi-card strong {
         font-size: 20px;
       }
+
       .home-kpi-ico {
         width: 30px;
         height: 30px;
         border-radius: 8px;
       }
+
       .home-kpi-ico svg {
         width: 15px;
         height: 15px;
       }
+
       .home-kpi-card h3 {
         font-size: 13px;
         margin-bottom: 4px;
         line-height: 1.3;
       }
+
       .home-kpi-card p {
         font-size: 11.8px;
         line-height: 1.48;
@@ -2530,11 +2701,13 @@
       border-top: 1px solid #f1f5f9;
       overflow: hidden;
     }
+
     .ind-showcase-head {
       text-align: center;
       max-width: 1180px;
       margin: 0 auto 36px;
     }
+
     .ind-kicker {
       display: inline-flex;
       align-items: center;
@@ -2546,6 +2719,7 @@
       color: #2563eb;
       margin-bottom: 12px;
     }
+
     .ind-showcase-head h2 {
       font-size: clamp(24px, 2.75vw, 34px);
       font-weight: 800;
@@ -2554,12 +2728,14 @@
       color: #0f172a;
       margin-bottom: 12px;
     }
+
     .ind-showcase-head p {
       font-size: 15.5px;
       color: #64748b;
       line-height: 1.68;
       margin: 0;
     }
+
     .ind-carousel-wrap {
       position: relative;
       width: 100%;
@@ -2574,13 +2750,22 @@
       -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
       mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
     }
-    .ind-carousel-wrap::-webkit-scrollbar { display: none; }
-    .ind-carousel-wrap.is-dragging { cursor: grabbing; user-select: none; }
+
+    .ind-carousel-wrap::-webkit-scrollbar {
+      display: none;
+    }
+
+    .ind-carousel-wrap.is-dragging {
+      cursor: grabbing;
+      user-select: none;
+    }
+
     .ind-track {
       display: flex;
       gap: 20px;
       width: max-content;
     }
+
     .ind-card {
       flex: 0 0 286px;
       border-radius: 22px;
@@ -2595,11 +2780,13 @@
       text-decoration: none;
       color: inherit;
     }
+
     .ind-card:hover {
       transform: translateY(-6px);
       border-color: rgba(37, 99, 235, 0.45);
       box-shadow: 0 22px 42px -18px rgba(37, 99, 235, 0.2);
     }
+
     .ind-card.tone-pink,
     .ind-card.tone-blue,
     .ind-card.tone-orange,
@@ -2608,6 +2795,7 @@
     .ind-card.tone-green {
       background: linear-gradient(180deg, #ffffff 0%, #f4f8ff 100%);
     }
+
     .ind-card-title {
       display: flex;
       align-items: center;
@@ -2617,6 +2805,7 @@
       color: #0f172a;
       margin-bottom: 10px;
     }
+
     .ind-card-ico {
       width: 30px;
       height: 30px;
@@ -2628,6 +2817,7 @@
       flex: none;
       border: 1px solid rgba(37, 99, 235, 0.14);
     }
+
     .ind-card-desc {
       font-size: 13.4px;
       line-height: 1.62;
@@ -2635,6 +2825,7 @@
       margin: 0 0 18px;
       min-height: 86px;
     }
+
     .ind-card-photo {
       border-radius: 14px;
       overflow: hidden;
@@ -2642,6 +2833,7 @@
       background: #fff;
       box-shadow: 0 8px 18px -8px rgba(15, 23, 42, 0.2);
     }
+
     .ind-card-photo img {
       width: 100%;
       height: 100%;
@@ -2649,21 +2841,70 @@
       transition: transform .4s ease;
       display: block;
     }
-    .ind-card:hover .ind-card-photo img { transform: scale(1.06); }
-    .ind-foot-cta { text-align: center; margin-top: 26px; }
+
+    .ind-card:hover .ind-card-photo img {
+      transform: scale(1.06);
+    }
+
+    .ind-foot-cta {
+      text-align: center;
+      margin-top: 26px;
+    }
+
     @media (max-width: 768px) {
-      .ind-showcase { padding: 44px 0 48px; }
-      .ind-showcase-head { margin-bottom: 24px; }
-      .ind-showcase-head h2 { font-size: 22px; }
-      .ind-showcase-head p { font-size: 14px; }
+      .ind-showcase {
+        padding: 44px 0 48px;
+      }
+
+      .ind-showcase-head {
+        margin-bottom: 24px;
+      }
+
+      .ind-kicker {
+        font-size: clamp(9.2px, 2.75vw, 11.5px);
+        letter-spacing: 0.02em;
+        gap: 5px;
+        white-space: nowrap;
+      }
+
+      .ind-kicker svg {
+        width: 13px;
+        height: 13px;
+        flex: none;
+      }
+
+      .ind-showcase-head h2 {
+        font-size: 22px;
+      }
+
+      .ind-showcase-head p {
+        font-size: 14px;
+      }
+
       .ind-carousel-wrap {
         -webkit-mask-image: linear-gradient(90deg, transparent, #000 2%, #000 98%, transparent);
         mask-image: linear-gradient(90deg, transparent, #000 2%, #000 98%, transparent);
       }
-      .ind-card { flex: 0 0 244px; padding: 18px 16px 15px; border-radius: 18px; }
-      .ind-card-title { font-size: 15px; }
-      .ind-card-desc { font-size: 12.8px; min-height: 76px; margin-bottom: 14px; }
-      .ind-track { gap: 14px; }
+
+      .ind-card {
+        flex: 0 0 244px;
+        padding: 18px 16px 15px;
+        border-radius: 18px;
+      }
+
+      .ind-card-title {
+        font-size: 15px;
+      }
+
+      .ind-card-desc {
+        font-size: 12.8px;
+        min-height: 76px;
+        margin-bottom: 14px;
+      }
+
+      .ind-track {
+        gap: 14px;
+      }
     }
 
     /* Interactive 4-Group Real-Screenshot Feature Showcase on Homepage */
@@ -2673,6 +2914,7 @@
       gap: 24px;
       align-items: stretch;
     }
+
     .fs-tabs {
       display: flex;
       flex-direction: column;
@@ -2680,6 +2922,7 @@
       gap: 10px;
       height: 100%;
     }
+
     .fs-tab {
       text-align: left;
       width: 100%;
@@ -2694,58 +2937,106 @@
       overflow: hidden;
       box-shadow: 0 4px 14px -8px rgba(15, 23, 42, 0.1);
     }
+
     .fs-tab::before {
       content: '';
       position: absolute;
-      left: 0; top: 0; bottom: 0; width: 4px;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 4px;
       background: #93c5fd;
       opacity: 0.7;
       transition: all .22s ease;
     }
-    .fs-tab[data-fgroup="1"]::before { background: #6ee7b7; }
-    .fs-tab[data-fgroup="2"]::before { background: #c4b5fd; }
-    .fs-tab[data-fgroup="3"]::before { background: #fdba74; }
 
-    .fs-tab:hover { border-color: rgba(37, 99, 235, 0.45); transform: translateX(3px); box-shadow: 0 10px 24px -12px rgba(37, 99, 235, 0.22); }
-    .fs-tab[data-fgroup="1"]:hover { border-color: rgba(5, 150, 105, 0.45); }
-    .fs-tab[data-fgroup="2"]:hover { border-color: rgba(124, 58, 237, 0.45); }
-    .fs-tab[data-fgroup="3"]:hover { border-color: rgba(234, 88, 12, 0.45); }
+    .fs-tab[data-fgroup="1"]::before {
+      background: #6ee7b7;
+    }
+
+    .fs-tab[data-fgroup="2"]::before {
+      background: #c4b5fd;
+    }
+
+    .fs-tab[data-fgroup="3"]::before {
+      background: #fdba74;
+    }
+
+    .fs-tab:hover {
+      border-color: rgba(37, 99, 235, 0.45);
+      transform: translateX(3px);
+      box-shadow: 0 10px 24px -12px rgba(37, 99, 235, 0.22);
+    }
+
+    .fs-tab[data-fgroup="1"]:hover {
+      border-color: rgba(5, 150, 105, 0.45);
+    }
+
+    .fs-tab[data-fgroup="2"]:hover {
+      border-color: rgba(124, 58, 237, 0.45);
+    }
+
+    .fs-tab[data-fgroup="3"]:hover {
+      border-color: rgba(234, 88, 12, 0.45);
+    }
 
     .fs-tab.active {
       border-color: #2563eb;
       background: linear-gradient(135deg, #f8fbff 0%, #dbeafe 100%);
       box-shadow: 0 16px 34px -14px rgba(37, 99, 235, 0.36);
     }
+
     .fs-tab.active::before {
       width: 5px;
       opacity: 1;
       background: linear-gradient(180deg, #2563eb, #4f46e5);
     }
-    .fs-tab.active .fs-tab-num { color: #1d4ed8; }
+
+    .fs-tab.active .fs-tab-num {
+      color: #1d4ed8;
+    }
 
     .fs-tab[data-fgroup="1"].active {
       border-color: #059669;
       background: linear-gradient(135deg, #f6fef9 0%, #d1fae5 100%);
       box-shadow: 0 16px 34px -14px rgba(5, 150, 105, 0.34);
     }
-    .fs-tab[data-fgroup="1"].active::before { background: linear-gradient(180deg, #059669, #10b981); }
-    .fs-tab[data-fgroup="1"].active .fs-tab-num { color: #047857; }
+
+    .fs-tab[data-fgroup="1"].active::before {
+      background: linear-gradient(180deg, #059669, #10b981);
+    }
+
+    .fs-tab[data-fgroup="1"].active .fs-tab-num {
+      color: #047857;
+    }
 
     .fs-tab[data-fgroup="2"].active {
       border-color: #7c3aed;
       background: linear-gradient(135deg, #faf8ff 0%, #ede9fe 100%);
       box-shadow: 0 16px 34px -14px rgba(124, 58, 237, 0.34);
     }
-    .fs-tab[data-fgroup="2"].active::before { background: linear-gradient(180deg, #7c3aed, #6366f1); }
-    .fs-tab[data-fgroup="2"].active .fs-tab-num { color: #6d28d9; }
+
+    .fs-tab[data-fgroup="2"].active::before {
+      background: linear-gradient(180deg, #7c3aed, #6366f1);
+    }
+
+    .fs-tab[data-fgroup="2"].active .fs-tab-num {
+      color: #6d28d9;
+    }
 
     .fs-tab[data-fgroup="3"].active {
       border-color: #ea580c;
       background: linear-gradient(135deg, #fffaf5 0%, #ffedd5 100%);
       box-shadow: 0 16px 34px -14px rgba(234, 88, 12, 0.32);
     }
-    .fs-tab[data-fgroup="3"].active::before { background: linear-gradient(180deg, #ea580c, #f59e0b); }
-    .fs-tab[data-fgroup="3"].active .fs-tab-num { color: #c2410c; }
+
+    .fs-tab[data-fgroup="3"].active::before {
+      background: linear-gradient(180deg, #ea580c, #f59e0b);
+    }
+
+    .fs-tab[data-fgroup="3"].active .fs-tab-num {
+      color: #c2410c;
+    }
 
     .fs-tab-head {
       display: flex;
@@ -2754,6 +3045,7 @@
       gap: 10px;
       margin-bottom: 6px;
     }
+
     .fs-tab-num {
       display: inline-flex;
       align-items: center;
@@ -2763,6 +3055,7 @@
       color: #0f172a;
       transition: color .2s ease;
     }
+
     .fs-tab-badge {
       font-size: 11px;
       font-weight: 700;
@@ -2774,20 +3067,54 @@
       white-space: nowrap;
       flex-shrink: 0;
     }
-    .fs-tab[data-fgroup="1"] .fs-tab-badge { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
-    .fs-tab[data-fgroup="2"] .fs-tab-badge { background: #f5f3ff; color: #6d28d9; border-color: #ddd6fe; }
-    .fs-tab[data-fgroup="3"] .fs-tab-badge { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
 
-    .fs-tab.active .fs-tab-badge { background: linear-gradient(135deg, #2563eb, #4f46e5); color: #fff; border-color: transparent; box-shadow: 0 4px 10px -2px rgba(37, 99, 235, 0.45); }
-    .fs-tab[data-fgroup="1"].active .fs-tab-badge { background: linear-gradient(135deg, #059669, #10b981); box-shadow: 0 4px 10px -2px rgba(5, 150, 105, 0.45); }
-    .fs-tab[data-fgroup="2"].active .fs-tab-badge { background: linear-gradient(135deg, #7c3aed, #6366f1); box-shadow: 0 4px 10px -2px rgba(124, 58, 237, 0.45); }
-    .fs-tab[data-fgroup="3"].active .fs-tab-badge { background: linear-gradient(135deg, #ea580c, #f59e0b); box-shadow: 0 4px 10px -2px rgba(234, 88, 12, 0.45); }
+    .fs-tab[data-fgroup="1"] .fs-tab-badge {
+      background: #ecfdf5;
+      color: #047857;
+      border-color: #a7f3d0;
+    }
+
+    .fs-tab[data-fgroup="2"] .fs-tab-badge {
+      background: #f5f3ff;
+      color: #6d28d9;
+      border-color: #ddd6fe;
+    }
+
+    .fs-tab[data-fgroup="3"] .fs-tab-badge {
+      background: #fff7ed;
+      color: #c2410c;
+      border-color: #fed7aa;
+    }
+
+    .fs-tab.active .fs-tab-badge {
+      background: linear-gradient(135deg, #2563eb, #4f46e5);
+      color: #fff;
+      border-color: transparent;
+      box-shadow: 0 4px 10px -2px rgba(37, 99, 235, 0.45);
+    }
+
+    .fs-tab[data-fgroup="1"].active .fs-tab-badge {
+      background: linear-gradient(135deg, #059669, #10b981);
+      box-shadow: 0 4px 10px -2px rgba(5, 150, 105, 0.45);
+    }
+
+    .fs-tab[data-fgroup="2"].active .fs-tab-badge {
+      background: linear-gradient(135deg, #7c3aed, #6366f1);
+      box-shadow: 0 4px 10px -2px rgba(124, 58, 237, 0.45);
+    }
+
+    .fs-tab[data-fgroup="3"].active .fs-tab-badge {
+      background: linear-gradient(135deg, #ea580c, #f59e0b);
+      box-shadow: 0 4px 10px -2px rgba(234, 88, 12, 0.45);
+    }
+
     .fs-tab-desc {
       font-size: 13.5px;
       color: #475569;
       line-height: 1.6;
       margin: 0;
     }
+
     .fs-tab-bullets {
       display: none;
       margin-top: 10px;
@@ -2798,7 +3125,11 @@
       flex-direction: column;
       gap: 5px;
     }
-    .fs-tab.active .fs-tab-bullets { display: flex; }
+
+    .fs-tab.active .fs-tab-bullets {
+      display: flex;
+    }
+
     .fs-tab-bullets li {
       font-size: 12.8px;
       color: #1e293b;
@@ -2806,6 +3137,7 @@
       position: relative;
       line-height: 1.48;
     }
+
     .fs-tab-bullets li::before {
       content: '✓';
       position: absolute;
@@ -2824,6 +3156,7 @@
       flex-direction: column;
       height: 100%;
     }
+
     .fs-stage-bar {
       display: flex;
       align-items: center;
@@ -2832,21 +3165,25 @@
       padding: 0 2px 12px;
       flex-wrap: wrap;
     }
+
     .fs-stage-title {
       font-size: 13.5px;
       font-weight: 700;
       color: #0f172a;
     }
+
     .fs-stage-controls {
       display: inline-flex;
       align-items: center;
       gap: 6px;
       flex-wrap: wrap;
     }
+
     .fs-shot-switches {
       display: inline-flex;
       gap: 6px;
     }
+
     .fs-shot-btn {
       border: 1px solid #e2e8f0;
       background: #f8fafc;
@@ -2858,7 +3195,13 @@
       cursor: pointer;
       transition: all .18s ease;
     }
-    .fs-shot-btn.on { background: #eff6ff; border-color: #93c5fd; color: #2563eb; }
+
+    .fs-shot-btn.on {
+      background: #eff6ff;
+      border-color: #93c5fd;
+      color: #2563eb;
+    }
+
     .fs-zoom-btn {
       border: 1px solid #cbd5e1;
       background: #0f172a;
@@ -2873,7 +3216,12 @@
       align-items: center;
       gap: 4px;
     }
-    .fs-zoom-btn:hover { background: #1e293b; transform: translateY(-1px); }
+
+    .fs-zoom-btn:hover {
+      background: #1e293b;
+      transform: translateY(-1px);
+    }
+
     .fs-img-frame {
       position: relative;
       flex: 1;
@@ -2887,6 +3235,7 @@
       padding: 8px;
       cursor: zoom-in;
     }
+
     .fs-img-frame img {
       width: 100%;
       height: auto;
@@ -2896,13 +3245,18 @@
       box-shadow: 0 8px 24px -10px rgba(15, 23, 42, 0.16);
       transition: opacity .22s ease, transform .3s ease;
     }
-    .fs-img-frame:hover img { transform: scale(1.012); }
+
+    .fs-img-frame:hover img {
+      transform: scale(1.012);
+    }
+
     .fs-thumbs {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 10px;
       margin-top: 12px;
     }
+
     .fs-thumb {
       display: flex;
       align-items: center;
@@ -2917,12 +3271,18 @@
       transition: all .18s ease;
       min-width: 0;
     }
-    .fs-thumb:hover { border-color: #93c5fd; background: #f8fbff; }
+
+    .fs-thumb:hover {
+      border-color: #93c5fd;
+      background: #f8fbff;
+    }
+
     .fs-thumb.on {
       border-color: #2563eb;
       background: #eff6ff;
       box-shadow: 0 6px 16px -10px rgba(37, 99, 235, 0.4);
     }
+
     .fs-thumb img {
       width: 82px;
       height: 46px;
@@ -2933,12 +3293,14 @@
       flex-shrink: 0;
       background: #fff;
     }
+
     .fs-thumb-meta {
       min-width: 0;
       display: flex;
       flex-direction: column;
       gap: 2px;
     }
+
     .fs-thumb-label {
       font-size: 12px;
       font-weight: 700;
@@ -2947,7 +3309,11 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .fs-thumb.on .fs-thumb-label { color: #1d4ed8; }
+
+    .fs-thumb.on .fs-thumb-label {
+      color: #1d4ed8;
+    }
+
     .fs-thumb-sub {
       font-size: 11px;
       color: #64748b;
@@ -2955,6 +3321,7 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
+
     .fs-stage-foot {
       display: flex;
       align-items: center;
@@ -2964,44 +3331,160 @@
       padding-top: 12px;
       border-top: 1px solid #eef2f7;
     }
-    .fs-caption { font-size: 12.6px; color: #475569; font-weight: 600; line-height: 1.45; }
-    .fs-stage-foot .btn { white-space: nowrap; flex-shrink: 0; }
+
+    .fs-caption {
+      font-size: 12.6px;
+      color: #475569;
+      font-weight: 600;
+      line-height: 1.45;
+    }
+
+    .fs-stage-foot .btn {
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
 
     /* Home Lightbox Modal */
     .home-lb {
-      position: fixed; inset: 0; z-index: 9999; background: rgba(15, 23, 42, 0.86);
-      backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; padding: 24px;
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: rgba(15, 23, 42, 0.86);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
     }
-    .home-lb.open { display: flex; }
-    .home-lb-box { max-width: 1140px; width: 100%; position: relative; }
-    .home-lb-box img { width: 100%; max-height: 82vh; object-fit: contain; border-radius: 14px; background: #fff; }
-    .home-lb-cap { color: #f8fafc; text-align: center; margin-top: 10px; font-size: 14px; font-weight: 600; }
+
+    .home-lb.open {
+      display: flex;
+    }
+
+    .home-lb-box {
+      max-width: 1140px;
+      width: 100%;
+      position: relative;
+    }
+
+    .home-lb-box img {
+      width: 100%;
+      max-height: 82vh;
+      object-fit: contain;
+      border-radius: 14px;
+      background: #fff;
+    }
+
+    .home-lb-cap {
+      color: #f8fafc;
+      text-align: center;
+      margin-top: 10px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
     .home-lb-close {
-      position: absolute; top: -14px; right: -14px; width: 36px; height: 36px; border-radius: 50%;
-      border: 0; background: #fff; color: #0f172a; font-size: 20px; font-weight: 800; cursor: pointer;
+      position: absolute;
+      top: -14px;
+      right: -14px;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 0;
+      background: #fff;
+      color: #0f172a;
+      font-size: 20px;
+      font-weight: 800;
+      cursor: pointer;
     }
+
+    .fs-mobile-stage {
+      display: none;
+    }
+
     @media (max-width: 960px) {
-      .feat-showcase-grid { grid-template-columns: 1fr; gap: 12px; }
-      .fs-tabs { gap: 10px; }
-      /* Cách 1 on Mobile: Collapse inactive tabs to 1 clean row, dock .fs-stage directly under active tab */
-      .fs-tab:not(.active) {
+      .feat-showcase-grid {
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
+
+      .fs-tabs {
+        gap: 10px;
+        height: auto;
+        justify-content: flex-start;
+      }
+
+      .fs-tab {
+        flex-shrink: 0;
+      }
+
+      .fs-mobile-stage {
+        display: none;
+      }
+
+      /* Mobile Progressive Auto-Expand: Each tab has its own docked stage; expanding below never shifts scroll above */
+      .fs-tab:not(.m-open) {
         padding: 13px 15px;
         border-radius: 14px;
       }
-      .fs-tab:not(.active) .fs-tab-head {
+
+      .fs-tab:not(.m-open) .fs-tab-head {
         margin-bottom: 0;
       }
-      .fs-tab:not(.active) .fs-tab-desc,
-      .fs-tab:not(.active) .fs-tab-bullets {
+
+      .fs-tab:not(.m-open) .fs-tab-desc,
+      .fs-tab:not(.m-open) .fs-tab-bullets {
         display: none !important;
       }
-      .fs-tab.active {
+
+      .fs-tab.m-open {
         border-radius: 16px 16px 0 0;
         margin-bottom: -10px;
         border-bottom-color: #bfdbfe;
+        border-color: #2563eb;
+        background: linear-gradient(135deg, #eff6ff 0%, #f5f3ff 100%);
       }
+
+      .fs-tab.m-open .fs-tab-bullets {
+        display: grid;
+      }
+
+      .fs-tab[data-fgroup="1"].m-open {
+        border-color: #16a34a;
+        border-bottom-color: #bbf7d0;
+        background: linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 100%);
+      }
+
+      .fs-tab[data-fgroup="2"].m-open {
+        border-color: #7c3aed;
+        border-bottom-color: #ddd6fe;
+        background: linear-gradient(135deg, #f5f3ff 0%, #faf5ff 100%);
+      }
+
+      .fs-tab[data-fgroup="3"].m-open {
+        border-color: #ea580c;
+        border-bottom-color: #fed7aa;
+        background: linear-gradient(135deg, #fff7ed 0%, #fffbeb 100%);
+      }
+
+      .fs-stage:not(.fs-mobile-stage) {
+        display: none !important;
+      }
+
+      .fs-tab.m-open + .fs-mobile-stage {
+        display: flex !important;
+        animation: fsRevealDown .32s ease-out both;
+      }
+
+      @keyframes fsRevealDown {
+        from { opacity: 0; transform: translateY(-6px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+
       .fs-stage {
-        position: static;
+        position: relative;
+        height: auto;
+        flex-shrink: 0;
         padding: 12px;
         border-radius: 0 0 16px 16px;
         border: 1px solid #2563eb;
@@ -3010,94 +3493,176 @@
         box-shadow: 0 16px 34px -16px rgba(37, 99, 235, 0.25);
         margin-bottom: 4px;
       }
+
+      .fs-img-frame {
+        flex: none;
+        padding: 4px;
+      }
+
       .fs-stage::before {
         content: '';
         position: absolute;
-        left: 0; top: 0; bottom: 0; width: 4px;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 4px;
         background: linear-gradient(180deg, #4f46e5, #2563eb);
         border-radius: 0 0 0 16px;
       }
+
       /* Compact mobile layout for .fs-stage */
-      .fs-thumbs { display: none; }
-      .fs-stage-foot { flex-wrap: wrap; }
-      .fs-stage-foot .btn { white-space: normal; }
+      .fs-thumbs {
+        display: none;
+      }
+
+      .fs-stage-foot {
+        flex-wrap: wrap;
+      }
+
+      .fs-stage-foot .btn {
+        white-space: normal;
+      }
     }
+
     @media (max-width: 640px) {
-      .home-hero { padding: 38px 0 42px; }
+      .home-hero {
+        padding: 38px 0 42px;
+      }
+
       .home-hero .tech-badge {
         font-size: 10.2px;
         padding: 5px 10px;
         margin-bottom: 12px;
         text-align: left;
       }
+
       .home-hero h1 {
-        font-size: clamp(21px, 5.8vw, 28px);
+        font-size: clamp(16px, 4.75vw, 25px);
         line-height: 1.28;
+        letter-spacing: -0.03em;
         margin-bottom: 12px;
       }
+
       .home-hero-sub {
         font-size: 14.2px;
         line-height: 1.6;
         margin-bottom: 18px;
       }
+
       .home-hero-cta {
         flex-direction: column;
         width: 100%;
         gap: 10px;
         margin-bottom: 18px;
       }
+
       .home-hero-cta .btn {
         width: 100%;
         justify-content: center;
         padding: 12px 18px;
       }
+
       .trust-row {
         gap: 6px 12px;
         font-size: 12px;
         margin-bottom: 24px;
       }
+
+      .home-val-head h2 {
+        font-size: clamp(13.5px, 4.15vw, 22px);
+        letter-spacing: -0.03em;
+        white-space: nowrap;
+      }
+
+      .ind-kicker {
+        font-size: clamp(9.2px, 2.75vw, 11.5px);
+        letter-spacing: 0.02em;
+        gap: 5px;
+        white-space: nowrap;
+      }
+
+      .ind-kicker svg {
+        width: 13px;
+        height: 13px;
+        flex: none;
+      }
+
+      .ind-showcase-head h2 {
+        font-size: clamp(15.5px, 4.55vw, 21px);
+        letter-spacing: -0.025em;
+        line-height: 1.32;
+      }
+
+      .ind-sep-mob {
+        display: none;
+      }
+
+      .ind-br-mob {
+        display: block !important;
+      }
+
+      #hoi-dap .sec-title {
+        font-size: clamp(14.5px, 4.4vw, 22px);
+        letter-spacing: -0.025em;
+        white-space: nowrap;
+      }
+
       .fs-tab {
         padding: 14px 15px;
         border-radius: 15px;
       }
-      .fs-tab-num { font-size: 14px; }
-      .fs-tab-desc { font-size: 12.8px; }
+
+      .fs-tab-num {
+        font-size: 14px;
+      }
+
+      .fs-tab-desc {
+        font-size: 12.8px;
+      }
+
       .fs-stage-bar {
         flex-direction: column;
         align-items: stretch;
         gap: 8px;
         padding: 2px 4px 10px;
       }
+
       .fs-shot-switches {
         display: grid;
         grid-template-columns: 1fr 1fr;
         gap: 6px;
         width: 100%;
       }
+
       .fs-shot-btn {
         text-align: center;
         padding: 6px 8px;
         font-size: 11px;
       }
+
       .fs-stage-foot {
         flex-direction: column;
         align-items: stretch;
         text-align: center;
         gap: 10px;
       }
+
       .fs-stage-foot .btn {
         width: 100%;
         justify-content: center;
       }
+
       #tai-app.cta-banner {
         padding: 24px 18px;
         border-radius: 20px;
         gap: 18px;
       }
+
       #tai-app .cta-actions {
         width: 100%;
         flex-direction: column;
       }
+
       #tai-app .cta-actions .btn {
         width: 100%;
         justify-content: center;
@@ -3106,64 +3671,256 @@
 
     /* Dedicated Breakpoints for Chrome DevTools Mobile L (425px), Mobile M (375px), Mobile S (320px) */
     @media (max-width: 430px) {
-      .container { padding: 0 16px; }
-      .home-hero h1 { font-size: 23.5px; line-height: 1.26; }
-      .home-hero-sub { font-size: 14px; }
-      .hero-mock { padding: 7px; }
-      .vdemo-expand-btn { font-size: 11px; padding: 5px 12px; bottom: 8px; }
+      .container {
+        padding: 0 16px;
+      }
+
+      .home-hero h1 {
+        font-size: clamp(16px, 4.7vw, 20px);
+        line-height: 1.28;
+        letter-spacing: -0.03em;
+      }
+
+      .home-hero-sub {
+        font-size: 14px;
+      }
+
+      .hero-mock {
+        padding: 7px;
+      }
+
+      .vdemo-expand-btn {
+        font-size: 11px;
+        padding: 5px 12px;
+        bottom: 8px;
+      }
     }
 
     @media (max-width: 380px) {
-      .container { padding: 0 13px; }
-      .home-hero .tech-badge { font-size: 9.6px; padding: 4px 9px; gap: 5px; }
-      .home-hero h1 { font-size: 21px; line-height: 1.27; }
-      .home-hero-sub { font-size: 13.4px; }
-      .vdemo-controls .status-pill { font-size: 9.4px; padding: 2px 7px; }
-      .vdemo-toggle { font-size: 10px; padding: 3px 8px; }
-      .vdemo-scene-btn { font-size: 9.8px; padding: 5px 4px; }
-      .home-kpi-card { padding: 12px 10px; }
-      .home-kpi-card strong { font-size: 19px; }
-      .home-kpi-card h3 { font-size: 12.4px; }
-      .home-kpi-card p { font-size: 11.4px; }
-      .ind-card { flex: 0 0 226px; padding: 15px 14px 13px; }
-      .hero-mock.mobile-expanded.is-portrait .vdemo-zone-tab { font-size: 9.8px; padding: 6px 3px; }
-      .hero-mock.mobile-expanded.is-portrait .vdemo-app.with-zones { height: 370px; }
+      .container {
+        padding: 0 13px;
+      }
+
+      .home-hero .tech-badge {
+        font-size: 9.6px;
+        padding: 4px 9px;
+        gap: 5px;
+      }
+
+      .home-hero h1 {
+        font-size: clamp(15px, 4.65vw, 18px);
+        line-height: 1.28;
+        letter-spacing: -0.03em;
+      }
+
+      .home-hero-sub {
+        font-size: 13.4px;
+      }
+
+      .vdemo-controls .status-pill {
+        font-size: 9.4px;
+        padding: 2px 7px;
+      }
+
+      .vdemo-toggle {
+        font-size: 10px;
+        padding: 3px 8px;
+      }
+
+      .vdemo-scene-btn {
+        font-size: 9.8px;
+        padding: 5px 4px;
+      }
+
+      .home-kpi-card {
+        padding: 12px 10px;
+      }
+
+      .home-kpi-card strong {
+        font-size: 19px;
+      }
+
+      .home-kpi-card h3 {
+        font-size: 12.4px;
+      }
+
+      .home-kpi-card p {
+        font-size: 11.4px;
+      }
+
+      .ind-card {
+        flex: 0 0 226px;
+        padding: 15px 14px 13px;
+      }
+
+      .hero-mock.mobile-expanded.is-portrait .vdemo-zone-tab {
+        font-size: 9.8px;
+        padding: 6px 3px;
+      }
+
+      .hero-mock.mobile-expanded.is-portrait .vdemo-app.with-zones {
+        height: 370px;
+      }
     }
 
     @media (max-width: 340px) {
-      .container { padding: 0 10px; }
-      .home-hero { padding: 30px 0 34px; }
-      .home-hero .tech-badge { font-size: 8.7px; padding: 4px 7px; gap: 4px; }
-      .home-hero h1 { font-size: 18.8px; line-height: 1.28; }
-      .home-hero-sub { font-size: 12.6px; }
-      .home-hero-cta .btn { font-size: 12.8px; padding: 10px 14px; }
-      .trust-row { font-size: 11px; gap: 5px 8px; }
-      .hero-mock { padding: 6px; border-radius: 14px; }
-      .mock-top .dots { gap: 4px; }
-      .mock-top .dots i { width: 8px; height: 8px; }
-      .vdemo-controls { gap: 4px; }
-      .vdemo-controls .status-pill { font-size: 8.6px; padding: 2px 5px; }
-      .vdemo-toggle { font-size: 9.2px; padding: 3px 6px; }
-      .vdemo-expand-btn { font-size: 9.8px; padding: 4px 10px; bottom: 6px; }
-      .vdemo-scene-btn { font-size: 9px; padding: 5px 3px; }
-      .home-val-box { padding: 18px 10px 14px; border-radius: 16px; }
-      .home-val-head h2 { font-size: 18.5px; }
-      .home-kpi-grid { gap: 8px; }
-      .home-kpi-card { padding: 11px 8px; border-radius: 13px; }
-      .home-kpi-card strong { font-size: 17px; }
-      .home-kpi-ico { width: 26px; height: 26px; border-radius: 7px; }
-      .home-kpi-ico svg { width: 13px; height: 13px; }
-      .home-kpi-card h3 { font-size: 11.6px; }
-      .home-kpi-card p { font-size: 10.8px; line-height: 1.42; }
-      .ind-card { flex: 0 0 206px; padding: 14px 12px 12px; }
-      .ind-card-title { font-size: 14px; }
-      .ind-card-desc { font-size: 11.8px; min-height: 70px; }
-      .hero-mock.mobile-expanded { padding: 7px; width: calc(100vw - 10px); }
-      .hero-mock.mobile-expanded .status-pill { display: none; }
-      .hero-mock.mobile-expanded.is-portrait .vdemo-zones-bar { grid-template-columns: 28px 1fr 1fr 1fr; }
-      .hero-mock.mobile-expanded.is-portrait .vdemo-zone-tab { font-size: 8.8px; padding: 5px 2px; gap: 2px; }
-      .hero-mock.mobile-expanded.is-portrait .vdemo-zone-tab .z-num { width: 15px; height: 15px; font-size: 8.5px; }
-      .hero-mock.mobile-expanded.is-portrait .vdemo-app.with-zones { height: 345px; }
+      .container {
+        padding: 0 10px;
+      }
+
+      .home-hero {
+        padding: 30px 0 34px;
+      }
+
+      .home-hero .tech-badge {
+        font-size: 8.7px;
+        padding: 4px 7px;
+        gap: 4px;
+      }
+
+      .home-hero h1 {
+        font-size: clamp(14px, 4.6vw, 16px);
+        line-height: 1.28;
+        letter-spacing: -0.03em;
+      }
+
+      .home-hero-sub {
+        font-size: 12.6px;
+      }
+
+      .home-hero-cta .btn {
+        font-size: 12.8px;
+        padding: 10px 14px;
+      }
+
+      .trust-row {
+        font-size: 11px;
+        gap: 5px 8px;
+      }
+
+      .hero-mock {
+        padding: 6px;
+        border-radius: 14px;
+      }
+
+      .mock-top .dots {
+        gap: 4px;
+      }
+
+      .mock-top .dots i {
+        width: 8px;
+        height: 8px;
+      }
+
+      .vdemo-controls {
+        gap: 4px;
+      }
+
+      .vdemo-controls .status-pill {
+        font-size: 8.6px;
+        padding: 2px 5px;
+      }
+
+      .vdemo-toggle {
+        font-size: 9.2px;
+        padding: 3px 6px;
+      }
+
+      .vdemo-expand-btn {
+        font-size: 9.8px;
+        padding: 4px 10px;
+        bottom: 6px;
+      }
+
+      .vdemo-scene-btn {
+        font-size: 9px;
+        padding: 5px 3px;
+      }
+
+      .home-val-box {
+        padding: 18px 10px 14px;
+        border-radius: 16px;
+      }
+
+      .home-val-head h2 {
+        font-size: 18.5px;
+      }
+
+      .home-kpi-grid {
+        gap: 8px;
+      }
+
+      .home-kpi-card {
+        padding: 11px 8px;
+        border-radius: 13px;
+      }
+
+      .home-kpi-card strong {
+        font-size: 17px;
+      }
+
+      .home-kpi-ico {
+        width: 26px;
+        height: 26px;
+        border-radius: 7px;
+      }
+
+      .home-kpi-ico svg {
+        width: 13px;
+        height: 13px;
+      }
+
+      .home-kpi-card h3 {
+        font-size: 11.6px;
+      }
+
+      .home-kpi-card p {
+        font-size: 10.8px;
+        line-height: 1.42;
+      }
+
+      .ind-card {
+        flex: 0 0 206px;
+        padding: 14px 12px 12px;
+      }
+
+      .ind-card-title {
+        font-size: 14px;
+      }
+
+      .ind-card-desc {
+        font-size: 11.8px;
+        min-height: 70px;
+      }
+
+      .hero-mock.mobile-expanded {
+        padding: 7px;
+        width: calc(100vw - 10px);
+      }
+
+      .hero-mock.mobile-expanded .status-pill {
+        display: none;
+      }
+
+      .hero-mock.mobile-expanded.is-portrait .vdemo-zones-bar {
+        grid-template-columns: 28px 1fr 1fr 1fr;
+      }
+
+      .hero-mock.mobile-expanded.is-portrait .vdemo-zone-tab {
+        font-size: 8.8px;
+        padding: 5px 2px;
+        gap: 2px;
+      }
+
+      .hero-mock.mobile-expanded.is-portrait .vdemo-zone-tab .z-num {
+        width: 15px;
+        height: 15px;
+        font-size: 8.5px;
+      }
+
+      .hero-mock.mobile-expanded.is-portrait .vdemo-app.with-zones {
+        height: 345px;
+      }
     }
 
     /* Subtle Sales Social-Proof Toast (Bottom-Left Desktop) */
@@ -3233,6 +3990,7 @@
       background: #ffffff;
       overflow: hidden;
     }
+
     .vdemo-zone-tab {
       display: flex;
       align-items: center;
@@ -3252,7 +4010,11 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .vdemo-zone-tab:last-child { border-right: 0; }
+
+    .vdemo-zone-tab:last-child {
+      border-right: 0;
+    }
+
     .vdemo-zone-tab .z-num {
       width: 20px;
       height: 20px;
@@ -3266,16 +4028,19 @@
       color: #334155;
       transition: background .25s, color .25s;
     }
+
     .vdemo-zone-tab:hover,
     .vdemo-zone-tab.active {
       background: #2563eb;
       color: #ffffff;
     }
+
     .vdemo-zone-tab:hover .z-num,
     .vdemo-zone-tab.active .z-num {
       background: #ffffff;
       color: #2563eb;
     }
+
     .vdemo-zone-note {
       display: flex;
       align-items: center;
@@ -3290,7 +4055,11 @@
       color: #334155;
       font-weight: 600;
     }
-    .vdemo-zone-note strong { color: #1d4ed8; font-weight: 800; }
+
+    .vdemo-zone-note strong {
+      color: #1d4ed8;
+      font-weight: 800;
+    }
 
     /* 3D Column Pop-Up Viewport (Clean Full-View + Active Column Zoom Only) */
     .vdemo-cam-viewport {
@@ -3299,6 +4068,7 @@
       border-radius: 0 0 14px 14px;
       background: #ffffff;
     }
+
     .vdemo-app.with-zones {
       border-radius: 0 0 14px 14px;
       border: 1px solid #cbd5e1;
@@ -3306,6 +4076,7 @@
       background: #f1f5f9;
       transition: box-shadow .4s ease;
     }
+
     .vdemo-cam-sheen {
       display: none;
     }
@@ -3314,8 +4085,12 @@
       border-right: 1px solid #cbd5e1;
       border-radius: 0 0 0 13px;
     }
-    .vdemo-app.with-zones .vdemo-list { border-right: 1px solid #cbd5e1; }
-    .vdemo-app.with-zones .vdemo-crm  {
+
+    .vdemo-app.with-zones .vdemo-list {
+      border-right: 1px solid #cbd5e1;
+    }
+
+    .vdemo-app.with-zones .vdemo-crm {
       border-left: 1px solid #cbd5e1;
       border-radius: 0 0 13px 0;
     }
@@ -3332,6 +4107,7 @@
         box-shadow .5s cubic-bezier(0.22, 1, 0.36, 1),
         border-radius .4s ease;
     }
+
     [data-zcol]::before {
       content: '';
       position: absolute;
@@ -3342,6 +4118,7 @@
       z-index: 11;
       transition: opacity .45s ease;
     }
+
     [data-zcol].zone-hl {
       z-index: 14;
       opacity: 1;
@@ -3354,9 +4131,11 @@
         0 16px 34px -10px rgba(37, 99, 235, 0.28),
         0 8px 20px -8px rgba(15, 23, 42, 0.2);
     }
+
     [data-zcol].zone-hl::before {
       opacity: 1;
     }
+
     [data-zcol].zone-hl::after {
       content: '';
       position: absolute;
@@ -3365,6 +4144,7 @@
       pointer-events: none;
       z-index: 12;
     }
+
     [data-zcol].zone-dim {
       opacity: 0.48;
       filter: brightness(0.96) saturate(0.78);
@@ -3374,10 +4154,22 @@
 
     /* Floating Spotlight Callout Pill (pops & zooms at each active demo beat) */
     @keyframes calloutPop {
-      0% { opacity: 0; transform: translate3d(var(--co-tx, 0px), 10px, 0) scale(0.86); }
-      55% { opacity: 1; transform: translate3d(var(--co-tx, 0px), -2px, 0) scale(1.04); }
-      100% { opacity: 1; transform: translate3d(var(--co-tx, 0px), 0px, 0) scale(1); }
+      0% {
+        opacity: 0;
+        transform: translate3d(var(--co-tx, 0px), 10px, 0) scale(0.86);
+      }
+
+      55% {
+        opacity: 1;
+        transform: translate3d(var(--co-tx, 0px), -2px, 0) scale(1.04);
+      }
+
+      100% {
+        opacity: 1;
+        transform: translate3d(var(--co-tx, 0px), 0px, 0) scale(1);
+      }
     }
+
     .vdemo-callout-pill {
       position: absolute;
       bottom: 14px;
@@ -3406,9 +4198,11 @@
         0 0 0 4px rgba(37, 99, 235, 0.16);
       transition: left .42s cubic-bezier(0.22, 1, 0.36, 1), right .42s cubic-bezier(0.22, 1, 0.36, 1), border-color .3s ease, box-shadow .3s ease;
     }
+
     .vdemo-callout-pill.pop {
       animation: calloutPop .42s cubic-bezier(0.22, 1, 0.36, 1) both;
     }
+
     .vdemo-callout-pill .co-ico {
       flex: none;
       width: 26px;
@@ -3422,43 +4216,53 @@
       color: #ffffff;
       box-shadow: 0 4px 10px rgba(37, 99, 235, 0.45);
     }
+
     .vdemo-callout-pill .co-txt {
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
+
     .vdemo-callout-pill.pos-left {
       left: 18px;
       right: auto;
       --co-tx: 0px;
     }
+
     .vdemo-callout-pill.pos-center {
       left: 50%;
       right: auto;
       --co-tx: -50%;
     }
+
     .vdemo-callout-pill.pos-right {
       left: auto;
       right: 18px;
       --co-tx: 0px;
     }
+
     .vdemo-callout-pill.tone-auto {
       border-color: rgba(167, 139, 250, 0.7);
       box-shadow: 0 16px 36px -8px rgba(15, 23, 42, 0.6), 0 0 0 4px rgba(124, 58, 237, 0.22);
     }
+
     .vdemo-callout-pill.tone-auto .co-ico {
       background: linear-gradient(135deg, #7c3aed, #6366f1);
     }
+
     .vdemo-callout-pill.tone-phone,
     .vdemo-callout-pill.tone-ok {
       border-color: rgba(74, 222, 128, 0.7);
       box-shadow: 0 16px 36px -8px rgba(15, 23, 42, 0.6), 0 0 0 4px rgba(22, 163, 74, 0.22);
     }
+
     .vdemo-callout-pill.tone-phone .co-ico,
     .vdemo-callout-pill.tone-ok .co-ico {
       background: linear-gradient(135deg, #16a34a, #22c55e);
     }
+
     @media (max-width: 768px) {
+
       .vdemo-callout-pill,
       .vdemo-callout-pill.pos-left,
       .vdemo-callout-pill.pos-center,
@@ -3472,11 +4276,13 @@
         font-size: 12px;
         gap: 7px;
       }
+
       .vdemo-callout-pill .co-ico {
         width: 21px;
         height: 21px;
         font-size: 11px;
       }
+
       .vdemo-callout-pill .co-txt {
         white-space: normal;
         display: -webkit-box;
@@ -3484,18 +4290,27 @@
         -webkit-box-orient: vertical;
       }
     }
+
     /* Tab pulse highlight inside Column 3 when camera inspects Ghi chú & Lịch sử */
     .vdemo-crm-tabs span {
       transition: all .3s ease;
     }
+
     .vdemo-crm-tabs span.cam-spot {
       color: #1677ff;
       background: #eff6ff;
       border-radius: 6px 6px 0 0;
       font-weight: 700;
     }
+
+    .fs-mobile-stage {
+      display: none;
+    }
+
     @media (max-width: 960px) {
-      .vdemo-cam-viewport { border-radius: 0 0 14px 14px; }
+      .vdemo-cam-viewport {
+        border-radius: 0 0 14px 14px;
+      }
     }
   </style>
   <script type="application/ld+json">
@@ -3544,9 +4359,8 @@
     },
     {
       "@type": "Question",
-      "name": "Người không rành công nghệ có được hỗ trợ cài đặt không?",
-      "acceptedAnswer": { "@type": "Answer", "text": "Đội ngũ kỹ thuật EasyChat hỗ trợ cài đặt trực tiếp 1-1 từ xa qua UltraViewer/TeamViewer qua kênh Tư vấn báo giá cho đến khi đồng bộ hoàn chỉnh toàn bộ Fanpage, dàn nick cá nhân và kịch bản AI." }
-      "acceptedAnswer": { "@type": "Answer", "text": "Đội ngũ kỹ thuật EasyChat luôn đồng hành hỗ trợ trực tiếp 1-1 từ lúc cài đặt cho đến suốt quá trình sử dụng app, đảm bảo đồng bộ trơn tru toàn bộ Fanpage, dàn nick cá nhân và kịch bản trả lời tự động." }
+      "name": "Tôi không rành kỹ thuật thì bên EasyChat có hỗ trợ cài đặt không?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Có ạ! Bạn không cần biết kỹ thuật — nhân viên bên mình sẽ hỗ trợ cài đặt trực tiếp từ xa (qua UltraViewer/AnyDesk), kết nối sẵn Fanpage, nick Facebook và hướng dẫn cách dùng cho đến khi bạn chạy thành thạo. Trong quá trình dùng có vướng mắc gì, nhắn là có kỹ thuật hỗ trợ ngay." }
     }
   ]
 }
@@ -3628,7 +4442,7 @@
 
         <div class="nav-dropdown">
           <a href="/shop-ban-le-tmdt" class="nav-dropdown-trigger">
-            <span>Khách hàng</span>
+            <span>Ứng dụng</span>
             <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
               <path d="M6 9l6 6 6-6" />
@@ -3861,7 +4675,7 @@
           </div>
           <div class="mobile-accordion">
             <button type="button" class="mobile-accordion-toggle" id="mobileClientToggle">
-              <span>Khách hàng</span>
+              <span>Ứng dụng</span>
               <svg class="chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="2.5">
                 <path d="M6 9l6 6 6-6" />
@@ -3901,7 +4715,8 @@
         </div>
         <div class="mobile-nav-actions">
           <a class="btn btn-primary" href="#tai-app">Tải app Windows</a>
-          <a class="btn btn-ghost" href="https://t.me/ADSUP_SUPPORT" target="_blank" rel="noopener noreferrer">Tư vấn báo giá</a>
+          <a class="btn btn-ghost" href="https://t.me/ADSUP_SUPPORT" target="_blank" rel="noopener noreferrer">Tư vấn
+            báo giá</a>
         </div>
       </div>
     </div>
@@ -3925,8 +4740,8 @@
             Tự động phản hồi theo từ khóa, thu thập số điện thoại và bảo mật 100% dữ liệu ngay trên máy của bạn.
           </p>
           <div class="home-hero-cta">
-            <a class="btn btn-glow btn-shimmer" href="#tai-app">Tải EasyChat miễn phí →</a>
-            <a class="btn btn-ghost" href="/bang-gia">Xem bảng giá &amp; Tư vấn 1-1</a>
+            <a class="btn btn-glow btn-shimmer" href="#tai-app"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg> Tải EasyChat miễn phí</a>
+            <a class="btn btn-ghost" href="/lien-he"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> Hỗ trợ cài đặt nhanh</a>
           </div>
           <div class="trust-row">
             <span><i>✓</i> 100% Dữ liệu lưu tại máy (SQLite)</span>
@@ -3943,333 +4758,352 @@
               <div class="mock-url">EasyChat Desktop App · Inbox 3 Cột Hợp Nhất</div>
               <div class="vdemo-controls">
                 <span class="status-pill">● ĐÃ ĐỒNG BỘ REAL-TIME</span>
-                <button type="button" id="vdRotateBtn" class="vdemo-rotate-btn" aria-label="Đổi hướng xoay ngang hoặc dọc">🔄 Xoay ngang</button>
+                <button type="button" id="vdRotateBtn" class="vdemo-rotate-btn"
+                  aria-label="Đổi hướng xoay ngang hoặc dọc">🔄 Xoay ngang</button>
                 <button type="button" id="vdemoToggleBtn" class="vdemo-toggle" aria-label="Tạm dừng hoặc phát demo">⏸
                   Tạm dừng</button>
-                <button type="button" id="vdCollapseBtn" class="vdemo-collapse-btn" aria-label="Đóng khung phóng to">✕ Đóng</button>
+                <button type="button" id="vdCollapseBtn" class="vdemo-collapse-btn" aria-label="Đóng khung phóng to">✕
+                  Đóng</button>
               </div>
             </div>
 
             <div class="vdemo-stage-wrap">
+              <div class="vdemo-callout-pill pos-left" id="vdCalloutPill" aria-live="polite">
+                <span class="co-ico" id="vdCalloutIco">②</span>
+                <span class="co-txt" id="vdCalloutTxt">Gom chung Fanpage &amp; dàn Nick cá nhân về 1 màn hình</span>
+              </div>
               <button type="button" class="vdemo-expand-btn" id="vdExpandBtn" aria-label="Bấm xem toàn cảnh 3 cột">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+                  <polyline points="15 3 21 3 21 9" />
+                  <polyline points="9 21 3 21 3 15" />
+                  <line x1="21" y1="3" x2="14" y2="10" />
+                  <line x1="3" y1="21" x2="10" y2="14" />
+                </svg>
                 <span>⛶ Bấm xem toàn cảnh 3 cột</span>
               </button>
               <div class="vdemo-scale-outer" id="vdScaleOuter">
                 <div class="vdemo-scale-sizer" id="vdScaleSizer">
                   <div class="vdemo-scale-inner" id="vdScaleInner">
-            <div class="vdemo-zones-bar" id="vdZonesBar" role="tablist" aria-label="4 vùng chức năng chính của EasyChat">
-              <button type="button" class="vdemo-zone-tab" data-vzone="1" title="1. Thanh chức năng">
-                <span class="z-num">1</span>
-              </button>
-              <button type="button" class="vdemo-zone-tab active" data-vzone="2">
-                <span class="z-num">2</span><span>Danh sách hội thoại</span>
-              </button>
-              <button type="button" class="vdemo-zone-tab" data-vzone="3">
-                <span class="z-num">3</span><span>Khung chat trực tiếp</span>
-              </button>
-              <button type="button" class="vdemo-zone-tab" data-vzone="4">
-                <span class="z-num">4</span><span>Hồ sơ khách hàng</span>
-              </button>
-            </div>
-            <div class="vdemo-zone-note" id="vdZoneNote">
-              <strong>② Danh sách hội thoại:</strong>
-              <span>Gom chung Nick Facebook cá nhân &amp; nhiều Fanpage, lọc Tin nhắn chờ và Khoảng ngày.</span>
-            </div>
-
-            <div class="vdemo-cam-viewport" id="vdCamViewport">
-              <div class="vdemo-cam-sheen" aria-hidden="true"></div>
-              <div class="vdemo-callout-pill pos-left" id="vdCalloutPill" aria-live="polite">
-                <span class="co-ico" id="vdCalloutIco">②</span>
-                <span class="co-txt" id="vdCalloutTxt">Gom chung Fanpage &amp; dàn Nick cá nhân về 1 màn hình</span>
-              </div>
-              <div class="vdemo-app with-zones cam-overview" id="heroVideoDemo"
-                aria-label="Mô phỏng giao diện EasyChat Desktop App 3 cột hợp nhất Messenger cá nhân và Fanpage">
-              <!-- Left SVG Icon Rail (authentic EasyChat Desktop) -->
-              <div class="vdemo-rail" data-zcol="1">
-                <div class="vdemo-fb">FB</div>
-                <div class="vdemo-rail-ico active" title="Hội thoại"><svg width="16" height="16" viewBox="0 0 24 24"
-                    fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                  </svg></div>
-                <div class="vdemo-rail-ico" title="Tìm kiếm"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" stroke-width="2">
-                    <circle cx="11" cy="11" r="8" />
-                    <path d="m21 21-4.3-4.3" />
-                  </svg></div>
-                <div class="vdemo-rail-ico" title="Tự động hóa"><svg width="16" height="16" viewBox="0 0 24 24"
-                    fill="none" stroke="currentColor" stroke-width="2">
-                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-                  </svg></div>
-                <div class="vdemo-rail-ico" title="Chiến dịch"><svg width="16" height="16" viewBox="0 0 24 24"
-                    fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="m3 11 18-5v12L3 14v-3z" />
-                    <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
-                  </svg></div>
-                <div class="vdemo-rail-ico" title="Số điện thoại"><svg width="16" height="16" viewBox="0 0 24 24"
-                    fill="none" stroke="currentColor" stroke-width="2">
-                    <path
-                      d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" />
-                  </svg></div>
-                <div class="vdemo-rail-ico" title="Nhân sự"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" stroke-width="2">
-                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                    <circle cx="9" cy="7" r="4" />
-                    <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-                    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                  </svg></div>
-                <div class="vdemo-rail-ico" title="Cài đặt"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" stroke-width="2">
-                    <circle cx="12" cy="12" r="3" />
-                    <path
-                      d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-                  </svg></div>
-              </div>
-
-              <!-- Column 1: Conversation List (Personal Messenger + Fanpages) -->
-              <div class="vdemo-list" data-zcol="2">
-                <div class="vdemo-acc-bar">
-                  <div class="vdemo-acc-left">
-                    <div class="vdemo-acc-av">E</div>
-                    <div>
-                      <strong>EasyChat</strong>
-                      <small>● Facebook (4)</small>
+                    <div class="vdemo-zones-bar" id="vdZonesBar" role="tablist"
+                      aria-label="4 vùng chức năng chính của EasyChat">
+                      <button type="button" class="vdemo-zone-tab" data-vzone="1" title="1. Thanh chức năng">
+                        <span class="z-num">1</span>
+                      </button>
+                      <button type="button" class="vdemo-zone-tab active" data-vzone="2">
+                        <span class="z-num">2</span><span>Danh sách hội thoại</span>
+                      </button>
+                      <button type="button" class="vdemo-zone-tab" data-vzone="3">
+                        <span class="z-num">3</span><span>Khung chat trực tiếp</span>
+                      </button>
+                      <button type="button" class="vdemo-zone-tab" data-vzone="4">
+                        <span class="z-num">4</span><span>Hồ sơ khách hàng</span>
+                      </button>
                     </div>
-                  </div>
-                  <div class="vdemo-acc-icons">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-                      <polyline points="21 3 21 9 15 9" />
-                    </svg>
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-                    </svg>
-                  </div>
-                </div>
-                <div class="vdemo-list-head">
-                  <div class="vdemo-search">
-                    <span>Tìm kiếm hội thoại...</span>
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                      stroke-width="2.2">
-                      <circle cx="11" cy="11" r="8" />
-                      <path d="m21 21-4.3-4.3" />
-                    </svg>
-                  </div>
-                  <div class="vdemo-tabs">
-                    <span class="on">Hội thoại</span>
-                    <span>Tin nhắn chờ</span>
-                    <span>Khoảng ngày</span>
-                  </div>
-                </div>
-                <div class="vdemo-convos">
-                  <!-- Trần Ngọc Lan: Messenger cá nhân -->
-                  <div class="vdemo-convo active" id="vdConvo0" data-scene="0">
-                    <div class="vdemo-av" style="background:#ef4444;">T<span class="vdemo-av-dot"
-                        style="background:#0284c7;"></span></div>
-                    <div class="vdemo-cinfo">
-                      <div class="vdemo-cname"><span>Trần Ngọc Lan</span><span class="vdemo-badge-new"
-                          id="vdBadge0">1</span></div>
-                      <div class="vdemo-cprev" id="vdPrev0">Shop tư vấn giúp mình gói 5 nhân viên...</div>
-                      <div class="vdemo-cmeta">
-                        <span class="vdemo-ctag" id="vdTag0">Chưa xử lý</span>
-                        <span class="vdemo-src-pill nick">Nick: Nguyễn Minh #1234</span>
+                    <div class="vdemo-zone-note" id="vdZoneNote">
+                      <strong>② Danh sách hội thoại:</strong>
+                      <span>Gom chung Nick Facebook cá nhân &amp; nhiều Fanpage, lọc Tin nhắn chờ và Khoảng ngày.</span>
+                    </div>
+
+                    <div class="vdemo-cam-viewport" id="vdCamViewport">
+                      <div class="vdemo-cam-sheen" aria-hidden="true"></div>
+                      <div class="vdemo-app with-zones cam-overview" id="heroVideoDemo"
+                        aria-label="Mô phỏng giao diện EasyChat Desktop App 3 cột hợp nhất Messenger cá nhân và Fanpage">
+                        <!-- Left SVG Icon Rail (authentic EasyChat Desktop) -->
+                        <div class="vdemo-rail" data-zcol="1">
+                          <div class="vdemo-fb">FB</div>
+                          <div class="vdemo-rail-ico active" title="Hội thoại"><svg width="16" height="16"
+                              viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                            </svg></div>
+                          <div class="vdemo-rail-ico" title="Tìm kiếm"><svg width="16" height="16" viewBox="0 0 24 24"
+                              fill="none" stroke="currentColor" stroke-width="2">
+                              <circle cx="11" cy="11" r="8" />
+                              <path d="m21 21-4.3-4.3" />
+                            </svg></div>
+                          <div class="vdemo-rail-ico" title="Tự động hóa"><svg width="16" height="16"
+                              viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                            </svg></div>
+                          <div class="vdemo-rail-ico" title="Chiến dịch"><svg width="16" height="16" viewBox="0 0 24 24"
+                              fill="none" stroke="currentColor" stroke-width="2">
+                              <path d="m3 11 18-5v12L3 14v-3z" />
+                              <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
+                            </svg></div>
+                          <div class="vdemo-rail-ico" title="Số điện thoại"><svg width="16" height="16"
+                              viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                              <path
+                                d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" />
+                            </svg></div>
+                          <div class="vdemo-rail-ico" title="Nhân sự"><svg width="16" height="16" viewBox="0 0 24 24"
+                              fill="none" stroke="currentColor" stroke-width="2">
+                              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                              <circle cx="9" cy="7" r="4" />
+                              <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                              <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                            </svg></div>
+                          <div class="vdemo-rail-ico" title="Cài đặt"><svg width="16" height="16" viewBox="0 0 24 24"
+                              fill="none" stroke="currentColor" stroke-width="2">
+                              <circle cx="12" cy="12" r="3" />
+                              <path
+                                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                            </svg></div>
+                        </div>
+
+                        <!-- Column 1: Conversation List (Personal Messenger + Fanpages) -->
+                        <div class="vdemo-list" data-zcol="2">
+                          <div class="vdemo-acc-bar">
+                            <div class="vdemo-acc-left">
+                              <div class="vdemo-acc-av">E</div>
+                              <div>
+                                <strong>EasyChat</strong>
+                                <small>● Facebook (4)</small>
+                              </div>
+                            </div>
+                            <div class="vdemo-acc-icons">
+                              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2">
+                                <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                                <polyline points="21 3 21 9 15 9" />
+                              </svg>
+                              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2">
+                                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                              </svg>
+                            </div>
+                          </div>
+                          <div class="vdemo-list-head">
+                            <div class="vdemo-search">
+                              <span>Tìm kiếm hội thoại...</span>
+                              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2.2">
+                                <circle cx="11" cy="11" r="8" />
+                                <path d="m21 21-4.3-4.3" />
+                              </svg>
+                            </div>
+                            <div class="vdemo-tabs">
+                              <span class="on">Hội thoại</span>
+                              <span>Tin nhắn chờ</span>
+                              <span>Khoảng ngày</span>
+                            </div>
+                          </div>
+                          <div class="vdemo-convos">
+                            <!-- Trần Ngọc Lan: Messenger cá nhân -->
+                            <div class="vdemo-convo active" id="vdConvo0" data-scene="0">
+                              <div class="vdemo-av" style="background:#ef4444;">T<span class="vdemo-av-dot"
+                                  style="background:#0284c7;"></span></div>
+                              <div class="vdemo-cinfo">
+                                <div class="vdemo-cname"><span>Trần Ngọc Lan</span><span class="vdemo-badge-new"
+                                    id="vdBadge0">1</span></div>
+                                <div class="vdemo-cprev" id="vdPrev0">Shop tư vấn giúp mình gói 5 nhân viên...</div>
+                                <div class="vdemo-cmeta">
+                                  <span class="vdemo-ctag" id="vdTag0">Chưa xử lý</span>
+                                  <span class="vdemo-src-pill nick">Nick: Nguyễn Minh #1234</span>
+                                </div>
+                              </div>
+                            </div>
+                            <!-- Phạm Minh Tuấn: Fanpage EasyChat Official -->
+                            <div class="vdemo-convo" id="vdConvo1" data-scene="1">
+                              <div class="vdemo-av" style="background:#0d9488;">P<span class="vdemo-av-dot"
+                                  style="background:#9333ea;"></span></div>
+                              <div class="vdemo-cinfo">
+                                <div class="vdemo-cname"><span>Phạm Minh Tuấn</span><span class="vdemo-badge-new"
+                                    id="vdBadge1">1</span></div>
+                                <div class="vdemo-cprev" id="vdPrev1">Bên mình hỗ trợ gửi tin nhắn hàng loạt...</div>
+                                <div class="vdemo-cmeta">
+                                  <span class="vdemo-ctag" id="vdTag1">Chưa xử lý</span>
+                                  <span class="vdemo-src-pill page">Page: EasyChat Official</span>
+                                </div>
+                              </div>
+                            </div>
+                            <!-- Lê Hoàng Nam: Fanpage Thời Trang Official -->
+                            <div class="vdemo-convo">
+                              <div class="vdemo-av" style="background:#f59e0b;">L<span class="vdemo-av-dot"
+                                  style="background:#9333ea;"></span></div>
+                              <div class="vdemo-cinfo">
+                                <div class="vdemo-cname"><span>Lê Hoàng Nam</span></div>
+                                <div class="vdemo-cprev">Mình đã chuyển khoản gia hạn xong rồi nhé!</div>
+                                <div class="vdemo-cmeta">
+                                  <span class="vdemo-ctag captured">Đã chốt đơn</span>
+                                  <span class="vdemo-src-pill page">Page: Thời Trang Official</span>
+                                </div>
+                              </div>
+                            </div>
+                            <!-- Nguyễn Thu Thủy: Messenger cá nhân -->
+                            <div class="vdemo-convo">
+                              <div class="vdemo-av" style="background:#2563eb;">N<span class="vdemo-av-dot"
+                                  style="background:#0284c7;"></span></div>
+                              <div class="vdemo-cinfo">
+                                <div class="vdemo-cname"><span>Nguyễn Thu Thủy</span></div>
+                                <div class="vdemo-cprev">Gửi giúp mình bảng giá sỉ qua Zalo nhé shop</div>
+                                <div class="vdemo-cmeta">
+                                  <span class="vdemo-ctag captured">Đã xin SĐT</span>
+                                  <span class="vdemo-src-pill nick">Nick: Sale Lan Anh #02</span>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        <!-- Column 2: Authentic Chat Stream -->
+                        <div class="vdemo-chat" data-zcol="3">
+                          <div class="vdemo-chat-head">
+                            <div class="vdemo-chat-user">
+                              <div class="vdemo-av" id="vdHeadAv" style="background:#ef4444;">T</div>
+                              <div>
+                                <strong id="vdHeadName">Trần Ngọc Lan</strong>
+                                <span class="vdemo-src-pill nick" id="vdHeadChannel">Gửi bằng: Nick Nguyễn Minh
+                                  #1234</span>
+                              </div>
+                            </div>
+                            <div class="vdemo-chat-tools">
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2">
+                                <path
+                                  d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" />
+                              </svg>
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2">
+                                <circle cx="11" cy="11" r="8" />
+                                <path d="m21 21-4.3-4.3" />
+                              </svg>
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2">
+                                <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                                <polyline points="21 3 21 9 15 9" />
+                              </svg>
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2">
+                                <circle cx="12" cy="12" r="10" />
+                                <line x1="12" y1="16" x2="12" y2="12" />
+                                <line x1="12" y1="8" x2="12.01" y2="8" />
+                              </svg>
+                            </div>
+                          </div>
+                          <div class="vdemo-msgs" id="vdMsgs"></div>
+                          <div class="vdemo-sender-strip">
+                            <span id="vdSenderBottom">Gửi bằng: Nick Nguyễn Minh #1234</span>
+                            <span id="vdSenderCode">#1234</span>
+                          </div>
+                          <div class="vdemo-composer">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                              stroke-width="1.8">
+                              <circle cx="12" cy="12" r="10" />
+                              <path d="M8 14s1.5 2 4 2 4-2 4-2" />
+                              <line x1="9" y1="9" x2="9.01" y2="9" />
+                              <line x1="15" y1="9" x2="15.01" y2="9" />
+                            </svg>
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                              stroke-width="1.8">
+                              <rect x="3" y="3" width="18" height="18" rx="2" />
+                              <circle cx="8.5" cy="8.5" r="1.5" />
+                              <polyline points="21 15 16 10 5 21" />
+                            </svg>
+                            <span class="vdemo-input" id="vdComposerText">Nhập tin nhắn...</span>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="#1677ff">
+                              <path d="M22 2L11 13" />
+                              <path d="M22 2l-7 20-4-9-9-4 20-7z" />
+                            </svg>
+                          </div>
+                        </div>
+
+                        <!-- Column 3: Authentic Thông Tin Khách Hàng Panel -->
+                        <div class="vdemo-crm" data-zcol="4">
+                          <div class="vdemo-crm-banner">
+                            <small>THÔNG TIN KHÁCH HÀNG</small>
+                          </div>
+                          <div class="vdemo-crm-head-profile">
+                            <div class="vdemo-crm-av" id="vdCrmAv">TL</div>
+                            <strong id="vdCrmName">Trần Ngọc Lan</strong>
+                            <div class="vdemo-crm-pills">
+                              <span class="vdemo-crm-pill" id="vdCrmPhonePill">• Chưa có liên hệ</span>
+                              <span class="vdemo-crm-pill warn" id="vdCrmStatusPill">Chưa xử lý</span>
+                            </div>
+                          </div>
+                          <div class="vdemo-crm-actions">
+                            <div class="vdemo-act a-call" id="vdActCall"><svg width="13" height="13" viewBox="0 0 24 24"
+                                fill="none" stroke="currentColor" stroke-width="2.2">
+                                <path
+                                  d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" />
+                              </svg>Gọi</div>
+                            <div class="vdemo-act a-vip" id="vdActVip"><svg width="13" height="13" viewBox="0 0 24 24"
+                                fill="none" stroke="currentColor" stroke-width="2.2">
+                                <polygon
+                                  points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                              </svg>VIP</div>
+                            <div class="vdemo-act a-bell" id="vdActBell"><svg width="13" height="13" viewBox="0 0 24 24"
+                                fill="none" stroke="currentColor" stroke-width="2.2">
+                                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                              </svg>Nhắc</div>
+                            <div class="vdemo-act a-save" id="vdActSave"><svg width="13" height="13" viewBox="0 0 24 24"
+                                fill="none" stroke="currentColor" stroke-width="2.2">
+                                <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+                                <polyline points="17 21 17 13 7 13 7 21" />
+                              </svg>Lưu</div>
+                          </div>
+                          <div class="vdemo-crm-tabs">
+                            <span class="on">Thông tin</span>
+                            <span>Ghi chú</span>
+                            <span>Lịch sử</span>
+                          </div>
+                          <div class="vdemo-crm-fields">
+                            <div class="vdemo-crm-sec-title">
+                              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2.2">
+                                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                                <circle cx="12" cy="7" r="4" />
+                              </svg>
+                              <span>Chi tiết liên hệ</span>
+                            </div>
+                            <div class="vdemo-field" id="vdCrmPhoneTarget">
+                              <span>Số điện thoại</span>
+                              <strong id="vdValPhone">Chưa có SĐT</strong>
+                            </div>
+                            <div class="vdemo-field">
+                              <span>Nguồn</span>
+                              <strong id="vdValSource">Messenger cá nhân</strong>
+                            </div>
+                            <div class="vdemo-field">
+                              <span>Tài khoản</span>
+                              <strong id="vdValAccount">Nick Nguyễn Minh #1234</strong>
+                            </div>
+                          </div>
+                          <div class="vdemo-crm-foot">
+                            <div class="vdemo-save-btn" id="vdSaveBtn">Lưu thông tin</div>
+                            <div class="vdemo-export-row">
+                              <div class="vdemo-exp"><svg width="11" height="11" viewBox="0 0 24 24" fill="none"
+                                  stroke="#16a34a" stroke-width="2.2">
+                                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                  <polyline points="14 2 14 8 20 8" />
+                                </svg>Excel</div>
+                              <div class="vdemo-exp"><svg width="11" height="11" viewBox="0 0 24 24" fill="none"
+                                  stroke="#475569" stroke-width="2.2">
+                                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                  <polyline points="7 10 12 15 17 10" />
+                                  <line x1="12" y1="15" x2="12" y2="3" />
+                                </svg>CSV</div>
+                            </div>
+                          </div>
+                        </div>
+
+                        <!-- Dynamic SVG Arrow pointing from captured phone number -> Thông tin khách hàng -->
+                        <svg class="vd-arrow-overlay" id="vdArrowSvg" aria-hidden="true">
+                          <defs>
+                            <marker id="vdArrowHead" markerWidth="10" markerHeight="10" refX="7" refY="3.5"
+                              orient="auto">
+                              <polygon points="0 0, 8 3.5, 0 7" fill="#16a34a" />
+                            </marker>
+                          </defs>
+                          <path id="vdArrowPath" class="vd-arrow-path" d="" marker-end="url(#vdArrowHead)"
+                            style="opacity:0;" />
+                          <g id="vdArrowLabel" class="vd-arrow-label">
+                            <rect id="vdArrowLabelBg" x="0" y="0" width="116" height="22" rx="11" fill="#16a34a" />
+                            <text id="vdArrowLabelTxt" x="58" y="14.5" text-anchor="middle" fill="#ffffff"
+                              font-size="10.5" font-weight="700">Tự động lưu SĐT</text>
+                          </g>
+                        </svg>
                       </div>
                     </div>
-                  </div>
-                  <!-- Phạm Minh Tuấn: Fanpage EasyChat Official -->
-                  <div class="vdemo-convo" id="vdConvo1" data-scene="1">
-                    <div class="vdemo-av" style="background:#0d9488;">P<span class="vdemo-av-dot"
-                        style="background:#9333ea;"></span></div>
-                    <div class="vdemo-cinfo">
-                      <div class="vdemo-cname"><span>Phạm Minh Tuấn</span><span class="vdemo-badge-new"
-                          id="vdBadge1">1</span></div>
-                      <div class="vdemo-cprev" id="vdPrev1">Bên mình hỗ trợ gửi tin nhắn hàng loạt...</div>
-                      <div class="vdemo-cmeta">
-                        <span class="vdemo-ctag" id="vdTag1">Chưa xử lý</span>
-                        <span class="vdemo-src-pill page">Page: EasyChat Official</span>
-                      </div>
-                    </div>
-                  </div>
-                  <!-- Lê Hoàng Nam: Fanpage Thời Trang Official -->
-                  <div class="vdemo-convo">
-                    <div class="vdemo-av" style="background:#f59e0b;">L<span class="vdemo-av-dot"
-                        style="background:#9333ea;"></span></div>
-                    <div class="vdemo-cinfo">
-                      <div class="vdemo-cname"><span>Lê Hoàng Nam</span></div>
-                      <div class="vdemo-cprev">Mình đã chuyển khoản gia hạn xong rồi nhé!</div>
-                      <div class="vdemo-cmeta">
-                        <span class="vdemo-ctag captured">Đã chốt đơn</span>
-                        <span class="vdemo-src-pill page">Page: Thời Trang Official</span>
-                      </div>
-                    </div>
-                  </div>
-                  <!-- Nguyễn Thu Thủy: Messenger cá nhân -->
-                  <div class="vdemo-convo">
-                    <div class="vdemo-av" style="background:#2563eb;">N<span class="vdemo-av-dot"
-                        style="background:#0284c7;"></span></div>
-                    <div class="vdemo-cinfo">
-                      <div class="vdemo-cname"><span>Nguyễn Thu Thủy</span></div>
-                      <div class="vdemo-cprev">Gửi giúp mình bảng giá sỉ qua Zalo nhé shop</div>
-                      <div class="vdemo-cmeta">
-                        <span class="vdemo-ctag captured">Đã xin SĐT</span>
-                        <span class="vdemo-src-pill nick">Nick: Sale Lan Anh #02</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Column 2: Authentic Chat Stream -->
-              <div class="vdemo-chat" data-zcol="3">
-                <div class="vdemo-chat-head">
-                  <div class="vdemo-chat-user">
-                    <div class="vdemo-av" id="vdHeadAv" style="background:#ef4444;">T</div>
-                    <div>
-                      <strong id="vdHeadName">Trần Ngọc Lan</strong>
-                      <span class="vdemo-src-pill nick" id="vdHeadChannel">Gửi bằng: Nick Nguyễn Minh #1234</span>
-                    </div>
-                  </div>
-                  <div class="vdemo-chat-tools">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <path
-                        d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" />
-                    </svg>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <circle cx="11" cy="11" r="8" />
-                      <path d="m21 21-4.3-4.3" />
-                    </svg>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-                      <polyline points="21 3 21 9 15 9" />
-                    </svg>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <circle cx="12" cy="12" r="10" />
-                      <line x1="12" y1="16" x2="12" y2="12" />
-                      <line x1="12" y1="8" x2="12.01" y2="8" />
-                    </svg>
-                  </div>
-                </div>
-                <div class="vdemo-msgs" id="vdMsgs"></div>
-                <div class="vdemo-sender-strip">
-                  <span id="vdSenderBottom">Gửi bằng: Nick Nguyễn Minh #1234</span>
-                  <span id="vdSenderCode">#1234</span>
-                </div>
-                <div class="vdemo-composer">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                    <circle cx="12" cy="12" r="10" />
-                    <path d="M8 14s1.5 2 4 2 4-2 4-2" />
-                    <line x1="9" y1="9" x2="9.01" y2="9" />
-                    <line x1="15" y1="9" x2="15.01" y2="9" />
-                  </svg>
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                    <rect x="3" y="3" width="18" height="18" rx="2" />
-                    <circle cx="8.5" cy="8.5" r="1.5" />
-                    <polyline points="21 15 16 10 5 21" />
-                  </svg>
-                  <span class="vdemo-input" id="vdComposerText">Nhập tin nhắn...</span>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="#1677ff">
-                    <path d="M22 2L11 13" />
-                    <path d="M22 2l-7 20-4-9-9-4 20-7z" />
-                  </svg>
-                </div>
-              </div>
-
-              <!-- Column 3: Authentic Thông Tin Khách Hàng Panel -->
-              <div class="vdemo-crm" data-zcol="4">
-                <div class="vdemo-crm-banner">
-                  <small>THÔNG TIN KHÁCH HÀNG</small>
-                </div>
-                <div class="vdemo-crm-head-profile">
-                  <div class="vdemo-crm-av" id="vdCrmAv">TL</div>
-                  <strong id="vdCrmName">Trần Ngọc Lan</strong>
-                  <div class="vdemo-crm-pills">
-                    <span class="vdemo-crm-pill" id="vdCrmPhonePill">• Chưa có liên hệ</span>
-                    <span class="vdemo-crm-pill warn" id="vdCrmStatusPill">Chưa xử lý</span>
-                  </div>
-                </div>
-                <div class="vdemo-crm-actions">
-                  <div class="vdemo-act a-call" id="vdActCall"><svg width="13" height="13" viewBox="0 0 24 24"
-                      fill="none" stroke="currentColor" stroke-width="2.2">
-                      <path
-                        d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" />
-                    </svg>Gọi</div>
-                  <div class="vdemo-act a-vip" id="vdActVip"><svg width="13" height="13" viewBox="0 0 24 24" fill="none"
-                      stroke="currentColor" stroke-width="2.2">
-                      <polygon
-                        points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                    </svg>VIP</div>
-                  <div class="vdemo-act a-bell" id="vdActBell"><svg width="13" height="13" viewBox="0 0 24 24"
-                      fill="none" stroke="currentColor" stroke-width="2.2">
-                      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-                      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-                    </svg>Nhắc</div>
-                  <div class="vdemo-act a-save" id="vdActSave"><svg width="13" height="13" viewBox="0 0 24 24"
-                      fill="none" stroke="currentColor" stroke-width="2.2">
-                      <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
-                      <polyline points="17 21 17 13 7 13 7 21" />
-                    </svg>Lưu</div>
-                </div>
-                <div class="vdemo-crm-tabs">
-                  <span class="on">Thông tin</span>
-                  <span>Ghi chú</span>
-                  <span>Lịch sử</span>
-                </div>
-                <div class="vdemo-crm-fields">
-                  <div class="vdemo-crm-sec-title">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                      stroke-width="2.2">
-                      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                      <circle cx="12" cy="7" r="4" />
-                    </svg>
-                    <span>Chi tiết liên hệ</span>
-                  </div>
-                  <div class="vdemo-field" id="vdCrmPhoneTarget">
-                    <span>Số điện thoại</span>
-                    <strong id="vdValPhone">Chưa có SĐT</strong>
-                  </div>
-                  <div class="vdemo-field">
-                    <span>Nguồn</span>
-                    <strong id="vdValSource">Messenger cá nhân</strong>
-                  </div>
-                  <div class="vdemo-field">
-                    <span>Tài khoản</span>
-                    <strong id="vdValAccount">Nick Nguyễn Minh #1234</strong>
-                  </div>
-                </div>
-                <div class="vdemo-crm-foot">
-                  <div class="vdemo-save-btn" id="vdSaveBtn">Lưu thông tin</div>
-                  <div class="vdemo-export-row">
-                    <div class="vdemo-exp"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#16a34a"
-                        stroke-width="2.2">
-                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                        <polyline points="14 2 14 8 20 8" />
-                      </svg>Excel</div>
-                    <div class="vdemo-exp"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#475569"
-                        stroke-width="2.2">
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                        <polyline points="7 10 12 15 17 10" />
-                        <line x1="12" y1="15" x2="12" y2="3" />
-                      </svg>CSV</div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Dynamic SVG Arrow pointing from captured phone number -> Thông tin khách hàng -->
-              <svg class="vd-arrow-overlay" id="vdArrowSvg" aria-hidden="true">
-                <defs>
-                  <marker id="vdArrowHead" markerWidth="10" markerHeight="10" refX="7" refY="3.5" orient="auto">
-                    <polygon points="0 0, 8 3.5, 0 7" fill="#16a34a" />
-                  </marker>
-                </defs>
-                <path id="vdArrowPath" class="vd-arrow-path" d="" marker-end="url(#vdArrowHead)" style="opacity:0;" />
-                <g id="vdArrowLabel" class="vd-arrow-label">
-                  <rect id="vdArrowLabelBg" x="0" y="0" width="116" height="22" rx="11" fill="#16a34a" />
-                  <text id="vdArrowLabelTxt" x="58" y="14.5" text-anchor="middle" fill="#ffffff" font-size="10.5"
-                    font-weight="700">Tự động lưu SĐT</text>
-                </g>
-              </svg>
-              </div>
-            </div>
                   </div>
                 </div>
               </div>
@@ -4277,9 +5111,8 @@
 
             <div class="vdemo-timeline">
               <div class="vdemo-scene-pills">
-                <button type="button" class="vdemo-scene-btn on" data-vscene="0">Cảnh 1: Nick cá nhân (Trần Ngọc
-                  Lan)</button>
-                <button type="button" class="vdemo-scene-btn" data-vscene="1">Cảnh 2: Fanpage (Phạm Minh Tuấn)</button>
+                <button type="button" class="vdemo-scene-btn on" data-vscene="0">Cảnh 1: Nick cá nhân</button>
+                <button type="button" class="vdemo-scene-btn" data-vscene="1">Cảnh 2: Fanpage</button>
               </div>
               <div class="vdemo-bar-track">
                 <div class="vdemo-bar-fill" id="vdProgressFill"></div>
@@ -4349,13 +5182,18 @@
         <div class="home-val-box reveal">
           <div class="home-val-head">
             <h2>EasyChat mang lại giá trị gì <span class="grad">cho bạn?</span></h2>
-            <p>Tự động hóa quy trình tư vấn, tiết kiệm chi phí nhân sự và tối ưu hiệu quả thu thập thông tin khách hàng.</p>
+            <p>Tự động hóa quy trình tư vấn, tiết kiệm chi phí nhân sự và tối ưu hiệu quả thu thập thông tin khách hàng.
+            </p>
           </div>
           <div class="home-kpi-grid">
             <div class="home-kpi-card">
               <div class="home-kpi-top">
                 <strong>+60%</strong>
-                <span class="home-kpi-ico"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg></span>
+                <span class="home-kpi-ico"><svg width="19" height="19" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2.2">
+                    <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
+                    <polyline points="16 7 22 7 22 13" />
+                  </svg></span>
               </div>
               <h3>Tăng tỷ lệ chuyển đổi</h3>
               <p>Tự động phản hồi, thu thập số điện thoại và hạn chế bỏ sót khách hàng tiềm năng.</p>
@@ -4363,7 +5201,10 @@
             <div class="home-kpi-card">
               <div class="home-kpi-top">
                 <strong>Gấp 3x</strong>
-                <span class="home-kpi-ico"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span>
+                <span class="home-kpi-ico"><svg width="19" height="19" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2.2">
+                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                  </svg></span>
               </div>
               <h3>Tăng hiệu suất làm việc</h3>
               <p>Quản lý nhiều Fanpage, tài khoản và hội thoại tập trung trên một màn hình.</p>
@@ -4371,7 +5212,13 @@
             <div class="home-kpi-card">
               <div class="home-kpi-top">
                 <strong>Giảm 50%</strong>
-                <span class="home-kpi-ico"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+                <span class="home-kpi-ico"><svg width="19" height="19" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2.2">
+                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                    <circle cx="9" cy="7" r="4" />
+                    <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                  </svg></span>
               </div>
               <h3>Tối ưu chi phí nhân sự</h3>
               <p>Giảm tải công việc trực chat, tối ưu nhân lực mà vẫn duy trì hiệu quả tư vấn.</p>
@@ -4379,7 +5226,11 @@
             <div class="home-kpi-card">
               <div class="home-kpi-top">
                 <strong>100%</strong>
-                <span class="home-kpi-ico"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></span>
+                <span class="home-kpi-ico"><svg width="19" height="19" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2.2">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                    <path d="m9 12 2 2 4-4" />
+                  </svg></span>
               </div>
               <h3>Bảo mật tài khoản</h3>
               <p>Phân quyền nhân viên, kiểm soát quyền truy cập và quản lý dữ liệu khách hàng tập trung.</p>
@@ -4394,11 +5245,16 @@
       <div class="container">
         <div class="ind-showcase-head reveal">
           <div class="ind-kicker">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+              <polygon points="12 2 2 7 12 12 22 7 12 2" />
+              <polyline points="2 17 12 22 22 17" />
+              <polyline points="2 12 12 17 22 12" />
+            </svg>
             <span>GIẢI PHÁP QUẢN LÝ HỘI THOẠI CHO MỌI NGÀNH DỊCH VỤ</span>
           </div>
-          <h2>Kết nối dễ dàng - chăm sóc hiệu quả - tăng trưởng bền vững</h2>
-          <p>Linh hoạt theo từng mô hình kinh doanh, tối ưu quy trình tư vấn, bán hàng và chăm sóc khách hàng trên 1 nền tảng.</p>
+          <h2>Kết nối dễ dàng - Chăm sóc hiệu quả<span class="ind-sep-mob"> - </span><br class="ind-br-mob" style="display:none;">Tăng trưởng bền vững</h2>
+          <p>Linh hoạt theo từng mô hình kinh doanh, tối ưu quy trình tư vấn, bán hàng và chăm sóc khách hàng trên 1 nền
+            tảng.</p>
         </div>
 
         <div class="ind-carousel-wrap reveal" aria-label="Danh sách ngành nghề ứng dụng EasyChat CRM">
@@ -4407,88 +5263,135 @@
             <a href="/loi-ich-khach-hang?nganh=clinic" class="ind-card tone-pink">
               <div>
                 <div class="ind-card-title">
-                  <span class="ind-card-ico" style="color:#e11d48;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2v20M2 12h20"/></svg></span>
+                  <span class="ind-card-ico" style="color:#e11d48;"><svg width="16" height="16" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="2.2">
+                      <path d="M12 2v20M2 12h20" />
+                    </svg></span>
                   <span>Phòng khám &amp; Nha khoa</span>
                 </div>
-                <p class="ind-card-desc">Tự động bắt SĐT đặt lịch khám, trả lời bảng giá theo từ khóa 24/7 và bảo mật 100% hồ sơ khách ngay tại máy phòng khám.</p>
+                <p class="ind-card-desc">Tự động bắt SĐT đặt lịch khám, trả lời bảng giá theo từ khóa 24/7 và bảo mật
+                  100% hồ sơ khách ngay tại máy phòng khám.</p>
               </div>
-              <div class="ind-card-photo"><img src="/images/industries/clinic.jpg" alt="Giải pháp EasyChat cho Phòng khám và Nha khoa" loading="lazy"></div>
+              <div class="ind-card-photo"><img src="/images/industries/clinic.jpg"
+                  alt="Giải pháp EasyChat cho Phòng khám và Nha khoa" loading="lazy"></div>
             </a>
 
             <a href="/loi-ich-khach-hang?nganh=travel" class="ind-card tone-blue">
               <div>
                 <div class="ind-card-title">
-                  <span class="ind-card-ico" style="color:#0284c7;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg></span>
+                  <span class="ind-card-ico" style="color:#0284c7;"><svg width="16" height="16" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="2.2">
+                      <path
+                        d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z" />
+                    </svg></span>
                   <span>Du lịch &amp; Khách sạn</span>
                 </div>
-                <p class="ind-card-desc">Gom Fanpage du lịch &amp; dàn nick Sale về 1 màn hình, tự gửi lịch trình tour theo cụm từ soạn sẵn và remarketing mùa lễ.</p>
+                <p class="ind-card-desc">Gom Fanpage du lịch &amp; dàn nick Sale về 1 màn hình, tự gửi lịch trình tour
+                  theo cụm từ soạn sẵn và remarketing mùa lễ.</p>
               </div>
-              <div class="ind-card-photo"><img src="/images/industries/travel.jpg" alt="Giải pháp EasyChat cho Du lịch và Khách sạn" loading="lazy"></div>
+              <div class="ind-card-photo"><img src="/images/industries/travel.jpg"
+                  alt="Giải pháp EasyChat cho Du lịch và Khách sạn" loading="lazy"></div>
             </a>
 
             <a href="/loi-ich-khach-hang?nganh=fnb" class="ind-card tone-orange">
               <div>
                 <div class="ind-card-title">
-                  <span class="ind-card-ico" style="color:#ea580c;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg></span>
+                  <span class="ind-card-ico" style="color:#ea580c;"><svg width="16" height="16" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="2.2">
+                      <path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2" />
+                      <path d="M7 2v20" />
+                      <path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7" />
+                    </svg></span>
                   <span>Ẩm thực &amp; Nhà hàng</span>
                 </div>
-                <p class="ind-card-desc">Gỡ nghẽn giờ cao điểm: khách hỏi menu, địa chỉ, đặt bàn được gửi thực đơn tự động kèm ảnh và lưu SĐT giữ bàn ngay.</p>
+                <p class="ind-card-desc">Gỡ nghẽn giờ cao điểm: khách hỏi menu, địa chỉ, đặt bàn được gửi thực đơn tự
+                  động kèm ảnh và lưu SĐT giữ bàn ngay.</p>
               </div>
-              <div class="ind-card-photo"><img src="/images/industries/fnb.jpg" alt="Giải pháp EasyChat cho Ẩm thực và Nhà hàng" loading="lazy"></div>
+              <div class="ind-card-photo"><img src="/images/industries/fnb.jpg"
+                  alt="Giải pháp EasyChat cho Ẩm thực và Nhà hàng" loading="lazy"></div>
             </a>
 
             <a href="/loi-ich-khach-hang?nganh=retail" class="ind-card tone-purple">
               <div>
                 <div class="ind-card-title">
-                  <span class="ind-card-ico" style="color:#7c3aed;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></span>
+                  <span class="ind-card-ico" style="color:#7c3aed;"><svg width="16" height="16" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="2.2">
+                      <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
+                      <path d="M3 6h18" />
+                      <path d="M16 10a4 4 0 0 1-8 0" />
+                    </svg></span>
                   <span>Thời trang &amp; Bán lẻ</span>
                 </div>
-                <p class="ind-card-desc">Hợp nhất nhiều Fanpage quảng cáo + Nick cá nhân + Tin nhắn chờ, xuất Excel lên đơn 1-click và phân quyền nhân viên.</p>
+                <p class="ind-card-desc">Hợp nhất nhiều Fanpage quảng cáo + Nick cá nhân + Tin nhắn chờ, xuất Excel lên
+                  đơn 1-click và phân quyền nhân viên.</p>
               </div>
-              <div class="ind-card-photo"><img src="/images/industries/retail.jpg" alt="Giải pháp EasyChat cho Thời trang và Bán lẻ" loading="lazy"></div>
+              <div class="ind-card-photo"><img src="/images/industries/retail.jpg"
+                  alt="Giải pháp EasyChat cho Thời trang và Bán lẻ" loading="lazy"></div>
             </a>
 
             <a href="/loi-ich-khach-hang?nganh=clinic" class="ind-card tone-amber">
               <div>
                 <div class="ind-card-title">
-                  <span class="ind-card-ico" style="color:#d97706;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></span>
+                  <span class="ind-card-ico" style="color:#d97706;"><svg width="16" height="16" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="2.2">
+                      <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+                    </svg></span>
                   <span>Spa &amp; Làm đẹp</span>
                 </div>
-                <p class="ind-card-desc">Chăm sóc khách liệu trình định kỳ bằng chiến dịch gửi tin tự động, nhắc lịch hẹn gọi lại và chống thất thoát tệp khách.</p>
+                <p class="ind-card-desc">Chăm sóc khách liệu trình định kỳ bằng chiến dịch gửi tin tự động, nhắc lịch
+                  hẹn gọi lại và chống thất thoát tệp khách.</p>
               </div>
-              <div class="ind-card-photo"><img src="/images/industries/spa.jpg" alt="Giải pháp EasyChat cho Spa và Làm đẹp" loading="lazy"></div>
+              <div class="ind-card-photo"><img src="/images/industries/spa.jpg"
+                  alt="Giải pháp EasyChat cho Spa và Làm đẹp" loading="lazy"></div>
             </a>
 
             <a href="/loi-ich-khach-hang?nganh=b2b" class="ind-card tone-green">
               <div>
                 <div class="ind-card-title">
-                  <span class="ind-card-ico" style="color:#059669;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg></span>
+                  <span class="ind-card-ico" style="color:#059669;"><svg width="16" height="16" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="2.2">
+                      <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+                      <path d="M6 12v5c3 3 9 3 12 0v-5" />
+                    </svg></span>
                   <span>Giáo dục &amp; Đào tạo</span>
                 </div>
-                <p class="ind-card-desc">Gom Fanpage tuyển sinh &amp; nick tư vấn viên về 1 màn hình, tự động bắt SĐT học viên, nhắc lịch học thử và báo lịch khai giảng.</p>
+                <p class="ind-card-desc">Gom Fanpage tuyển sinh &amp; nick tư vấn viên về 1 màn hình, tự động bắt SĐT
+                  học viên, nhắc lịch học thử và báo lịch khai giảng.</p>
               </div>
-              <div class="ind-card-photo"><img src="/images/industries/b2b.jpg" alt="Giải pháp EasyChat cho Giáo dục và Đào tạo" loading="lazy"></div>
+              <div class="ind-card-photo"><img src="/images/industries/b2b.jpg"
+                  alt="Giải pháp EasyChat cho Giáo dục và Đào tạo" loading="lazy"></div>
             </a>
 
             <a href="/loi-ich-khach-hang?nganh=b2b" class="ind-card tone-blue">
               <div>
                 <div class="ind-card-title">
-                  <span class="ind-card-ico" style="color:#2563eb;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01"/></svg></span>
+                  <span class="ind-card-ico" style="color:#2563eb;"><svg width="16" height="16" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="2.2">
+                      <rect x="4" y="2" width="16" height="20" rx="2" />
+                      <path d="M9 22v-4h6v4" />
+                      <path d="M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01" />
+                    </svg></span>
                   <span>Bất động sản</span>
                 </div>
-                <p class="ind-card-desc">Quản lý tập trung dàn nick Sale dự án, tra cứu lịch sử tư vấn cũ dưới 3 giây và bảo mật 100% tệp SĐT khách VIP ngay tại máy.</p>
+                <p class="ind-card-desc">Quản lý tập trung dàn nick Sale dự án, tra cứu lịch sử tư vấn cũ dưới 3 giây và
+                  bảo mật 100% tệp SĐT khách VIP ngay tại máy.</p>
               </div>
-              <div class="ind-card-photo"><img src="/images/industries/realestate.jpg" alt="Giải pháp EasyChat cho Bất động sản" loading="lazy"></div>
+              <div class="ind-card-photo"><img src="/images/industries/realestate.jpg"
+                  alt="Giải pháp EasyChat cho Bất động sản" loading="lazy"></div>
             </a>
 
             <!-- Set 2 (duplicate for seamless infinite marquee) -->
             <a href="/loi-ich-khach-hang?nganh=clinic" class="ind-card tone-pink" aria-hidden="true" tabindex="-1">
               <div>
                 <div class="ind-card-title">
-                  <span class="ind-card-ico" style="color:#e11d48;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2v20M2 12h20"/></svg></span>
+                  <span class="ind-card-ico" style="color:#e11d48;"><svg width="16" height="16" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="2.2">
+                      <path d="M12 2v20M2 12h20" />
+                    </svg></span>
                   <span>Phòng khám &amp; Nha khoa</span>
                 </div>
-                <p class="ind-card-desc">Tự động bắt SĐT đặt lịch khám, trả lời bảng giá theo từ khóa 24/7 và bảo mật 100% hồ sơ khách ngay tại máy phòng khám.</p>
+                <p class="ind-card-desc">Tự động bắt SĐT đặt lịch khám, trả lời bảng giá theo từ khóa 24/7 và bảo mật
+                  100% hồ sơ khách ngay tại máy phòng khám.</p>
               </div>
               <div class="ind-card-photo"><img src="/images/industries/clinic.jpg" alt="" loading="lazy"></div>
             </a>
@@ -4496,10 +5399,15 @@
             <a href="/loi-ich-khach-hang?nganh=travel" class="ind-card tone-blue" aria-hidden="true" tabindex="-1">
               <div>
                 <div class="ind-card-title">
-                  <span class="ind-card-ico" style="color:#0284c7;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg></span>
+                  <span class="ind-card-ico" style="color:#0284c7;"><svg width="16" height="16" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="2.2">
+                      <path
+                        d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z" />
+                    </svg></span>
                   <span>Du lịch &amp; Khách sạn</span>
                 </div>
-                <p class="ind-card-desc">Gom Fanpage du lịch &amp; dàn nick Sale về 1 màn hình, tự gửi lịch trình tour theo cụm từ soạn sẵn và remarketing mùa lễ.</p>
+                <p class="ind-card-desc">Gom Fanpage du lịch &amp; dàn nick Sale về 1 màn hình, tự gửi lịch trình tour
+                  theo cụm từ soạn sẵn và remarketing mùa lễ.</p>
               </div>
               <div class="ind-card-photo"><img src="/images/industries/travel.jpg" alt="" loading="lazy"></div>
             </a>
@@ -4507,10 +5415,16 @@
             <a href="/loi-ich-khach-hang?nganh=fnb" class="ind-card tone-orange" aria-hidden="true" tabindex="-1">
               <div>
                 <div class="ind-card-title">
-                  <span class="ind-card-ico" style="color:#ea580c;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg></span>
+                  <span class="ind-card-ico" style="color:#ea580c;"><svg width="16" height="16" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="2.2">
+                      <path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2" />
+                      <path d="M7 2v20" />
+                      <path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7" />
+                    </svg></span>
                   <span>Ẩm thực &amp; Nhà hàng</span>
                 </div>
-                <p class="ind-card-desc">Gỡ nghẽn giờ cao điểm: khách hỏi menu, địa chỉ, đặt bàn được gửi thực đơn tự động kèm ảnh và lưu SĐT giữ bàn ngay.</p>
+                <p class="ind-card-desc">Gỡ nghẽn giờ cao điểm: khách hỏi menu, địa chỉ, đặt bàn được gửi thực đơn tự
+                  động kèm ảnh và lưu SĐT giữ bàn ngay.</p>
               </div>
               <div class="ind-card-photo"><img src="/images/industries/fnb.jpg" alt="" loading="lazy"></div>
             </a>
@@ -4518,10 +5432,16 @@
             <a href="/loi-ich-khach-hang?nganh=retail" class="ind-card tone-purple" aria-hidden="true" tabindex="-1">
               <div>
                 <div class="ind-card-title">
-                  <span class="ind-card-ico" style="color:#7c3aed;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></span>
+                  <span class="ind-card-ico" style="color:#7c3aed;"><svg width="16" height="16" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="2.2">
+                      <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
+                      <path d="M3 6h18" />
+                      <path d="M16 10a4 4 0 0 1-8 0" />
+                    </svg></span>
                   <span>Thời trang &amp; Bán lẻ</span>
                 </div>
-                <p class="ind-card-desc">Hợp nhất nhiều Fanpage quảng cáo + Nick cá nhân + Tin nhắn chờ, xuất Excel lên đơn 1-click và phân quyền nhân viên.</p>
+                <p class="ind-card-desc">Hợp nhất nhiều Fanpage quảng cáo + Nick cá nhân + Tin nhắn chờ, xuất Excel lên
+                  đơn 1-click và phân quyền nhân viên.</p>
               </div>
               <div class="ind-card-photo"><img src="/images/industries/retail.jpg" alt="" loading="lazy"></div>
             </a>
@@ -4529,10 +5449,14 @@
             <a href="/loi-ich-khach-hang?nganh=clinic" class="ind-card tone-amber" aria-hidden="true" tabindex="-1">
               <div>
                 <div class="ind-card-title">
-                  <span class="ind-card-ico" style="color:#d97706;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></span>
+                  <span class="ind-card-ico" style="color:#d97706;"><svg width="16" height="16" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="2.2">
+                      <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+                    </svg></span>
                   <span>Spa &amp; Làm đẹp</span>
                 </div>
-                <p class="ind-card-desc">Chăm sóc khách liệu trình định kỳ bằng chiến dịch gửi tin tự động, nhắc lịch hẹn gọi lại và chống thất thoát tệp khách.</p>
+                <p class="ind-card-desc">Chăm sóc khách liệu trình định kỳ bằng chiến dịch gửi tin tự động, nhắc lịch
+                  hẹn gọi lại và chống thất thoát tệp khách.</p>
               </div>
               <div class="ind-card-photo"><img src="/images/industries/spa.jpg" alt="" loading="lazy"></div>
             </a>
@@ -4540,10 +5464,15 @@
             <a href="/loi-ich-khach-hang?nganh=b2b" class="ind-card tone-green" aria-hidden="true" tabindex="-1">
               <div>
                 <div class="ind-card-title">
-                  <span class="ind-card-ico" style="color:#059669;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg></span>
+                  <span class="ind-card-ico" style="color:#059669;"><svg width="16" height="16" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="2.2">
+                      <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+                      <path d="M6 12v5c3 3 9 3 12 0v-5" />
+                    </svg></span>
                   <span>Giáo dục &amp; Đào tạo</span>
                 </div>
-                <p class="ind-card-desc">Gom Fanpage tuyển sinh &amp; nick tư vấn viên về 1 màn hình, tự động bắt SĐT học viên, nhắc lịch học thử và báo lịch khai giảng.</p>
+                <p class="ind-card-desc">Gom Fanpage tuyển sinh &amp; nick tư vấn viên về 1 màn hình, tự động bắt SĐT
+                  học viên, nhắc lịch học thử và báo lịch khai giảng.</p>
               </div>
               <div class="ind-card-photo"><img src="/images/industries/b2b.jpg" alt="" loading="lazy"></div>
             </a>
@@ -4551,10 +5480,16 @@
             <a href="/loi-ich-khach-hang?nganh=b2b" class="ind-card tone-blue" aria-hidden="true" tabindex="-1">
               <div>
                 <div class="ind-card-title">
-                  <span class="ind-card-ico" style="color:#2563eb;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01"/></svg></span>
+                  <span class="ind-card-ico" style="color:#2563eb;"><svg width="16" height="16" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="2.2">
+                      <rect x="4" y="2" width="16" height="20" rx="2" />
+                      <path d="M9 22v-4h6v4" />
+                      <path d="M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01" />
+                    </svg></span>
                   <span>Bất động sản</span>
                 </div>
-                <p class="ind-card-desc">Quản lý tập trung dàn nick Sale dự án, tra cứu lịch sử tư vấn cũ dưới 3 giây và bảo mật 100% tệp SĐT khách VIP ngay tại máy.</p>
+                <p class="ind-card-desc">Quản lý tập trung dàn nick Sale dự án, tra cứu lịch sử tư vấn cũ dưới 3 giây và
+                  bảo mật 100% tệp SĐT khách VIP ngay tại máy.</p>
               </div>
               <div class="ind-card-photo"><img src="/images/industries/realestate.jpg" alt="" loading="lazy"></div>
             </a>
@@ -4573,7 +5508,8 @@
         <div class="sec-head center">
           <span class="kicker">Trọn bộ 21 tính năng thực chiến</span>
           <h2 class="sec-title">Quản lý tin nhắn &amp; chăm sóc khách hàng Facebook tập trung</h2>
-          <p class="sec-desc">Bấm vào từng nhóm tính năng bên trái để xem trực tiếp giao diện thực tế bên trong EasyChat CRM.</p>
+          <p class="sec-desc">Bấm vào từng nhóm tính năng bên trái để xem trực tiếp giao diện thực tế bên trong EasyChat
+            CRM.</p>
         </div>
 
         <div class="feat-showcase-grid reveal">
@@ -4583,7 +5519,8 @@
                 <span class="fs-tab-num">01. Hợp nhất Hội thoại &amp; Kênh Facebook</span>
                 <span class="fs-tab-badge">6 tính năng</span>
               </div>
-              <p class="fs-tab-desc">Gom nhiều Fanpage và dàn Nick Facebook cá nhân về chung một màn hình bán hàng duy nhất.</p>
+              <p class="fs-tab-desc">Gom nhiều Fanpage và dàn Nick Facebook cá nhân về chung một màn hình bán hàng duy
+                nhất.</p>
               <ul class="fs-tab-bullets">
                 <li>Inbox 3 cột đồng bộ Fanpage &amp; dàn Nick cá nhân (Chrome Profile độc lập)</li>
                 <li>Lấy toàn bộ Tin nhắn chờ từ người lạ</li>
@@ -4595,13 +5532,15 @@
             <button type="button" class="fs-tab" data-fgroup="1">
               <div class="fs-tab-head">
                 <span class="fs-tab-num">02. CRM Chăm sóc, Lọc &amp; Xuất Excel</span>
-                <span class="fs-tab-badge">7 tính năng</span>
+                <span class="fs-tab-badge">9 tính năng</span>
               </div>
-              <p class="fs-tab-desc">Lưu trọn hồ sơ khách hàng, tra cứu tin nhắn cũ dưới 3 giây và xuất đơn Excel chỉ với 1 click.</p>
+              <p class="fs-tab-desc">Lưu trọn hồ sơ khách hàng, tra cứu tin nhắn cũ dưới 3 giây và xuất đơn Excel chỉ
+                với 1 click.</p>
               <ul class="fs-tab-bullets">
                 <li>Tìm kiếm toàn văn &lt; 3s theo tên, SĐT và nội dung tin nhắn cũ</li>
                 <li>Lọc hội thoại theo khoảng ngày, trạng thái Lead &amp; gắn thẻ màu, ghi chú, hẹn chuông gọi lại</li>
-                <li>Xuất toàn bộ thông tin của khách ra Excel / CSV 1-click, có thể lọc riêng khách đã có số điện thoại</li>
+                <li>Xuất toàn bộ thông tin của khách ra Excel / CSV 1-click, có thể lọc riêng khách đã có số điện thoại
+                </li>
               </ul>
             </button>
 
@@ -4610,7 +5549,8 @@
                 <span class="fs-tab-num">03. Tự động trả lời &amp; Chiến dịch hàng loạt</span>
                 <span class="fs-tab-badge">4 tính năng</span>
               </div>
-              <p class="fs-tab-desc">Phản hồi khách theo cụm từ note sẵn 24/7 và chăm sóc lại tệp khách cũ an toàn, tự động.</p>
+              <p class="fs-tab-desc">Phản hồi khách theo cụm từ note sẵn 24/7 và chăm sóc lại tệp khách cũ an toàn, tự
+                động.</p>
               <ul class="fs-tab-bullets">
                 <li>Trả lời tự động theo cụm từ soạn sẵn (giá, địa chỉ, menu...) kèm ảnh &amp; mẫu câu 1-click</li>
                 <li>Chiến dịch gửi tin nhắn hàng loạt giãn cách an toàn, theo dõi thống kê tỷ lệ phản hồi</li>
@@ -4623,7 +5563,8 @@
                 <span class="fs-tab-num">04. Phân quyền Đội ngũ &amp; Bảo mật Local</span>
                 <span class="fs-tab-badge">4 tính năng</span>
               </div>
-              <p class="fs-tab-desc">Mở rộng đội ngũ Sale bài bản mà vẫn làm chủ 100% tài sản số ngay trên máy tính công ty.</p>
+              <p class="fs-tab-desc">Mở rộng đội ngũ Sale bài bản mà vẫn làm chủ 100% tài sản số ngay trên máy tính công
+                ty.</p>
               <ul class="fs-tab-bullets">
                 <li>Cấp tài khoản nhân viên riêng trực đúng từng Page/Nick không lộ mật khẩu Facebook gốc</li>
                 <li>Bảo mật dữ liệu 100% tại máy tính (SQLite Local) &amp; mã hóa Token kết nối</li>
@@ -4634,22 +5575,27 @@
 
           <div class="fs-stage">
             <div class="fs-stage-bar">
-              <span class="fs-stage-title" id="fsStageTitle">Giao diện thật · Hợp nhất Hội thoại &amp; Kênh Facebook</span>
+              <span class="fs-stage-title" id="fsStageTitle">Giao diện thật · Hợp nhất Hội thoại &amp; Kênh
+                Facebook</span>
               <div class="fs-stage-controls">
                 <div class="fs-shot-switches" id="fsShotSwitches">
                   <button type="button" class="fs-shot-btn on" data-shot="0">Ảnh 1: Inbox 3 cột</button>
                   <button type="button" class="fs-shot-btn" data-shot="1">Ảnh 2: Quản lý Fanpage</button>
                 </div>
-                <button type="button" class="fs-zoom-btn" id="fsZoomBtn" title="Phóng to ảnh màn hình thật">🔍 Phóng to</button>
+                <button type="button" class="fs-zoom-btn" id="fsZoomBtn" title="Phóng to ảnh màn hình thật">🔍 Phóng
+                  to</button>
               </div>
             </div>
             <div class="fs-img-frame" id="fsImgFrame" title="Bấm để phóng to ảnh màn hình thật">
-              <img id="fsMainImg" src="gioi-thieu/inbox.png" alt="Giao diện thực tế EasyChat CRM — Inbox 3 cột hợp nhất Fanpage và Nick cá nhân">
+              <img id="fsMainImg" src="gioi-thieu/inbox.png"
+                alt="Giao diện thực tế EasyChat CRM — Inbox 3 cột hợp nhất Fanpage và Nick cá nhân">
             </div>
             <div class="fs-thumbs" id="fsThumbs"></div>
             <div class="fs-stage-foot">
-              <span class="fs-caption" id="fsCaption">Giao diện Inbox 3 cột hợp nhất Fanpage &amp; dàn Nick Facebook cá nhân</span>
-              <a href="/tinh-nang" class="btn btn-primary" style="padding:8px 16px;font-size:13px;">Khám phá trọn bộ 21 tính năng →</a>
+              <span class="fs-caption" id="fsCaption">Giao diện Inbox 3 cột hợp nhất Fanpage &amp; dàn Nick Facebook cá
+                nhân</span>
+              <a href="/tinh-nang" class="btn btn-primary" style="padding:8px 16px;font-size:13px;">Khám phá trọn bộ 21
+                tính năng →</a>
             </div>
           </div>
         </div>
@@ -4670,7 +5616,8 @@
         <div class="sec-head center">
           <span class="kicker">Triển khai siêu tốc trong 5 phút</span>
           <h2 class="sec-title">Quy trình tự động hóa khép kín từ tiếp nhận đến chốt đơn</h2>
-          <p class="sec-desc">Gom đa kênh về một mối, tự động lọc số và phân quyền rõ ràng cho từng nhân viên trực.</p>
+          <p class="sec-desc">Cài đặt 1 lần và để EasyChat vận hành trơn tru cho toàn đội ngũ.</p>
+          <p class="sec-desc">Gom Fanpage &amp; Nick Facebook về một mối, tự động lọc số và phân quyền rõ ràng cho từng nhân viên trực.</p>
         </div>
 
         <div class="auto-canvas reveal" aria-label="Sơ đồ luồng tự động hóa thời gian thực EasyChat">
@@ -4757,22 +5704,32 @@
               Ngọc Lan</span>
           </div>
         </div>
-        <div class="grid-3 reveal">
+        <div class="wf-flow-grid reveal">
           <div class="wf-card">
-            <span class="wf-num">BƯỚC 01 · KẾT NỐI</span>
+            <span class="wf-num">KẾT NỐI FACEBOOK</span>
             <h3>Gắn Fanpage &amp; Dàn Nick</h3>
             <p>Tích chọn Fanpage đồng bộ Webhook 24/7 hoặc nhập dàn nick cá nhân qua Chrome Profile độc lập.</p>
             <a href="/huong-dan#buoc-2">Xem hướng dẫn kết nối →</a>
           </div>
+          <div class="wf-flow-arrow" aria-hidden="true">
+            <span class="wf-flow-arrow-chip">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+            </span>
+          </div>
           <div class="wf-card">
-            <span class="wf-num">BƯỚC 02 · TỰ ĐỘNG HÓA</span>
+            <span class="wf-num">TỰ ĐỘNG HÓA</span>
             <h3>Bật Auto-Reply &amp; Bắt SĐT</h3>
             <p>Kích hoạt trả lời tự động theo cụm từ soạn sẵn, mẫu câu nhanh và bật chế độ tự động trích xuất SĐT khách
               hàng 24/7.</p>
             <a href="/huong-dan#buoc-6">Xem hướng dẫn Automation →</a>
           </div>
+          <div class="wf-flow-arrow" aria-hidden="true">
+            <span class="wf-flow-arrow-chip">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+            </span>
+          </div>
           <div class="wf-card">
-            <span class="wf-num">BƯỚC 03 · QUẢN TRỊ</span>
+            <span class="wf-num">QUẢN TRỊ ĐỘI NGŨ</span>
             <h3>Phân Quyền &amp; Xuất Đơn</h3>
             <p>Cấp tài khoản Sale trực từng Page/Nick không lộ mật khẩu gốc, lọc ngày và xuất Excel chốt đơn 1-click.
             </p>
@@ -4787,15 +5744,19 @@
     <section class="sec" id="bang-gia">
       <div class="container">
         <!-- Compact Download Banner (Clean Light Ice-Blue SaaS Card) -->
-        <div id="tai-app" class="cta-banner reveal" style="margin-top:0;background:linear-gradient(135deg,#f8fbff 0%,#eaf2ff 100%);border:1px solid #bfdbfe;box-shadow:0 20px 44px -22px rgba(37,99,235,0.22);color:#0f172a;">
+        <div id="tai-app" class="cta-banner reveal"
+          style="margin-top:0;background:linear-gradient(135deg,#f8fbff 0%,#eaf2ff 100%);border:1px solid #bfdbfe;box-shadow:0 20px 44px -22px rgba(37,99,235,0.22);color:#0f172a;">
           <div>
-            <div class="status-pill" style="margin-bottom:10px;background:#dbeafe;color:#1d4ed8;border-color:#93c5fd;">● WINDOWS 10/11 · KÈM EXTENSION CHROME</div>
+            <div class="status-pill" style="margin-bottom:10px;background:#dbeafe;color:#1d4ed8;border-color:#93c5fd;">●
+              WINDOWS 10/11 · KÈM EXTENSION CHROME</div>
             <h2 style="color:#0f172a;">Tải ngay EasyChat CRM và trải nghiệm sức mạnh Automation</h2>
-            <p style="color:#475569;max-width:none;">Cài đặt nhanh chóng, dễ sử dụng. Đội ngũ kỹ thuật đồng hành hỗ trợ trọn đời suốt quá trình sử dụng.</p>
+            <p style="color:#475569;max-width:none;">Cài đặt nhanh chóng, dễ sử dụng. Đội ngũ kỹ thuật đồng hành hỗ trợ
+              trọn đời suốt quá trình sử dụng.</p>
           </div>
           <div class="cta-actions">
-            <a class="btn btn-glow btn-shimmer" href="/api/downloads/windows">⬇ Tải bản Windows (.exe)</a>
-            <a class="btn btn-ghost" href="/lien-he" style="background:#ffffff;color:#0f172a;border:1px solid #cbd5e1;">Liên hệ hỗ trợ 24/7 →</a>
+            <a class="btn btn-glow btn-shimmer" href="/api/downloads/windows"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg> Tải bản Windows (.exe)</a>
+            <a class="btn btn-ghost" href="/lien-he"
+              style="background:#ffffff;color:#0f172a;border:1px solid #cbd5e1;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg> Liên hệ hỗ trợ 24/7</a>
           </div>
         </div>
       </div>
@@ -4829,8 +5790,7 @@
         </details>
         <details>
           <summary>Tôi không rành kỹ thuật thì bên EasyChat có hỗ trợ cài đặt không?</summary>
-          <p>Đội ngũ kỹ thuật đồng hành hỗ trợ trực tiếp 1-1 từ lúc cài đặt cho đến suốt quá trình sử dụng app, đảm bảo
-            đồng bộ trơn tru toàn bộ Fanpage, Nick cá nhân và kịch bản trả lời tự động.</p>
+          <p>Có ạ! Bạn không cần biết kỹ thuật — nhân viên bên mình sẽ hỗ trợ cài đặt trực tiếp từ xa (qua UltraViewer/AnyDesk), kết nối sẵn Fanpage, nick Facebook và hướng dẫn cách dùng cho đến khi bạn chạy thành thạo. Trong quá trình dùng có vướng mắc gì, nhắn là có kỹ thuật hỗ trợ ngay.</p>
         </details>
       </div>
     </div>
@@ -4848,8 +5808,7 @@
               </svg></span>
             <span>Easy<span class="hl">Chat</span></span>
           </a>
-          <p style="max-width:300px; line-height:1.6;">Giải pháp CRM quản lý hội thoại Facebook Fanpage &amp; Messenger
-            cá nhân chuẩn Local-First, tích hợp Auto-Reply theo từ khóa &amp; Automation 24/7 cho doanh nghiệp Việt.</p>
+          <p style="max-width:300px; line-height:1.6;">Phần mềm quản lý tin nhắn Fanpage &amp; Nick Facebook cá nhân tập trung — tự động trả lời theo từ khóa, bắt SĐT và lưu bảo mật 100% dữ liệu ngay trên máy của bạn.</p>
         </div>
         <div class="footer-acc">
           <h4 role="button" tabindex="0" aria-expanded="false">Về EasyChat</h4>
@@ -5741,7 +6700,7 @@
             title: 'Giao diện thật · Hợp nhất Hội thoại & Kênh Facebook',
             shots: [
               { label: 'Ảnh 1: Inbox 3 cột', src: 'gioi-thieu/inbox.png', cap: 'Giao diện Inbox 3 cột hợp nhất Fanpage & dàn Nick Facebook cá nhân' },
-              { label: 'Ảnh 2: Quản lý Fanpage', src: 'gioi-thieu/fanpage.png', cap: 'Kết nối và đồng bộ nhiều Fanpage theo thời gian thực' }
+              { label: 'Ảnh 2: Quản lý Fanpage', src: 'gioi-thieu/fanpage-modal.png', cap: 'Kết nối và đồng bộ nhiều Fanpage theo thời gian thực' }
             ]
           },
           {
@@ -5787,13 +6746,69 @@
         var activeGroup = 0;
         var activeShot = 0;
 
-        // Dock .fs-stage directly under the active .fs-tab on mobile (<= 960px), or in the right grid column on desktop
+        // Desktop keeps .fs-stage in right column; Mobile renders a dedicated stage under each tab so scrolling never jumps!
+        function buildMobileStages() {
+          tabs.forEach(function (tab, gIdx) {
+            var g = featData[gIdx];
+            if (!g || !g.shots || !g.shots.length) return;
+            var mStage = document.createElement('div');
+            mStage.className = 'fs-stage fs-mobile-stage';
+            mStage.setAttribute('data-mgroup', String(gIdx));
+            var curS = 0;
+
+            function renderMShot(sIdx) {
+              curS = sIdx;
+              var sh = g.shots[sIdx];
+              var img = mStage.querySelector('.fsm-img');
+              var cap = mStage.querySelector('.fsm-cap');
+              if (img) { img.src = sh.src; img.alt = sh.cap; }
+              if (cap) cap.textContent = sh.cap;
+              mStage.querySelectorAll('.fs-shot-btn').forEach(function (b, bi) {
+                b.classList.toggle('on', bi === sIdx);
+              });
+            }
+
+            var firstSh = g.shots[0];
+            mStage.innerHTML =
+              '<div class="fs-stage-top">' +
+                '<div class="fs-stage-switches">' +
+                  g.shots.map(function (item, idx) {
+                    return '<button type="button" class="fs-shot-btn' + (idx === 0 ? ' on' : '') + '" data-shot="' + idx + '">' + item.label + '</button>';
+                  }).join('') +
+                  '<button type="button" class="fs-zoom-btn fsm-zoom" aria-label="Phóng to ảnh giao diện">🔍 Phóng to</button>' +
+                '</div>' +
+              '</div>' +
+              '<div class="fs-img-frame fsm-frame">' +
+                '<img class="fsm-img" src="' + firstSh.src + '" alt="' + firstSh.cap + '" loading="lazy">' +
+              '</div>' +
+              '<div class="fs-stage-foot">' +
+                '<span class="fs-caption fsm-cap">' + firstSh.cap + '</span>' +
+              '</div>';
+
+            mStage.querySelectorAll('.fs-shot-btn').forEach(function (b) {
+              b.addEventListener('click', function () {
+                renderMShot(Number(b.getAttribute('data-shot')));
+              });
+            });
+            var openLb = function () {
+              var sh = g.shots[curS];
+              lbImg.src = sh.src;
+              lbImg.alt = sh.cap;
+              lbCap.textContent = sh.cap;
+              lb.classList.add('open');
+            };
+            mStage.querySelector('.fsm-frame').addEventListener('click', openLb);
+            mStage.querySelector('.fsm-zoom').addEventListener('click', openLb);
+
+            tab.insertAdjacentElement('afterend', mStage);
+          });
+          // Open tab 0 by default on mobile
+          if (tabs[0]) tabs[0].classList.add('m-open');
+        }
+
         function syncStagePlacement() {
-          if (!stageEl || !gridWrap || !tabs[activeGroup]) return;
-          var winW = window.innerWidth || document.documentElement.clientWidth;
-          if (winW <= 960) {
-            tabs[activeGroup].insertAdjacentElement('afterend', stageEl);
-          } else if (stageEl.parentElement !== gridWrap) {
+          if (!stageEl || !gridWrap) return;
+          if (stageEl.parentElement !== gridWrap) {
             gridWrap.appendChild(stageEl);
           }
         }
@@ -5827,10 +6842,10 @@
               return '<button type="button" class="fs-thumb' + (idx === sIdx ? ' on' : '') + '" data-shot="' + idx + '">' +
                 '<img src="' + item.src + '" alt="' + item.label + '" loading="lazy">' +
                 '<div class="fs-thumb-meta">' +
-                  '<span class="fs-thumb-label">' + item.label + '</span>' +
-                  '<span class="fs-thumb-sub">' + item.cap + '</span>' +
+                '<span class="fs-thumb-label">' + item.label + '</span>' +
+                '<span class="fs-thumb-sub">' + item.cap + '</span>' +
                 '</div>' +
-              '</button>';
+                '</button>';
             }).join('');
             thumbsEl.querySelectorAll('.fs-thumb').forEach(function (b) {
               b.addEventListener('click', function () {
@@ -5847,15 +6862,30 @@
         tabs.forEach(function (btn) {
           btn.addEventListener('click', function () {
             var idx = Number(btn.getAttribute('data-fgroup'));
+            if ((window.innerWidth || document.documentElement.clientWidth) <= 960) {
+              btn.classList.toggle('m-open');
+              return;
+            }
             tabs.forEach(function (t) { t.classList.toggle('active', t === btn); });
             showShot(idx, 0);
-            if (window.innerWidth <= 960) {
-              setTimeout(function () {
-                btn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-              }, 60);
-            }
           });
         });
+
+        buildMobileStages();
+
+        // Progressive Auto-Expand on Mobile: As each tab scrolls into view, unfold it smoothly (never collapses above -> 0 scroll jump!)
+        if ('IntersectionObserver' in window) {
+          var mObserver = new IntersectionObserver(function (entries) {
+            if ((window.innerWidth || document.documentElement.clientWidth) > 960) return;
+            entries.forEach(function (entry) {
+              if (entry.isIntersecting) {
+                entry.target.classList.add('m-open');
+                mObserver.unobserve(entry.target);
+              }
+            });
+          }, { rootMargin: '0px 0px -15% 0px', threshold: 0.15 });
+          tabs.forEach(function (t) { mObserver.observe(t); });
+        }
 
         window.addEventListener('resize', syncStagePlacement);
 

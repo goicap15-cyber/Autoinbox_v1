@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,500;1,600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/about-pages.css?v=20">
+  <link rel="stylesheet" href="css/about-pages.css?v=22">
   <style>
     html, body, h1, h2, h3, h4, p, li, a, button, span, td, th {
       font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
@@ -298,21 +298,22 @@
       .cmp-table tbody {
         display: flex;
         flex-wrap: nowrap;
-        gap: 12px;
+        gap: 16px;
         overflow-x: auto;
         scroll-snap-type: x mandatory;
         -webkit-overflow-scrolling: touch;
         scrollbar-width: none;
         -ms-overflow-style: none;
-        margin: 0 -16px;
-        padding: 4px 16px 12px;
-        scroll-padding-left: 16px;
+        margin: 0;
+        padding: 4px 0 12px;
+        scroll-padding-left: 0;
       }
       .cmp-table tbody::-webkit-scrollbar { display: none; }
       .cmp-table tbody tr {
-        flex: 0 0 86%;
+        flex: 0 0 100%;
         min-width: 0;
-        scroll-snap-align: start;
+        scroll-snap-align: center;
+        scroll-snap-stop: always;
         background: #ffffff;
         border: 1px solid var(--border);
         border-radius: 18px;
@@ -376,21 +377,22 @@
       .role-grid {
         display: flex;
         flex-wrap: nowrap;
-        gap: 12px;
+        gap: 16px;
         overflow-x: auto;
         scroll-snap-type: x mandatory;
         -webkit-overflow-scrolling: touch;
         scrollbar-width: none;
         -ms-overflow-style: none;
-        margin: 0 -16px;
-        padding: 4px 16px 12px;
-        scroll-padding-left: 16px;
+        margin: 0;
+        padding: 4px 0 12px;
+        scroll-padding-left: 0;
       }
       .role-grid::-webkit-scrollbar { display: none; }
       .role-card {
-        flex: 0 0 85%;
+        flex: 0 0 100%;
         min-width: 0;
-        scroll-snap-align: start;
+        scroll-snap-align: center;
+        scroll-snap-stop: always;
         padding: 18px 16px;
         border-radius: 18px;
         border-top: 3px solid var(--primary);
@@ -455,7 +457,7 @@
 
       <div class="nav-dropdown">
         <a href="/shop-ban-le-tmdt" class="nav-dropdown-trigger active">
-          <span>Khách hàng</span>
+          <span>Ứng dụng</span>
           <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
         </a>
         <div class="mega-dropdown-menu mega-menu-clients">
@@ -556,8 +558,8 @@
             </div>
           </div>
           <div class="mega-footer">
-            <span style="color:#64748b;">Trọn bộ 21 tính năng thực chiến cho đội ngũ bán hàng</span>
-            <a href="/tinh-nang">Xem toàn bộ 21 tính năng →</a>
+            <span style="color:#64748b;">Trọn bộ 23 tính năng thực chiến cho đội ngũ bán hàng</span>
+            <a href="/tinh-nang">Xem toàn bộ 23 tính năng →</a>
           </div>
         </div>
       </div>
@@ -593,7 +595,7 @@
         </div>
         <div class="mobile-accordion">
           <button type="button" class="mobile-accordion-toggle" id="mobileClientToggle">
-            <span>Khách hàng</span>
+            <span>Ứng dụng</span>
             <svg class="chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
           </button>
           <div class="mobile-sublinks" id="mobileClientSublinks">
@@ -612,7 +614,7 @@
             <svg class="chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
           </button>
           <div class="mobile-sublinks" id="mobileFeatSublinks">
-            <a href="/tinh-nang" style="color:var(--primary);font-weight:700;">⭐ Xem trọn bộ 21 tính năng</a>
+            <a href="/tinh-nang" style="color:var(--primary);font-weight:700;">⭐ Xem trọn bộ 23 tính năng</a>
             <a href="/hoi-thoai-tap-trung">💬 Hội thoại tập trung (Inbox)</a>
             <a href="/tu-dong-lay-so">📞 Tự động bắt số điện thoại</a>
             <a href="/tim-kiem-toan-van">🔍 Tìm kiếm &amp; Lọc nâng cao</a>
@@ -899,7 +901,7 @@
     <div class="container">
       <div class="sec-head center">
         <span class="kicker">GIÁ TRỊ CHO TỪNG VỊ TRÍ</span>
-        <h2 class="sec-title">Ai trong doanh nghiệp cũng làm việc nhàn hơn</h2>
+        <h2 class="sec-title">Tối ưu hiệu suất cho từng bộ phận trong đội ngũ</h2>
       </div>
       <div class="role-grid">
         <div class="role-card">
@@ -941,8 +943,8 @@
           <p>Tải app Windows dùng thử ngay hoặc nhắn kỹ thuật hỗ trợ cài từ khóa 1-1 miễn phí.</p>
         </div>
         <div class="cta-actions">
-          <a class="btn btn-glow" href="/#tai-app">Tải EasyChat miễn phí →</a>
-          <a class="btn btn-ghost" href="/lien-he">Tư vấn kịch bản cho ngành của bạn</a>
+          <a class="btn btn-glow" href="/#tai-app"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg> Tải EasyChat miễn phí</a>
+          <a class="btn btn-ghost" href="https://t.me/ADSUP_SUPPORT" target="_blank" rel="noopener noreferrer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> Liên hệ hỗ trợ cài đặt nhanh</a>
         </div>
       </div>
     </div>
@@ -966,7 +968,7 @@
   </div>
 </footer>
 
-<script src="js/about-pages.js?v=15"></script>
+<script src="js/about-pages.js?v=16"></script>
 <script>
 (function () {
   var tabs = document.querySelectorAll('#indTabs .ind-tab');

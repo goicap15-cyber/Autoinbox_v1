@@ -224,17 +224,16 @@
     }
   }
 
-  // Mobile Swipe Pagination Dots for Card Carousels (.grid-2/.grid-3/.grid-4/.related-grid)
+  // Mobile Swipe Pagination Dots for Card Carousels (.grid-2/.grid-3/.grid-4)
   (function initMobileCardSwipeDots() {
     function run() {
       var grids = Array.prototype.slice.call(
-        document.querySelectorAll('.grid-2, .grid-3, .grid-4, .related-grid, .role-grid, .fg-grid, .fg-shots, .cmp-table tbody')
+        document.querySelectorAll('.grid-2, .grid-3, .grid-4, .role-grid, .fg-grid, .fg-shots, .cmp-table tbody')
       );
       grids.forEach(function (grid) {
         var cards = Array.prototype.slice.call(grid.children).filter(function (el) {
           return (
             el.classList.contains('card') ||
-            el.classList.contains('related-card') ||
             el.classList.contains('role-card') ||
             el.classList.contains('fg-card') ||
             el.classList.contains('fg-shot') ||
@@ -247,12 +246,26 @@
         dotsWrap.className = 'swipe-dots';
         dotsWrap.setAttribute('aria-hidden', 'true');
 
+        var currentIdx = 0;
+        var pausedUntil = 0;
+        var isTouching = false;
+        var isInView = true;
+
+        var getCardTargetLeft = function (card) {
+          var padLeft = parseFloat(window.getComputedStyle(grid).paddingLeft) || 0;
+          var gRect = grid.getBoundingClientRect();
+          var cRect = card.getBoundingClientRect();
+          return Math.max(0, grid.scrollLeft + (cRect.left - gRect.left) - padLeft);
+        };
+
         var dots = cards.map(function (card, idx) {
           var btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'swipe-dot' + (idx === 0 ? ' active' : '');
           btn.addEventListener('click', function () {
-            grid.scrollTo({ left: card.offsetLeft - 16, behavior: 'smooth' });
+            currentIdx = idx;
+            pausedUntil = Date.now() + 5000;
+            grid.scrollTo({ left: getCardTargetLeft(card), behavior: 'smooth' });
           });
           dotsWrap.appendChild(btn);
           return btn;
@@ -266,19 +279,63 @@
           if (rafId) return;
           rafId = requestAnimationFrame(function () {
             rafId = null;
-            var scrollLeft = grid.scrollLeft;
+            var gRect = grid.getBoundingClientRect();
+            var gCenter = gRect.left + gRect.width / 2;
             var bestIdx = 0;
             var bestDist = Infinity;
             cards.forEach(function (card, idx) {
-              var dist = Math.abs((card.offsetLeft - 16) - scrollLeft);
+              var cRect = card.getBoundingClientRect();
+              var cCenter = cRect.left + cRect.width / 2;
+              var dist = Math.abs(cCenter - gCenter);
               if (dist < bestDist) {
                 bestDist = dist;
                 bestIdx = idx;
               }
             });
+            currentIdx = bestIdx;
             dots.forEach(function (d, i) { d.classList.toggle('active', i === bestIdx); });
           });
         }, { passive: true });
+
+        // Smooth Auto-Slide on Mobile (pauses on touch/click, resumes cleanly)
+        var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (!reduceMotion && grid.tagName !== 'TBODY') {
+          var pauseInteraction = function () {
+            isTouching = true;
+            pausedUntil = Date.now() + 5500;
+          };
+          var resumeInteraction = function () {
+            isTouching = false;
+            pausedUntil = Date.now() + 4500;
+          };
+          grid.addEventListener('touchstart', pauseInteraction, { passive: true });
+          grid.addEventListener('touchend', resumeInteraction, { passive: true });
+          grid.addEventListener('touchcancel', resumeInteraction, { passive: true });
+          grid.addEventListener('pointerdown', pauseInteraction, { passive: true });
+          grid.addEventListener('pointerup', resumeInteraction, { passive: true });
+
+          if ('IntersectionObserver' in window) {
+            var io = new IntersectionObserver(function (entries) {
+              entries.forEach(function (entry) { isInView = entry.isIntersecting; });
+            }, { threshold: 0.25 });
+            io.observe(grid);
+          }
+
+          setInterval(function () {
+            if (document.hidden || isTouching || !isInView) return;
+            if (Date.now() < pausedUntil) return;
+            if (window.innerWidth > 768) return;
+            if (grid.scrollWidth <= grid.clientWidth + 10) return;
+
+            var nextIdx = (currentIdx + 1) % cards.length;
+            currentIdx = nextIdx;
+            var targetCard = cards[nextIdx];
+            if (targetCard) {
+              grid.scrollTo({ left: getCardTargetLeft(targetCard), behavior: 'smooth' });
+              dots.forEach(function (d, i) { d.classList.toggle('active', i === nextIdx); });
+            }
+          }, 3600);
+        }
       });
     }
     if (document.readyState === 'loading') {

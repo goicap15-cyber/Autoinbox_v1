@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/about-pages.css?v=20">
+<link rel="stylesheet" href="css/about-pages.css?v=22">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -942,6 +942,10 @@
       display: none;
     }
 
+    .vdemo-stage-wrap {
+      position: relative;
+    }
+
     @media (max-width: 960px) {
       .hero-mock {
         padding: 8px;
@@ -949,9 +953,14 @@
       }
 
       .mock-top {
-        padding: 4px 6px 8px;
+        padding: 4px 4px 8px;
         gap: 6px;
         flex-wrap: nowrap;
+        overflow: hidden;
+      }
+
+      .mock-top .dots {
+        display: none;
       }
 
       .mock-url {
@@ -959,16 +968,47 @@
       }
 
       .vdemo-controls {
-        margin-left: auto;
-        gap: 5px;
+        width: 100%;
+        justify-content: space-between;
+        gap: 4px;
         flex-wrap: nowrap;
         align-items: center;
       }
 
       .vdemo-controls .status-pill {
-        font-size: 10px;
-        padding: 2px 8px;
+        font-size: 9.5px;
+        padding: 3px 7px;
         white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        min-width: 0;
+      }
+
+      .hero-mock:not(.mobile-expanded) .vdemo-zone-note {
+        display: none !important;
+      }
+
+      .hero-mock:not(.mobile-expanded) .vdemo-callout-pill,
+      .hero-mock:not(.mobile-expanded) .vdemo-callout-pill.pos-left,
+      .hero-mock:not(.mobile-expanded) .vdemo-callout-pill.pos-center,
+      .hero-mock:not(.mobile-expanded) .vdemo-callout-pill.pos-right {
+        left: 50% !important;
+        right: auto !important;
+        --co-tx: -50%;
+        bottom: 44px !important;
+        max-width: calc(100% - 16px) !important;
+        padding: 6px 12px 6px 8px;
+        font-size: 11.5px;
+        gap: 7px;
+        z-index: 44;
+      }
+
+      .hero-mock:not(.mobile-expanded) .vdemo-callout-pill .co-txt {
+        white-space: normal;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        line-height: 1.3;
       }
 
       .vdemo-rotate-btn {
@@ -1533,7 +1573,7 @@
 
       <div class="nav-dropdown">
         <a href="/shop-ban-le-tmdt" class="nav-dropdown-trigger">
-          <span>Khách hàng</span>
+          <span>Ứng dụng</span>
           <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
         </a>
         <div class="mega-dropdown-menu mega-menu-clients">
@@ -1634,8 +1674,8 @@
             </div>
           </div>
           <div class="mega-footer">
-            <span style="color:#64748b;">Trọn bộ 21 tính năng thực chiến cho đội ngũ bán hàng</span>
-            <a href="/tinh-nang">Xem toàn bộ 21 tính năng →</a>
+            <span style="color:#64748b;">Trọn bộ 23 tính năng thực chiến cho đội ngũ bán hàng</span>
+            <a href="/tinh-nang">Xem toàn bộ 23 tính năng →</a>
           </div>
         </div>
       </div>
@@ -1671,7 +1711,7 @@
         </div>
         <div class="mobile-accordion">
           <button type="button" class="mobile-accordion-toggle" id="mobileClientToggle">
-            <span>Khách hàng</span>
+            <span>Ứng dụng</span>
             <svg class="chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
           </button>
           <div class="mobile-sublinks" id="mobileClientSublinks">
@@ -1690,7 +1730,7 @@
             <svg class="chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
           </button>
           <div class="mobile-sublinks" id="mobileFeatSublinks">
-            <a href="/tinh-nang" style="color:var(--primary);font-weight:700;">⭐ Xem trọn bộ 21 tính năng</a>
+            <a href="/tinh-nang" style="color:var(--primary);font-weight:700;">⭐ Xem trọn bộ 23 tính năng</a>
             <a href="/hoi-thoai-tap-trung">💬 Hội thoại tập trung (Inbox)</a>
             <a href="/tu-dong-lay-so">📞 Tự động bắt số điện thoại</a>
             <a href="/tim-kiem-toan-van">🔍 Tìm kiếm &amp; Lọc nâng cao</a>
@@ -1728,23 +1768,23 @@
   <div class="tech-grid-bg"></div>
   <div class="container hero-split">
     <div>
-      <div class="tech-badge"><span class="pulse-dot"></span><span>EASYCHAT CRM ARCHITECTURE · LOCAL-FIRST & AI</span></div>
-      <h1>Nền Tảng CRM Hội Thoại &amp; <span class="grad">Automation Thực Chiến</span> Cho Doanh Nghiệp Việt</h1>
-      <p class="hero-lead">EasyChat được sinh ra để giải quyết triệt để bài toán thất thoát đơn hàng, phụ thuộc nền tảng đám mây đắt đỏ và rủi ro lộ tệp khách hàng của các đội ngũ kinh doanh trên Facebook.</p>
+      <div class="tech-badge"><span class="pulse-dot"></span><span>EASYCHAT CRM · QUẢN LÝ TIN NHẮN &amp; BÁN HÀNG FACEBOOK</span></div>
+      <h1>Phần Mềm Quản Lý Tin Nhắn &amp; <span class="grad">Tự Động Hóa</span> Cho Shop, Đội Sale &amp; Doanh Nghiệp</h1>
+      <p class="hero-lead">Gom toàn bộ tin nhắn Fanpage và nick Facebook cá nhân về một màn hình duy nhất — giúp bạn trả lời nhanh hơn, không sót khách, tự động lưu SĐT và giữ an toàn 100% tệp khách ngay trên máy tính.</p>
       <div class="hero-cta">
-        <a class="btn btn-glow" href="/#tai-app">Tải EasyChat trải nghiệm →</a>
-        <a class="btn btn-ghost" href="/bang-gia">Xem bảng giá bản quyền</a>
+        <a class="btn btn-glow" href="/#tai-app"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg> Tải EasyChat trải nghiệm</a>
+        <a class="btn btn-ghost" href="https://t.me/ADSUP_SUPPORT" target="_blank" rel="noopener noreferrer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> Liên hệ hỗ trợ cài đặt nhanh</a>
       </div>
-      <div class="hero-metrics"><div class="hm-item"><strong>100%</strong><span>Chủ động dữ liệu Local</span></div><div class="hm-item"><strong>2 Luồng</strong><span>Fanpage + Nick cá nhân</span></div><div class="hm-item"><strong>24/7</strong><span>Automation & Dual-AI</span></div></div>
+      <div class="hero-metrics"><div class="hm-item"><strong>100%</strong><span>Dữ liệu lưu ngay trên máy</span></div><div class="hm-item"><strong>2 Kênh</strong><span>Fanpage + Nick cá nhân</span></div><div class="hm-item"><strong>24/7</strong><span>Tự động trả lời &amp; bắt SĐT</span></div></div>
     </div>
 
-    <div class="auto-panel" aria-label="Sơ đồ luồng công nghệ tự động hóa">
+    <div class="auto-panel" aria-label="Quy trình hoạt động EasyChat">
       <div class="auto-panel-top">
         <div class="dots"><i></i><i></i><i></i></div>
-        <span>easychat-core-pipeline.ts · Active</span>
+        <span>Quy trình hoạt động EasyChat · 24/7</span>
         <span class="status-pill">● ONLINE</span>
       </div>
-      <div class="flow-steps"><div class="flow-node"><div class="flow-ico ">💬</div><div><strong>1. Tiếp nhận đa kênh (Ingestion)</strong><span>Meta Webhook 24/7 + Chrome Profile Extension</span></div><span class="flow-tag">Real-time</span></div><div class="flow-arrow"></div><div class="flow-node"><div class="flow-ico purple">🤖</div><div><strong>2. Bộ xử lý Automation & Dual-AI</strong><span>Tự động trả lời từ khóa, gợi ý câu trả lời AI</span></div><span class="flow-tag">Auto-Reply</span></div><div class="flow-arrow"></div><div class="flow-node"><div class="flow-ico cyan">📞</div><div><strong>3. Nhận diện & Bắt SĐT tự động</strong><span>Tách số VN/Quốc tế, gắn trạng thái Lead nóng</span></div><span class="flow-tag">Lead Alert</span></div><div class="flow-arrow"></div><div class="flow-node"><div class="flow-ico green">🗄️</div><div><strong>4. Lưu trữ SQLite WAL + Phân quyền Sale</strong><span>Mã hóa cục bộ trên máy chủ doanh nghiệp</span></div><span class="flow-tag">100% Private</span></div></div>
+      <div class="flow-steps"><div class="flow-node"><div class="flow-ico ">💬</div><div><strong>1. Gom tin nhắn đa kênh</strong><span>Fanpage bán hàng + Nick Facebook cá nhân &amp; Tin chờ</span></div><span class="flow-tag">Tức thì</span></div><div class="flow-arrow"></div><div class="flow-node"><div class="flow-ico purple">⚡</div><div><strong>2. Tự động trả lời theo từ khóa</strong><span>Gửi sẵn báo giá, địa chỉ, ảnh sản phẩm 24/7</span></div><span class="flow-tag">Tự động</span></div><div class="flow-arrow"></div><div class="flow-node"><div class="flow-ico cyan">📞</div><div><strong>3. Tự động nhận diện &amp; lưu SĐT</strong><span>Tách SĐT khách gửi, tự gắn nhãn &ldquo;Đã xin SĐT&rdquo;</span></div><span class="flow-tag">Bắt số</span></div><div class="flow-arrow"></div><div class="flow-node"><div class="flow-ico green">🔒</div><div><strong>4. Lưu an toàn tại máy &amp; Phân quyền Sale</strong><span>Bảo mật 100% dữ liệu, không lộ mật khẩu Facebook</span></div><span class="flow-tag">Bảo mật</span></div></div>
     </div>
   </div>
 </section>
@@ -1793,48 +1833,6 @@
 <section class="sec alt">
   <div class="container">
     <div class="sec-head center">
-      <span class="kicker">So sánh hiệu quả vận hành</span>
-      <h2 class="sec-title">Quản lý thủ công vs. EasyChat CRM Automation</h2>
-    </div>
-    <div class="comp-table-wrap">
-      <table class="comp-table">
-        <thead>
-          <tr>
-            <th>Tiêu chí vận hành</th>
-            <th>Trực chat thủ công (Nhiều tab Chrome)</th>
-            <th class="hl-col">EasyChat CRM Automation</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>Gom tin nhắn đa nguồn</td>
-            <td>Phải mở nhiều trình duyệt, dễ sót tin nhắn chờ</td>
-            <td class="hl-col"><span class="badge-yes">✓</span> Gom 100% Fanpage + Nick cá nhân về 1 màn hình</td>
-          </tr>
-          <tr>
-            <td>Phản hồi ngoài giờ làm việc</td>
-            <td>Khách nhắn ban đêm không ai trả lời, sáng mất đơn</td>
-            <td class="hl-col"><span class="badge-yes">✓</span> Dual-AI trực 24/7, tự động xin SĐT &amp; báo về Mobile</td>
-          </tr>
-          <tr>
-            <td>Lưu trữ &amp; tìm kiếm khách cũ</td>
-            <td>Lướt mỏi tay không thấy tin nhắn cách đây vài tháng</td>
-            <td class="hl-col"><span class="badge-yes">✓</span> Tìm toàn văn FTS5 dưới 1 giây, xuất Excel 1 click</td>
-          </tr>
-          <tr>
-            <td>Bảo mật tệp SĐT &amp; Tài khoản</td>
-            <td>Nhân viên nghỉ việc có thể tải data hoặc đổi pass nick</td>
-            <td class="hl-col"><span class="badge-yes">✓</span> Lưu SQLite nội bộ, phân quyền không lộ mật khẩu</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </div>
-</section>
-
-<section class="sec">
-  <div class="container">
-    <div class="sec-head center">
       <span class="kicker">Giao diện thực tế</span>
       <h2 class="sec-title">Không gian làm việc Inbox 3 cột trực quan</h2>
       <p class="sec-desc">Thiết kế tối ưu cho tốc độ phản hồi của đội Sale: Danh sách nguồn bên trái, luồng chat ở giữa và thông tin Lead / SĐT / Ghi chú ở cột phải.</p>
@@ -1855,6 +1853,10 @@
             </div>
 
             <div class="vdemo-stage-wrap">
+              <div class="vdemo-callout-pill pos-left" id="vdCalloutPill" aria-live="polite">
+                <span class="co-ico" id="vdCalloutIco">②</span>
+                <span class="co-txt" id="vdCalloutTxt">Gom chung Fanpage &amp; dàn Nick cá nhân về 1 màn hình</span>
+              </div>
               <button type="button" class="vdemo-expand-btn" id="vdExpandBtn" aria-label="Bấm xem toàn cảnh 3 cột">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
                 <span>⛶ Bấm xem toàn cảnh 3 cột</span>
@@ -1883,10 +1885,6 @@
 
             <div class="vdemo-cam-viewport" id="vdCamViewport">
               <div class="vdemo-cam-sheen" aria-hidden="true"></div>
-              <div class="vdemo-callout-pill pos-left" id="vdCalloutPill" aria-live="polite">
-                <span class="co-ico" id="vdCalloutIco">②</span>
-                <span class="co-txt" id="vdCalloutTxt">Gom chung Fanpage &amp; dàn Nick cá nhân về 1 màn hình</span>
-              </div>
               <div class="vdemo-app with-zones cam-overview" id="heroVideoDemo"
                 aria-label="Mô phỏng giao diện EasyChat Desktop App 3 cột hợp nhất Messenger cá nhân và Fanpage">
               <!-- Left SVG Icon Rail (authentic EasyChat Desktop) -->
@@ -2181,9 +2179,8 @@
 
             <div class="vdemo-timeline">
               <div class="vdemo-scene-pills">
-                <button type="button" class="vdemo-scene-btn on" data-vscene="0">Cảnh 1: Nick cá nhân (Trần Ngọc
-                  Lan)</button>
-                <button type="button" class="vdemo-scene-btn" data-vscene="1">Cảnh 2: Fanpage (Phạm Minh Tuấn)</button>
+                <button type="button" class="vdemo-scene-btn on" data-vscene="0">Cảnh 1: Nick cá nhân</button>
+                <button type="button" class="vdemo-scene-btn" data-vscene="1">Cảnh 2: Fanpage</button>
               </div>
               <div class="vdemo-bar-track">
                 <div class="vdemo-bar-fill" id="vdProgressFill"></div>
@@ -2194,21 +2191,44 @@
   </div>
 </section>
 
-<section class="sec alt">
+<section class="sec">
   <div class="container">
     <div class="sec-head center">
-      <span class="kicker">Câu hỏi thường gặp</span>
-      <h2 class="sec-title">Giải đáp nhanh về EasyChat CRM</h2>
+      <span class="kicker">So sánh hiệu quả vận hành</span>
+      <h2 class="sec-title">Quản lý thủ công và EasyChat CRM Automation</h2>
     </div>
-    <div class="faq-list">
-      <details open>
-        <summary>EasyChat chạy trên hệ điều hành nào và có cần cài đặt phức tạp không?</summary>
-        <p>EasyChat đóng gói thành bộ cài chuẩn Windows (.exe) cài đặt trong 1 phút, đi kèm sẵn Chrome Extension tự động kết nối và ứng dụng EasyChat Mobile (Android/Web) giúp bạn nhận thông báo tin nhắn mọi lúc mọi nơi.</p>
-      </details>
-      <details>
-        <summary>Tôi vừa chạy quảng cáo Fanpage vừa dùng 10 nick cá nhân Seeding thì có gộp chung được không?</summary>
-        <p>Hoàn toàn được. Đây là thế mạnh cốt lõi của EasyChat: bạn kết nối Fanpage qua Webhook chính thức của Meta và đồng bộ dàn nick cá nhân qua Chrome Profile độc lập trên cùng một màn hình quản lý.</p>
-      </details>
+    <div class="comp-table-wrap">
+      <table class="comp-table">
+        <thead>
+          <tr>
+            <th>Tiêu chí vận hành</th>
+            <th>Trực chat thủ công (Nhiều tab Chrome)</th>
+            <th class="hl-col">EasyChat CRM Automation</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Gom tin nhắn đa nguồn</td>
+            <td>Phải mở nhiều trình duyệt, dễ sót tin nhắn chờ</td>
+            <td class="hl-col"><span class="badge-yes">✓</span> Gom 100% Fanpage + Nick cá nhân về 1 màn hình</td>
+          </tr>
+          <tr>
+            <td>Phản hồi ngoài giờ làm việc</td>
+            <td>Khách nhắn ban đêm không ai trả lời, sáng mất đơn</td>
+            <td class="hl-col"><span class="badge-yes">✓</span> Tự động trả lời 24/7, tự động xin SĐT &amp; báo về Mobile</td>
+          </tr>
+          <tr>
+            <td>Lưu trữ &amp; tìm kiếm khách cũ</td>
+            <td>Lướt mỏi tay không thấy tin nhắn cách đây vài tháng</td>
+            <td class="hl-col"><span class="badge-yes">✓</span> Tìm toàn văn FTS5 dưới 1 giây, xuất Excel 1 click</td>
+          </tr>
+          <tr>
+            <td>Bảo mật tệp SĐT &amp; Tài khoản</td>
+            <td>Nhân viên nghỉ việc có thể tải data hoặc đổi pass nick</td>
+            <td class="hl-col"><span class="badge-yes">✓</span> Lưu SQLite nội bộ, phân quyền không lộ mật khẩu</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   </div>
 </section>
@@ -2217,9 +2237,9 @@
   <div class="container">
     <div class="sec-head center">
       <span class="kicker">Khám phá thêm về EasyChat</span>
-      <h2 class="sec-title">Các trụ cột công nghệ khác của hệ thống</h2>
+      <h2 class="sec-title">Xem chi tiết từng điểm mạnh của EasyChat</h2>
     </div>
-    <div class="related-grid"><a href="/bao-mat-du-lieu" class="related-card"><div><h4>Bảo mật dữ liệu 100%</h4><p>Kiến trúc Local-First SQLite bảo mật 100%.</p></div><span class="related-link">Khám phá chi tiết →</span></a><a href="/hop-nhat-page-nick" class="related-card"><div><h4>Hợp nhất Page & Nick</h4><p>Đồng bộ Fanpage, Nick cá nhân & Tin chờ.</p></div><span class="related-link">Khám phá chi tiết →</span></a><a href="/hieu-nang-automation" class="related-card"><div><h4>Hiệu năng & Automation 24/7</h4><p>Tìm kiếm FTS5, trả lời từ khóa & bắt SĐT.</p></div><span class="related-link">Khám phá chi tiết →</span></a></div>
+    <div class="related-grid"><a href="/bao-mat-du-lieu" class="related-card"><span class="rel-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></span><div><h4>Bảo mật dữ liệu 100%</h4><p>Toàn bộ tin nhắn và SĐT khách được lưu ngay trên máy tính của bạn — không gửi lên máy chủ ngoài, giao nhân viên trực cũng không lộ mật khẩu Facebook.</p></div><span class="related-link">Khám phá chi tiết →</span></a><a href="/hop-nhat-page-nick" class="related-card"><span class="rel-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg></span><div><h4>Hợp nhất Fanpage &amp; Nick cá nhân</h4><p>Quản lý cùng lúc nhiều Fanpage và dàn nick Facebook cá nhân trên một màn hình duy nhất — kéo đầy đủ cả Tin nhắn chờ người lạ lẫn Bình luận bài viết.</p></div><span class="related-link">Khám phá chi tiết →</span></a><a href="/hieu-nang-automation" class="related-card"><span class="rel-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span><div><h4>Tự động hóa &amp; Tốc độ 24/7</h4><p>Tự động trả lời khách theo từ khóa soạn sẵn, tự nhận diện và lưu SĐT khách gửi về hồ sơ, kèm tìm kiếm lại tin nhắn cũ chưa tới 3 giây.</p></div><span class="related-link">Khám phá chi tiết →</span></a></div>
   </div>
 </section>
 </main>
@@ -2229,11 +2249,11 @@
     <div class="cta-banner">
       <div>
         <h2>Sẵn sàng tự động hóa quy trình bán hàng Facebook?</h2>
-        <p>Làm chủ 100% dữ liệu tại máy, hợp nhất Fanpage &amp; Nick cá nhân và tự động trả lời 24/7.</p>
+        <p>Chỉ 1 phút cài đặt – Gom toàn bộ tin nhắn Fanpage và nick Facebook cá nhân về một màn hình duy nhất. Tự động trả lời khách hàng, thu thập SĐT và chăm sóc khách hàng 24/7.</p>
       </div>
       <div class="cta-actions">
-        <a class="btn btn-glow" href="/#tai-app">Tải EasyChat miễn phí →</a>
-        <a class="btn btn-ghost" href="https://t.me/ADSUP_SUPPORT" target="_blank" rel="noopener noreferrer">Tư vấn qua Telegram</a>
+        <a class="btn btn-glow" href="/#tai-app"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg> Tải EasyChat miễn phí</a>
+        <a class="btn btn-ghost" href="https://t.me/ADSUP_SUPPORT" target="_blank" rel="noopener noreferrer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> Liên hệ hỗ trợ cài đặt nhanh</a>
       </div>
     </div>
   </div>
@@ -2256,7 +2276,7 @@
     </div>
   </div>
 </footer>
-<script src="js/about-pages.js?v=14"></script>
+<script src="js/about-pages.js?v=16"></script>
 <script>
       (function initHeroVideoDemo() {
         var appEl = document.getElementById('heroVideoDemo');
