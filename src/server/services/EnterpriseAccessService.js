@@ -1,10 +1,24 @@
 const bcrypt = require('bcryptjs');
 const db = require('../database/db');
+const {
+  getEffectivePermissions,
+  hasPermission,
+  parseStoredPermissions,
+  sanitizeAssignablePermissions,
+} = require('../utils/permissions');
 
 class EnterpriseAccessService {
   constructor(database = db) { this.db = database; }
 
   isCompanyAdmin(user) { return user?.company_role === 'ADMIN'; }
+
+  getEffectivePermissions(user) {
+    return getEffectivePermissions(user);
+  }
+
+  hasPermission(user, permission) {
+    return hasPermission(user, permission);
+  }
 
   canAccessAccount(user, accountId) {
     if (!user || !accountId) return false;
@@ -31,8 +45,27 @@ class EnterpriseAccessService {
   }
 
   listEmployees(admin) {
-    return this.db.prepare(`SELECT id,username,company_role,created_at FROM users
-      WHERE company_id=? AND id<>? AND company_role='EMPLOYEE' ORDER BY created_at DESC`).all(admin.company_id, admin.id);
+    return this.db.prepare(`SELECT id,username,company_role,permissions,created_at FROM users
+      WHERE company_id=? AND id<>? AND company_role='EMPLOYEE' ORDER BY created_at DESC`)
+      .all(admin.company_id, admin.id)
+      .map((row) => ({
+        id: row.id,
+        username: row.username,
+        company_role: row.company_role,
+        created_at: row.created_at,
+        permissions: getEffectivePermissions(row),
+        has_custom_permissions: parseStoredPermissions(row.permissions) !== null,
+      }));
+  }
+
+  setPermissions(admin, employeeId, permissions = []) {
+    const employee = this.db.prepare(
+      "SELECT id FROM users WHERE id=? AND company_id=? AND company_role='EMPLOYEE'"
+    ).get(Number(employeeId), admin.company_id);
+    if (!employee) throw Object.assign(new Error('Không tìm thấy nhân viên trong công ty.'), { status: 404 });
+    const clean = sanitizeAssignablePermissions(permissions);
+    this.db.prepare('UPDATE users SET permissions=? WHERE id=?').run(JSON.stringify(clean), employee.id);
+    return clean;
   }
 
   createEmployee(admin, { username, password }) {

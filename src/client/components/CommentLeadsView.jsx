@@ -42,7 +42,7 @@ function shortUrl(url) {
   return String(url || '').replace(/^https?:\/\/(www\.)?facebook\.com\//i, '').replace(/^https?:\/\//i, '') || '(link)';
 }
 
-export default function CommentLeadsView({ socket, accounts = [], onOpenThread }) {
+export default function CommentLeadsView({ socket, accounts = [], onOpenThread, canExport = true }) {
   const [config, setConfig] = useState(null);
   const [data, setData] = useState({ posts: [], leads: [] });
   const [scanUrl, setScanUrl] = useState('');
@@ -385,14 +385,16 @@ export default function CommentLeadsView({ socket, accounts = [], onOpenThread }
           <h1 className="text-sm font-bold truncate">Khách bình luận bài viết</h1>
           <p className="text-[11px] text-[var(--color-text-muted)] truncate">Dán link bài Facebook → quét người bình luận → tự nhắn tin lần đầu, dò trả lời 24/7.</p>
         </div>
-        <button
-          type="button"
-          onClick={handleExport}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--color-border)] text-xs font-semibold text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-hover)] transition-colors shrink-0 cursor-pointer"
-        >
-          <Download size={14} />
-          Xuất CSV
-        </button>
+        {canExport && (
+          <button
+            type="button"
+            onClick={handleExport}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--color-border)] text-xs font-semibold text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-hover)] transition-colors shrink-0 cursor-pointer"
+          >
+            <Download size={14} />
+            Xuất CSV
+          </button>
+        )}
       </header>
 
       {config && config.success && !config.configured && (

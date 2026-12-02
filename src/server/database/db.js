@@ -92,6 +92,10 @@ if (!userColumns.includes('company_role')) {
   try { db.exec("ALTER TABLE users ADD COLUMN company_role TEXT NOT NULL DEFAULT 'ADMIN' CHECK(company_role IN ('ADMIN','EMPLOYEE'));"); } catch (_) {}
   console.log('[DB] Added missing users.company_role column.');
 }
+if (!userColumns.includes('permissions')) {
+  try { db.exec('ALTER TABLE users ADD COLUMN permissions TEXT;'); } catch (_) {}
+  console.log('[DB] Added missing users.permissions column.');
+}
 
 const accountColumns = db.prepare('PRAGMA table_info(accounts)').all().map((column) => column.name);
 if (!accountColumns.includes('company_id')) {

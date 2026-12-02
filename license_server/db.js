@@ -116,6 +116,7 @@ async function initialize() {
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       license_id BIGINT NULL, company_admin_id BIGINT NULL,
       company_role ENUM('ADMIN','EMPLOYEE') NOT NULL DEFAULT 'ADMIN',
+      permissions TEXT NULL,
       google_id VARCHAR(191) NULL UNIQUE, email VARCHAR(254) NULL UNIQUE,
       avatar_url TEXT NULL, INDEX idx_client_users_status (status),
       CONSTRAINT fk_users_license FOREIGN KEY (license_id) REFERENCES licenses(id) ON DELETE SET NULL,
@@ -171,6 +172,14 @@ async function initialize() {
   if (!foreignKeys.length) {
     await pool.query(`ALTER TABLE orders ADD CONSTRAINT fk_orders_target_license
       FOREIGN KEY (target_license_id) REFERENCES licenses(id) ON DELETE SET NULL`);
+  }
+  const [permCols] = await pool.query(
+    `SELECT 1 FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'client_users'
+       AND COLUMN_NAME = 'permissions' LIMIT 1`
+  );
+  if (!permCols.length) {
+    await pool.query('ALTER TABLE client_users ADD COLUMN permissions TEXT NULL');
   }
   await pool.query('SELECT 1');
   console.log('[LicenseDB] MySQL Database ready:', process.env.DB_HOST || 'localhost', process.env.DB_NAME);

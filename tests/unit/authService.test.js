@@ -2,13 +2,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { getTestDatabase } = require('../helpers/testDatabase');
 const { AuthService, hashToken, parseCookies } = require('../../src/server/services/AuthService');
+const { ALL_PERMISSIONS } = require('../../src/server/utils/permissions');
 
 test('registration creates STAFF and login creates a hashed server-side session', () => {
   const db = getTestDatabase();
   try {
     const auth = new AuthService(db);
     const user = auth.register({ username: '  Staff.One ', password: 'secure-pass-123' });
-    assert.deepEqual(user, { id: user.id, username: 'staff.one', role: 'STAFF', company_id: user.id, company_role: 'ADMIN' });
+    assert.deepEqual(user, { id: user.id, username: 'staff.one', role: 'STAFF', company_id: user.id, company_role: 'ADMIN', permissions: [...ALL_PERMISSIONS] });
 
     const login = auth.login({ username: 'STAFF.ONE', password: 'secure-pass-123' });
     assert.equal(login.user.id, user.id);

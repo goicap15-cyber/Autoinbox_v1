@@ -25,7 +25,7 @@ test('background reuses the existing sidebar parser for a non-terminal partial r
   const background = fs.readFileSync('src/extension/background.js', 'utf8');
   assert.match(background, /message\.type === 'SIDEBAR_ACTIVITY_HINT'/);
   assert.match(background, /func: scrapeFacebookSidebar/);
-  assert.match(background, /parsedThreads\.length[\s\S]+?observedThreads/);
+  assert.match(background, /!threads\.length && Array\.isArray\(observedThreads\)/);
   assert.match(background, /canForwardRealtime\(role\)/);
   assert.match(background, /partial: true,[\s\S]+?sync_status: 'realtime_hint'/);
 });

@@ -164,9 +164,11 @@ export default function ChatHeader({
         <HeaderIconButton title="Gọi video Messenger" onClick={() => onStartCall?.('video')}>
           <Video size={19} strokeWidth={1.9} />
         </HeaderIconButton>
-        <HeaderIconButton title="Tìm trong hội thoại" onClick={onOpenSearch} className="text-[var(--color-text-secondary)] hover:text-[var(--color-accent)]">
-          <Search size={19} strokeWidth={1.75} />
-        </HeaderIconButton>
+        {onOpenSearch && (
+          <HeaderIconButton title="Tìm trong hội thoại" onClick={onOpenSearch} className="text-[var(--color-text-secondary)] hover:text-[var(--color-accent)]">
+            <Search size={19} strokeWidth={1.75} />
+          </HeaderIconButton>
+        )}
         {messengerUrl && (
           <HeaderIconButton
             title={sourceType === 'page_messenger' ? "Mở Facebook khách hàng" : "Mở Messenger"}

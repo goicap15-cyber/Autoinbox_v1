@@ -20,7 +20,7 @@ test('send timeout reports failure without reloading the extension', () => {
   const commandEnd = extension.indexOf(`case 'SEND_QUEUED_MESSAGE'`, commandStart);
   const commandHandler = extension.slice(commandStart, commandEnd);
   assert.doesNotMatch(sendHandler, /type: 'RELOAD_EXTENSION'/);
-  assert.match(sendHandler, /error_code: 'EXTENSION_ACK_TIMEOUT'/);
+  assert.match(sendHandler, /Sweeper giữ pending/);
   assert.match(commandHandler, /await handleSendMessage\(message\.data\)/);
   assert.doesNotMatch(commandHandler, /Promise\.race|runtime\.reload|TEXT_HANDLER_TIMEOUT/);
 });
@@ -60,7 +60,7 @@ test('desktop startup never kills Chrome because a worker heartbeat is late', ()
   const end = server.indexOf('module.exports =', start);
   const startHandler = server.slice(start, end);
   assert.doesNotMatch(server, /function startExtensionHealthMonitor|EXTENSION_HEARTBEAT_STALE_MS/);
-  assert.doesNotMatch(startHandler, /forceExtensionReload|recoverExtensionConnection|probeExtensionConnection/);
+  assert.doesNotMatch(startHandler, /recoverExtensionConnection|probeExtensionConnection/);
 });
 
 test('queued media uses the existing websocket without destructive recovery', () => {

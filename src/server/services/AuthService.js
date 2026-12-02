@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
+const { getEffectivePermissions } = require('../utils/permissions');
 
 const COOKIE_NAME = 'crm_session';
 const SESSION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
@@ -58,7 +59,7 @@ class AuthService {
         "INSERT INTO users (username, password_hash, role) VALUES (?, ?, 'STAFF')"
       ).run(credentials.username, passwordHash);
       this.db.prepare("UPDATE users SET company_id=id,company_role='ADMIN' WHERE id=?").run(result.lastInsertRowid);
-      return this.publicUser(this.db.prepare('SELECT id, username, role FROM users WHERE id = ?').get(result.lastInsertRowid));
+      return this.publicUser(this.db.prepare('SELECT id, username, role, company_id, company_role, permissions FROM users WHERE id = ?').get(result.lastInsertRowid));
     } catch (error) {
       if (String(error.code || '').startsWith('SQLITE_CONSTRAINT')) {
         throw new AuthError('USERNAME_TAKEN', 'Tên đăng nhập đã được sử dụng.', 409);
@@ -69,12 +70,12 @@ class AuthService {
 
   ensureLocalUser({ username, password }, centralIdentity = null) {
     const credentials = this.validateCredentials(username, password);
-    let user = this.db.prepare('SELECT id,username,role,company_id,company_role FROM users WHERE lower(username)=?').get(credentials.username);
+    let user = this.db.prepare('SELECT id,username,role,company_id,company_role,permissions FROM users WHERE lower(username)=?').get(credentials.username);
     if (!user) {
       const result = this.db.prepare("INSERT INTO users (username,password_hash,role) VALUES (?,?,'STAFF')")
         .run(credentials.username, bcrypt.hashSync(credentials.password, 12));
       this.db.prepare("UPDATE users SET company_id=id,company_role='ADMIN' WHERE id=?").run(result.lastInsertRowid);
-      user = this.db.prepare('SELECT id,username,role,company_id,company_role FROM users WHERE id=?').get(result.lastInsertRowid);
+      user = this.db.prepare('SELECT id,username,role,company_id,company_role,permissions FROM users WHERE id=?').get(result.lastInsertRowid);
     } else {
       this.db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(bcrypt.hashSync(credentials.password, 12), user.id);
     }
@@ -86,8 +87,13 @@ class AuthService {
         this.db.prepare('UPDATE accounts SET company_id=? WHERE company_id=?').run(companyId, previousCompanyId);
         this.db.prepare('UPDATE users SET company_id=? WHERE company_id=?').run(companyId, previousCompanyId);
       }
-      this.db.prepare('UPDATE users SET company_id=?,company_role=? WHERE id=?').run(companyId, companyRole, user.id);
-      user = this.db.prepare('SELECT id,username,role,company_id,company_role FROM users WHERE id=?').get(user.id);
+      if (Array.isArray(centralIdentity.permissions) && companyRole === 'EMPLOYEE') {
+        this.db.prepare('UPDATE users SET company_id=?,company_role=?,permissions=? WHERE id=?')
+          .run(companyId, companyRole, JSON.stringify(centralIdentity.permissions), user.id);
+      } else {
+        this.db.prepare('UPDATE users SET company_id=?,company_role=? WHERE id=?').run(companyId, companyRole, user.id);
+      }
+      user = this.db.prepare('SELECT id,username,role,company_id,company_role,permissions FROM users WHERE id=?').get(user.id);
     }
     return this.publicUser(user);
   }
@@ -120,22 +126,27 @@ class AuthService {
     const centralIdentity = await centralClient.google(input.credential);
     const username = this.normalizeUsername(centralIdentity.email || centralIdentity.username);
     if (!username) throw new AuthError('INVALID_GOOGLE_ACCOUNT', 'Tài khoản Google không có email hợp lệ.', 401);
-    let user = this.db.prepare('SELECT id,username,role,company_id,company_role FROM users WHERE google_id=? OR email=? COLLATE NOCASE OR lower(username)=? LIMIT 1')
+    let user = this.db.prepare('SELECT id,username,role,company_id,company_role,permissions FROM users WHERE google_id=? OR email=? COLLATE NOCASE OR lower(username)=? LIMIT 1')
       .get(String(centralIdentity.google_id || ''), username, username);
     if (!user) {
       const passwordHash = bcrypt.hashSync(crypto.randomBytes(32).toString('base64url'), 12);
       const result = this.db.prepare("INSERT INTO users(username,password_hash,role,google_id,email,avatar_url) VALUES (?,?,'STAFF',?,?,?)")
         .run(username, passwordHash, centralIdentity.google_id || null, username, centralIdentity.avatar_url || null);
       this.db.prepare("UPDATE users SET company_id=id,company_role='ADMIN' WHERE id=?").run(result.lastInsertRowid);
-      user = this.db.prepare('SELECT id,username,role,company_id,company_role FROM users WHERE id=?').get(result.lastInsertRowid);
+      user = this.db.prepare('SELECT id,username,role,company_id,company_role,permissions FROM users WHERE id=?').get(result.lastInsertRowid);
     } else {
       this.db.prepare('UPDATE users SET google_id=COALESCE(google_id,?),email=COALESCE(email,?),avatar_url=COALESCE(?,avatar_url) WHERE id=?')
         .run(centralIdentity.google_id || null, username, centralIdentity.avatar_url || null, user.id);
     }
     const companyId = Number(centralIdentity.company_admin_id || centralIdentity.id || user.id);
     const companyRole = centralIdentity.company_role === 'EMPLOYEE' ? 'EMPLOYEE' : 'ADMIN';
-    this.db.prepare('UPDATE users SET company_id=?,company_role=? WHERE id=?').run(companyId, companyRole, user.id);
-    user = this.db.prepare('SELECT id,username,role,company_id,company_role FROM users WHERE id=?').get(user.id);
+    if (Array.isArray(centralIdentity.permissions) && companyRole === 'EMPLOYEE') {
+      this.db.prepare('UPDATE users SET company_id=?,company_role=?,permissions=? WHERE id=?')
+        .run(companyId, companyRole, JSON.stringify(centralIdentity.permissions), user.id);
+    } else {
+      this.db.prepare('UPDATE users SET company_id=?,company_role=? WHERE id=?').run(companyId, companyRole, user.id);
+    }
+    user = this.db.prepare('SELECT id,username,role,company_id,company_role,permissions FROM users WHERE id=?').get(user.id);
     return { user: this.publicUser(user), ...this.createSession(user.id) };
   }
 
@@ -143,7 +154,7 @@ class AuthService {
     const normalizedUsername = this.normalizeUsername(username);
     const passwordText = String(password || '');
     const user = this.db.prepare(
-      'SELECT id, username, password_hash, role FROM users WHERE lower(username) = ?'
+      'SELECT id, username, password_hash, role, company_id, company_role, permissions FROM users WHERE lower(username) = ?'
     ).get(normalizedUsername);
     if (!user || !bcrypt.compareSync(passwordText, user.password_hash)) {
       throw new AuthError('INVALID_CREDENTIALS', 'Tên đăng nhập hoặc mật khẩu không đúng.', 401);
@@ -165,7 +176,7 @@ class AuthService {
     const now = new Date().toISOString();
     this.db.prepare('DELETE FROM auth_sessions WHERE expires_at <= ?').run(now);
     const row = this.db.prepare(`
-      SELECT session.id AS session_id, user.id, user.username, user.role, user.company_id, user.company_role
+      SELECT session.id AS session_id, user.id, user.username, user.role, user.company_id, user.company_role, user.permissions
       FROM auth_sessions session
       JOIN users user ON user.id = session.user_id
       WHERE session.token_hash = ? AND session.expires_at > ?
@@ -208,7 +219,22 @@ class AuthService {
   }
 
   publicUser(user) {
-    return { id: Number(user.id), username: user.username, role: user.role, company_id: Number(user.company_id || user.id), company_role: user.company_role || 'ADMIN' };
+    const normalized = {
+      id: Number(user.id),
+      username: user.username,
+      role: user.role,
+      company_id: Number(user.company_id || user.id),
+      company_role: user.company_role || 'ADMIN',
+      permissions: user.permissions,
+    };
+    return {
+      id: normalized.id,
+      username: normalized.username,
+      role: normalized.role,
+      company_id: normalized.company_id,
+      company_role: normalized.company_role,
+      permissions: getEffectivePermissions(normalized),
+    };
   }
 }
 

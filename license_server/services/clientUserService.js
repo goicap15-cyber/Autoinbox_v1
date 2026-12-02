@@ -7,6 +7,25 @@ const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '436041288370-9v5egma47
 const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
 
 const USERNAME_PATTERN = /^[a-zA-Z0-9._-]{3,32}$/;
+const ASSIGNABLE_PERMISSIONS = new Set([
+  'chat.reply',
+  'search.use',
+  'accounts.connect',
+  'comment_leads.use',
+  'campaigns.manage',
+  'automation.config',
+  'export.excel',
+]);
+
+function parseStoredPermissions(raw) {
+  if (raw === null || raw === undefined || raw === '') return null;
+  let arr = raw;
+  if (typeof raw === 'string') {
+    try { arr = JSON.parse(raw); } catch (_) { return null; }
+  }
+  if (!Array.isArray(arr)) return null;
+  return [...new Set(arr.map((x) => String(x || '').trim()).filter((k) => ASSIGNABLE_PERMISSIONS.has(k)))];
+}
 
 function credentials(input = {}) {
   const username = String(input.username || '').trim().toLowerCase();
@@ -18,7 +37,20 @@ function credentials(input = {}) {
 }
 
 function publicUser(row) {
-  return row && { id: row.id, username: row.username, google_id: row.google_id || null, email: row.email || null, avatar_url: row.avatar_url || null, status: row.status, created_at: row.created_at, last_login_at: row.last_login_at, last_machine_id: row.last_machine_id, company_role: row.company_role || 'ADMIN', company_admin_id: row.company_admin_id || row.id };
+  return row && {
+    id: row.id,
+    username: row.username,
+    google_id: row.google_id || null,
+    email: row.email || null,
+    avatar_url: row.avatar_url || null,
+    status: row.status,
+    created_at: row.created_at,
+    last_login_at: row.last_login_at,
+    last_machine_id: row.last_machine_id,
+    company_role: row.company_role || 'ADMIN',
+    company_admin_id: row.company_admin_id || row.id,
+    permissions: parseStoredPermissions(row.permissions),
+  };
 }
 
 async function loginGoogle(input = {}) {
@@ -75,6 +107,30 @@ async function removeCompanyEmployee({ adminUsername, username }) {
   const result = await db.prepare("DELETE FROM client_users WHERE username=? AND company_admin_id=? AND company_role='EMPLOYEE'")
     .run(String(username || '').trim(), admin.id);
   return result.changes ? { success: true } : { success: false, status: 404, message: 'Không tìm thấy nhân viên.' };
+}
+
+async function updateCompanyEmployeePermissions({ adminUsername, username, permissions }) {
+  const admin = await db.prepare("SELECT id FROM client_users WHERE username=? AND company_role='ADMIN'").get(String(adminUsername || '').trim());
+  if (!admin) return { success: false, status: 403, message: 'Không có quyền quản lý doanh nghiệp.' };
+  if (!Array.isArray(permissions)) {
+    return { success: false, status: 400, message: 'Danh sách quyền không hợp lệ.' };
+  }
+  const clean = [];
+  const seen = new Set();
+  for (const item of permissions) {
+    const key = String(item || '').trim();
+    if (!ASSIGNABLE_PERMISSIONS.has(key)) {
+      return { success: false, status: 400, message: `Mã quyền không hợp lệ: ${key}` };
+    }
+    if (!seen.has(key)) {
+      seen.add(key);
+      clean.push(key);
+    }
+  }
+  const result = await db.prepare("UPDATE client_users SET permissions=?, updated_at=CURRENT_TIMESTAMP WHERE username=? AND company_admin_id=? AND company_role='EMPLOYEE'")
+    .run(JSON.stringify(clean), String(username || '').trim(), admin.id);
+  if (!result.changes) return { success: false, status: 404, message: 'Không tìm thấy nhân viên.' };
+  return { success: true, data: { username: String(username || '').trim(), permissions: clean } };
 }
 
 async function register(input) {
@@ -169,7 +225,7 @@ async function licenseStatus({ username, key, machineId }) {
 
 async function accountStatus({ username }) {
   const target = String(username || '').trim();
-  const row = await db.prepare('SELECT id,username,status FROM client_users WHERE username=? OR email=?')
+  const row = await db.prepare('SELECT id,username,status,company_role,company_admin_id,permissions FROM client_users WHERE username=? OR email=?')
     .get(target, target);
   if (!row) return { success: false, status: 404, code: 'USER_NOT_FOUND', message: 'Tài khoản không còn tồn tại.' };
   if (row.status !== 'ACTIVE') return { success: false, status: 403, code: 'ACCOUNT_BLOCKED', message: 'Tài khoản đã bị khóa.' };
@@ -222,5 +278,5 @@ async function removeAll() {
   return { success: true, deleted: result.changes };
 }
 
-module.exports = { register, login, loginGoogle, list, accountStatus, createCompanyEmployee, removeCompanyEmployee, setStatus, resetPassword, resetPasswordByOtp, remove, removeAll, bindLicense, licenseStatus };
+module.exports = { register, login, loginGoogle, list, accountStatus, createCompanyEmployee, removeCompanyEmployee, updateCompanyEmployeePermissions, setStatus, resetPassword, resetPasswordByOtp, remove, removeAll, bindLicense, licenseStatus };
 

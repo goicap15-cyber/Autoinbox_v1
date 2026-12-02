@@ -14,6 +14,7 @@ import AccountManagerModal from './components/AccountManagerModal.jsx';
 import AutoReplyModal from './components/AutoReplyModal.jsx';
 import CampaignCreateModal from './components/CampaignCreateModal.jsx';
 import CommentLeadsView from './components/CommentLeadsView.jsx';
+import { PERMISSIONS, hasPermission, isCompanyAdmin as checkCompanyAdmin } from './utils/permissions.js';
 import CampaignDetail from './components/CampaignDetail.jsx';
 import AiConfigModal from './components/AiConfigModal.jsx';
 import PhoneAutomationSettingsModal from './components/PhoneAutomationSettingsModal.jsx';
@@ -2408,11 +2409,12 @@ export default function App() {
         updateStatus={appUpdateStatus}
       />
 
-      {activeView === 'employees' && <EmployeeManagementModal />}
-      {activeView === 'commentLeads' && (
+      {activeView === 'employees' && checkCompanyAdmin(sessionUser) && <EmployeeManagementModal />}
+      {activeView === 'commentLeads' && hasPermission(sessionUser, PERMISSIONS.COMMENT_LEADS_USE) && (
         <CommentLeadsView
           socket={socket}
           accounts={accounts}
+          canExport={hasPermission(sessionUser, PERMISSIONS.EXPORT_EXCEL)}
           onOpenThread={(tid) => { setActiveThreadId(tid); setActiveView('chat'); }}
         />
       )}
@@ -2429,7 +2431,7 @@ export default function App() {
         activeTab={activeTab} onTabChange={handleConversationTabChange}
         waitingCount={waitingCount}
         searchQuery={searchQuery} onSearchChange={setSearchQuery}
-        isConnected={isConnected} onOpenSearch={openSearchModal}
+        isConnected={isConnected} onOpenSearch={hasPermission(sessionUser, PERMISSIONS.SEARCH_USE) ? openSearchModal : null}
         sidebarSyncActive={sidebarSyncActive}
         sidebarSyncSecondsRemaining={sidebarSyncSecondsRemaining}
         onToggleSidebarSync={handleToggleSidebarSync}
@@ -2439,10 +2441,10 @@ export default function App() {
         campaignSelectionMode={campaignSelectionMode}
         selectedCampaignThreadIds={selectedCampaignThreadIds}
         onToggleCampaignThread={toggleCampaignThread}
-        onStartCampaignSelection={startCampaignSelection}
+        onStartCampaignSelection={hasPermission(sessionUser, PERMISSIONS.CAMPAIGNS_MANAGE) ? startCampaignSelection : null}
         onCancelCampaignSelection={cancelCampaignSelection}
-        onCreateCampaign={openCampaignModal}
-        onOpenCommentLeads={() => { setActiveModal(null); setActiveView('commentLeads'); }}
+        onCreateCampaign={hasPermission(sessionUser, PERMISSIONS.CAMPAIGNS_MANAGE) ? openCampaignModal : null}
+        onOpenCommentLeads={hasPermission(sessionUser, PERMISSIONS.COMMENT_LEADS_USE) ? () => { setActiveModal(null); setActiveView('commentLeads'); } : null}
         onBulkHistorySync={handleBulkHistorySync}
         onToggleUnread={handleToggleThreadUnread}
         onTogglePin={handleToggleThreadPinned}
@@ -2463,7 +2465,7 @@ export default function App() {
               inboxSources={inboxSources}
               onAssignStaff={handleAssignStaff} onCompleteThread={handleCompleteThread}
               onPauseAi={handlePauseAi} onResumeAi={handleResumeAi}
-              onOpenSearch={() => setActiveModal('search')}
+              onOpenSearch={hasPermission(sessionUser, PERMISSIONS.SEARCH_USE) ? () => setActiveModal('search') : null}
               onShowLeadPanel={() => setShowLeadDrawer(true)}
               onStartCall={handleStartCall}
               onResyncThread={handleResyncThread}
@@ -2520,7 +2522,7 @@ export default function App() {
 
       {/* Column 4: Lead Details Panel */}
       {!leadPanelCollapsed && !isNarrow && (
-        <LeadDetailsPanel contactInfo={activeContact} onSaveContact={handleSaveContact} onExportLeads={handleExportLeads} leadStatuses={leadStatuses} onCreateLeadStatus={handleCreateLeadStatus} onDeleteLeadStatus={handleDeleteLeadStatus} onSetReminder={handleSetReminder} onCompleteReminder={handleCompleteReminder} onCancelReminder={handleCancelReminder} onArchiveThread={handleArchiveThread} />
+        <LeadDetailsPanel contactInfo={activeContact} onSaveContact={handleSaveContact} onExportLeads={hasPermission(sessionUser, PERMISSIONS.EXPORT_EXCEL) ? handleExportLeads : null} leadStatuses={leadStatuses} onCreateLeadStatus={handleCreateLeadStatus} onDeleteLeadStatus={handleDeleteLeadStatus} onSetReminder={handleSetReminder} onCompleteReminder={handleCompleteReminder} onCancelReminder={handleCancelReminder} onArchiveThread={handleArchiveThread} />
       )}
 
       {/* Lead Drawer for ≤1199px */}
@@ -2528,13 +2530,13 @@ export default function App() {
         <>
           <div className="lead-drawer-backdrop open" onClick={() => setShowLeadDrawer(false)} role="presentation" />
           <div className="lead-drawer open" role="dialog" aria-modal="true">
-            <LeadDetailsPanel contactInfo={activeContact} onSaveContact={handleSaveContact} onExportLeads={handleExportLeads} onCloseDrawer={() => setShowLeadDrawer(false)} leadStatuses={leadStatuses} onCreateLeadStatus={handleCreateLeadStatus} onDeleteLeadStatus={handleDeleteLeadStatus} onSetReminder={handleSetReminder} onCompleteReminder={handleCompleteReminder} onCancelReminder={handleCancelReminder} onArchiveThread={handleArchiveThread} />
+            <LeadDetailsPanel contactInfo={activeContact} onSaveContact={handleSaveContact} onExportLeads={hasPermission(sessionUser, PERMISSIONS.EXPORT_EXCEL) ? handleExportLeads : null} onCloseDrawer={() => setShowLeadDrawer(false)} leadStatuses={leadStatuses} onCreateLeadStatus={handleCreateLeadStatus} onDeleteLeadStatus={handleDeleteLeadStatus} onSetReminder={handleSetReminder} onCompleteReminder={handleCompleteReminder} onCancelReminder={handleCancelReminder} onArchiveThread={handleArchiveThread} />
           </div>
         </>
       )}
 
       {/* Modals */}
-      {activeModal === 'search' && <SearchOverlay onClose={() => setActiveModal(null)} onSelectThread={(tid) => { setActiveThreadId(tid); setActiveModal(null); }} />}
+      {activeModal === 'search' && hasPermission(sessionUser, PERMISSIONS.SEARCH_USE) && <SearchOverlay onClose={() => setActiveModal(null)} onSelectThread={(tid) => { setActiveThreadId(tid); setActiveModal(null); }} />}
       {activeModal === 'accounts' && <AccountManagerModal sessionUser={sessionUser} socket={socket} onClose={() => { setActiveModal(null); loadAccounts(); loadInboxSources(); }} onSourcesChanged={() => { loadInboxSources(); loadThreads(); }} onFacebookSyncStart={(accountId, started) => {
         if (!started) {
           if (String(requestedFacebookSyncRef.current || '') === String(accountId)) requestedFacebookSyncRef.current = null;
@@ -2544,8 +2546,8 @@ export default function App() {
         requestedFacebookSyncRef.current = String(accountId);
         setAccountSyncing({ accountId: String(accountId), tabCount: null });
       }} />}
-      {activeModal === 'autoReply' && <AutoReplyModal onClose={() => setActiveModal(null)} />}
-      {activeModal === 'campaigns' && (
+      {activeModal === 'autoReply' && hasPermission(sessionUser, PERMISSIONS.AUTOMATION_CONFIG) && <AutoReplyModal onClose={() => setActiveModal(null)} />}
+      {activeModal === 'campaigns' && hasPermission(sessionUser, PERMISSIONS.CAMPAIGNS_MANAGE) && (
         <CampaignCreateModal
           selectedThreads={selectedCampaignThreads}
           onClose={() => setActiveModal(null)}
@@ -2555,7 +2557,7 @@ export default function App() {
           leadStatuses={leadStatuses}
         />
       )}
-      {activeModal === 'campaignDetail' && activeCampaignId && (
+      {activeModal === 'campaignDetail' && activeCampaignId && hasPermission(sessionUser, PERMISSIONS.CAMPAIGNS_MANAGE) && (
         <CampaignDetail
           campaignId={activeCampaignId}
           refreshVersion={campaignRefreshVersion}
@@ -2565,8 +2567,8 @@ export default function App() {
           onBackToList={() => { setActiveModal('campaigns'); setActiveCampaignId(null); }}
         />
       )}
-      {activeModal === 'aiConfig' && <AiConfigModal onClose={() => setActiveModal(null)} />}
-      {activeModal === 'phoneAutomation' && <PhoneAutomationSettingsModal leadStatuses={leadStatuses} onClose={() => setActiveModal(null)} />}
+      {activeModal === 'aiConfig' && hasPermission(sessionUser, PERMISSIONS.AUTOMATION_CONFIG) && <AiConfigModal onClose={() => setActiveModal(null)} />}
+      {activeModal === 'phoneAutomation' && hasPermission(sessionUser, PERMISSIONS.AUTOMATION_CONFIG) && <PhoneAutomationSettingsModal leadStatuses={leadStatuses} onClose={() => setActiveModal(null)} />}
       {activeModal === 'payment' && (
         <PaymentModal
           isOpen={true}

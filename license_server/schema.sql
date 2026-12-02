@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS client_users (
     license_id INTEGER REFERENCES licenses(id) ON DELETE SET NULL
     ,company_admin_id INTEGER REFERENCES client_users(id) ON DELETE CASCADE
     ,company_role TEXT NOT NULL DEFAULT 'ADMIN' CHECK(company_role IN ('ADMIN','EMPLOYEE'))
+    ,permissions TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_client_users_status ON client_users(status);
 

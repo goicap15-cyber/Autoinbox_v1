@@ -123,6 +123,7 @@ function HistoryLine({ label, value, mono = false, success = false }) {
 }
 
 function ExportFooter({ onExportLeads }) {
+  if (!onExportLeads) return null;
   const btnClass = 'flex-1 h-8 flex items-center justify-center gap-1.5 bg-[var(--color-bg-surface)] hover:bg-[var(--color-bg-hover)] text-xs font-medium rounded-xl transition-colors border border-[var(--color-border)]';
   return (
     <div className="flex gap-2">

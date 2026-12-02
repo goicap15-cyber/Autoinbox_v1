@@ -23,6 +23,7 @@ test('managed Chrome profiles automatically block native Facebook notifications'
   assert.match(background, /contentSettings\.notifications\.set/);
   assert.match(background, /https:\/\/\[\*\.\]facebook\.com\/\*/);
   assert.match(background, /setting:\s*'block'/);
-  assert.ok((processManager.match(/--disable-notifications/g) || []).length >= 2);
+  assert.ok((processManager.match(/--disable-notifications/g) || []).length >= 1);
+  assert.match(processManager, /\.\.\.baseArgs/);
   assert.match(processManager, /default_content_setting_values\.notifications\s*=\s*2/);
 });

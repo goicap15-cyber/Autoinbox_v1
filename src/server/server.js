@@ -304,6 +304,11 @@ app.get('/api/auth/me', async (req, res) => {
       authService.db.prepare('UPDATE users SET company_role=? WHERE id=?').run(status.data.company_role, user.id);
       user.company_role = status.data.company_role;
     }
+    if (Array.isArray(status?.data?.permissions) && user.company_role === 'EMPLOYEE') {
+      const serialized = JSON.stringify(status.data.permissions);
+      authService.db.prepare('UPDATE users SET permissions=? WHERE id=?').run(serialized, user.id);
+      user.permissions = enterpriseAccess.getEffectivePermissions({ ...user, permissions: status.data.permissions });
+    }
   } catch (error) {
     if (error instanceof CentralAuthError && ['USER_NOT_FOUND', 'ACCOUNT_BLOCKED'].includes(error.code)) {
       authService.revokeRequestSession(req);
@@ -561,8 +566,18 @@ app.post('/api/cloud/notifications/test', async (req, res) => {
   }
 });
 
+const {
+  PERMISSIONS,
+  PERMISSION_CATALOG,
+  PERMISSION_PRESETS,
+  requirePermission,
+  createApiPermissionGuard,
+} = require('./utils/permissions');
+const ASSIGNABLE_PERMISSION_CATALOG = PERMISSION_CATALOG.filter((p) => !p.adminOnly);
+
 // Áp dụng Middleware Bảo Vệ Khóa Backend cho tất cả các API CRM
 app.use('/api', licenseChecker.middleware());
+app.use('/api', createApiPermissionGuard());
 
 // Static: React Dashboard UI & Media files (Ưu tiên bản hot-update để áp dụng ngay không cần đóng app)
 const clientDistPath = path.join(__dirname, '../../dist/client');
@@ -592,7 +607,7 @@ app.use(express.static(clientDistPath, {
 // origin nên cookie session (SameSite=Strict) vẫn tự gắn vào request ảnh/file.
 app.use('/data', authService.middleware());
 app.use('/data/media', express.static(path.join(APP_DATA_ROOT, 'media')));
-app.use('/data/exports', express.static(path.join(APP_DATA_ROOT, 'exports')));
+app.use('/data/exports', (req, res, next) => requirePermission(PERMISSIONS.EXPORT_EXCEL)(req, res, next), express.static(path.join(APP_DATA_ROOT, 'exports')));
 
 // Mobile PWA (mobile/): build bằng `npm run build:mobile`, phục vụ tại /m.
 // Cùng origin với /api nên cookie session (SameSite=Strict) và socket.io
@@ -7378,7 +7393,44 @@ function requireCompanyAdmin(req, res, next) {
 }
 
 app.get('/api/company/employees', requireCompanyAdmin, (req, res) => {
-  res.json({ success: true, employees: enterpriseAccess.listEmployees(req.user), assignments: enterpriseAccess.assignmentMap(req.user.company_id), accounts: enterpriseAccess.listAccounts(req.user) });
+  res.json({
+    success: true,
+    employees: enterpriseAccess.listEmployees(req.user),
+    assignments: enterpriseAccess.assignmentMap(req.user.company_id),
+    accounts: enterpriseAccess.listAccounts(req.user),
+    permission_catalog: ASSIGNABLE_PERMISSION_CATALOG,
+    permission_presets: PERMISSION_PRESETS,
+  });
+});
+
+app.put('/api/company/employees/:id/permissions', requireCompanyAdmin, async (req, res) => {
+  try {
+    const employee = db.prepare("SELECT username FROM users WHERE id=? AND company_id=? AND company_role='EMPLOYEE'").get(Number(req.params.id), req.user.company_id);
+    if (!employee) return res.status(404).json({ success: false, error: 'Không tìm thấy nhân viên trong công ty.' });
+    const permissions = enterpriseAccess.setPermissions(req.user, req.params.id, req.body?.permissions);
+    let syncedCentral = false;
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 5000);
+      try {
+        const centralRes = await fetch(`${LICENSE_SERVER_BASE_URL}/api/client-auth/company-employees/permissions`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ adminUsername: req.user.username, username: employee.username, permissions }),
+          signal: ctrl.signal,
+        });
+        const centralJson = await centralRes.json().catch(() => ({}));
+        syncedCentral = Boolean(centralRes.ok && centralJson.success);
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch (syncErr) {
+      console.warn('[Permissions] Central sync skipped/failed (local saved):', syncErr.message);
+    }
+    res.json({ success: true, permissions, synced_central: syncedCentral });
+  } catch (error) {
+    res.status(error.status || 500).json({ success: false, error: error.message || 'Không lưu được phân quyền chức năng.' });
+  }
 });
 
 app.post('/api/company/employees', requireCompanyAdmin, async (req, res) => {

@@ -186,15 +186,21 @@ export default function ConversationSidebar({
                 </div>
               )}
             </div>
-            <button onClick={onOpenSearch} className="p-1.5 hover:bg-[var(--color-bg-hover)] rounded-full transition-colors cursor-pointer" title="Tìm kiếm nhanh" aria-label="Tìm kiếm nhanh">
-              <Edit size={17} className="text-[var(--color-text-muted)]" strokeWidth={1.75} />
-            </button>
-            <button onClick={onOpenCommentLeads} className="p-1.5 hover:bg-[var(--color-bg-hover)] rounded-full transition-colors cursor-pointer" title="Khách bình luận bài viết" aria-label="Khách bình luận bài viết">
-              <ScanSearch size={17} className="text-[var(--color-text-muted)]" strokeWidth={1.75} />
-            </button>
-            <button onClick={onStartCampaignSelection} className={'p-1.5 rounded-full transition-colors cursor-pointer ' + (campaignSelectionMode ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)]' : 'hover:bg-[var(--color-bg-hover)] text-[var(--color-text-muted)]')} title="Chọn người nhận campaign" aria-label="Chọn người nhận campaign">
-              <Megaphone size={17} strokeWidth={1.75} />
-            </button>
+            {onOpenSearch && (
+              <button onClick={onOpenSearch} className="p-1.5 hover:bg-[var(--color-bg-hover)] rounded-full transition-colors cursor-pointer" title="Tìm kiếm nhanh" aria-label="Tìm kiếm nhanh">
+                <Edit size={17} className="text-[var(--color-text-muted)]" strokeWidth={1.75} />
+              </button>
+            )}
+            {onOpenCommentLeads && (
+              <button onClick={onOpenCommentLeads} className="p-1.5 hover:bg-[var(--color-bg-hover)] rounded-full transition-colors cursor-pointer" title="Khách bình luận bài viết" aria-label="Khách bình luận bài viết">
+                <ScanSearch size={17} className="text-[var(--color-text-muted)]" strokeWidth={1.75} />
+              </button>
+            )}
+            {onStartCampaignSelection && (
+              <button onClick={onStartCampaignSelection} className={'p-1.5 rounded-full transition-colors cursor-pointer ' + (campaignSelectionMode ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)]' : 'hover:bg-[var(--color-bg-hover)] text-[var(--color-text-muted)]')} title="Chọn người nhận campaign" aria-label="Chọn người nhận campaign">
+                <Megaphone size={17} strokeWidth={1.75} />
+              </button>
+            )}
             <div className="relative">
               <button
                 ref={filterButtonRef}

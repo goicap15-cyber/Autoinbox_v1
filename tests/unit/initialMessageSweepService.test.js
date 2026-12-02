@@ -4,11 +4,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { InitialMessageSweepService } = require('../../src/server/services/InitialMessageSweepService');
 
-test('initial sweep queues each unsynced thread once and remembers completion', async () => {
+test('initial sweep queues each unsynced page thread once and remembers completion', async () => {
   const service = new InitialMessageSweepService({ tickMs: 1, jitterMs: 0, userQuietMs: 1, startDelayMs: 0 });
   const queued = [];
   service.configure({
-    listThreads: () => [{ id: 'a' }, { id: 'b' }],
+    listThreads: () => [{ id: 'a', page_id: 'page-1' }, { id: 'b', page_id: 'page-1' }],
     enqueue: (job) => { queued.push(job); return true; },
     isBusy: () => false,
     isReady: () => true
@@ -26,7 +26,7 @@ test('forced initial sweep can run again after completion', async () => {
   const service = new InitialMessageSweepService({ tickMs: 1, jitterMs: 0, startDelayMs: 0 });
   let count = 0;
   service.configure({
-    listThreads: () => [{ id: 'a' }],
+    listThreads: () => [{ id: 'a', page_id: 'page-1' }],
     enqueue: () => { count += 1; return true; },
     isBusy: () => false,
     isReady: () => true
@@ -39,7 +39,7 @@ test('forced initial sweep can run again after completion', async () => {
   service.stop('account-1');
 });
 
-test('initial sweep partitions threads into page and personal lanes with priority sorting', async () => {
+test('initial sweep partitions page threads with priority sorting and skips personal background navigation', async () => {
   const service = new InitialMessageSweepService({ tickMs: 1, jitterMs: 0, userQuietMs: 1, startDelayMs: 0 });
   const queuedByLane = new Map();
   service.configure({
@@ -67,8 +67,8 @@ test('initial sweep partitions threads into page and personal lanes with priorit
   assert.deepEqual(queuedByLane.get('page:page-1'), ['p1_unread', 'p1_empty_msg', 'p1_read_with_msg']);
   // Verify Page-2 lane
   assert.deepEqual(queuedByLane.get('page:page-2'), ['p2_thread']);
-  // Verify Personal lane
-  assert.deepEqual(queuedByLane.get('personal:account-1'), ['personal_thread']);
+  // Personal threads are not navigated by background sweep (operator-driven only)
+  assert.equal(queuedByLane.get('personal:account-1'), undefined);
 
   service.stop('account-1');
 });

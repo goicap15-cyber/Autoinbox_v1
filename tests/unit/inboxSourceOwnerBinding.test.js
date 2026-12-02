@@ -22,6 +22,7 @@ function setupTestDb() {
     );
     CREATE TABLE threads (
       id TEXT PRIMARY KEY,
+      account_id TEXT,
       external_thread_id TEXT,
       source_id TEXT
     );

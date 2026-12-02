@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { MessageSquare, MessageSquareDot, Search, Zap, Megaphone, Cpu, UserCheck, Users, ShieldAlert, ChevronLeft, ChevronRight, Sun, Moon, Phone, Key, CreditCard, LogOut, DownloadCloud } from 'lucide-react';
 import { SIDEBAR_CLOSE_DELAY_MS, shouldKeepSidebarExpanded } from '../utils/appSidebarPresentation.js';
+import { PERMISSIONS, hasPermission, isCompanyAdmin as checkCompanyAdmin } from '../utils/permissions.js';
 
 const ICON_SIZE = 18;
 const ICON_STROKE = 1.75;
@@ -17,17 +18,30 @@ export default function AppSidebar({ activeView, onSelectView, onOpenModal, them
   const pointerInsideRef = useRef(false);
   const focusInsideRef = useRef(false);
 
-  const isCompanyAdmin = sessionUser?.company_role !== 'EMPLOYEE';
+  const isCompanyAdmin = checkCompanyAdmin(sessionUser);
 
   const navItems = [
     { id: 'chat', label: 'Hội thoại', icon: MessageSquare },
-    { id: 'commentLeads', label: 'Khách bình luận', icon: MessageSquareDot },
-    { id: 'search', label: 'Tìm kiếm', icon: Search, isModal: true },
-    { id: 'autoReply', label: 'Tự động hóa', icon: Zap, isModal: true },
-    { id: 'campaigns', label: 'Chiến dịch', icon: Megaphone, isModal: true },
-    { id: 'aiConfig', label: 'Cài đặt AI', icon: Cpu, isModal: true },
-    { id: 'phoneAutomation', label: 'Tự động số điện thoại', icon: Phone, isModal: true },
   ];
+
+  if (hasPermission(sessionUser, PERMISSIONS.COMMENT_LEADS_USE)) {
+    navItems.push({ id: 'commentLeads', label: 'Khách bình luận', icon: MessageSquareDot });
+  }
+  if (hasPermission(sessionUser, PERMISSIONS.SEARCH_USE)) {
+    navItems.push({ id: 'search', label: 'Tìm kiếm', icon: Search, isModal: true });
+  }
+  if (hasPermission(sessionUser, PERMISSIONS.AUTOMATION_CONFIG)) {
+    navItems.push({ id: 'autoReply', label: 'Tự động hóa', icon: Zap, isModal: true });
+  }
+  if (hasPermission(sessionUser, PERMISSIONS.CAMPAIGNS_MANAGE)) {
+    navItems.push({ id: 'campaigns', label: 'Chiến dịch', icon: Megaphone, isModal: true });
+  }
+  if (hasPermission(sessionUser, PERMISSIONS.AUTOMATION_CONFIG)) {
+    navItems.push(
+      { id: 'aiConfig', label: 'Cài đặt AI', icon: Cpu, isModal: true },
+      { id: 'phoneAutomation', label: 'Tự động số điện thoại', icon: Phone, isModal: true }
+    );
+  }
 
   if (isCompanyAdmin) {
     navItems.push(
@@ -36,7 +50,9 @@ export default function AppSidebar({ activeView, onSelectView, onOpenModal, them
     );
   }
 
-  navItems.push({ id: 'accounts', label: 'Quản lý', icon: UserCheck, isModal: true });
+  if (isCompanyAdmin || hasPermission(sessionUser, PERMISSIONS.ACCOUNTS_CONNECT)) {
+    navItems.push({ id: 'accounts', label: 'Quản lý', icon: UserCheck, isModal: true });
+  }
 
   if (isCompanyAdmin) {
     navItems.push({ id: 'employees', label: 'Nhân viên', icon: Users });

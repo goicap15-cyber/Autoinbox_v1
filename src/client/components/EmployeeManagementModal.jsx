@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, CheckSquare, ChevronRight, Eye, Plus, RefreshCw, Square, Trash2, UserPlus, Users, X } from 'lucide-react';
+import { Check, CheckSquare, ChevronRight, Eye, Plus, RefreshCw, Shield, Square, Trash2, UserPlus, Users, X } from 'lucide-react';
 import ConfirmModal from './ConfirmModal';
 
 // Module-level cache: giữ data giữa các lần mount/unmount
@@ -7,7 +7,7 @@ let _cachedData = null;
 let _cacheLoaded = false;
 
 export default function EmployeeManagementModal() {
-  const [data, setData] = useState(_cachedData || { employees: [], accounts: [], assignments: {} });
+  const [data, setData] = useState(_cachedData || { employees: [], accounts: [], assignments: {}, permission_catalog: [], permission_presets: [] });
   const [form, setForm] = useState({ username: '', password: '' });
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(!_cacheLoaded); // nếu đã có cache thì không cần loading
@@ -15,6 +15,9 @@ export default function EmployeeManagementModal() {
   const [showCreate, setShowCreate] = useState(false);
   const [assigningEmployee, setAssigningEmployee] = useState(null);
   const [assignmentViewMode, setAssignmentViewMode] = useState('edit');
+  const [editingPermEmployee, setEditingPermEmployee] = useState(null);
+  const [draftPerms, setDraftPerms] = useState([]);
+  const [savingPerms, setSavingPerms] = useState(false);
 
   // Multi-select state
   const [selected, setSelected] = useState(new Set());
@@ -125,6 +128,52 @@ export default function EmployeeManagementModal() {
       setError(assignError.message);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const openPermEditor = (employee) => {
+    setError('');
+    setEditingPermEmployee(employee);
+    setDraftPerms(Array.isArray(employee.permissions) ? [...employee.permissions] : []);
+  };
+
+  const toggleDraftPerm = (key) => {
+    setDraftPerms((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+  };
+
+  const matchesPreset = (perms, presetPerms) => {
+    if (!Array.isArray(perms) || !Array.isArray(presetPerms) || perms.length !== presetPerms.length) return false;
+    const set = new Set(perms);
+    return presetPerms.every((p) => set.has(p));
+  };
+
+  const getEmployeePresetLabel = (employee) => {
+    const perms = Array.isArray(employee.permissions) ? employee.permissions : [];
+    const presets = data.permission_presets || [];
+    const found = presets.find((pr) => matchesPreset(perms, pr.permissions));
+    return found ? found.label : 'Tùy chỉnh';
+  };
+
+  const savePermissions = async () => {
+    if (!editingPermEmployee) return;
+    setSavingPerms(true);
+    setError('');
+    try {
+      const response = await fetch(`/api/company/employees/${editingPermEmployee.id}/permissions`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ permissions: draftPerms }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.success) {
+        throw new Error(payload.error || 'Không lưu được phân quyền chức năng.');
+      }
+      await load();
+      setEditingPermEmployee(null);
+    } catch (permError) {
+      setError(permError.message);
+    } finally {
+      setSavingPerms(false);
     }
   };
 
@@ -254,7 +303,8 @@ export default function EmployeeManagementModal() {
                     <th className="w-14 px-3 py-3.5">STT</th>
                     <th className="px-5 py-3.5">Tên đăng nhập</th>
                     <th className="px-5 py-3.5">Tài khoản Facebook đã gán</th>
-                    <th className="w-52 px-5 py-3.5">Gán tài khoản FB</th>
+                    <th className="w-48 px-5 py-3.5">Gán tài khoản FB</th>
+                    <th className="w-56 px-5 py-3.5">Phân quyền chức năng</th>
                     <th className="w-28 px-5 py-3.5 text-right">Thao tác</th>
                   </tr>
                 </thead>
@@ -307,6 +357,19 @@ export default function EmployeeManagementModal() {
                             <Plus size={15} /> Gán tài khoản
                           </button>
                         </td>
+                        <td className="px-5 py-4">
+                          <button
+                            type="button"
+                            onClick={() => openPermEditor(employee)}
+                            className="inline-flex items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50/60 px-3 py-2 text-xs font-semibold text-indigo-700 hover:border-indigo-300 hover:bg-indigo-100/70"
+                          >
+                            <Shield size={14} className="shrink-0" />
+                            <span>{getEmployeePresetLabel(employee)}</span>
+                            <span className="rounded-full bg-white px-1.5 py-0.5 text-[11px] font-bold text-indigo-700">
+                              {(employee.permissions || []).length}/{(data.permission_catalog || []).length || 7}
+                            </span>
+                          </button>
+                        </td>
                         <td className="px-5 py-4 text-right">
                           <button
                             type="button"
@@ -323,7 +386,7 @@ export default function EmployeeManagementModal() {
                     );
                   })}
                   {!data.employees.length && (
-                    <tr><td colSpan="6" className="px-5 py-16 text-center text-sm text-slate-500">Chưa có nhân viên. Bấm "Thêm nhân viên" để tạo tài khoản đầu tiên.</td></tr>
+                    <tr><td colSpan="7" className="px-5 py-16 text-center text-sm text-slate-500">Chưa có nhân viên. Bấm "Thêm nhân viên" để tạo tài khoản đầu tiên.</td></tr>
                   )}
                 </tbody>
               </table>
@@ -391,6 +454,107 @@ export default function EmployeeManagementModal() {
             <footer className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-5 py-4">
               <span className="text-xs text-slate-500">Đã chọn {(data.assignments?.[assigningEmployee.id] || []).length} tài khoản</span>
               <button type="button" onClick={() => setAssigningEmployee(null)} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">Xong</button>
+            </footer>
+          </section>
+        </div>
+      )}
+
+      {editingPermEmployee && (
+        <div className="fixed inset-0 z-[var(--z-modal)] grid place-items-center bg-slate-950/50 p-4" onMouseDown={(event) => event.target === event.currentTarget && !savingPerms && setEditingPermEmployee(null)}>
+          <section role="dialog" aria-modal="true" aria-labelledby="edit-permissions-title" className="w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <header className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <div className="flex items-center gap-2.5">
+                <span className="grid h-9 w-9 place-items-center rounded-lg bg-indigo-50 text-indigo-600"><Shield size={18} /></span>
+                <div>
+                  <h2 id="edit-permissions-title" className="font-bold text-slate-900">Phân quyền chức năng</h2>
+                  <p className="mt-0.5 text-xs text-slate-500">Nhân viên: <strong className="text-slate-700">{editingPermEmployee.username}</strong></p>
+                </div>
+              </div>
+              <button type="button" aria-label="Đóng" disabled={savingPerms} onClick={() => setEditingPermEmployee(null)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 disabled:opacity-50"><X size={18} /></button>
+            </header>
+
+            <div className="max-h-[65vh] space-y-4 overflow-y-auto p-5">
+              {(data.permission_presets || []).length > 0 && (
+                <div>
+                  <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Chọn nhanh theo mẫu</div>
+                  <div className="flex flex-wrap gap-2">
+                    {(data.permission_presets || []).map((preset) => {
+                      const active = matchesPreset(draftPerms, preset.permissions);
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          title={preset.description}
+                          disabled={savingPerms}
+                          onClick={() => setDraftPerms([...preset.permissions])}
+                          className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            active
+                              ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
+                              : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Quyền chi tiết</div>
+                {(data.permission_catalog || []).map((perm) => {
+                  const checked = draftPerms.includes(perm.key);
+                  return (
+                    <label
+                      key={perm.key}
+                      className={`flex cursor-pointer items-start gap-3 rounded-xl border px-4 py-3 transition-colors ${
+                        checked ? 'border-indigo-300 bg-indigo-50/70' : 'border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      <input
+                        className="sr-only"
+                        type="checkbox"
+                        checked={checked}
+                        disabled={savingPerms}
+                        onChange={() => toggleDraftPerm(perm.key)}
+                      />
+                      <span className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded border ${checked ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white'}`}>
+                        {checked && <Check size={13} />}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <strong className="block text-sm font-semibold text-slate-900">{perm.label}</strong>
+                        <span className="mt-0.5 block text-xs text-slate-500">{perm.description}</span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            <footer className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-5 py-4">
+              <span className="text-xs text-slate-500">
+                Đã chọn <strong>{draftPerms.length}</strong> / {(data.permission_catalog || []).length} quyền
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={savingPerms}
+                  onClick={() => setEditingPermEmployee(null)}
+                  className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  disabled={savingPerms}
+                  onClick={savePermissions}
+                  className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  {savingPerms ? <RefreshCw size={15} className="animate-spin" /> : <Check size={15} />}
+                  Lưu phân quyền
+                </button>
+              </div>
             </footer>
           </section>
         </div>

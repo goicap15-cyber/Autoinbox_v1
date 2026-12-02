@@ -138,6 +138,13 @@ app.delete('/api/client-auth/company-employees', async (req, res) => {
   } catch (error) { res.status(500).json({ success: false, message: 'Không thể xóa nhân viên doanh nghiệp.' }); }
 });
 
+app.put('/api/client-auth/company-employees/permissions', async (req, res) => {
+  try {
+    const result = await clientUserService.updateCompanyEmployeePermissions(req.body || {});
+    res.status(result.success ? 200 : result.status || 400).json(result);
+  } catch (error) { res.status(500).json({ success: false, message: 'Không thể đồng bộ quyền nhân viên doanh nghiệp.' }); }
+});
+
 app.get('/api/admin/client-users', requireAdmin, async (req, res) => {
   res.json({ success: true, data: await clientUserService.list() });
 });
