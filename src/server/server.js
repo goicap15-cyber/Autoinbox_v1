@@ -613,7 +613,7 @@ app.use('/data/exports', (req, res, next) => requirePermission(PERMISSIONS.EXPOR
 // Cùng origin với /api nên cookie session (SameSite=Strict) và socket.io
 // dùng nguyên flow desktop, không cần CORS. Đăng ký TRƯỚC catch-all '*' ở
 // cuối file để /m không bị trả về index.html của desktop UI.
-const mobileDistPath = path.join(__dirname, '../../mobile/web/dist');
+const mobileDistPath = path.join(__dirname, '../../release/mobile/web-build');
 const mobileIndexPath = path.join(mobileDistPath, 'index.html');
 if (fs.existsSync(mobileIndexPath)) {
   app.use('/m', express.static(mobileDistPath, {

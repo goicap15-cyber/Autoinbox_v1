@@ -9,7 +9,7 @@
     "dev:server": "node src/server/index.js",
     "dev:ui": "vite",
     "build:ui": "vite build",
-    "build:mobile": "npm --prefix mobile/web run build",
+    "build:mobile": "npm --prefix mobile/frontend run build",
     "build:bytecode": "node scripts/build-bytecode.js",
     "build:extension": "node scripts/obfuscate-extension.js",
     "build:all": "npm run build:ui && npm run build:mobile && npm run build:bytecode && npm run build:extension",
