@@ -14,11 +14,15 @@ asarUnpack:
 
 # ─── Files to bundle ───────────────────────────────────────────────────
 files:
-  - dist/server/**/*
-  - dist/client/**/*
-  - dist/extension/**/*
+  - from: release/desktop/build/server
+    to: dist/server
+  - from: release/desktop/build/client
+    to: dist/client
+  - from: release/desktop/build/extension
+    to: dist/extension
   - release/mobile/web-build/**/*
-  - chrome-bundling/resolveChromePath.js
+  - from: desktop/chrome-bundling/resolveChromePath.js
+    to: chrome-bundling/resolveChromePath.js
   - .env
   - desktop/electron/electron.js
   - desktop/electron/preload.js
@@ -28,7 +32,8 @@ files:
   - "!node_modules/.cache"
   - "!**/*.map"
   - "!**/*.md"
-  - "!scripts/**/*"
+  - "!desktop/scripts/**/*"
+  - "!desktop/tests/**/*"
   - "!node_modules/better-sqlite3/prebuilds/**"
   - "!node_modules/emoji-picker-react/**"
   - "!node_modules/react/**"
@@ -37,7 +42,7 @@ files:
 
 # ─── Extra Resources (Extension - shared by every OS target) ───────────
 extraResources:
-  - from: dist/extension
+  - from: release/desktop/build/extension
     to: extension
 
 # ─── Windows NSIS Installer ─────────────────────────────────────────────
@@ -52,7 +57,7 @@ win:
   # top-level extraResources) so building for one OS never fails just
   # because another OS's Chrome bundle hasn't been fetched on this machine.
   extraResources:
-    - from: bin/chrome-win
+    - from: desktop/bin/chrome-win
       to: bin/chrome-win
       filter: "**/*"
 
@@ -71,7 +76,7 @@ linux:
   # Spec 046: bin/chrome-linux/ via `npm run fetch-chrome:linux`. Scoped
   # here, same reasoning as win.extraResources above.
   extraResources:
-    - from: bin/chrome-linux
+    - from: desktop/bin/chrome-linux
       to: bin/chrome-linux
       filter: "**/*"
 
@@ -83,7 +88,7 @@ mac:
   # Spec 046: bin/chrome-mac/ via `npm run fetch-chrome:mac`. Scoped here,
   # same reasoning as win.extraResources above.
   extraResources:
-    - from: bin/chrome-mac
+    - from: desktop/bin/chrome-mac
       to: bin/chrome-mac
       filter: "**/*"
 

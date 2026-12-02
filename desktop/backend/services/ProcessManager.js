@@ -18,7 +18,12 @@ async function launchWithVisibleSpawn(fn) {
 const http = require('http');
 const path = require('path');
 const fs = require('fs');
-const { resolveChromePath, findSystemChromePath } = require('../../../chrome-bundling/resolveChromePath');
+const chromeResolverPath = [
+  path.resolve(__dirname, '../../chrome-bundling/resolveChromePath.js'),
+  path.resolve(__dirname, '../../../chrome-bundling/resolveChromePath.js'),
+  path.resolve(__dirname, '../../../../desktop/chrome-bundling/resolveChromePath.js'),
+].find((p) => fs.existsSync(p)) || '../../../chrome-bundling/resolveChromePath';
+const { resolveChromePath, findSystemChromePath } = require(chromeResolverPath);
 const { resolveExtensionPath, resolveBinRoot, loadPuppeteer } = require('../utils/appResourceRoot');
 const { APP_DATA_ROOT } = require('../utils/appDataRoot');
 

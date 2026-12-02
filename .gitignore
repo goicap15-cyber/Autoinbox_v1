@@ -12,18 +12,19 @@ desktop/extension.pem
 src/extension.pem
 dist/
 release/
+tmp/
 graphify-out/
 .DS_Store
 
 # Bundled Chrome for Testing binaries (spec 046) - fetched locally via
-# chrome-bundling/fetchChromeForTesting.js, hundreds of MB per OS, never
+# desktop/chrome-bundling/fetchChromeForTesting.js, hundreds of MB per OS, never
 # committed. Only the placeholder .gitkeep files stay tracked.
-bin/chrome-win/*
-bin/chrome-mac/*
-bin/chrome-linux/*
-!bin/chrome-win/.gitkeep
-!bin/chrome-mac/.gitkeep
-!bin/chrome-linux/.gitkeep
+desktop/bin/chrome-win/*
+desktop/bin/chrome-mac/*
+desktop/bin/chrome-linux/*
+!desktop/bin/chrome-win/.gitkeep
+!desktop/bin/chrome-mac/.gitkeep
+!desktop/bin/chrome-linux/.gitkeep
 
 # Build and scratch artifacts
 release-*/

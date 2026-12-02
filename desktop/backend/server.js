@@ -371,7 +371,9 @@ app.use('/api', licenseChecker.middleware());
 app.use('/api', createApiPermissionGuard());
 
 // Static: React Dashboard UI & Media files (Ưu tiên bản hot-update để áp dụng ngay không cần đóng app)
-const clientDistPath = path.join(__dirname, '../../dist/client');
+const releaseClientDistPath = path.join(__dirname, '../../release/desktop/build/client');
+const legacyClientDistPath = path.join(__dirname, '../../dist/client');
+const clientDistPath = fs.existsSync(path.join(releaseClientDistPath, 'index.html')) ? releaseClientDistPath : legacyClientDistPath;
 const getHotUpdateClientPath = () => {
   if (process.resourcesPath) {
     return path.join(process.resourcesPath, 'hot-update', 'dist', 'client');

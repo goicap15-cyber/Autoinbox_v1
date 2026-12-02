@@ -26,7 +26,7 @@ REM (check theo window title - co the co cloudflared cua tunnel khac dang chay)
 tasklist /FI "WINDOWTITLE eq EasyChat Tunnel*" 2>nul | findstr /i "cmd.exe" >nul
 if errorlevel 1 (
   echo Khoi dong tunnel fbcrm.adsup.vn...
-  start "EasyChat Tunnel" cmd /k node tunnel-autoinbox.js
+  start "EasyChat Tunnel" cmd /k node desktop\scripts\tunnel-autoinbox.js
 ) else (
   echo Tunnel da dang chay, bo qua.
 )

@@ -24,6 +24,7 @@ function resolveExtensionPath() {
     candidates.push(path.join(process.resourcesPath, 'extension'));
     candidates.push(path.join(process.resourcesPath, 'app.asar.unpacked', 'dist', 'extension'));
   }
+  candidates.push(path.join(REPO_ROOT, 'release', 'desktop', 'build', 'extension'));
   candidates.push(path.join(REPO_ROOT, 'dist', 'extension'));
   candidates.push(path.join(REPO_ROOT, 'desktop', 'extension'));
   candidates.push(path.join(REPO_ROOT, 'src', 'extension'));
@@ -48,11 +49,17 @@ function resolveBinRoot() {
     const resWinChrome = path.join(process.resourcesPath, 'bin', 'chrome-win', 'chrome.exe');
     if (fs.existsSync(resWinChrome)) return process.resourcesPath;
   }
+  const desktopRoot = path.join(REPO_ROOT, 'desktop');
+  if (fs.existsSync(path.join(desktopRoot, 'bin', 'chrome-win', 'chrome.exe'))) {
+    return desktopRoot;
+  }
   const parentRes = path.resolve(REPO_ROOT, '..');
   if (fs.existsSync(path.join(parentRes, 'bin', 'chrome-win', 'chrome.exe'))) {
     return parentRes;
   }
-  return isPackaged() && process.resourcesPath ? process.resourcesPath : REPO_ROOT;
+  return isPackaged() && process.resourcesPath
+    ? process.resourcesPath
+    : (fs.existsSync(path.join(desktopRoot, 'bin')) ? desktopRoot : REPO_ROOT);
 }
 
 function ensureVendorModulesForAsar() {

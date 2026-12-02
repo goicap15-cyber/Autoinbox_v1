@@ -14,7 +14,7 @@ export default defineConfig({
   root: path.join(__dirname, 'desktop/frontend'),
   publicDir: path.join(__dirname, 'desktop/frontend/public'),
   build: {
-    outDir: path.join(__dirname, 'dist/client'),
+    outDir: path.join(__dirname, 'release/desktop/build/client'),
     emptyOutDir: true
   },
   server: {

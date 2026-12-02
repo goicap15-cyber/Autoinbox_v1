@@ -221,7 +221,9 @@ app.whenReady().then(async () => {
   try {
     const hotUpdateDir = process.resourcesPath ? path.join(process.resourcesPath, 'hot-update') : '';
     const hotUpdateServer = hotUpdateDir ? path.join(hotUpdateDir, 'dist', 'server', 'index.js') : '';
-    const distServer = path.join(appRoot, 'dist', 'server', 'index.js');
+    const releaseBuildServer = path.join(appRoot, 'release', 'desktop', 'build', 'server', 'index.js');
+    const asarDistServer = path.join(appRoot, 'dist', 'server', 'index.js');
+    const distServer = fs.existsSync(asarDistServer) ? asarDistServer : releaseBuildServer;
     const desktopBackendIndex = path.join(appRoot, 'desktop', 'backend', 'index.js');
     const legacySrcServer = path.join(appRoot, 'src', 'server', 'index.js');
     const srcServer = fs.existsSync(desktopBackendIndex) ? desktopBackendIndex : legacySrcServer;

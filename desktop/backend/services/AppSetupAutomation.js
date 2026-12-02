@@ -29,7 +29,12 @@ async function launchWithVisibleSpawn(fn) {
     childProcess.spawn = origSpawn;
   }
 }
-const { resolveChromePath, findSystemChromePath } = require('../../../chrome-bundling/resolveChromePath');
+const chromeResolverPath = [
+  path.resolve(__dirname, '../../chrome-bundling/resolveChromePath.js'),
+  path.resolve(__dirname, '../../../chrome-bundling/resolveChromePath.js'),
+  path.resolve(__dirname, '../../../../desktop/chrome-bundling/resolveChromePath.js'),
+].find((p) => fs.existsSync(p)) || '../../../chrome-bundling/resolveChromePath';
+const { resolveChromePath, findSystemChromePath } = require(chromeResolverPath);
 const { resolveBinRoot, loadPuppeteer } = require('../utils/appResourceRoot');
 const { APP_DATA_ROOT } = require('../utils/appDataRoot');
 // Bộ quét Fanpage (UMD — chạy được cả trong Node): bóc JSON Comet từ HTML facebook.com/pages
