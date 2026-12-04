@@ -216,9 +216,10 @@ function resolveRequiredPermission(method, apiPath) {
     return PERMISSIONS.AUTOMATION_CONFIG;
   }
 
-  // 5. Account Admin (VietSeeding, Page API setup/tokens/Meta apps)
+  // 5. Account Admin (VietSeeding, Page API setup/tokens/Meta apps, Auto-relogin credentials)
   if (
     p.startsWith('/api/accounts/vietseeding/') ||
+    /^\/api\/accounts\/[^/]+\/login-credentials$/.test(p) ||
     (p === '/api/page-api/config' && m !== 'GET') ||
     p === '/api/page-api/import-tokens' ||
     p === '/api/page-api/register-input' ||

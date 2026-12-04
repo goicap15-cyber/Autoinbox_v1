@@ -64,6 +64,7 @@ class RichMessageCapabilityService {
     const featureReady = config.enabled !== false;
     let textEnabled;
     let disabledReason = null;
+    let disabledCode = null;
     if (route.source_type === 'page_messenger') {
       // Thread Page gửi bằng Page Access Token qua Graph API — KHÔNG phụ
       // thuộc Chrome/extension hay trạng thái account. Chỉ cần source ACTIVE
@@ -72,15 +73,32 @@ class RichMessageCapabilityService {
       // đổ nhầm "chưa có Page Access Token" dù page vẫn còn token).
       const token = InboxSourceService.getDecryptedToken(route.source_id, database);
       textEnabled = featureReady && route.source_status === 'ACTIVE' && Boolean(token);
-      if (!featureReady) disabledReason = 'Tính năng gửi rich-message đang tắt.';
-      else if (route.source_status !== 'ACTIVE') disabledReason = 'Nguồn gửi chưa ở trạng thái hoạt động.';
-      else if (!token) disabledReason = 'Page chưa có Page Access Token. Hãy mở Quản lý → Fanpage → bấm "Lấy token".';
+      if (!featureReady) {
+        disabledCode = 'FEATURE_DISABLED';
+        disabledReason = 'Tính năng gửi rich-message đang tắt.';
+      } else if (route.source_status === 'TOKEN_EXPIRED') {
+        disabledCode = 'TOKEN_EXPIRED';
+        disabledReason = 'Token của Fanpage đã hết hạn. Bấm "Lấy lại token" để kết nối lại.';
+      } else if (route.source_status !== 'ACTIVE') {
+        disabledCode = 'SOURCE_INACTIVE';
+        disabledReason = 'Fanpage đang bị ngắt kết nối.';
+      } else if (!token) {
+        disabledCode = 'NO_PAGE_TOKEN';
+        disabledReason = 'Page chưa có Page Access Token. Bấm "Lấy lại token" để kết nối.';
+      }
     } else {
       const sourceReady = route.source_status === 'ACTIVE' && route.account_status === 'ACTIVE';
       textEnabled = featureReady && sourceReady && connected;
-      if (!featureReady) disabledReason = 'Tính năng gửi rich-message đang tắt.';
-      else if (!sourceReady) disabledReason = 'Nguồn gửi chưa ở trạng thái hoạt động.';
-      else if (!connected) disabledReason = 'Extension của nguồn gửi chưa kết nối.';
+      if (!featureReady) {
+        disabledCode = 'FEATURE_DISABLED';
+        disabledReason = 'Tính năng gửi rich-message đang tắt.';
+      } else if (!sourceReady) {
+        disabledCode = 'SOURCE_INACTIVE';
+        disabledReason = 'Nguồn gửi chưa ở trạng thái hoạt động.';
+      } else if (!connected) {
+        disabledCode = 'EXTENSION_OFFLINE';
+        disabledReason = 'Extension của nguồn gửi chưa kết nối.';
+      }
     }
     const adapter = config.adapters?.[route.source_type] || {};
     const imageEnabled = textEnabled && adapter.image === true;
@@ -92,6 +110,7 @@ class RichMessageCapabilityService {
       account_id: route.account_id,
       source_id: route.source_id,
       source_type: route.source_type,
+      source_status: route.source_status,
       page_id: route.page_id,
       connected,
       contract_version: 2,
@@ -113,6 +132,7 @@ class RichMessageCapabilityService {
         mime_types: fileEnabled ? [...FILE_MIME_TYPES] : [],
         max_bytes: Number(config.maxBytes) || DEFAULT_MAX_BYTES
       },
+      disabled_code: disabledCode,
       disabled_reason: disabledReason
     };
   }

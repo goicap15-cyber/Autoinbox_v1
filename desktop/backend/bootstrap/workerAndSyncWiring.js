@@ -1,0 +1,452 @@
+const WebSocket = require('ws');
+const HistorySyncManager = require('../services/HistorySyncManager');
+const { syncDebug } = require('../runtime/runtimeContext');
+
+function extractUid(url) {
+  if (!url) return null;
+  const m1 = String(url).match(/[?&]id=(\d+)/);
+  if (m1) return m1[1];
+  const m2 = String(url).match(/facebook\.com\/(?:profile\.php\?id=)?(\d+)/);
+  if (m2 && !['1000', 'pages'].includes(m2[1])) return m2[1];
+  return null;
+}
+
+function startBackgroundWorkers(ctx) {
+  const {
+    db,
+    io,
+    KEEP_CONNECTED_FACEBOOK_CHROME_VISIBLE,
+    processManager,
+    pageApiService,
+    queueWorker,
+    campaignRunner,
+    CampaignService,
+    CampaignEventService,
+    CampaignRecoveryService,
+    CommentLeadsService,
+    OutboundAttemptRepository,
+    state,
+    messageDeliveryHelpers,
+  } = ctx;
+
+  const {
+    extensionConnections,
+    backgroundAfterConnectRequests,
+  } = state;
+  const { enqueueCampaignMessage } = messageDeliveryHelpers;
+
+  // Bật poller đọc sự kiện webhook từ cầu nối hosting (webhook.php) cho Page API
+  pageApiService.startBridgePolling(io, db, 2500);
+  // Tự động đồng bộ hội thoại page 3s/lần
+  pageApiService.startPageConversationWatcher(io, db, 3000);
+  // Re-subscribe webhook fields mọi page có token
+  pageApiService.resubscribeAllPages(db).catch(() => {});
+  // Quét bù SĐT/email cho tin Page CŨ đã nằm trong data
+  setTimeout(() => {
+    pageApiService.backfillHistoricalContactLeads(io, db).catch((err) => {
+      console.error('[PageLeads] Quét bù lịch sử lỗi:', err.message);
+    });
+  }, 15000);
+
+  queueWorker.configure({
+    database: db,
+    getConnection: (accountId) => extensionConnections.get(accountId),
+    campaignEnabled: () => CampaignService.getConfig().enabled,
+    pageGraphSend: async (message) => {
+      const threadRow = db.prepare(`
+        SELECT t.id, t.account_id, t.thread_url, t.contact_name, s.id AS source_id,
+               s.external_id AS page_id, s.owner_account_id AS owner_account_id, s.source_type
+        FROM threads t LEFT JOIN inbox_sources s ON s.id = t.source_id WHERE t.id = ?
+      `).get(message.thread_id);
+      if (!threadRow || threadRow.source_type !== 'page_messenger' || !threadRow.source_id) {
+        return { success: false, error: 'Thread Page không hợp lệ.', errorCode: 'PAGE_ROUTE_INVALID' };
+      }
+      const psid = String(message.thread_id).includes(':') ? String(message.thread_id).split(':').pop() : String(message.thread_id);
+      const maxSeqRow = db.prepare('SELECT MAX(COALESCE(sequence_order, id)) AS max_seq FROM messages WHERE thread_id = ?').get(message.thread_id);
+      const nextSeq = (Number.isFinite(Number(maxSeqRow?.max_seq)) && Number(maxSeqRow.max_seq) > 0) ? Number(maxSeqRow.max_seq) + 1 : 1;
+      const clientMsgId = message.client_message_id || `queue_${message.id}`;
+      const pendingFbId = `pending_${clientMsgId}`;
+      const nowMs = Date.now();
+      const existingRow = db.prepare(
+        'SELECT id FROM messages WHERE client_message_id = ? OR fb_message_id = ?'
+      ).get(clientMsgId, pendingFbId);
+      let rowId;
+      if (existingRow) {
+        rowId = existingRow.id;
+        db.prepare(`
+          UPDATE messages
+          SET content = ?, delivery_status = 'pending', delivery_error = NULL,
+              sequence_order = ?, timestamp_ms = ?
+          WHERE id = ?
+        `).run(message.content, nextSeq, nowMs, rowId);
+      } else {
+        const insert = db.prepare(`
+          INSERT INTO messages (thread_id, fb_message_id, client_message_id, sender_id, content, is_outgoing, sender_role, delivery_status, sequence_order, timestamp_ms, timestamp_source, created_at)
+          VALUES (?, ?, ?, 'SYSTEM', ?, 1, 'operator', 'pending', ?, ?, 'client_submit', ?)
+        `).run(message.thread_id, pendingFbId, clientMsgId, message.content, nextSeq, nowMs, new Date(nowMs).toISOString());
+        rowId = insert.lastInsertRowid;
+      }
+      db.prepare('UPDATE threads SET last_message = ?, last_activity = CURRENT_TIMESTAMP WHERE id = ?').run(message.content, message.thread_id);
+
+      const dispatchViaDom = async () => {
+        db.prepare("UPDATE messages SET delivery_channel = 'dom' WHERE id = ?").run(rowId);
+        if (!threadRow.owner_account_id) {
+          return { success: false, error: 'Page chưa gắn nick quản lý (owner_account_id).', errorCode: 'PAGE_OWNER_UNKNOWN' };
+        }
+        const adminWs = extensionConnections.get(threadRow.owner_account_id);
+        if (!adminWs || adminWs.readyState !== 1) {
+          return {
+            success: false,
+            error: 'Chrome của nick quản lý Page chưa bật. Hãy mở Chrome, đăng nhập app rồi bấm "Thử lại".',
+            errorCode: 'FAILED_ADMIN_OFFLINE'
+          };
+        }
+        let resolvedCustomerUid = null;
+        try {
+          const contactRow = db.prepare('SELECT profile_url FROM contacts WHERE thread_id = ?').get(message.thread_id);
+          resolvedCustomerUid = extractUid(contactRow?.profile_url);
+          if (!resolvedCustomerUid && threadRow.contact_name) {
+            const matchByName = db.prepare('SELECT profile_url FROM contacts WHERE name = ? AND profile_url IS NOT NULL LIMIT 1').get(threadRow.contact_name);
+            resolvedCustomerUid = extractUid(matchByName?.profile_url);
+          }
+        } catch (_) {}
+
+        const envelope = {
+          type: 'SEND_QUEUED_MESSAGE',
+          data: {
+            contract_version: message.campaign_id ? 2 : 1,
+            queue_id: message.id,
+            outbound_attempt_id: message.outbound_attempt_id || null,
+            thread_id: message.thread_id,
+            recipient_thread_id: psid,
+            thread_url: threadRow.thread_url || null,
+            expected_contact_name: threadRow.contact_name || null,
+            customer_uid: resolvedCustomerUid || null,
+            account_id: threadRow.owner_account_id,
+            content: message.content,
+            source_type: 'page_messenger',
+            page_id: threadRow.page_id,
+            source_id: threadRow.source_id,
+            campaign_id: message.campaign_id || null,
+            campaign_recipient_id: message.campaign_recipient_id || null,
+            campaign_attempt_id: message.campaign_attempt_id || null,
+            idempotency_key: message.idempotency_key || null,
+            dispatch_mode: 'business_suite_single_tab'
+          }
+        };
+        try {
+          adminWs.send(JSON.stringify(envelope));
+        } catch (error) {
+          return { success: false, error: 'Không gửi được lệnh cho Chrome admin.', errorCode: 'DOM_DISPATCH_FAILED' };
+        }
+        console.log(`[QueueWorker] Page DOM dispatch: queue=${message.id} page=${threadRow.page_id} psid=${psid} admin=${threadRow.owner_account_id}`);
+        return { success: true, dispatchedViaDom: true };
+      };
+
+      const window = pageApiService.classifyReplyWindow(message.thread_id);
+      if (window.status === 'outside') {
+        return await dispatchViaDom();
+      }
+
+      const result = await pageApiService.sendPageMessage(threadRow.source_id, psid, message.content);
+      if (result.success) {
+        db.prepare('UPDATE messages SET fb_message_id = ?, delivery_status = \'sent\', delivery_error = NULL WHERE id = ?')
+          .run(result.messageId || pendingFbId, rowId);
+        const sentRow = db.prepare('SELECT * FROM messages WHERE id = ?').get(rowId);
+        io.emit('NEW_MESSAGE', { ...sentRow, thread_id: message.thread_id, account_id: threadRow.account_id });
+        io.emit('THREAD_LIST_UPDATED', { thread_id: message.thread_id, account_id: threadRow.account_id });
+        return { success: true };
+      }
+      if (result.fallbackToDom) {
+        return await dispatchViaDom();
+      }
+      db.prepare("UPDATE messages SET delivery_status = 'failed', delivery_error = ? WHERE id = ?")
+        .run(String(result.error || 'SEND_FAILED'), rowId);
+      return { success: false, error: result.error, errorCode: result.errorCode };
+    },
+    onQueueFail: (message, reason) => {
+      try { CommentLeadsService.markQueueFailed(message.id, reason); } catch (_) { /* lead tracking best-effort */ }
+      if (message.outbound_attempt_id) {
+        const attempt = OutboundAttemptRepository.getById(message.outbound_attempt_id, db);
+        const richMessage = attempt
+          ? db.prepare('SELECT * FROM messages WHERE id = ?').get(attempt.message_id)
+          : null;
+        if (richMessage) {
+          db.prepare(
+            "UPDATE messages SET delivery_status = 'failed', delivery_error = ? WHERE id = ?"
+          ).run(reason, richMessage.id);
+          io.emit('MESSAGE_SEND_STATUS', {
+            thread_id: richMessage.thread_id,
+            client_message_id: richMessage.client_message_id,
+            message_id: richMessage.id,
+            attempt_id: message.outbound_attempt_id,
+            status: 'failed',
+            fb_message_id: null,
+            confirmation_source: null,
+            error: { code: reason, message: reason },
+            updated_at: new Date().toISOString()
+          });
+        }
+        return;
+      }
+      const clientMessageId = `queue_${message.id}`;
+      db.prepare(`
+        UPDATE messages SET delivery_status = 'failed', delivery_error = ?
+        WHERE client_message_id = ?
+      `).run(reason, clientMessageId);
+      io.emit('MESSAGE_SEND_FAILED', { thread_id: message.thread_id, client_message_id: clientMessageId, success: false, status: 'failed', error: reason });
+    }
+  });
+
+  const staleRichRecovery = queueWorker.recoverStaleRichDispatches();
+  if (staleRichRecovery.dispatching || staleRichRecovery.awaiting_confirmation) {
+    console.warn('[QueueWorker] Recovered stale rich-message sends:', staleRichRecovery);
+  }
+  campaignRunner.configure({
+    enqueueMessage: enqueueCampaignMessage,
+    emit: (campaign, recipient) => CampaignEventService.emit(io, campaign, recipient)
+  });
+  const recoverySummary = CampaignRecoveryService.reconcile({ database: db });
+  console.log('[CampaignRecovery]', recoverySummary);
+  queueWorker.start();
+  CommentLeadsService.startReplyWatcher(io);
+  if (CampaignService.getConfig().enabled) {
+    setTimeout(() => campaignRunner.recover(), 1500);
+  }
+
+  if (process.env.FB_CRM_AUTO_RECONNECT_ON_START === '1') {
+    const autoReconnectTimer = setTimeout(() => {
+      (async () => {
+        const accounts = db.prepare(`
+          SELECT id, profile_dir FROM accounts
+          WHERE status = 'ACTIVE' AND owner_user_id IS NOT NULL AND profile_dir IS NOT NULL
+        `).all();
+        for (const acc of accounts) {
+          const accountId = String(acc.id);
+          const resolvedProfileDir = processManager.resolveAccountProfileDir(acc.profile_dir, accountId);
+          if (!processManager.hasValidFacebookProfile(resolvedProfileDir)) {
+            console.log(`[AUTO_RECONNECT] Bỏ qua account ${accountId} vì profile chưa có phiên đăng nhập hợp lệ.`);
+            continue;
+          }
+          const requestedAt = Date.now();
+          try {
+            backgroundAfterConnectRequests.set(accountId, requestedAt);
+            const forceReload = !processManager.wasLaunchedByThisRun(accountId);
+            const started = await processManager.startAccountProcess(accountId, null, { forceExtensionReload: forceReload });
+            if (!started) {
+              backgroundAfterConnectRequests.delete(accountId);
+              continue;
+            }
+            if (!KEEP_CONNECTED_FACEBOOK_CHROME_VISIBLE) {
+              for (const delayMs of [6000, 20000, 60000]) {
+                await new Promise((resolve) => setTimeout(resolve, delayMs));
+                if (backgroundAfterConnectRequests.get(accountId) !== requestedAt) break;
+                if (!extensionConnections.has(accountId)) continue;
+                const hideResult = await processManager.hideAccountProcess(accountId);
+                if (hideResult?.success) {
+                  backgroundAfterConnectRequests.delete(accountId);
+                  io.emit('ACCOUNT_DISPLAY_CHANGED', {
+                    account_id: accountId,
+                    chrome_display_mode: 'BACKGROUND',
+                    is_chrome_running: true
+                  });
+                  break;
+                }
+              }
+            }
+            if (extensionConnections.has(accountId)) {
+              console.log(`[AUTO_RECONNECT] Đã tự kết nối account ${accountId} khi khởi động.`);
+            }
+          } catch (err) {
+            backgroundAfterConnectRequests.delete(accountId);
+            console.warn(`[AUTO_RECONNECT] Lỗi tự kết nối account ${accountId}:`, err.message);
+          }
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+        }
+      })();
+    }, 4000);
+    if (typeof autoReconnectTimer.unref === 'function') autoReconnectTimer.unref();
+  }
+}
+
+function configureSyncSchedulers(ctx) {
+  const {
+    db,
+    io,
+    processManager,
+    dispatchStallWatchdog,
+    ConversationRepository,
+    HistorySyncRetryPolicy,
+    InboxSyncScheduler,
+    InitialMessageSweepService,
+    isStaleThreadLastActivity,
+    sidebarShouldSkipSweep,
+    state,
+  } = ctx;
+
+  const { extensionConnections, pendingDispatchProbes } = state;
+
+  InitialMessageSweepService.configure({
+    listThreads: (accountId) => db.prepare(`
+      SELECT t.id, t.external_thread_id, t.thread_url, t.contact_name,
+             t.is_unread, t.last_activity, t.last_message,
+             CASE WHEN s.source_type = 'page_messenger' THEN s.external_id ELSE NULL END AS page_id,
+             (SELECT COUNT(*) FROM messages m WHERE m.thread_id = t.id) AS message_count,
+             (SELECT MAX(m.timestamp_ms) FROM messages m WHERE m.thread_id = t.id) AS last_msg_ts
+      FROM threads t
+      LEFT JOIN inbox_sources s ON s.id = t.source_id
+      WHERE t.account_id = ? AND t.archived_at IS NULL
+        AND COALESCE(t.sync_status, 'LOCAL') <> 'SYNCED'
+      ORDER BY
+        CASE WHEN COALESCE(t.is_unread, 0) = 1 THEN 0 ELSE 1 END ASC,
+        CASE
+          WHEN (SELECT COUNT(*) FROM messages m WHERE m.thread_id = t.id) = 0
+            AND t.last_message IS NOT NULL
+            AND LOWER(TRIM(t.last_message)) NOT IN ('', 'chưa có tin nhắn', 'no messages yet')
+            AND LOWER(t.last_message) NOT LIKE '%tin nhắn và cuộc gọi được bảo mật bằng tính năng mã hóa đầu cuối%'
+            AND LOWER(t.last_message) NOT LIKE 'this is the official chat with meta business support%'
+          THEN 0
+          WHEN (SELECT COUNT(*) FROM messages m WHERE m.thread_id = t.id) > 0 THEN 1
+          ELSE 2
+        END ASC,
+        t.last_activity DESC
+    `).all(String(accountId)),
+    shouldSkipSweep: (thread) => {
+      try {
+        const preview = String(thread?.last_message || '');
+        const trimmedPreview = preview.trim();
+        if (!trimmedPreview) return false;
+        if (/^(?:chưa có tin nhắn|no messages yet)$/i.test(trimmedPreview)
+          || /tin nhắn và cuộc gọi được bảo mật bằng tính năng mã hóa đầu cuối/i.test(trimmedPreview)
+          || /^this is the official chat with meta business support/i.test(trimmedPreview)) {
+          return true;
+        }
+        if (Number(thread?.is_unread) === 1) return false;
+        if (isStaleThreadLastActivity({
+          lastMsgTs: thread?.last_msg_ts,
+          staleDays: Number(process.env.FB_CRM_STALE_THREAD_DAYS || 30)
+        })) {
+          return true;
+        }
+        const last = db.prepare(`
+          SELECT content FROM messages
+          WHERE thread_id = ? AND content IS NOT NULL AND content <> ''
+          ORDER BY timestamp_ms DESC, id DESC
+          LIMIT 1`).get(String(thread?.id || ''));
+        if (!last || !String(last.content || '').trim()) return false;
+        return sidebarShouldSkipSweep({
+          sidebarPreview: preview,
+          storedContent: last.content,
+          isUnread: thread.is_unread
+        });
+      } catch (_) { return false; }
+    },
+    enqueue: (job) => InboxSyncScheduler.enqueueThreadSync(job),
+    isBusy: (laneKey) => InboxSyncScheduler.isLaneBusy(laneKey),
+    isReady: (accountId) => {
+      const connection = extensionConnections.get(String(accountId));
+      return Boolean(connection && connection.readyState === WebSocket.OPEN);
+    },
+    emit: (progress) => io.emit('INITIAL_MESSAGE_SYNC_PROGRESS', progress)
+  });
+
+  HistorySyncRetryPolicy.configure({
+    onNavigatedAwayRequeue: (accountId, threadId) => {
+      try {
+        const retryRow = db.prepare('SELECT thread_url, contact_name FROM threads WHERE id = ?').get(String(threadId));
+        if (!retryRow) return;
+        if (InboxSyncScheduler.isThreadHistoryCompleted(String(threadId), String(accountId))) return;
+        const retrySource = ConversationRepository.getThreadSource(String(threadId));
+        InboxSyncScheduler.enqueueThreadSync({
+          account_id: String(accountId),
+          thread_id: String(threadId),
+          external_thread_id: String(threadId),
+          thread_url: retryRow.thread_url || null,
+          page_id: (retrySource && retrySource.sourceType === 'page_messenger') ? retrySource.pageId : null,
+          contact_name: retryRow.contact_name || null,
+          reason: 'history_retry',
+          allow_navigation: true
+        });
+      } catch (requeueErr) {
+        console.warn(`[HISTORY_SYNC_RETRY_REQUEUE_ERROR] thread=${threadId}:`, requeueErr.message);
+      }
+    }
+  });
+
+  function sendDispatchProbe(accountId, extWs) {
+    const accId = String(accountId || '');
+    if (!accId || !extWs || extWs.readyState !== WebSocket.OPEN) return;
+    const probeId = `probe_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const probeTimer = setTimeout(() => {
+      pendingDispatchProbes.delete(probeId);
+      dispatchStallWatchdog.probeTimedOut(accId);
+      const suspectWs = extensionConnections.get(accId);
+      if (suspectWs && suspectWs.readyState === WebSocket.OPEN) {
+        const recentHeartbeat = Date.now() - Number(suspectWs.lastHeartbeatAt || 0) < 35000;
+        if (recentHeartbeat || processManager.getStatus(accId) === 'RUNNING') {
+          dispatchStallWatchdog.noteProbeAck(accId);
+          return;
+        }
+        console.warn(`[WS] Dispatch channel suspect account=${accId} probe=${probeId} no ACK in 15s - closing socket to force re-register`);
+        try { suspectWs.close(4000, 'DISPATCH_CHANNEL_STALL'); } catch (_) {}
+      }
+    }, 15000);
+    if (typeof probeTimer.unref === 'function') probeTimer.unref();
+    pendingDispatchProbes.set(probeId, { account_id: accId, timer: probeTimer });
+    console.warn(`[WS] Dispatch stall account=${accId} - ${dispatchStallWatchdog.stallLimit} dispatches without result, probing socket ${probeId}`);
+    extWs.send(JSON.stringify({ type: 'COMMAND_PROBE', data: { probe_id: probeId } }));
+  }
+
+  InboxSyncScheduler.configure({
+    getConnection: (accountId) => extensionConnections.get(String(accountId)),
+    dispatchThreadMessagesSync: ({ account_id, thread_id, external_thread_id, thread_url, page_id, contact_name, reason, allow_navigation, sync_mode, scroll_delta }) => {
+      if (page_id) {
+        syncDebug('SYNC_DISPATCH_SKIP_PAGE', { thread: String(thread_id || '').substring(0, 20), reason: reason || null });
+        return false;
+      }
+      const extWs = extensionConnections.get(String(account_id));
+      if (!extWs || extWs.readyState !== WebSocket.OPEN) {
+        syncDebug('SYNC_DISPATCH_FAIL', { thread: String(thread_id || '').substring(0, 20), reason: reason || null, why: 'no_extension_ws' });
+        return false;
+      }
+      const syncState = HistorySyncManager.getSyncState(thread_id);
+      const pageSource = ConversationRepository.getThreadSource(thread_id);
+      const persisted = db.prepare('SELECT COUNT(*) AS count FROM messages WHERE thread_id = ?').get(thread_id);
+      let mode = sync_mode || 'incremental';
+      if (!sync_mode && (!syncState?.sync_cursor || Number(persisted?.count || 0) === 0)) mode = 'initial';
+      else if (!sync_mode && (syncState.sync_status === 'PARTIAL' || syncState.sync_status === 'FAILED')) mode = 'deep_backfill';
+      const threadUrlPageId = String(thread_url || '').match(/[?&](?:asset_id|mailbox_id)=(\d+)/)?.[1] || null;
+      const resolvedPageId = pageSource?.sourceType === 'personal_messenger'
+        ? null
+        : (page_id || pageSource?.pageId || threadUrlPageId || null);
+      const threadRow = db.prepare('SELECT contact_name FROM threads WHERE id = ?').get(thread_id);
+      extWs.send(JSON.stringify({
+        type: 'SYNC_THREAD_MESSAGES',
+        data: {
+          account_id,
+          thread_id,
+          external_thread_id: external_thread_id || thread_id,
+          thread_url,
+          page_id: resolvedPageId,
+          mode,
+          cursor: syncState?.sync_cursor || null,
+          contact_name: contact_name || threadRow?.contact_name || null,
+          reason,
+          allow_navigation: allow_navigation === true,
+          scroll_delta: Number(scroll_delta) || 0
+        }
+      }));
+      syncDebug('SYNC_DISPATCH', { thread: String(thread_id || '').substring(0, 20), reason: reason || null, mode });
+      dispatchStallWatchdog.noteDispatch(String(account_id));
+      if (dispatchStallWatchdog.shouldProbe(String(account_id)) && extensionConnections.get(String(account_id)) === extWs) {
+        sendDispatchProbe(String(account_id), extWs);
+      }
+      return true;
+    }
+  });
+}
+
+module.exports = {
+  startBackgroundWorkers,
+  configureSyncSchedulers,
+};

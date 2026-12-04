@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Check, CheckCheck, RefreshCw, Loader2, Phone, Video, PhoneMissed, PhoneCall, PhoneIncoming } from 'lucide-react';
 import MediaViewer from './MediaViewer.jsx';
 import { getMessageDisplayTime, isConfirmedOutgoing } from '../utils/messageTimestampPresentation.js';
@@ -305,7 +305,7 @@ export default function MessageBubble({ msg, activeThread, onRetry, isLastSeenBy
                       </div>
                     </a>
                   )}
-                  <MediaViewer mediaType={mediaType} mediaUrl={mediaUrl} localMediaPath={msg.local_media_path} />
+                  <MediaViewer mediaType={mediaType} mediaUrl={mediaUrl} localMediaPath={msg.local_media_path} messageId={msg.id} threadId={msg.thread_id} />
                   {isAdNotice && threadAdLink ? (
                     <a
                       href={threadAdLink}

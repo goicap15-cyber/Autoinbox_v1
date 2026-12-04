@@ -203,7 +203,7 @@ export default function ChatArea({
                       </div>
                     )}
                     <p className="whitespace-pre-wrap break-words">{msg.content}</p>
-                    <MediaViewer mediaType={msg.media_type} mediaUrl={msg.media_url} localMediaPath={msg.local_media_path} />
+                    <MediaViewer mediaType={msg.media_type} mediaUrl={msg.media_url} localMediaPath={msg.local_media_path} messageId={msg.id} threadId={msg.thread_id} />
                   </div>
 
                   {/* Status */}

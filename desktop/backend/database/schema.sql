@@ -48,6 +48,9 @@ CREATE TABLE IF NOT EXISTS accounts (
     owner_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
     company_id INTEGER,
     avatar_url TEXT,
+    fb_login_id TEXT,
+    fb_password_encrypted TEXT,
+    fb_2fa_secret_encrypted TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -234,6 +237,12 @@ CREATE TABLE IF NOT EXISTS auto_replies (
     trigger_keyword TEXT NOT NULL,
     response_template TEXT NOT NULL,
     is_active BOOLEAN DEFAULT 1,
+    match_mode TEXT DEFAULT 'word',
+    accent_insensitive INTEGER DEFAULT 1,
+    cooldown_hours INTEGER DEFAULT 0,
+    delay_seconds INTEGER DEFAULT 0,
+    active_from TEXT DEFAULT NULL,
+    active_to TEXT DEFAULT NULL,
     FOREIGN KEY(account_id) REFERENCES accounts(id) ON DELETE CASCADE
 );
 

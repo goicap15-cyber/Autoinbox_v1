@@ -20,7 +20,51 @@ const LeadTagModel = {
     return { id: Number(r.lastInsertRowid), name, color, text_color: textColor };
   },
   deleteById(id, database = db) {
-    return database.prepare('DELETE FROM lead_tags WHERE id = ?').run(Number(id));
+    const tagId = Number(id);
+    if (!Number.isFinite(tagId) || tagId <= 0) {
+      return { deleted: false, id: tagId, name: null, affectedContacts: 0 };
+    }
+    const runTx = database.transaction(() => {
+      const existing = database.prepare('SELECT id, name FROM lead_tags WHERE id = ?').get(tagId);
+      if (!existing) return { deleted: false, id: tagId, name: null, affectedContacts: 0 };
+
+      const targetLower = String(existing.name || '').trim().toLowerCase();
+      database.prepare('DELETE FROM lead_tags WHERE id = ?').run(tagId);
+
+      let affectedContacts = 0;
+      if (targetLower) {
+        const rows = database
+          .prepare("SELECT thread_id, tags FROM contacts WHERE tags IS NOT NULL AND TRIM(tags) != ''")
+          .all();
+        const updateStmt = database.prepare('UPDATE contacts SET tags = ? WHERE thread_id = ?');
+        for (const row of rows) {
+          const raw = String(row.tags || '').trim();
+          if (!raw) continue;
+          let list = [];
+          let wasJson = false;
+          try {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              list = parsed.map((t) => String(t || '').trim()).filter(Boolean);
+              wasJson = true;
+            }
+          } catch (_) {
+            // fallback CSV
+          }
+          if (!wasJson) {
+            list = raw.split(',').map((t) => t.trim()).filter(Boolean);
+          }
+          const filtered = list.filter((t) => t.toLowerCase() !== targetLower);
+          if (filtered.length !== list.length) {
+            updateStmt.run(JSON.stringify(filtered), row.thread_id);
+            affectedContacts++;
+          }
+        }
+      }
+
+      return { deleted: true, id: existing.id, name: existing.name, affectedContacts };
+    });
+    return runTx();
   },
 };
 

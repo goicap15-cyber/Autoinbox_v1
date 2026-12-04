@@ -1,12 +1,14 @@
+const { readFrontendAppSource } = require('../helpers/frontendSourceReader');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 
 test('sidebar polling is opt-in for one minute and the icon can stop it early', () => {
-  const app = fs.readFileSync('desktop/frontend/App.jsx', 'utf8');
+  const app = readFrontendAppSource();
   const sidebar = fs.readFileSync('desktop/frontend/components/ConversationSidebar.jsx', 'utf8');
   const scheduler = fs.readFileSync('desktop/backend/services/InboxSyncScheduler.js', 'utf8');
-  const server = fs.readFileSync('desktop/backend/server.js', 'utf8');
+  const { readBackendServerSource } = require('../helpers/backendSourceReader');
+  const server = readBackendServerSource();
   assert.equal(app.includes('SET_SIDEBAR_SYNC_WINDOW'), true);
   assert.equal(/(?:duration_ms:\s*120000|duration_ms:\s*60000)/.test(app), true);
   assert.equal(app.includes('sidebarSyncActive && socket && isConnected'), true);

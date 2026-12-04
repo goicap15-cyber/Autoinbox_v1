@@ -17,6 +17,7 @@ test('legacy older history modes remain unchanged', () => {
 });
 
 test('server preserves real CRM wheel delta for an older-page request', () => {
-  const source = fs.readFileSync('desktop/backend/server.js', 'utf8');
+  const { readBackendServerSource } = require('../helpers/backendSourceReader');
+  const source = readBackendServerSource();
   assert.match(source, /scroll_delta:\s*\['viewport', 'older'\]\.includes\(direction\)/);
 });

@@ -34,6 +34,9 @@ function createCrmResourcesRouter(ctx) {
 
   router.get('/api/accounts/:id/auto-replies', ctrl.listAutoReplies);
   router.post('/api/accounts/:id/auto-replies', ctrl.createAutoReply);
+  router.post('/api/accounts/:id/auto-replies/test', ctrl.testAutoReplyMatch);
+  router.put('/api/auto-replies/:id', ctrl.updateAutoReply);
+  router.post('/api/auto-replies/:id/reset-fired', ctrl.resetAutoReplyFired);
   router.patch('/api/auto-replies/:id/toggle', ctrl.toggleAutoReply);
   router.delete('/api/auto-replies/:id', ctrl.deleteAutoReply);
   router.post('/api/auto-replies/:id/keywords', ctrl.addAutoReplyKeyword);

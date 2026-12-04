@@ -25,6 +25,11 @@ export default defineConfig({
         changeOrigin: true,
         cookieDomainRewrite: 'localhost'
       },
+      '/data': {
+        target: 'http://localhost:5050',
+        changeOrigin: true,
+        cookieDomainRewrite: 'localhost'
+      },
       '/socket.io': {
         target: 'http://localhost:5050',
         ws: true,

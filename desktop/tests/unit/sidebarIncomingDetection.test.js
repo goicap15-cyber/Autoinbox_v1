@@ -47,7 +47,7 @@ test('rejects outgoing, unchanged, unknown-direction, and activity previews', ()
 });
 
 test('server grants weak sidebar previews a one-hour outbound echo lookback', () => {
-  const fs = require('node:fs');
-  const server = fs.readFileSync('desktop/backend/server.js', 'utf8');
+  const { readBackendServerSource } = require('../helpers/backendSourceReader');
+  const server = readBackendServerSource();
   assert.match(server, /hasRecentMatchingOutgoing[\s\S]+?windowMs: 60 \* 60 \* 1000/);
 });

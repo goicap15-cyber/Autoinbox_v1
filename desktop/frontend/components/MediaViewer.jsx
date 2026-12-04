@@ -1,9 +1,68 @@
-import React, { useState } from 'react';
-import { Volume2, FileText, Download, X, Play } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Volume2, FileText, Download, X, Play, ImageOff, RefreshCw } from 'lucide-react';
 
-export default function MediaViewer({ mediaType, mediaUrl, localMediaPath }) {
+export default function MediaViewer({ mediaType, mediaUrl, localMediaPath, messageId = null, threadId = null }) {
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
-  const displayUrl = localMediaPath || mediaUrl;
+  const [overrideUrl, setOverrideUrl] = useState(null);
+  const [imgStatus, setImgStatus] = useState('idle'); // 'idle' | 'refreshing' | 'failed'
+  const [errorHint, setErrorHint] = useState('');
+  const autoRetriedRef = useRef(false);
+  const refreshedAttemptedRef = useRef(false);
+
+  const baseUrl = localMediaPath || mediaUrl;
+  const displayUrl = overrideUrl || baseUrl;
+
+  useEffect(() => {
+    setOverrideUrl(null);
+    setImgStatus('idle');
+    setErrorHint('');
+    autoRetriedRef.current = false;
+    refreshedAttemptedRef.current = false;
+  }, [localMediaPath, mediaUrl, messageId]);
+
+  const triggerRefresh = async () => {
+    if (!threadId || !messageId) {
+      setImgStatus('failed');
+      return;
+    }
+    setImgStatus('refreshing');
+    setErrorHint('');
+    try {
+      const res = await fetch(
+        `/api/threads/${encodeURIComponent(String(threadId))}/messages/${encodeURIComponent(String(messageId))}/refresh-media`,
+        { method: 'POST' }
+      );
+      const data = await res.json().catch(() => ({}));
+      const nextRaw = data?.message?.local_media_path || data?.message?.media_url || null;
+      if (res.ok && data?.success && nextRaw) {
+        const busted = (nextRaw === displayUrl && nextRaw.startsWith('/data/'))
+          ? `${nextRaw}${nextRaw.includes('?') ? '&' : '?'}t=${Date.now()}`
+          : nextRaw;
+        refreshedAttemptedRef.current = true;
+        setOverrideUrl(busted);
+        setImgStatus('idle');
+        setErrorHint('');
+      } else {
+        setImgStatus('failed');
+        setErrorHint(data?.error || (!res.ok ? `Không thể tải lại ảnh (HTTP ${res.status}).` : ''));
+      }
+    } catch (_) {
+      setImgStatus('failed');
+      setErrorHint('Lỗi kết nối máy chủ khi tải lại ảnh.');
+    }
+  };
+
+  const handleImageError = () => {
+    if (!autoRetriedRef.current && threadId && messageId) {
+      autoRetriedRef.current = true;
+      triggerRefresh();
+      return;
+    }
+    if (refreshedAttemptedRef.current) {
+      setErrorHint('Ảnh trả về không hợp lệ hoặc không thể hiển thị.');
+    }
+    setImgStatus('failed');
+  };
 
   // Keep the existing video hydration path intact, but do not render a
   // synthetic message while Facebook has not exposed playable media yet.
@@ -26,11 +85,47 @@ export default function MediaViewer({ mediaType, mediaUrl, localMediaPath }) {
   const isImg = mediaType === 'image' || (mediaType !== 'video' && inferredImage);
 
   if (isImg) {
+    if (imgStatus === 'refreshing') {
+      return (
+        <div className="my-0.5 flex items-center gap-2 px-3 py-2.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-xs text-[var(--color-text-secondary)] max-w-[260px]">
+          <RefreshCw size={14} className="animate-spin text-[var(--color-accent)] shrink-0" strokeWidth={2} />
+          <span>Đang tải lại ảnh...</span>
+        </div>
+      );
+    }
+
+    if (imgStatus === 'failed') {
+      return (
+        <div className="my-0.5 flex items-center gap-2.5 px-3 py-2.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-secondary)] max-w-[280px]">
+          <ImageOff size={16} className="text-[var(--color-text-muted)] shrink-0" strokeWidth={1.75} />
+          <div className="min-w-0 flex-1">
+            <div className="text-xs font-medium text-[var(--color-text-primary)]">Không tải được ảnh</div>
+            <div className="text-[11px] text-[var(--color-text-muted)] leading-snug break-words">
+              {errorHint || 'Link ảnh đã hết hạn hoặc không còn khả dụng.'}
+            </div>
+          </div>
+          {threadId && messageId && (
+            <button
+              type="button"
+              onClick={triggerRefresh}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold bg-[var(--color-accent-subtle)] text-[var(--color-accent)] hover:opacity-90 transition-opacity shrink-0 cursor-pointer"
+              title="Thử tải lại ảnh từ Facebook"
+              aria-label="Tải lại ảnh"
+            >
+              <RefreshCw size={11} strokeWidth={2} />
+              <span>Tải lại</span>
+            </button>
+          )}
+        </div>
+      );
+    }
+
     return (
       <div className="my-0.5">
         <img
           src={displayUrl}
-          alt="Attachment"
+          alt="Ảnh đính kèm"
+          onError={handleImageError}
           className="max-w-xs max-h-60 rounded-lg object-cover cursor-pointer hover:opacity-90 transition-opacity border border-[var(--color-border)]"
           onClick={() => setIsLightboxOpen(true)}
         />
@@ -48,7 +143,7 @@ export default function MediaViewer({ mediaType, mediaUrl, localMediaPath }) {
               >
                 <X size={24} />
               </button>
-              <img src={displayUrl} alt="Enlarged view" className="max-w-full max-h-[85vh] rounded-lg shadow-2xl" />
+              <img src={displayUrl} alt="Xem ảnh phóng to" className="max-w-full max-h-[85vh] rounded-lg shadow-2xl" />
             </div>
           </div>
         )}

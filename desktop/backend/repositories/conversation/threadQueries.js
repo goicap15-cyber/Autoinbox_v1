@@ -1,0 +1,305 @@
+const { isInvalidContactName, cleanContactName, cleanMessageText, isSystemOrMetadataText } = require('../../utils/textFilter');
+const { isKnownPageSystemNotice } = require('../../utils/pageSystemNotice');
+const { isBlacklistedThreadId } = require('../../utils/threadGuard');
+const { normalizePreviewText } = require('../../utils/unreadGuard');
+const { shared } = require('./bubbleFamilyGuard');
+const { getDefaultDb } = shared;
+
+function createThreadQueryMethods(ConversationRepository) {
+  return {
+    upsertThread(threadData, database = getDefaultDb()) {
+    const { id, account_id, thread_url, contact_name, last_message, is_unread, source_id, inbox_folder } = threadData;
+    const external_thread_id = String(threadData.external_thread_id || threadData.thread_id || id);
+    const bareExternalId = external_thread_id.includes(':') ? external_thread_id.split(':').pop() : external_thread_id;
+    let preferredId = String(id || external_thread_id);
+    if (isBlacklistedThreadId(preferredId) || isBlacklistedThreadId(external_thread_id)) {
+      return null;
+    }
+    const cleanIncomingName = isInvalidContactName(contact_name) ? null : cleanContactName(contact_name);
+    const normalizedInboxFolder = ['INBOX', 'MESSAGE_REQUEST_SPAM', 'MESSAGE_REQUEST_POSSIBLE'].includes(String(inbox_folder || '').trim())
+      ? String(inbox_folder).trim()
+      : null;
+    const inboxFolderVerified = threadData.inbox_folder_verified === true ? 1 : 0;
+
+    const isPageSource = Boolean(source_id && String(source_id).startsWith('src_page_'));
+    const pageId = isPageSource ? String(source_id).slice('src_page_'.length) : (threadData.page_id ? String(threadData.page_id) : null);
+    if (pageId && !preferredId.startsWith('page:')) {
+      // Bare-first policy: page threads keep the bare id (the extension DOM can
+      // only speak bare ids). Mint a namespaced id ONLY when the bare
+      // conversation is already bound to a DIFFERENT src_* owner - another page
+      // or the personal inbox - i.e. a real cross-conversation collision.
+      const boundElsewhere = account_id ? database.prepare(`
+        SELECT id FROM threads
+        WHERE account_id = ? AND (id = ? OR COALESCE(external_thread_id, id) = ?)
+          AND source_id IS NOT NULL AND source_id != ?
+        LIMIT 1
+      `).get(account_id, preferredId, bareExternalId, source_id || '') : null;
+      if (boundElsewhere) {
+        preferredId = `page:${pageId}:${bareExternalId}`;
+      }
+      // else: keep the bare id - an existing unbound row is adopted downstream
+      // (the UPDATE path binds source_id onto it) instead of minting a
+      // namespaced duplicate.
+    }
+
+    let existing = null;
+    if (source_id && external_thread_id) {
+      existing = database.prepare(`
+        SELECT id, contact_name, source_id, account_id FROM threads
+        WHERE source_id = ? AND (COALESCE(external_thread_id, id) = ? OR id = ? OR COALESCE(external_thread_id, id) = ?)
+      `).get(source_id, external_thread_id, preferredId, bareExternalId);
+    }
+    if (!existing && account_id && external_thread_id && !source_id) {
+      existing = database.prepare(`
+        SELECT id, contact_name, source_id, account_id FROM threads
+        WHERE account_id = ? AND source_id IS NULL AND (COALESCE(external_thread_id, id) = ? OR id = ?)
+      `).get(account_id, external_thread_id, preferredId);
+    }
+    if (!existing) {
+      const idCollision = database.prepare('SELECT id, contact_name, account_id, source_id FROM threads WHERE id = ?').get(preferredId);
+      if (idCollision && source_id && idCollision.source_id && String(idCollision.source_id) !== String(source_id)) {
+        preferredId = `page:${pageId || 'col'}:${Date.now()}_${bareExternalId}`;
+        existing = null;
+      } else if (idCollision && account_id && String(idCollision.account_id) !== String(account_id)) {
+        // Facebook participant/thread ids are global and can appear under
+        // several connected accounts. Never reuse another account's CRM row.
+        preferredId = preferredId.startsWith(`${account_id}:`)
+          ? preferredId
+          : `${account_id}:${external_thread_id}`;
+        existing = database.prepare(
+          'SELECT id, contact_name, account_id FROM threads WHERE id = ? AND account_id = ?'
+        ).get(preferredId, account_id);
+      } else {
+        existing = idCollision;
+      }
+    }
+
+    const hasExplicitRequestUrl = /\/messages\/(?:(?:e2ee\/)?(?:requests|spam)|(?:requests|spam)\/e2ee)(?:\/|\?)/i.test(String(thread_url || ''));
+    let safeInboxFolder = normalizedInboxFolder;
+    if (['MESSAGE_REQUEST_SPAM', 'MESSAGE_REQUEST_POSSIBLE'].includes(safeInboxFolder) && !hasExplicitRequestUrl) {
+      safeInboxFolder = existing ? null : 'INBOX';
+    }
+
+    if (existing) {
+      const existingRow = database.prepare('SELECT inbox_folder, thread_url FROM threads WHERE id = ?').get(existing.id);
+      const existingFolder = existingRow?.inbox_folder || 'INBOX';
+      const existingUrl = String(existingRow?.thread_url || '');
+      const existingHasNormalInboxUrl = /\/messages\/(?:e2ee\/)?t\//i.test(existingUrl)
+        && !/\/messages\/(?:(?:e2ee\/)?(?:requests|spam)|(?:requests|spam)\/e2ee)(?:\/|\?)/i.test(existingUrl);
+      const hasExistingMessages = Boolean(
+        database.prepare('SELECT 1 FROM messages WHERE thread_id = ? LIMIT 1').get(existing.id)
+      );
+      // Hội thoại đã nằm ở INBOX (có URL hộp thư chính hoặc đã có tin nhắn trong DB)
+      // KHÔNG BAO GIỜ bị đẩy ngược sang Tin nhắn chờ.
+      const allowMoveToRequest = inboxFolderVerified === 1
+        && hasExplicitRequestUrl
+        && !existingHasNormalInboxUrl
+        && !hasExistingMessages;
+
+      const existingIsInvalid = isInvalidContactName(existing.contact_name);
+      let targetName = existing.contact_name;
+      if (cleanIncomingName && cleanIncomingName !== 'Khách hàng') {
+        targetName = cleanIncomingName;
+      } else if (existingIsInvalid || !existing.contact_name) {
+        targetName = cleanIncomingName || 'Khách hàng';
+      }
+
+      database.prepare(`
+        UPDATE threads
+        SET external_thread_id = COALESCE(external_thread_id, ?),
+            source_id = COALESCE(?, source_id),
+            contact_name = ?,
+            thread_url = COALESCE(?, thread_url),
+            last_message = COALESCE(?, last_message),
+            is_unread = COALESCE(?, is_unread),
+            unread_manual = CASE WHEN ? = 0 AND COALESCE(unread_manual, 0) = 1 THEN 0 ELSE unread_manual END,
+            inbox_folder = CASE
+              WHEN COALESCE(inbox_folder, 'INBOX') = 'INBOX'
+                AND ? IN ('MESSAGE_REQUEST_SPAM', 'MESSAGE_REQUEST_POSSIBLE')
+                AND ? = 0
+              THEN 'INBOX'
+              ELSE COALESCE(?, inbox_folder)
+            END
+        WHERE id = ?
+      `).run(
+          external_thread_id, 
+          source_id || null, 
+          targetName,
+           (existingHasNormalInboxUrl && ['MESSAGE_REQUEST_SPAM', 'MESSAGE_REQUEST_POSSIBLE'].includes(normalizedInboxFolder)) ? existingUrl : thread_url, 
+          last_message, 
+          is_unread === undefined ? null : (is_unread ? 1 : 0),
+          is_unread === undefined ? null : (is_unread ? 1 : 0),
+          safeInboxFolder,
+          allowMoveToRequest ? 1 : 0,
+          safeInboxFolder,
+          existing.id
+      );
+      return this.getThread(existing.id, database);
+    }
+
+    database.prepare(`
+      INSERT INTO threads (id, external_thread_id, account_id, source_id, thread_url, contact_name, last_message, is_unread, inbox_folder)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(preferredId, external_thread_id, account_id, source_id || null, thread_url, cleanIncomingName || 'Khách hàng', last_message, is_unread === undefined ? 1 : (is_unread ? 1 : 0), safeInboxFolder || 'INBOX');
+    return this.getThread(preferredId, database);
+  },
+
+    getThread(id, database = getDefaultDb()) {
+    return database.prepare('SELECT * FROM threads WHERE id = ?').get(id);
+  },
+
+    getThreadSource(threadId, database = getDefaultDb()) {
+    const row = database.prepare(`
+      SELECT s.source_type AS sourceType, s.external_id AS pageId
+      FROM threads t
+      LEFT JOIN inbox_sources s ON s.id = t.source_id
+      WHERE t.id = ?
+    `).get(threadId);
+    if (!row || !row.sourceType) return { sourceType: null, pageId: null };
+    return row;
+  },
+
+    touchThread(threadId, lastMessage, database = getDefaultDb()) {
+    database.prepare('UPDATE threads SET last_message = COALESCE(?, last_message), last_activity = CURRENT_TIMESTAMP WHERE id = ?').run(lastMessage, threadId);
+  },
+
+    attachRealActivity(rows, database = getDefaultDb()) {
+    if (!Array.isArray(rows) || !rows.length) return rows;
+    const ids = [...new Set(rows.map((row) => String(row?.id || '')).filter(Boolean))];
+    if (!ids.length) return rows;
+    const maxByThread = new Map(database.prepare(`
+      SELECT thread_id, MAX(timestamp_ms) AS max_ts
+      FROM messages
+      WHERE timestamp_ms > 0 AND timestamp_ms <= ${Date.now() + 60000} AND thread_id IN (${ids.map(() => '?').join(',')})
+      GROUP BY thread_id
+    `).all(...ids).map((r) => [String(r.thread_id), Number(r.max_ts)]));
+    for (const row of rows) {
+      const maxTs = maxByThread.get(String(row?.id || ''));
+      if (!maxTs) continue;
+      row.last_msg_ts = maxTs;
+      row.last_activity = new Date(maxTs).toISOString();
+    }
+    return rows;
+  },
+
+    touchThreadFromHistory(threadId, lastMessage, observedTimestampMs, database = getDefaultDb()) {
+    const timestampMs = Number(observedTimestampMs || 0);
+    if (!Number.isFinite(timestampMs) || timestampMs <= 0) return false;
+    const thread = database.prepare('SELECT last_activity FROM threads WHERE id = ?').get(threadId);
+    if (!thread) return false;
+    const currentTimestampMs = Date.parse(thread.last_activity || '') || 0;
+    if (currentTimestampMs >= timestampMs) return false;
+    database.prepare('UPDATE threads SET last_message = COALESCE(?, last_message), last_activity = ? WHERE id = ?')
+      .run(lastMessage, new Date(timestampMs).toISOString(), threadId);
+    return true;
+  },
+
+    alignThreadActivity(threadId, lastMessage, observedTimestampMs, database = getDefaultDb()) {
+    const rawMs = Number(observedTimestampMs || 0);
+    if (!Number.isFinite(rawMs) || rawMs <= 0) return false;
+    // last_activity lưu precision GIÂY (định dạng CURRENT_TIMESTAMP) — làm tròn
+    // ts quan sát về giây để so sánh khớp, tránh re-write lặp mỗi chu kỳ poll.
+    const timestampMs = Math.floor(rawMs / 1000) * 1000;
+    const thread = database.prepare('SELECT last_activity FROM threads WHERE id = ?').get(threadId);
+    if (!thread) return false;
+    const currentText = String(thread.last_activity || '');
+    let currentTimestampMs = 0;
+    if (currentText) {
+      // 'YYYY-MM-DD HH:MM:SS' của SQLite CURRENT_TIMESTAMP là UTC; Date.parse
+      // thiếu 'Z' sẽ hiểu nhầm thành giờ máy (UTC+7) lệch 7 tiếng.
+      currentTimestampMs = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(currentText)
+        ? (Date.parse(currentText + 'Z') || 0)
+        : (Date.parse(currentText) || 0);
+    }
+    if (timestampMs > currentTimestampMs || currentTimestampMs - timestampMs > 5 * 60 * 1000) {
+      database.prepare('UPDATE threads SET last_message = COALESCE(?, last_message), last_activity = ? WHERE id = ?')
+        .run(lastMessage, new Date(timestampMs).toISOString().slice(0, 19).replace('T', ' '), threadId);
+      return true;
+    }
+    return false;
+  },
+
+    setContactAvatarIfMissing(threadId, contactName, avatarUrl, database = getDefaultDb()) {
+    if (!avatarUrl) return { updated: false };
+    const existing = database.prepare('SELECT avatar_url FROM contacts WHERE thread_id = ?').get(threadId);
+    if (existing && existing.avatar_url) return { updated: false };
+    database.prepare(`
+      INSERT INTO contacts (thread_id, name, avatar_url)
+      VALUES (?, ?, ?)
+      ON CONFLICT(thread_id) DO UPDATE SET
+        avatar_url = COALESCE(contacts.avatar_url, excluded.avatar_url)
+    `).run(threadId, contactName || 'Khách hàng', avatarUrl);
+    return { updated: true };
+  },
+
+    getMessageTimestamps(threadId, database = getDefaultDb()) {
+    return database.prepare(`
+      SELECT fb_message_id, timestamp_ms FROM messages
+      WHERE thread_id = ? AND fb_message_id IS NOT NULL AND fb_message_id NOT LIKE 'history_%'
+      ORDER BY timestamp_ms ASC, created_at ASC, id ASC
+    `).all(threadId);
+  },
+
+    getMessages(threadId, limit = 50, offset = 0, database = getDefaultDb()) {
+    return database.prepare(`
+      SELECT * FROM messages
+      WHERE thread_id = ?
+      ORDER BY COALESCE(sequence_order, id) DESC, id DESC
+      LIMIT ? OFFSET ?
+    `).all(threadId, limit, offset).reverse();
+  },
+
+    getGroupMemberNameSet(threadId, database = getDefaultDb()) {
+    if (!threadId) return null;
+    try {
+      const rows = database.prepare('SELECT name FROM group_members WHERE thread_id = ?').all(String(threadId));
+      if (!rows || !rows.length) return null;
+      const names = new Set();
+      for (const row of rows) {
+        const name = String(row.name || '').replace(/\s+/g, ' ').trim().toLowerCase();
+        if (name) names.add(name);
+      }
+      return names.size ? names : null;
+    } catch (_) {
+      return null;
+    }
+  },
+
+    stripGroupEditMarker(content) {
+    return String(content || '')
+      .replace(/\s+/g, ' ').trim()
+      .replace(/\s*[·•]\s*(?:đã chỉnh sửa|edited)\s*$/i, '')
+      .replace(/\s*[·•]\s*$/, '')
+      .trim();
+  },
+
+    isGroupSenderNameLabelRow({
+    content, memberName, isOutgoing, mediaType, mediaUrl,
+    clientMessageId, sentByAgent, memberNames
+  }) {
+    if (!memberNames || !memberNames.size) return false;
+    if (mediaUrl || (mediaType && mediaType !== 'text')) return false;
+    if (clientMessageId || sentByAgent) return false;
+    if (!isOutgoing && String(memberName || '').trim() !== '') return false;
+    const base = ConversationRepository.stripGroupEditMarker(content);
+    if (!base) return false;
+    const baseLower = base.toLowerCase();
+    if (!isOutgoing) return memberNames.has(baseLower);
+    // Chiều ĐI: nhãn tên chính mình (tên account có thể nằm trong danh sách
+    // thành viên) hoặc "Tôi"/"Bạn" — tin mình gõ tay trùng tên thành viên khác
+    // vẫn qua; không có client_message_id ở đây vì đã bị loại ở trên.
+    return memberNames.has(baseLower) || ['tôi', 'bạn', 'you', 'me'].includes(baseLower);
+  },
+
+    findBubbleFamilyBaseRow(threadId, familyId, database = getDefaultDb()) {
+    if (!threadId || !familyId || String(familyId).length < 12) return null;
+    return database.prepare(`
+      SELECT id, fb_message_id FROM messages
+      WHERE thread_id = ? AND (fb_message_id = ? OR fb_message_id LIKE '%.' || ?)
+      LIMIT 1
+    `).get(threadId, familyId, familyId) || null;
+  }
+  };
+}
+
+module.exports = { createThreadQueryMethods };

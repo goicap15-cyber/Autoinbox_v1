@@ -31,7 +31,8 @@ test('background reuses the existing sidebar parser for a non-terminal partial r
 });
 
 test('realtime hints update threads without completing or masking the legacy sync job', () => {
-  const server = fs.readFileSync('desktop/backend/server.js', 'utf8');
+  const { readBackendServerSource } = require('../helpers/backendSourceReader');
+  const server = readBackendServerSource();
   const start = server.indexOf(`case 'SYNC_THREADS_RESULT'`);
   const end = server.indexOf(`case 'THREAD_MESSAGES_SYNCED'`, start);
   const handler = server.slice(start, end);

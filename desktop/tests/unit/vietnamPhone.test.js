@@ -177,4 +177,61 @@ describe('vietnamPhone.js', () => {
       assert.ok(found.every((f) => (f.country ? f.normalized.startsWith('+') : /^0\d{9}$/.test(f.normalized))));
     });
   });
+
+  describe('expanded extraction rules (spec 061)', () => {
+    test('extracts VN numbers with >4 separator groups, dot+space, slash, underscore, star, x, and en-dash', () => {
+      assert.deepEqual(findPhoneNumbers('09 12 34 56 78').map((f) => f.normalized), ['0912345678']);
+      assert.deepEqual(findPhoneNumbers('0 9 1 2 3 4 5 6 7 8').map((f) => f.normalized), ['0912345678']);
+      assert.deepEqual(findPhoneNumbers('0905. 395505').map((f) => f.normalized), ['0905395505']);
+      assert.deepEqual(findPhoneNumbers('0912/345/678').map((f) => f.normalized), ['0912345678']);
+      assert.deepEqual(findPhoneNumbers('0912_345_678').map((f) => f.normalized), ['0912345678']);
+      assert.deepEqual(findPhoneNumbers('0912*345*678').map((f) => f.normalized), ['0912345678']);
+      assert.deepEqual(findPhoneNumbers('0912–345–678').map((f) => f.normalized), ['0912345678']);
+    });
+
+    test('normalizes +84(0)xxx, 840xxx, and 0084xxx forms', () => {
+      assert.deepEqual(findPhoneNumbers('+84 (0) 912 345 678').map((f) => f.normalized), ['0912345678']);
+      assert.deepEqual(findPhoneNumbers('840912345678').map((f) => f.normalized), ['0912345678']);
+      assert.deepEqual(findPhoneNumbers('0084 912 345 678').map((f) => f.normalized), ['0912345678']);
+    });
+
+    test('normalizes letter O/o used as leading zero and fullwidth digits', () => {
+      assert.deepEqual(findPhoneNumbers('O329254864').map((f) => f.normalized), ['0329254864']);
+      assert.deepEqual(findPhoneNumbers('Số ĐT của mình la o976856697').map((f) => f.normalized), ['0976856697']);
+      assert.deepEqual(findPhoneNumbers('０９１２３４５６７８').map((f) => f.normalized), ['0912345678']);
+    });
+
+    test('extracts 00CC and (+CC) international mobile numbers', () => {
+      assert.deepEqual(findPhoneNumbers('0081 70 8551 8336').map((f) => f.normalized), ['+817085518336']);
+      assert.deepEqual(findPhoneNumbers('(+81) 70-8551-8336').map((f) => f.normalized), ['+817085518336']);
+    });
+
+    test('extracts 9-digit VN mobile missing leading 0 only with phone/Zalo context before or after', () => {
+      assert.deepEqual(findPhoneNumbers('zalo em 912345678').map((f) => f.normalized), ['0912345678']);
+      assert.deepEqual(findPhoneNumbers('789622722 kb zalo ạ').map((f) => f.normalized), ['0789622722']);
+      // Without context, bare 9-digit sequences must still be rejected
+      assert.deepEqual(findPhoneNumbers('mã sản phẩm 912345678'), []);
+    });
+
+    test('extracts Vietnamese spoken digits and mixed word-digit phones', () => {
+      assert.deepEqual(
+        findPhoneNumbers('không chín một hai ba bốn năm sáu bảy tám').map((f) => f.normalized),
+        ['0912345678']
+      );
+      assert.deepEqual(
+        findPhoneNumbers('0 chín 12 345 678').map((f) => f.normalized),
+        ['0912345678']
+      );
+      assert.deepEqual(
+        findPhoneNumbers('sđt ko 912 345 678').map((f) => f.normalized),
+        ['0912345678']
+      );
+    });
+
+    test('does not false-positive on tax IDs, dates, prices, or bank account numbers', () => {
+      assert.deepEqual(findPhoneNumbers('mst :0500604401'), []);
+      assert.deepEqual(findPhoneNumbers('ngày 03/12/2026 giá 1.500.000đ'), []);
+      assert.deepEqual(findPhoneNumbers('STK 19034567890123 Techcombank'), []);
+    });
+  });
 });

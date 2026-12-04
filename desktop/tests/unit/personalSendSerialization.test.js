@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
+const { readBackendServerSource, readBackendDbSource } = require('../helpers/backendSourceReader');
 
 test('personal Messenger sends are serialized and image work is not detached by a timeout race', () => {
   const source = fs.readFileSync('desktop/extension/background.js', 'utf8');
@@ -31,7 +32,7 @@ test('failed media draft is isolated before both text and attachment sends', () 
 });
 
 test('composer-dispatched text is persisted as sent before the ACK watchdog can fail it', () => {
-  const source = fs.readFileSync('desktop/backend/server.js', 'utf8');
+  const source = readBackendServerSource();
   const dispatchedBranch = source.slice(source.indexOf("error_code === 'COMPOSER_DISPATCHED'"), source.indexOf("case 'CONTENT_DEBUG'"));
   assert.match(dispatchedBranch, /UPDATE messages SET delivery_status = 'sent', delivery_error = NULL/);
   assert.match(dispatchedBranch, /attachment_id IS NULL/);
@@ -54,7 +55,7 @@ test('personal video submission is not poisoned by videos already present in con
 });
 
 test('a later hydrated observation enriches an existing incoming video row', () => {
-  const serverSource = fs.readFileSync('desktop/backend/server.js', 'utf8');
+  const serverSource = readBackendServerSource();
   const contentSource = fs.readFileSync('desktop/extension/content.js', 'utf8');
   const bubbleSource = fs.readFileSync('desktop/frontend/components/MessageBubble.jsx', 'utf8');
   const viewerSource = fs.readFileSync('desktop/frontend/components/MediaViewer.jsx', 'utf8');
@@ -101,7 +102,7 @@ test('campaign recipient composer is thread-bound even when selected contacts sh
 });
 test('a trusted attachment click is a single submit and history retains url-less media confirmations', () => {
   const extensionSource = fs.readFileSync('desktop/extension/background.js', 'utf8');
-  const serverSource = fs.readFileSync('desktop/backend/server.js', 'utf8');
+  const serverSource = readBackendServerSource();
   const branchStart = extensionSource.indexOf('if (hasValidCenter)');
   const trustedClickBranch = extensionSource.slice(branchStart, extensionSource.indexOf('} else {', branchStart));
   assert.match(trustedClickBranch, /trusted_send_single_dispatch/);
@@ -110,14 +111,14 @@ test('a trusted attachment click is a single submit and history retains url-less
   assert.match(serverSource, /BACKEND_HISTORY_MEDIA_ECHO_COLLAPSED/);
 });
 test('composer media confirmation uses the existing outbound correlation path', () => {
-  const serverSource = fs.readFileSync('desktop/backend/server.js', 'utf8');
+  const serverSource = readBackendServerSource();
   assert.match(serverSource, /const isTrustedOutgoingObservation =[\s\S]+?m\.source === 'composer_confirmation'/);
   assert.match(serverSource, /isOutgoing && isTrustedOutgoingObservation &&/);
   assert.match(serverSource, /if \(isTrustedOutgoingObservation && isOutgoing\)/);
 });
 
 test('message_queue migration accepts image/video/file and failed cleanup does not poison the next send', () => {
-  const migrationSource = fs.readFileSync('desktop/backend/database/db.js', 'utf8');
+  const migrationSource = readBackendDbSource();
   const extensionSource = fs.readFileSync('desktop/extension/background.js', 'utf8');
   assert.match(migrationSource, /version: 59,[\s\S]+?attachment_media_type TEXT CHECK\(attachment_media_type IN \('image', 'video', 'file'\)\)/);
   assert.match(extensionSource, /if \(resetResult\?\.success\) dirtyAttachmentDraftTabs\.delete\(tab\.id\)/);

@@ -8,7 +8,8 @@ const ConversationRepository = require('../../backend/repositories/ConversationR
 const OutboundDomCorrelationService = require('../../backend/services/OutboundDomCorrelationService');
 const { cleanMessageText, isSystemOrMetadataText, isSidebarActivitySummary } = require('../../backend/utils/textFilter');
 
-const serverSource = fs.readFileSync(path.resolve(__dirname, '../../backend/server.js'), 'utf8').replace(/\r\n/g, '\n');
+const { readBackendServerSource } = require('../helpers/backendSourceReader');
+const serverSource = readBackendServerSource().replace(/\r\n/g, '\n');
 const THREAD = 'merge-server-safety';
 const FAMILY = 'mid.$merge_safety_family';
 const TS = Date.parse('2026-11-01T12:00:00Z');

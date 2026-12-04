@@ -8,7 +8,8 @@ const fs = require('fs');
 // enqueue, pageGraphSend INSERT lại cùng id -> nổ UNIQUE.
 
 test('pageGraphSend reuses the campaign pending row instead of inserting a duplicate', () => {
-  const server = fs.readFileSync('desktop/backend/server.js', 'utf8');
+  const { readBackendServerSource } = require('../helpers/backendSourceReader');
+  const server = readBackendServerSource();
   const start = server.indexOf('pageGraphSend: async (message) => {');
   assert.ok(start >= 0, 'pageGraphSend missing');
   const end = server.indexOf('onQueueFail:', start);

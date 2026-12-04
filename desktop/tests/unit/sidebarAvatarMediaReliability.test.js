@@ -1,9 +1,11 @@
+const { readFrontendAppSource } = require('../helpers/frontendSourceReader');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
+const { readBackendServerSource, readBackendDbSource } = require('../helpers/backendSourceReader');
 
 test('client normalizes SQLite UTC timestamps in every sidebar ordering path', () => {
-  const app = fs.readFileSync('desktop/frontend/App.jsx', 'utf8');
+  const app = readFrontendAppSource();
   const item = fs.readFileSync('desktop/frontend/components/ConversationItem.jsx', 'utf8');
   const util = fs.readFileSync('desktop/frontend/utils/threadActivity.js', 'utf8');
   assert.match(util, /SQLITE_UTC_TIMESTAMP/);
@@ -13,7 +15,7 @@ test('client normalizes SQLite UTC timestamps in every sidebar ordering path', (
 });
 
 test('REST starts bounded background media hydration and downloader follows Facebook redirects', () => {
-  const server = fs.readFileSync('desktop/backend/server.js', 'utf8');
+  const server = readBackendServerSource();
   const downloader = fs.readFileSync('desktop/backend/services/RobustMediaDownloader.js', 'utf8');
   assert.match(server, /const mediaDownloader = require\('\.\/services\/RobustMediaDownloader'\)/);
   assert.match(server, /app\.get\('\/api\/threads\/:id\/messages', async/);
@@ -24,8 +26,8 @@ test('REST starts bounded background media hydration and downloader follows Face
 
 test('Facebook account avatar is persisted instead of reverting to a letter', () => {
   const schema = fs.readFileSync('desktop/backend/database/schema.sql', 'utf8');
-  const database = fs.readFileSync('desktop/backend/database/db.js', 'utf8');
-  const server = fs.readFileSync('desktop/backend/server.js', 'utf8');
+  const database = readBackendDbSource();
+  const server = readBackendServerSource();
   assert.match(schema, /CREATE TABLE IF NOT EXISTS accounts \([\s\S]*?avatar_url TEXT/);
   assert.match(database, /version: 60[\s\S]*?ALTER TABLE accounts ADD COLUMN avatar_url TEXT/);
   assert.match(server, /saveAvatarFromBase64OrUrl\(avatar_url, `account_\$\{account_id\}`\)/);

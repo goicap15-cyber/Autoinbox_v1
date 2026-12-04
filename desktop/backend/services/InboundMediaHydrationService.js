@@ -1,9 +1,15 @@
+const fs = require('fs');
+const path = require('path');
+const { APP_DATA_ROOT } = require('../utils/appDataRoot');
+
 class InboundMediaHydrationService {
-  constructor({ database, downloader, onHydrated = null, logger = console, maxConcurrency = 2, failedCooldownMs = 120000, batchLimit = 32 }) {
+  constructor({ database, downloader, onHydrated = null, refreshMediaUrl = null, logger = console, maxConcurrency = 2, failedCooldownMs = 120000, batchLimit = 32, dataRoot = APP_DATA_ROOT }) {
     this.database = database;
     this.downloader = downloader;
     this.onHydrated = onHydrated;
+    this.refreshMediaUrl = refreshMediaUrl;
     this.logger = logger;
+    this.dataRoot = dataRoot;
     this.inFlight = new Map();
     this.failedUntil = new Map();
     this.queue = [];
@@ -11,6 +17,18 @@ class InboundMediaHydrationService {
     this.maxConcurrency = Math.max(1, Number(maxConcurrency) || 2);
     this.failedCooldownMs = Math.max(1000, Number(failedCooldownMs) || 120000);
     this.batchLimit = Math.max(1, Number(batchLimit) || 32);
+  }
+
+  localFileExists(localMediaPath) {
+    const raw = String(localMediaPath || '').trim();
+    if (!raw || !raw.startsWith('/data/media/')) return false;
+    try {
+      const rel = raw.replace(/^\/data\//, '');
+      const full = path.join(this.dataRoot, rel);
+      return fs.existsSync(full) && fs.statSync(full).size > 0;
+    } catch (_) {
+      return false;
+    }
   }
 
   findMissingMedia(threadId, limit = this.batchLimit) {
@@ -80,17 +98,62 @@ class InboundMediaHydrationService {
     }
   }
 
+  updateRefreshedMediaUrl(row, freshUrl) {
+    if (!freshUrl) return null;
+    if (row.fb_message_id) {
+      this.database.prepare(`
+        UPDATE messages SET media_url = ?
+        WHERE thread_id = ? AND fb_message_id = ?
+      `).run(String(freshUrl), String(row.thread_id), String(row.fb_message_id));
+    } else if (row.id) {
+      this.database.prepare(`
+        UPDATE messages SET media_url = ?
+        WHERE id = ? AND thread_id = ?
+      `).run(String(freshUrl), row.id, String(row.thread_id));
+    }
+    return this.database.prepare('SELECT * FROM messages WHERE id = ?').get(row.id) || null;
+  }
+
+  async tryRefreshMediaUrl(row) {
+    if (typeof this.refreshMediaUrl !== 'function') {
+      return { url: null, code: 'REFRESH_NOT_CONFIGURED', error: 'Chưa cấu hình làm mới link media.' };
+    }
+    try {
+      const res = await this.refreshMediaUrl(row);
+      if (typeof res === 'string') return { url: res, code: null, error: null };
+      return {
+        url: res?.url || null,
+        code: res?.code || null,
+        error: res?.error || null,
+      };
+    } catch (err) {
+      return { url: null, code: 'REFRESH_EXCEPTION', error: err?.message || String(err) };
+    }
+  }
+
   async runQueuedHydration({ row, key, resolve }) {
     const startedAt = Date.now();
     try {
-      const localPath = await this.downloader.downloadNewMessageMedia(row.thread_id, row.media_url, row.media_type);
+      let activeRow = row;
+      let localPath = await this.downloader.downloadNewMessageMedia(row.thread_id, row.media_url, row.media_type);
+      if (!localPath && typeof this.refreshMediaUrl === 'function' && row.fb_message_id) {
+        const refreshed = await this.tryRefreshMediaUrl(row);
+        if (refreshed.url) {
+          const updated = this.updateRefreshedMediaUrl(row, refreshed.url);
+          activeRow = { ...row, media_url: refreshed.url };
+          localPath = await this.downloader.downloadNewMessageMedia(row.thread_id, refreshed.url, row.media_type);
+          if (!localPath && updated) {
+            this.notifyHydratedRows([updated]);
+          }
+        }
+      }
       if (!localPath) {
         this.failedUntil.set(key, Date.now() + this.failedCooldownMs);
         resolve(null);
         return;
       }
       this.failedUntil.delete(key);
-      const stored = this.applyLocalPath(row, localPath);
+      const stored = this.applyLocalPath(activeRow, localPath);
       this.logger.log?.('[INBOUND_MEDIA] Hydrated:', {
         message_id: row.id, thread_id: row.thread_id, media_type: row.media_type,
         duration_ms: Date.now() - startedAt
@@ -108,6 +171,64 @@ class InboundMediaHydrationService {
       this.activeCount = Math.max(0, this.activeCount - 1);
       this.drainQueue();
     }
+  }
+
+  async refreshSingleMessage(threadId, messageId) {
+    const row = this.database.prepare(
+      'SELECT * FROM messages WHERE id = ? AND thread_id = ? LIMIT 1'
+    ).get(messageId, String(threadId));
+    if (!row) {
+      return { success: false, code: 'NOT_FOUND', error: 'Không tìm thấy tin nhắn.' };
+    }
+    if (row.local_media_path && this.localFileExists(row.local_media_path)) {
+      return { success: true, message: row };
+    }
+    if (row.local_media_path) {
+      this.database.prepare('UPDATE messages SET local_media_path = NULL WHERE id = ?').run(row.id);
+      row.local_media_path = null;
+    }
+    if (row.media_url) {
+      this.failedUntil.delete(this.mediaKey(row));
+    }
+
+    let lastCode = null;
+    let lastError = null;
+    let candidateUrl = row.media_url || null;
+    let refreshedUrlSucceeded = false;
+
+    if (typeof this.refreshMediaUrl === 'function' && row.fb_message_id) {
+      const refreshed = await this.tryRefreshMediaUrl(row);
+      if (refreshed.url) {
+        candidateUrl = refreshed.url;
+        this.updateRefreshedMediaUrl(row, refreshed.url);
+        row.media_url = refreshed.url;
+        refreshedUrlSucceeded = true;
+      } else {
+        lastCode = refreshed.code;
+        lastError = refreshed.error;
+      }
+    }
+
+    if (candidateUrl && /^https?:\/\//i.test(String(candidateUrl))) {
+      const localPath = await this.downloader.downloadNewMessageMedia(row.thread_id, candidateUrl, row.media_type || 'image');
+      if (localPath) {
+        const stored = this.applyLocalPath(row, localPath);
+        return { success: true, message: stored || { ...row, local_media_path: localPath } };
+      }
+    }
+
+    // Nếu không tải được về đĩa nhưng Graph API vừa cấp URL mới, vẫn trả về để trình duyệt thử hiển thị
+    if (refreshedUrlSucceeded && row.media_url) {
+      const freshRow = this.database.prepare('SELECT * FROM messages WHERE id = ?').get(row.id) || row;
+      this.notifyHydratedRows([freshRow]);
+      return { success: true, message: freshRow };
+    }
+
+    return {
+      success: false,
+      code: lastCode || 'MEDIA_DOWNLOAD_FAILED',
+      error: lastError || 'Không thể tải lại ảnh từ Facebook (link đã hết hạn hoặc ảnh đã bị xóa).',
+    };
   }
 
   hydrateRow(row) {

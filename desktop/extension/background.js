@@ -1732,6 +1732,10 @@ function connectWebSocket() {
           console.log('[FB Engine] 🔗 REQUEST_PAGE_PROFILE_SCRAPE:', JSON.stringify(message.data || {}).substring(0, 200));
           handlePageProfileScrape(message.data || {}).catch((e) => console.warn('[FB Engine] PROFILE_SCRAPE lỗi:', e.message));
           break;
+        case 'REQUEST_PERSONAL_PROFILE_SCRAPE':
+          console.log('[FB Engine] 🔗 REQUEST_PERSONAL_PROFILE_SCRAPE:', JSON.stringify(message.data || {}).substring(0, 200));
+          handlePersonalProfileScrape(message.data || {}).catch((e) => console.warn('[FB Engine] PERSONAL_PROFILE_SCRAPE lỗi:', e.message));
+          break;
         case 'SYNC_THREAD_MESSAGES':
           console.log("[FB Engine] 🔄 Đang sync lịch sử tin nhắn thread:", message.data);
           {
@@ -2494,12 +2498,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'UPDATE_THREAD_METADATA') {
-    const msgData = message.data;
-    console.log('[FB Engine] 👤 UPDATE_THREAD_METADATA từ page_content:', JSON.stringify(msgData));
+    const msgData = message.data || {};
+    console.log('[FB Engine] 👤 UPDATE_THREAD_METADATA:', JSON.stringify(msgData));
     sendToBackend('THREAD_METADATA_UPDATED', {
       ...msgData,
       account_id: user_id || msgData.account_id,
-      source_type: 'page_messenger'
+      source_type: msgData.source_type || 'personal_messenger'
     });
   }
 
@@ -5187,6 +5191,42 @@ async function handleSyncGroupMembers(data = {}) {
   await runGroupMemberScan(threadId, 'request', String(data?.thread_url || ''));
 }
 
+async function handlePersonalProfileScrape(data = {}) {
+  const threadId = String(data?.thread_id || '').trim();
+  if (!threadId) return;
+  const threadUrl = String(data?.thread_url || '').trim() || null;
+  let tab = await findGroupMemberScanTab();
+  if (!tab || !tab.id) {
+    const targetUrl = threadUrl && threadUrl.startsWith('http')
+      ? threadUrl
+      : `https://www.facebook.com/messages/t/${encodeURIComponent(threadId)}`;
+    tab = await new Promise((resolve) => chrome.tabs.create({ url: targetUrl, active: true }, resolve));
+    if (tab?.id) {
+      await Promise.race([waitForTabComplete(tab.id, 10000), delay(3000)]);
+    }
+  } else {
+    const currentUrl = String(tab.url || '');
+    const expectedBare = String(extractBareThreadId(threadId) || threadId);
+    if (!currentUrl.includes(expectedBare)) {
+      await navigateScanTabToThread(tab, expectedBare, threadUrl);
+    }
+  }
+  if (!tab?.id) return;
+  await delay(800);
+  const res = await chrome.tabs.sendMessage(tab.id, {
+    type: 'SCRAPE_PERSONAL_PROFILE_URL',
+    data: { thread_id: threadId, self_uid: user_id || data?.account_id || null }
+  }).catch(() => null);
+  if (res?.ok && res.profile_url) {
+    sendToBackend('THREAD_METADATA_UPDATED', {
+      account_id: user_id || data?.account_id || null,
+      thread_id: threadId,
+      profile_url: res.profile_url,
+      source_type: 'personal_messenger'
+    });
+  }
+}
+
 function handleChatThreadChangedForMembers(threadId) {
   const tid = String(threadId || '');
   if (!tid || !user_id) return;
@@ -5975,6 +6015,39 @@ const activeProfileScrapes = new Set(); // thread_id đang chạy — bấm liê
 // "Đã xảy ra lỗi") và BỎ QUA click giả dispatchEvent — thread chỉ mở bằng
 // click THẬT CDP vào row sidebar. Xác nhận mở = header khớp tên khách; không
 // có tên thì coi URL ghi selected_item_id=<convId> là bằng chứng.
+async function searchBizSidebarByName(tabId, contactName) {
+  const query = String(contactName || '').trim();
+  if (!query || query.length < 2 || query.toLowerCase() === 'khách hàng') return false;
+  try {
+    const res = await chrome.scripting.executeScript({
+      target: { tabId },
+      args: [query],
+      func: (q) => {
+        const candidates = Array.from(document.querySelectorAll(
+          'input[type="search"], input[placeholder*="Tìm"], input[placeholder*="Search"], input[aria-label*="Tìm"], input[aria-label*="Search"]'
+        ));
+        const input = candidates.find((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 40 && r.height > 15 && r.left < 450;
+        });
+        if (!input) return false;
+        input.focus();
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+        if (setter) setter.call(input, q);
+        else input.value = q;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }));
+        input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', bubbles: true }));
+        return true;
+      }
+    });
+    return Boolean(res?.[0]?.result);
+  } catch (_) {
+    return false;
+  }
+}
+
 async function openBizThreadForScrape(tab, convId, pageId, contactName) {
   const ids = [String(convId)].filter(Boolean);
   const name = (contactName && String(contactName).trim()) || null;
@@ -6017,6 +6090,23 @@ async function openBizThreadForScrape(tab, convId, pageId, contactName) {
       }
     }
     if (round === 0) {
+      // Nếu hội thoại cũ không nằm trong ~20 dòng đầu sidebar BS, thử gõ tên khách
+      // vào ô tìm kiếm của Business Suite trước khi dùng fallback URL selected_item_id.
+      if (name && name.toLowerCase() !== 'khách hàng') {
+        const searched = await searchBizSidebarByName(tab.id, name);
+        if (searched) {
+          logBsDom('SCRAPE_SEARCH_BY_NAME', 'Đã nhập tên khách vào ô tìm kiếm Business Suite', { convId, pageId, contactName: name });
+          await delay(1800);
+          const searchClick = await clickBizSidebarRowViaCdp(tab.id, ids, name).catch(() => null);
+          if (searchClick?.opened) {
+            const deadline = Date.now() + 8000;
+            while (Date.now() < deadline) {
+              if (await chatConfirmed()) return true;
+              await delay(500);
+            }
+          }
+        }
+      }
       // Hội thoại cũ có thể chưa nằm trong phần sidebar đã render — nạp lại
       // mailbox kèm selected_item_id để BS chọn hội thoại trong list rồi click
       // lại (URL vẫn không tự mở khung chat, chỉ giúp row xuất hiện).

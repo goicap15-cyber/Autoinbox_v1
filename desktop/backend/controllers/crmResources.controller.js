@@ -174,8 +174,22 @@ function createCrmResourcesController({
 
     deleteLeadTag(req, res) {
       try {
-        LeadTagModel.deleteById(req.params.id, db);
-        res.json({ success: true });
+        const result = LeadTagModel.deleteById(req.params.id, db);
+        if (!result || !result.deleted) {
+          return res.status(404).json({ error: 'Nhãn không tồn tại.' });
+        }
+        if (io) {
+          io.emit('THREAD_LIST_UPDATED', {
+            reason: 'lead_tag_deleted',
+            tag_name: result.name,
+            affected_contacts: result.affectedContacts,
+          });
+        }
+        res.json({
+          success: true,
+          deleted_name: result.name,
+          affected_contacts: result.affectedContacts,
+        });
       } catch (error) {
         res.status(500).json({ error: 'Không thể xóa nhãn.' });
       }
@@ -296,12 +310,58 @@ function createCrmResourcesController({
 
     createAutoReply(req, res) {
       try {
-        const { keywords, trigger_keyword, response_template } = req.body;
+        const {
+          keywords,
+          trigger_keyword,
+          response_template,
+          match_mode,
+          accent_insensitive,
+          cooldown_hours,
+          delay_seconds,
+          active_from,
+          active_to,
+        } = req.body;
         const result = autoReplyEngine.createRule({
-          account_id: req.params.id, keywords, trigger_keyword, response_template,
+          account_id: req.params.id,
+          keywords,
+          trigger_keyword,
+          response_template,
+          match_mode,
+          accent_insensitive,
+          cooldown_hours,
+          delay_seconds,
+          active_from,
+          active_to,
         });
         if (!result.success) return res.status(400).json({ error: result.error });
         return res.json(result);
+      } catch (err) {
+        return res.status(500).json({ error: err.message });
+      }
+    },
+
+    updateAutoReply(req, res) {
+      try {
+        const result = autoReplyEngine.updateRule(Number(req.params.id), req.body || {});
+        if (!result.success) return res.status(400).json({ error: result.error });
+        return res.json(result);
+      } catch (err) {
+        return res.status(500).json({ error: err.message });
+      }
+    },
+
+    resetAutoReplyFired(req, res) {
+      try {
+        return res.json(autoReplyEngine.resetRuleFired(Number(req.params.id)));
+      } catch (err) {
+        return res.status(500).json({ error: err.message });
+      }
+    },
+
+    testAutoReplyMatch(req, res) {
+      try {
+        const { text, contact_name } = req.body || {};
+        return res.json(autoReplyEngine.testMatch(req.params.id, text, { contact_name }));
       } catch (err) {
         return res.status(500).json({ error: err.message });
       }

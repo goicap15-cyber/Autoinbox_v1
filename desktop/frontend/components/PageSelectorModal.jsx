@@ -4,6 +4,10 @@ import {
   Rocket, KeyRound, Database, Lock, Send, Trash2, Copy, ClipboardPaste, FolderSync
 } from 'lucide-react';
 import ConfirmModal from './ConfirmModal';
+import PageBridgeConfigBar from './pageSelector/PageBridgeConfigBar.jsx';
+import PageAppAutomationBar from './pageSelector/PageAppAutomationBar.jsx';
+import PageListTable from './pageSelector/PageListTable.jsx';
+import PageTokenToolsPanel from './pageSelector/PageTokenToolsPanel.jsx';
 
 // Modal Fanpage — chạy bằng Messenger Platform chính thức của Meta:
 // "Tạo app & Webhook" (tự động hóa trên developers.facebook.com) → page token →
@@ -478,518 +482,82 @@ export default function PageSelectorModal({ account, onClose, onSourcesChanged, 
           </button>
         </div>
 
-        {/* Cấu hình cầu nối hosting */}
-        <div className="px-5 py-3 border-b border-[var(--color-border,#284057)] bg-[var(--color-bg-panel,#0f1b2b)] space-y-2">
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              value={bridgeUrl}
-              onChange={(e) => setBridgeUrl(e.target.value)}
-              placeholder="https://ten-mien-cua-ban/webhook.php"
-              className="flex-1 bg-[var(--color-bg-surface,#132235)] border border-[var(--color-border,#284057)] rounded-xl px-3 py-1.5 text-xs text-[var(--color-text-primary,#f8fafc)] placeholder:text-[var(--color-text-muted,#7f95aa)] focus:outline-none focus:border-[var(--color-accent,#0ea5e9)] transition-colors font-mono"
-            />
-            <button type="button" onClick={handleSaveBridge} disabled={savingBridge}
-              className="px-3 py-1.5 bg-[var(--color-bg-surface,#132235)] hover:bg-[var(--color-bg-elevated,#172b42)] disabled:opacity-50 text-xs font-medium text-[var(--color-text-primary,#f8fafc)] border border-[var(--color-border,#284057)] rounded-xl transition-colors shrink-0">
-              {savingBridge ? 'Đang lưu…' : 'Lưu URL'}
-            </button>
-          </div>
-          {verifyToken && (
-            <div className="flex items-center gap-2 text-[10px] text-[var(--color-text-muted,#7f95aa)]">
-              <Lock size={11} className="shrink-0" />
-              <span className="font-mono truncate" title="Verify token khai báo cùng URL webhook trên Facebook">
-                Verify token: {verifyToken}
-              </span>
-            </div>
-          )}
-        </div>
-
-        {/* Thanh hành động */}
-        <div className="px-5 py-3 border-b border-[var(--color-border,#284057)] bg-[var(--color-bg-panel,#0f1b2b)] flex items-center justify-between gap-2">
-          <div className="relative flex-1 min-w-0">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-text-muted,#7f95aa)]" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm theo tên Page hoặc ID..."
-              className="w-full bg-[var(--color-bg-surface,#132235)] border border-[var(--color-border,#284057)] rounded-xl pl-8 pr-3 py-1.5 text-xs text-[var(--color-text-primary,#f8fafc)] placeholder:text-[var(--color-text-muted,#7f95aa)] focus:outline-none focus:border-[var(--color-accent,#0ea5e9)] transition-colors"
-            />
-          </div>
-
-          <button type="button" onClick={handleCreateApp} disabled={busy || jobRunning || !bridgeUrl}
-            className="px-3 py-1.5 bg-[var(--color-accent,#0ea5e9)] hover:bg-[var(--color-accent-hover,#38bdf8)] disabled:opacity-50 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 transition-all shrink-0 shadow-md"
-            title={bridgeUrl ? 'Tự tạo app Facebook + đăng ký webhook + kết nối page' : 'Hãy lưu URL cầu nối hosting trước'}>
-            <Rocket size={13} className={jobRunning ? 'animate-pulse' : ''} />
-            <span>Tạo app &amp; Webhook</span>
-          </button>
-
-          {app?.app_id && (
-            <button type="button" onClick={handlePageSetup} disabled={busy || jobRunning}
-              className="px-3 py-1.5 bg-[var(--color-bg-surface,#132235)] hover:bg-[var(--color-bg-elevated,#172b42)] disabled:opacity-50 text-xs font-medium text-[var(--color-text-primary,#f8fafc)] border border-[var(--color-border,#284057)] rounded-xl flex items-center gap-1.5 transition-colors shrink-0"
-              title="Cấu hình lại webhook + đăng ký field + lấy Page Access Token cho các page đã chọn">
-              <KeyRound size={13} />
-              <span>Lấy token</span>
-            </button>
-          )}
-
-          <button type="button" onClick={handleSyncPages} disabled={busy || jobRunning}
-            className="px-3 py-1.5 bg-[var(--color-bg-surface,#132235)] hover:bg-[var(--color-bg-elevated,#172b42)] disabled:opacity-50 text-xs font-medium text-[var(--color-text-primary,#f8fafc)] border border-[var(--color-border,#284057)] rounded-xl flex items-center gap-1.5 transition-colors shrink-0"
-            title="Quét danh sách Fanpage của tài khoản (cuộn tải hết danh sách) — chỉ THÊM page mới, bỏ qua page đã có">
-            <RefreshCw size={13} className={jobRunning && job?.kind === 'sync-pages' ? 'animate-spin' : ''} />
-            <span>Đồng bộ</span>
-          </button>
-
-          <button type="button" onClick={handleSyncApps} disabled={busy || jobRunning}
-            className="px-3 py-1.5 bg-[var(--color-bg-surface,#132235)] hover:bg-[var(--color-bg-elevated,#172b42)] disabled:opacity-50 text-xs font-medium text-[var(--color-text-primary,#f8fafc)] border border-[var(--color-border,#284057)] rounded-xl flex items-center gap-1.5 transition-colors shrink-0"
-            title="Mở developers.facebook.com/apps/ và quét MỌI ứng dụng của tài khoản vào danh sách (kể cả app tạo ngoài CRM)">
-            <FolderSync size={13} className={jobRunning && job?.kind === 'sync-apps' ? 'animate-spin' : ''} />
-            <span>Đồng bộ app</span>
-          </button>
-        </div>
-
-        {needsBackendRestart && (
-          <div className="mx-5 mt-3 p-3 bg-amber-500/15 border border-amber-500/40 rounded-xl text-xs text-amber-200 flex items-start gap-2">
-            <AlertCircle size={15} className="text-amber-400 shrink-0 mt-0.5" />
-            <span>
-              <strong>Cần khởi động lại phần mềm 1 lần:</strong> Bản cập nhật mới đã tải xong nhưng nhân hệ thống cũ vẫn đang chạy. Vui lòng <strong>đóng hẳn EasyChat rồi mở lại</strong> để mở Chrome tạo App &amp; Webhook bình thường.
-            </span>
-          </div>
-        )}
-
-        {/* Trạng thái job đang chạy */}
-        {jobRunning && (
-          <div className="mx-5 mt-3 p-2.5 bg-[var(--color-accent,#0ea5e9)]/10 border border-[var(--color-accent,#0ea5e9)]/30 rounded-xl text-xs text-[var(--color-text-secondary,#cbd5e1)] flex items-center gap-2">
-            <RefreshCw size={14} className="animate-spin text-[var(--color-accent,#0ea5e9)] shrink-0" />
-            <span className="flex-1 min-w-0">
-              <strong className="text-[var(--color-text-primary,#f8fafc)]">Đang chạy:</strong>{' '}
-              {job.message || job.status}
-            </span>
-            <button type="button" onClick={cancelJob} className="text-[10px] px-2 py-1 rounded-lg bg-red-500/10 text-red-400 border border-red-500/20 hover:bg-red-500/20 transition-colors shrink-0">
-              Hủy
-            </button>
-          </div>
-        )}
-
-        {/* Popup khai báo Tên ứng dụng + Email liên hệ */}
-        {showCreateForm && !jobRunning && (
-          <div className="mx-5 mt-3 p-3 bg-[var(--color-accent,#0ea5e9)]/10 border border-[var(--color-accent,#0ea5e9)]/30 rounded-xl space-y-2">
-            <p className="text-xs font-semibold text-[var(--color-text-primary,#f8fafc)]">Thông tin ứng dụng sẽ tạo</p>
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] text-[var(--color-text-muted,#7f95aa)] w-24 shrink-0">Tên ứng dụng *</span>
-                <input
-                  type="text"
-                  value={createName}
-                  maxLength={30}
-                  onChange={(e) => setCreateName(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter' && createName.trim()) submitCreateApp(); }}
-                  placeholder="VD: CRM Kinh doanh"
-                  autoFocus
-                  className="flex-1 bg-[var(--color-bg-surface,#132235)] border border-[var(--color-border,#284057)] rounded-xl px-3 py-1.5 text-xs text-[var(--color-text-primary,#f8fafc)] focus:outline-none focus:border-[var(--color-accent,#0ea5e9)]"
-                />
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] text-[var(--color-text-muted,#7f95aa)] w-24 shrink-0">Email liên hệ</span>
-                <input
-                  type="email"
-                  value={createEmail}
-                  onChange={(e) => setCreateEmail(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter' && createName.trim()) submitCreateApp(); }}
-                  placeholder="Để trống = dùng email của tài khoản Facebook"
-                  className="flex-1 bg-[var(--color-bg-surface,#132235)] border border-[var(--color-border,#284057)] rounded-xl px-3 py-1.5 text-xs text-[var(--color-text-primary,#f8fafc)] focus:outline-none focus:border-[var(--color-accent,#0ea5e9)]"
-                />
-              </div>
-            </div>
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button type="button" onClick={() => setShowCreateForm(false)}
-                className="px-3 py-1.5 bg-[var(--color-bg-surface,#132235)] border border-[var(--color-border,#284057)] text-xs font-medium text-[var(--color-text-secondary,#cbd5e1)] rounded-xl">
-                Hủy
-              </button>
-              <button type="button" onClick={submitCreateApp} disabled={busy || !createName.trim()}
-                className="px-3 py-1.5 bg-[var(--color-accent,#0ea5e9)] hover:bg-[var(--color-accent-hover,#38bdf8)] disabled:opacity-50 text-white text-xs font-bold rounded-xl flex items-center gap-1.5">
-                <Rocket size={12} /> Bắt đầu tạo
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Popup chọn app để đồng bộ page — chọn xong bấm Đồng ý mới chạy */}
-        {showAppPicker && !jobRunning && (
-          <div className="mx-5 mt-3 p-3 bg-[var(--color-accent,#0ea5e9)]/10 border border-[var(--color-accent,#0ea5e9)]/30 rounded-xl space-y-2">
-            <p className="text-xs font-semibold text-[var(--color-text-primary,#f8fafc)]">Chọn app để đồng bộ page</p>
-            <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
-              {apps.length === 0 ? (
-                <p className="text-[11px] text-[var(--color-text-muted,#7f95aa)]">
-                  Chưa có app nào. Hãy bấm "Tạo app &amp; Webhook" hoặc "Đồng bộ app" trước.
-                </p>
-              ) : apps.map((a) => {
-                const picked = String(a.app_id) === pickerAppId;
-                return (
-                  <div key={a.app_id} onClick={() => setPickerAppId(String(a.app_id))}
-                    className={`px-2.5 py-2 rounded-xl border cursor-pointer flex items-center gap-2 transition-all select-none ${
-                      picked
-                        ? 'bg-[var(--color-accent-subtle,rgba(14,165,233,0.12))] border-[var(--color-accent,#0ea5e9)]'
-                        : 'bg-[var(--color-bg-surface,#132235)] border-[var(--color-border,#284057)] hover:border-[var(--color-border,#284057)]'
-                    }`}>
-                    <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${picked ? 'border-[var(--color-accent,#0ea5e9)] bg-[var(--color-accent,#0ea5e9)]' : 'border-[var(--color-border,#284057)]'}`}>
-                      {picked && <Check size={10} strokeWidth={3} className="text-white" />}
-                    </div>
-                    <span className="text-[11px] truncate min-w-0">
-                      <strong className="text-[var(--color-text-primary,#f8fafc)]">{a.name || 'CRM'}</strong>
-                      {' '}• App ID <span className="font-mono">{a.app_id}</span>
-                      {a.mode ? ` • ${a.mode}` : ''}
-                      {a.source === 'scan' ? ' • Quét từ FB' : ''}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button type="button" onClick={() => setShowAppPicker(false)}
-                className="px-3 py-1.5 bg-[var(--color-bg-surface,#132235)] border border-[var(--color-border,#284057)] text-xs font-medium text-[var(--color-text-secondary,#cbd5e1)] rounded-xl">
-                Không
-              </button>
-              <button type="button" onClick={confirmSyncPages} disabled={busy || !pickerAppId || apps.length === 0}
-                className="px-3 py-1.5 bg-[var(--color-accent,#0ea5e9)] hover:bg-[var(--color-accent-hover,#38bdf8)] disabled:opacity-50 text-white text-xs font-bold rounded-xl flex items-center gap-1.5">
-                <RefreshCw size={12} /> Đồng ý
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Popup mật khẩu — Facebook yêu cầu xác nhận lại */}
-        {jobRunning && job.status === 'need_password' && (
-          <div className="mx-5 mt-3 p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl space-y-2">
-            <p className="text-xs text-amber-300 font-medium">Facebook yêu cầu mật khẩu để xác nhận. Mật khẩu không được lưu lại.</p>
-            <div className="flex items-center gap-2">
-              <input
-                type="password"
-                value={pwd}
-                onChange={(e) => setPwd(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') submitPassword(); }}
-                placeholder="Nhập mật khẩu Facebook…"
-                autoFocus
-                className="flex-1 bg-[var(--color-bg-surface,#132235)] border border-[var(--color-border,#284057)] rounded-xl px-3 py-1.5 text-xs text-[var(--color-text-primary,#f8fafc)] focus:outline-none focus:border-amber-400"
-              />
-              <button type="button" onClick={submitPassword} disabled={!pwd}
-                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-black text-xs font-bold rounded-xl flex items-center gap-1">
-                <Send size={12} /> Gửi mật khẩu
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Popup email liên hệ — form Facebook không có email sẵn */}
-        {jobRunning && job.status === 'need_email' && (
-          <div className="mx-5 mt-3 p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl space-y-2">
-            <p className="text-xs text-amber-300 font-medium">Facebook cần Email liên hệ — nhập email:</p>
-            <div className="flex items-center gap-2">
-              <input
-                type="email"
-                value={needEmail}
-                onChange={(e) => setNeedEmail(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && needEmail.trim()) {
-                    submitRegister('email', needEmail.trim());
-                    setNeedEmail('');
-                  }
-                }}
-                placeholder="email@cuaban.com"
-                autoFocus
-                className="flex-1 bg-[var(--color-bg-surface,#132235)] border border-[var(--color-border,#284057)] rounded-xl px-3 py-1.5 text-xs text-[var(--color-text-primary,#f8fafc)] focus:outline-none focus:border-amber-400"
-              />
-              <button type="button" onClick={() => { submitRegister('email', needEmail.trim()); setNeedEmail(''); }}
-                disabled={!needEmail.trim()}
-                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-black text-xs font-bold rounded-xl">
-                Gửi
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Popup tự đăng ký Webhooks thất bại — nhờ user làm trong Chrome */}
-        {jobRunning && job.status === 'webhooks_manual' && (
-          <div className="mx-5 mt-3 p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl space-y-2">
-            <p className="text-xs text-amber-300 font-medium">{job.message || 'Hãy đăng ký đối tượng Page trong mục Webhooks trên Chrome.'}</p>
-            <button type="button" onClick={() => submitRegister('webhooksDone', 'done')}
-              className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold rounded-xl">Xong</button>
-          </div>
-        )}
-
-        {/* Popup tự tick webhook thất bại — nhờ user tick trong Chrome */}
-        {jobRunning && job.status === 'subscribe_manual' && (
-          <div className="mx-5 mt-3 p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl space-y-2">
-            <p className="text-xs text-amber-300 font-medium">{job.message || 'Hãy tick các trường webhook trong Chrome rồi bấm Xong.'}</p>
-            <button type="button" onClick={() => submitRegister('subscribeDone', 'done')}
-              className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold rounded-xl">Xong</button>
-          </div>
-        )}
-
-        {/* Popup quốc gia + SĐT — xác minh tài khoản developer */}
-        {jobRunning && job.status === 'register_info' && (
-          <div className="mx-5 mt-3 p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl space-y-2">
-            <p className="text-xs text-amber-300 font-medium">Cần xác minh tài khoản — chọn quốc gia và nhập số điện thoại:</p>
-            <div className="flex items-center gap-2">
-              <input type="text" value={regInfo.country} onChange={(e) => setRegInfo((s) => ({ ...s, country: e.target.value }))}
-                placeholder="Quốc gia (VD: Việt Nam)"
-                className="w-36 bg-[var(--color-bg-surface,#132235)] border border-[var(--color-border,#284057)] rounded-xl px-3 py-1.5 text-xs text-[var(--color-text-primary,#f8fafc)] focus:outline-none focus:border-amber-400" />
-              <input type="tel" value={regInfo.phone} onChange={(e) => setRegInfo((s) => ({ ...s, phone: e.target.value }))}
-                placeholder="Số điện thoại" autoFocus
-                className="flex-1 bg-[var(--color-bg-surface,#132235)] border border-[var(--color-border,#284057)] rounded-xl px-3 py-1.5 text-xs text-[var(--color-text-primary,#f8fafc)] focus:outline-none focus:border-amber-400" />
-              <button type="button" onClick={() => submitRegister('info', regInfo)} disabled={!regInfo.phone}
-                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-black text-xs font-bold rounded-xl">
-                Gửi
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Popup OTP */}
-        {jobRunning && job.status === 'register_code' && (
-          <div className="mx-5 mt-3 p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl space-y-2">
-            <p className="text-xs text-amber-300 font-medium">Facebook đã gửi mã OTP — nhập mã:</p>
-            <div className="flex items-center gap-2">
-              <input type="text" value={regCode} onChange={(e) => setRegCode(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter' && regCode) submitRegister('code', regCode); }}
-                placeholder="Mã OTP" autoFocus
-                className="flex-1 bg-[var(--color-bg-surface,#132235)] border border-[var(--color-border,#284057)] rounded-xl px-3 py-1.5 text-xs text-[var(--color-text-primary,#f8fafc)] focus:outline-none focus:border-amber-400" />
-              <button type="button" onClick={() => submitRegister('code', regCode)} disabled={!regCode}
-                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-black text-xs font-bold rounded-xl">Gửi</button>
-              <button type="button" onClick={resendSms}
-                className="px-3 py-1.5 bg-[var(--color-bg-surface,#132235)] border border-[var(--color-border,#284057)] text-xs font-medium text-[var(--color-text-secondary,#cbd5e1)] rounded-xl">
-                Gửi lại SMS
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Popup Accounts Center */}
-        {jobRunning && job.status === 'register_ac' && (
-          <div className="mx-5 mt-3 p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl space-y-2">
-            <p className="text-xs text-amber-300 font-medium">{job.message || 'Facebook yêu cầu thêm SĐT qua Accounts Center.'}</p>
-            <div className="flex items-center gap-2">
-              <button type="button" onClick={() => submitRegister('ac', 'agree')}
-                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold rounded-xl">Đồng ý</button>
-              <button type="button" onClick={() => submitRegister('ac', 'cancel')}
-                className="px-3 py-1.5 bg-[var(--color-bg-surface,#132235)] border border-[var(--color-border,#284057)] text-xs font-medium text-[var(--color-text-secondary,#cbd5e1)] rounded-xl">Hủy</button>
-            </div>
-          </div>
-        )}
-        {jobRunning && job.status === 'register_ac_wait' && (
-          <div className="mx-5 mt-3 p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-center gap-2">
-            <p className="text-xs text-amber-300 flex-1">{job.message || 'Hãy thêm số điện thoại trong cửa sổ Accounts Center.'}</p>
-            <button type="button" onClick={() => submitRegister('acDone', 'done')}
-              className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold rounded-xl">Hoàn tất</button>
-          </div>
-        )}
-
-        {/* Thông báo lỗi / thành công */}
-        {errorMsg && (
-          <div className="mx-5 mt-3 p-2.5 bg-red-500/10 border border-red-500/20 rounded-xl text-xs text-red-400 flex items-center gap-2">
-            <AlertCircle size={15} className="shrink-0" />
-            <span className="flex-1 min-w-0">{errorMsg}</span>
-            <button onClick={() => setErrorMsg('')} title="Tắt thông báo"
-              className="shrink-0 p-1 rounded-lg text-red-400/70 hover:text-red-300 hover:bg-red-500/10 transition-colors">
-              <X size={14} />
-            </button>
-          </div>
-        )}
-        {successMsg && (
-          <div className="mx-5 mt-3 p-2.5 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-xs text-emerald-400 flex items-center gap-2">
-            <CheckCircle2 size={15} className="shrink-0" />
-            <span className="flex-1 min-w-0">{successMsg}</span>
-            <button onClick={() => setSuccessMsg('')} title="Tắt thông báo"
-              className="shrink-0 p-1 rounded-lg text-emerald-400/70 hover:text-emerald-300 hover:bg-emerald-500/10 transition-colors">
-              <X size={14} />
-            </button>
-          </div>
-        )}
-
-        {/* Các app đã tạo — liệt kê ĐỦ, box có scroll riêng nên app dưới cùng luôn xem được */}
-        {apps.length > 0 && (
-          <div className="mx-5 mt-3 p-2.5 bg-[var(--color-bg-surface,#132235)] border border-[var(--color-border,#284057)] rounded-xl text-[11px] text-[var(--color-text-muted,#7f95aa)]">
-            <div className="flex items-center gap-2 mb-1.5">
-              <Database size={13} className="shrink-0 text-[var(--color-accent,#0ea5e9)]" />
-              <span className="font-semibold text-[var(--color-text-secondary,#cbd5e1)]">
-                App đã tạo ({apps.length}) — app đầu là app đang dùng, viền xanh = app vừa dùng đồng bộ page
-              </span>
-            </div>
-            <div className="space-y-1.5 max-h-32 overflow-y-auto pr-1">
-              {apps.map((a, i) => (
-                <div key={a.app_id || i}
-                  className={`flex items-center gap-2 min-w-0 rounded-lg px-1.5 -mx-1.5 transition-all ${
-                    String(a.app_id) === pageSyncAppId ? 'ring-1 ring-emerald-400/70 bg-emerald-500/10' : ''
-                  }`}>
-                  <span className="shrink-0 w-4 text-center font-mono text-[10px] opacity-70">{i + 1}</span>
-                  <span className="truncate flex-1 min-w-0">
-                    <strong className="text-[var(--color-text-primary,#f8fafc)]">{a.name || 'CRM'}</strong>
-                    {' '}• App ID <span className="font-mono">{a.app_id}</span>
-                    {a.mode ? ` • ${a.mode}` : ''}
-                    {a.status === 'error' ? ' • Lần tạo cuối lỗi' : ''}
-                    {a.source === 'scan' ? ' • Quét từ FB' : ''}
-                  </span>
-                  {String(a.app_id) === pageSyncAppId && (
-                    <span className="shrink-0 text-[9px] px-1.5 py-0.5 rounded-full font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                      Đang dùng đồng bộ
-                    </span>
-                  )}
-                  <button type="button" onClick={() => setAppToDelete(a)} disabled={jobRunning}
-                    className="shrink-0 p-1.5 rounded-lg text-red-400 hover:bg-red-500/10 border border-transparent hover:border-red-500/30 transition-colors disabled:opacity-40"
-                    title={`Xóa app "${a.name || a.app_id}" trên Facebook (Chrome tự động hóa) và dọn token page trong CRM`}>
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Danh sách page */}
-        <div className="px-5 py-2.5 bg-[var(--color-bg-panel,#0f1b2b)]/50 border-b border-[var(--color-border,#284057)] flex items-center justify-between text-xs text-[var(--color-text-muted,#7f95aa)] mt-2">
-          <button type="button" onClick={handleToggleSelectAll} disabled={filteredPages.length === 0}
-            className="flex items-center gap-2 hover:text-[var(--color-text-primary,#f8fafc)] transition-colors disabled:opacity-40">
-            <Check size={15} className={allFilteredSelected ? 'text-[var(--color-accent,#0ea5e9)]' : 'opacity-30'} />
-            <span className="font-semibold">{allFilteredSelected ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}</span>
-          </button>
-          <span className="font-mono">
-            <strong className="text-[var(--color-accent,#0ea5e9)] font-semibold">{tokenedCount}</strong>/{pages.length} trang có token
-          </span>
-        </div>
-
-        <div className="p-5 overflow-y-auto space-y-2 flex-1 max-h-[42vh]">
-          {loading ? (
-            <div className="py-12 text-center text-xs text-[var(--color-text-muted,#7f95aa)] flex flex-col items-center justify-center gap-3">
-              <RefreshCw size={20} className="animate-spin text-[var(--color-accent,#0ea5e9)]" />
-              <span>Đang tải danh sách Fanpage…</span>
-            </div>
-          ) : filteredPages.length === 0 ? (
-            <div className="py-12 text-center text-xs text-[var(--color-text-muted,#7f95aa)] flex flex-col items-center justify-center gap-2">
-              <Layers size={28} className="opacity-30 mb-1" />
-              <p className="font-medium text-[var(--color-text-secondary,#cbd5e1)]">
-                {searchQuery ? 'Không tìm thấy Fanpage nào khớp.' : 'Chưa có Fanpage nào được kết nối.'}
-              </p>
-              {!searchQuery && (
-                <p className="max-w-xs text-[11px] opacity-75">
-                  Lưu URL cầu nối hosting rồi bấm <strong>"Tạo app &amp; Webhook"</strong> — hệ thống tự tạo app,
-                  tự đăng ký webhook và quét các Fanpage tài khoản đang quản lý.
-                </p>
-              )}
-            </div>
-          ) : (
-            filteredPages.map((p) => (
-              <div key={p.page_id} onClick={() => handleToggleSelect(String(p.page_id))}
-                className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center gap-3.5 select-none ${
-                  selectedIds.has(String(p.page_id))
-                    ? 'bg-[var(--color-accent-subtle,rgba(14,165,233,0.1))] border-[var(--color-accent,#0ea5e9)]/50 shadow-sm'
-                    : 'bg-[var(--color-bg-surface,#132235)] border-[var(--color-border,#284057)] hover:border-[var(--color-border,#284057)]/80'
-                }`}>
-                <div className="shrink-0">
-                  {selectedIds.has(String(p.page_id)) ? (
-                    <div className="w-5 h-5 rounded-md bg-[var(--color-accent,#0ea5e9)] text-white flex items-center justify-center">
-                      <Check size={14} strokeWidth={3} />
-                    </div>
-                  ) : (
-                    <div className="w-5 h-5 rounded-md border border-[var(--color-border,#284057)] bg-[var(--color-bg-elevated,#172b42)]" />
-                  )}
-                </div>
-
-                <div className="relative w-10 h-10 shrink-0 overflow-hidden rounded-full bg-[var(--color-bg-elevated,#172b42)] border border-[var(--color-border,#284057)] flex items-center justify-center text-xs font-bold text-[var(--color-text-primary,#f8fafc)]">
-                  {(p.name || 'P').charAt(0).toUpperCase()}
-                  {p.avatar_url && (
-                    <img src={p.avatar_url} alt="" className="absolute inset-0 h-full w-full object-cover"
-                      onError={(e) => { e.currentTarget.style.display = 'none'; }} />
-                  )}
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <span className="text-xs font-bold text-[var(--color-text-primary,#f8fafc)] truncate block">{p.name}</span>
-                  <div className="flex items-center flex-wrap gap-x-2.5 gap-y-1 mt-1 text-[10px] text-[var(--color-text-muted,#7f95aa)]">
-                    <span className="font-mono">ID: {p.page_id}</span>
-                    {p.token && (
-                      <button
-                        type="button"
-                        onClick={(e) => { e.stopPropagation(); handleCopyPageToken(p); }}
-                        title="Copy token của page này"
-                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md font-semibold border transition-colors ${
-                          copiedPageId === String(p.page_id)
-                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                            : 'bg-[var(--color-accent-subtle,rgba(14,165,233,0.1))] text-[var(--color-accent,#0ea5e9)] border-[var(--color-accent,#0ea5e9)]/25 hover:opacity-80'
-                        }`}
-                      >
-                        {copiedPageId === String(p.page_id) ? <Check size={10} strokeWidth={3} /> : <Copy size={10} />}
-                        {copiedPageId === String(p.page_id) ? 'Đã copy token' : 'Copy token'}
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="shrink-0">
-                  {p.has_token ? (
-                    <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                      Đang hoạt động
-                    </span>
-                  ) : (
-                    <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-slate-500/10 text-slate-400 border border-slate-500/20">
-                      Chưa có token
-                    </span>
-                  )}
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-
-        {/* Nhập token từ ngoài — tool nhận diện page & kéo toàn bộ hội thoại */}
-        <div className="px-5 py-4 border-t border-[var(--color-border,#284057)] bg-[var(--color-bg-panel,#0f1b2b)]/40">
-          <div className="flex items-center gap-2 text-xs font-bold text-[var(--color-text-primary,#f8fafc)] mb-1">
-            <ClipboardPaste size={13} className="text-[var(--color-accent,#0ea5e9)]" />
-            Nhập token Page (tool)
-          </div>
-          <p className="text-[10px] text-[var(--color-text-muted,#7f95aa)] mb-2 leading-relaxed">
-            Dán token, mỗi dòng một token (chấp nhận cả <strong>user token</strong> — tool tự nhận diện và kéo tất cả page).
-            Page chưa có trong CRM vẫn đồng bộ được: tự nhận diện page, kéo toàn bộ hội thoại cũ và tự bắt tin mới.
-          </p>
-          <textarea
-            value={importText}
-            onChange={(e) => setImportText(e.target.value)}
-            rows={3}
-            placeholder={'EAABsbCD… (mỗi dòng một token)'}
-            className="w-full px-3 py-2 rounded-xl bg-[var(--color-bg-elevated,#172b42)] border border-[var(--color-border,#284057)] text-[11px] font-mono text-[var(--color-text-primary,#f8fafc)] placeholder-[var(--color-text-muted,#7f95aa)]/60 focus:outline-none focus:border-[var(--color-accent,#0ea5e9)]/60 resize-y"
+          <PageBridgeConfigBar
+            bridgeUrl={bridgeUrl}
+            handleSaveBridge={handleSaveBridge}
+            savingBridge={savingBridge}
+            setBridgeUrl={setBridgeUrl}
+            verifyToken={verifyToken}
           />
-          <div className="flex items-center gap-3 mt-2">
-            <button
-              type="button"
-              onClick={handleImportTokens}
-              disabled={importing || !importText.trim()}
-              className="px-4 py-2 bg-[var(--color-accent,#0ea5e9)] hover:bg-[var(--color-accent-hover,#38bdf8)] disabled:opacity-40 text-white rounded-xl text-xs font-bold flex items-center gap-2 transition-all shadow-md"
-            >
-              <RefreshCw size={13} className={importing ? 'animate-spin' : ''} />
-              {importing ? 'Đang nhận diện & đồng bộ…' : 'Nhập token & đồng bộ hội thoại'}
-            </button>
-            {importResults && (
-              <button type="button" onClick={() => setImportResults(null)} className="text-[10px] text-[var(--color-text-muted,#7f95aa)] hover:text-[var(--color-text-secondary,#cbd5e1)] underline">
-                Ẩn kết quả
-              </button>
-            )}
-          </div>
-          {importResults && (
-            <div className="mt-2 space-y-1 max-h-32 overflow-y-auto">
-              {importResults.map((r, i) => (
-                <div key={i} className={`text-[11px] flex items-start gap-1.5 ${r.status === 'error' ? 'text-[var(--color-danger,#f87171)]' : 'text-emerald-400'}`}>
-                  <span>{r.status === 'error' ? '❌' : '✅'}</span>
-                  <span className="min-w-0">
-                    <span className="font-mono">{r.token || '(trống)'}</span>
-                    {r.type === 'User' && ' — user token'}
-                    {r.pageName ? ` — ${r.pageName}` : ''}
-                    {r.pages ? ` — ${r.pages.length} page: ${r.pages.join(', ')}` : ''}
-                    {r.error ? ` — ${r.error}` : ''}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+
+          <PageAppAutomationBar
+            app={app}
+            apps={apps}
+            bridgeUrl={bridgeUrl}
+            busy={busy}
+            cancelJob={cancelJob}
+            confirmSyncPages={confirmSyncPages}
+            createEmail={createEmail}
+            createName={createName}
+            errorMsg={errorMsg}
+            handleCreateApp={handleCreateApp}
+            handlePageSetup={handlePageSetup}
+            handleSyncApps={handleSyncApps}
+            handleSyncPages={handleSyncPages}
+            job={job}
+            jobRunning={jobRunning}
+            needEmail={needEmail}
+            needsBackendRestart={needsBackendRestart}
+            pageSyncAppId={pageSyncAppId}
+            pickerAppId={pickerAppId}
+            pwd={pwd}
+            regCode={regCode}
+            regInfo={regInfo}
+            resendSms={resendSms}
+            searchQuery={searchQuery}
+            setAppToDelete={setAppToDelete}
+            setCreateEmail={setCreateEmail}
+            setCreateName={setCreateName}
+            setErrorMsg={setErrorMsg}
+            setNeedEmail={setNeedEmail}
+            setPickerAppId={setPickerAppId}
+            setPwd={setPwd}
+            setRegCode={setRegCode}
+            setRegInfo={setRegInfo}
+            setSearchQuery={setSearchQuery}
+            setShowAppPicker={setShowAppPicker}
+            setShowCreateForm={setShowCreateForm}
+            setSuccessMsg={setSuccessMsg}
+            showAppPicker={showAppPicker}
+            showCreateForm={showCreateForm}
+            submitCreateApp={submitCreateApp}
+            submitPassword={submitPassword}
+            submitRegister={submitRegister}
+            successMsg={successMsg}
+          />
+
+          <PageListTable
+            allFilteredSelected={allFilteredSelected}
+            copiedPageId={copiedPageId}
+            filteredPages={filteredPages}
+            handleCopyPageToken={handleCopyPageToken}
+            handleToggleSelect={handleToggleSelect}
+            handleToggleSelectAll={handleToggleSelectAll}
+            loading={loading}
+            pages={pages}
+            searchQuery={searchQuery}
+            selectedIds={selectedIds}
+            tokenedCount={tokenedCount}
+          />
+
+          <PageTokenToolsPanel
+            handleImportTokens={handleImportTokens}
+            importResults={importResults}
+            importText={importText}
+            importing={importing}
+            setImportResults={setImportResults}
+            setImportText={setImportText}
+          />
 
         {/* Footer */}
         <div className="px-5 py-3.5 border-t border-[var(--color-border,#284057)] bg-[var(--color-bg-surface,#132235)] flex items-center justify-between gap-3">
@@ -1026,3 +594,4 @@ export default function PageSelectorModal({ account, onClose, onSourcesChanged, 
     </div>
   );
 }
+

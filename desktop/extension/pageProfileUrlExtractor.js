@@ -14,10 +14,11 @@
   'use strict';
 
   const NON_PROFILE_ROUTES = new Set([
-    'messages', 'pages', 'groups', 'events', 'watch', 'gaming', 'marketplace',
-    'latest', 'inbox', 'photo', 'video', 'reel', 'story', 'sharer', 'dialog',
-    'login', 'recover', 'help', 'about', 'privacy', 'policies', 'terms', 'settings',
-    'ads', 'business', 'notifications', 'checkpoint', 'home.php', 'all'
+    'messages', 'messenger', 'pages', 'groups', 'events', 'watch', 'gaming', 'marketplace',
+    'latest', 'inbox', 'photo', 'photos', 'video', 'videos', 'reel', 'reels', 'story', 'stories',
+    'sharer', 'share', 'dialog', 'login', 'recover', 'help', 'about', 'privacy', 'policies',
+    'terms', 'settings', 'ads', 'business', 'notifications', 'checkpoint', 'home.php', 'all',
+    'feed', 'home', 'me', 'profile', 'permalink', 'plugins', 'friends', 'saved', 'bookmarks'
   ]);
 
   /**
@@ -28,10 +29,12 @@
   function cleanFacebookProfileUrl(rawUrl) {
     if (!rawUrl || typeof rawUrl !== 'string') return null;
     const trimmed = rawUrl.trim();
-    if (!trimmed) return null;
+    if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('javascript:')) return null;
 
-    // Không chấp nhận link nội bộ Business Suite hoặc link ngoài Facebook
-    if (trimmed.includes('business.facebook.com') || !/(?:facebook\.com|fb\.com)/i.test(trimmed)) {
+    // Không chấp nhận link nội bộ Business Suite; chấp nhận đường dẫn tương đối (/...) hoặc facebook.com/fb.com
+    if (trimmed.includes('business.facebook.com')) return null;
+    const isRelative = trimmed.startsWith('/') && !trimmed.startsWith('//');
+    if (!isRelative && !/(?:facebook\.com|fb\.com)/i.test(trimmed)) {
       return null;
     }
 
@@ -42,28 +45,39 @@
         : (trimmed.startsWith('http') ? trimmed : 'https://www.facebook.com' + (trimmed.startsWith('/') ? '' : '/') + trimmed);
       
       const parsed = new URL(normalizedUrl);
+      if (parsed.hostname.includes('business.facebook.com')) return null;
       const pathname = parsed.pathname || '';
 
       // 1. Dạng numeric UID: profile.php?id=1000...
       if (pathname.includes('profile.php')) {
         const uid = parsed.searchParams.get('id');
-        if (uid && /^\d+$/.test(uid)) {
+        if (uid && /^\d{6,18}$/.test(uid)) {
           return `https://www.facebook.com/profile.php?id=${uid}`;
         }
+        return null;
       }
 
       // 2. Dạng user ID: /user/<id>/
-      const userMatch = pathname.match(/\/user\/(\d+)/i);
+      const userMatch = pathname.match(/\/user\/(\d{6,18})/i);
       if (userMatch) {
         return `https://www.facebook.com/profile.php?id=${userMatch[1]}`;
       }
 
-      // 3. Dạng vanity username: /<username>
+      // 3. Dạng numeric UID trực tiếp: /<digits>
+      const numericMatch = pathname.match(/^\/(\d{6,18})\/?$/);
+      if (numericMatch) {
+        return `https://www.facebook.com/profile.php?id=${numericMatch[1]}`;
+      }
+
+      // 4. Dạng vanity username: /<username> (hỗ trợ cả dấu gạch dưới _)
       const segments = pathname.split('/').filter(Boolean);
-      if (segments.length >= 1) {
+      if (segments.length === 1) {
         const candidate = segments[0];
-        // Bỏ qua nếu candidate nằm trong danh sách route hệ thống
-        if (!NON_PROFILE_ROUTES.has(candidate.toLowerCase()) && /^[a-zA-Z0-9.-]{3,60}$/.test(candidate)) {
+        if (
+          !NON_PROFILE_ROUTES.has(candidate.toLowerCase()) &&
+          !/\.(?:php|html?|js|css|png|jpe?g|gif|svg|mp4)$/i.test(candidate) &&
+          /^[a-zA-Z0-9._-]{3,60}$/.test(candidate)
+        ) {
           return `https://www.facebook.com/${candidate}`;
         }
       }

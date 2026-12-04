@@ -1,0 +1,459 @@
+import { useState, useEffect, useCallback, useRef } from 'react';
+import {
+  sortThreadsByActivity,
+  isPlaceholderContactName,
+  getVerifiedContactName,
+  messageSnapshotSignature,
+  preserveOrderAnchors,
+} from '../models/index.js';
+import { crmApi } from '../services/crmApi.service.js';
+import { useReminderBellController, useIncomingCallController } from '../controllers/index.js';
+import {
+  mergeMessagesWithoutReordering,
+  mergeSnapshotSelfHealing,
+  reconcileOutgoingTextEchoes,
+} from '../utils/messageStateHelpers.js';
+
+const WAITING_REQUEST_REFRESH_MS = 15000;
+
+export function useSidebarThreads({
+  sessionUser,
+  sessionUserIdRef,
+  licenseStatus,
+  socket,
+  isConnected,
+  isMobile,
+  threads,
+  setThreads,
+  threadsRef,
+  accounts,
+  setAccounts,
+  accountsRef,
+  setInboxSources,
+  setLeadStatuses,
+  activeThreadId,
+  setActiveThreadId,
+  activeThreadIdRef,
+  activeTab,
+  setActiveTab,
+  activeTabRef,
+  threadListRequestVersionRef,
+  setWaitingCount,
+  setMessages,
+  setContacts,
+  contactRequestVersionRef,
+  setHasCheckpoint,
+  setRichCapabilities,
+  setHistorySyncingThreadId,
+  historySyncTimeoutRef,
+  sidebarSyncUntil,
+  setSidebarSyncUntil,
+  sidebarSyncClock,
+  setSidebarSyncClock,
+}) {
+  const loadInboxSources = useCallback(async () => {
+    try {
+      const res = await fetch('/api/inbox-sources');
+      const data = await res.json();
+      setInboxSources(Array.isArray(data) ? data : []);
+    } catch (e) {
+      console.warn('Failed to load inbox sources:', e);
+      setInboxSources([]);
+    }
+  }, []);
+
+  const loadLeadStatuses = useCallback(async () => {
+    try {
+      const res = await fetch('/api/lead-statuses');
+      const data = await res.json();
+      setLeadStatuses(Array.isArray(data) ? data : []);
+    } catch (e) {
+      console.warn('Failed to load lead statuses:', e);
+      setLeadStatuses([]);
+    }
+  }, []);
+
+  const handleCreateLeadStatus = useCallback(async (name, color) => {
+    try {
+      const created = await crmApi.createLeadStatus(name, color);
+      if (created?.id != null) {
+        setLeadStatuses((prev) => (prev.some((s) => s.id === created.id) ? prev : [...prev, created]));
+      }
+      return created;
+    } catch (e) {
+      console.warn('Failed to create lead status:', e);
+      return null;
+    }
+  }, []);
+
+  const handleDeleteLeadStatus = useCallback(async (id) => {
+    try {
+      await crmApi.deleteLeadStatus(id);
+      setLeadStatuses((prev) => prev.filter((s) => s.id !== id));
+      setThreads((prev) => prev.map((t) => (t.status_id === id ? { ...t, status_id: null, status_name: null, status_color: null } : t)));
+      setContacts((prev) => {
+        const next = { ...prev };
+        Object.keys(next).forEach((tid) => {
+          if (next[tid]?.status_id === id) next[tid] = { ...next[tid], status_id: null };
+        });
+        return next;
+      });
+      return true;
+    } catch (e) {
+      console.warn('Failed to delete lead status:', e);
+      return false;
+    }
+  }, []);
+
+  const loadAccounts = useCallback(async () => {
+    try {
+      const accountList = await crmApi.fetchAccounts();
+      setAccounts(accountList);
+      accountsRef.current = accountList;
+      setHasCheckpoint(accountList.some((a) => a.status === 'CHECKPOINT'));
+    } catch (e) {
+      console.warn('Failed to load accounts:', e);
+      setAccounts([]);
+    }
+  }, []);
+
+  const loadThreads = useCallback(async () => {
+    if (!sessionUser) return;
+    const requestedUserId = sessionUser.id;
+    const requestedTab = activeTab;
+    const requestVersion = ++threadListRequestVersionRef.current;
+    try {
+      const res = await fetch(`/api/threads?tab=${requestedTab}`);
+      const data = await res.json();
+      if (sessionUserIdRef.current !== requestedUserId
+        || activeTabRef.current !== requestedTab
+        || threadListRequestVersionRef.current !== requestVersion) return;
+      const threadList = Array.isArray(data) ? data : [];
+      setThreads(sortThreadsByActivity(threadList.map(t => ({ ...t, thread_key: t.thread_key || (t.account_id ? `${t.account_id}:${t.id}` : String(t.id)) }))));
+    } catch {
+      if (activeTabRef.current === requestedTab && threadListRequestVersionRef.current === requestVersion) setThreads([]);
+    }
+  }, [activeTab, sessionUser]);
+
+  const loadWaitingCount = useCallback(async () => {
+    if (!sessionUser) return;
+    const requestedUserId = sessionUser.id;
+    try {
+      const response = await fetch('/api/threads/waiting-count');
+      const data = await response.json();
+      if (sessionUserIdRef.current !== requestedUserId) return;
+      setWaitingCount(Math.max(0, Number(data?.count) || 0));
+    } catch {
+      if (sessionUserIdRef.current === requestedUserId) setWaitingCount(0);
+    }
+  }, [sessionUser]);
+
+  const loadThreadsRef = useRef(loadThreads);
+  useEffect(() => { loadThreadsRef.current = loadThreads; }, [loadThreads]);
+
+  const { reminderBellMuted, handleToggleReminderBell } = useReminderBellController(threads);
+  const handleAnswerIncomingCall = useIncomingCallController(socket);
+
+  const threadListRefreshTimerRef = useRef(null);
+  const refreshThreadListThrottled = useCallback(() => {
+    if (threadListRefreshTimerRef.current) return;
+    threadListRefreshTimerRef.current = setTimeout(() => {
+      threadListRefreshTimerRef.current = null;
+      loadThreadsRef.current();
+    }, 1500);
+  }, []);
+
+  const handleToggleThreadPinned = useCallback(async (thread, nextPinned) => {
+    const threadId = String(thread?.id || '');
+    if (!threadId) return;
+    setThreads((prev) => sortThreadsByActivity(prev.map((t) => (String(t.id) === threadId
+      ? { ...t, pinned: nextPinned ? 1 : 0, pinned_at: nextPinned ? new Date().toISOString() : null }
+      : t))));
+    try {
+      await crmApi.setThreadPinned(threadId, nextPinned);
+    } catch (_) {
+      loadThreadsRef.current();
+    }
+  }, []);
+
+  const handleToggleThreadUnread = useCallback(async (thread, nextUnread) => {
+    const threadId = String(thread?.id || '');
+    if (!threadId) return;
+    setThreads((prev) => sortThreadsByActivity(prev.map((t) => (String(t.id) === threadId
+      ? { ...t, is_unread: nextUnread ? 1 : 0, unread_manual: nextUnread ? 1 : -1 }
+      : t))));
+    try {
+      await crmApi.setThreadUnread(threadId, nextUnread);
+    } catch (_) {
+      loadThreadsRef.current();
+    }
+  }, []);
+  useEffect(() => {
+    if (sessionUser && licenseStatus?.isLicensed) {
+      loadThreads(); loadWaitingCount(); loadAccounts(); loadInboxSources(); loadLeadStatuses();
+    }
+  }, [sessionUser, licenseStatus?.isLicensed, loadThreads, loadWaitingCount, loadAccounts, loadInboxSources, loadLeadStatuses]);
+
+  useEffect(() => {
+    if (!isMobile && !activeThreadId && threads.length > 0) {
+      setActiveThreadId(threads[0].id);
+    }
+  }, [isMobile, activeThreadId, threads]);
+  useEffect(() => { threadsRef.current = threads; }, [threads]);
+  useEffect(() => { activeThreadIdRef.current = activeThreadId; }, [activeThreadId]);
+  useEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
+
+  const sidebarSyncActive = isConnected && sidebarSyncUntil > sidebarSyncClock;
+  const sidebarSyncSecondsRemaining = sidebarSyncActive
+    ? Math.max(1, Math.ceil((sidebarSyncUntil - sidebarSyncClock) / 1000))
+    : 0;
+
+  useEffect(() => {
+    if (!sidebarSyncUntil) return undefined;
+    const updateClock = () => {
+      const now = Date.now();
+      setSidebarSyncClock(now);
+      if (now >= sidebarSyncUntil) setSidebarSyncUntil(0);
+    };
+    updateClock();
+    const timer = setInterval(updateClock, 1000);
+    return () => clearInterval(timer);
+  }, [sidebarSyncUntil]);
+
+  useEffect(() => {
+    if (!socket) return undefined;
+    const handleSyncWindowState = ({ enabled, expires_at } = {}) => {
+      const nextUntil = enabled ? Number(expires_at || 0) : 0;
+      setSidebarSyncUntil(nextUntil > Date.now() ? nextUntil : 0);
+      setSidebarSyncClock(Date.now());
+    };
+    socket.on('SIDEBAR_SYNC_WINDOW_STATE', handleSyncWindowState);
+    return () => socket.off('SIDEBAR_SYNC_WINDOW_STATE', handleSyncWindowState);
+  }, [socket]);
+
+  const handleToggleSidebarSync = useCallback(() => {
+    if (!socket || !isConnected) return;
+    const enable = !sidebarSyncActive;
+    socket.emit('SET_SIDEBAR_SYNC_WINDOW', {
+      enabled: enable,
+      duration_ms: 120000,
+      account_ids: accountsRef.current.map((account) => account.id).filter(Boolean)
+    });
+    // Optimistic feedback keeps the button responsive while the server starts
+    // or closes the two background Messenger surfaces.
+    const now = Date.now();
+    setSidebarSyncClock(now);
+    setSidebarSyncUntil(enable ? now + 120000 : 0);
+  }, [socket, isConnected, sidebarSyncActive]);
+
+  const requestThreadNavigation = useCallback((thread) => {
+    if (!thread) return;
+    setActiveThreadId(thread.id);
+  }, []);
+
+  const handleConversationTabChange = useCallback((nextTab) => {
+    const normalizedTab = nextTab === 'WAITING' ? 'WAITING' : 'ALL';
+    if (activeTabRef.current === normalizedTab) return;
+    // Clear the previous tab's selected chat in the same render as the list
+    // switch. Keeping that stale row while async WAITING data arrived made
+    // the old chat alternate between mounted/unmounted on realtime updates.
+    activeTabRef.current = normalizedTab;
+    threadListRequestVersionRef.current += 1;
+    setActiveThreadId(null);
+    setThreads([]);
+    setActiveTab(normalizedTab);
+    if (normalizedTab === 'WAITING' && sidebarSyncActive && socket && isConnected) {
+      for (const account of accountsRef.current) {
+        if (!account?.id) continue;
+        socket.emit('REQUEST_SYNC_MESSAGE_REQUESTS', { account_id: account.id });
+      }
+    }
+  }, [socket, isConnected, sidebarSyncActive]);
+
+  // Message Requests live on a separate Facebook surface. Keep asking for
+  // that dedicated scan while WAITING is visible, including after a socket
+  // reconnect or when accounts finish loading after the user opened the tab.
+  useEffect(() => {
+    if (activeTab !== 'WAITING' || !sidebarSyncActive || !socket || !isConnected) return undefined;
+    const requestWaitingThreads = () => {
+      for (const account of accountsRef.current) {
+        if (!account?.id) continue;
+        socket.emit('REQUEST_SYNC_MESSAGE_REQUESTS', { account_id: account.id });
+      }
+    };
+    requestWaitingThreads();
+    const refreshTimer = setInterval(requestWaitingThreads, WAITING_REQUEST_REFRESH_MS);
+    return () => clearInterval(refreshTimer);
+  }, [activeTab, sidebarSyncActive, socket, isConnected, accounts]);
+
+  const requestThreadMessageSync = useCallback((threadId, direction = 'initial', scrollDelta = 0) => {
+    if (!socket || !isConnected || !threadId) return;
+    setHistorySyncingThreadId(String(threadId));
+    if (historySyncTimeoutRef.current) clearTimeout(historySyncTimeoutRef.current);
+    historySyncTimeoutRef.current = setTimeout(() => {
+      setHistorySyncingThreadId((current) => String(current || '') === String(threadId) ? null : current);
+      historySyncTimeoutRef.current = null;
+    }, 15000);
+    socket.emit('REQUEST_SYNC_THREAD_MESSAGES', {
+      thread_id: String(threadId),
+      direction,
+      scroll_delta: ['viewport', 'older'].includes(direction) ? Number(scrollDelta) || 0 : 0
+    });
+  }, [socket, isConnected]);
+
+  useEffect(() => {
+    if (!activeThreadId) return;
+    const threadIdStr = String(activeThreadId);
+    fetch(`/api/threads/${threadIdStr}/messages`)
+      .then(r => r.json())
+      .then(data => {
+        if (Array.isArray(data)) {
+          setMessages(prev => ({ ...prev, [threadIdStr]: reconcileOutgoingTextEchoes(mergeMessagesWithoutReordering(prev[threadIdStr] || [], preserveOrderAnchors(data, prev[threadIdStr] || []))) }));
+        }
+      })
+      .catch(() => {});
+
+  }, [activeThreadId]);
+
+  // Socket events are the fast path; REST remains a low-frequency recovery
+  // path for history writes that finish after the last socket burst. Avoid
+  // rebuilding App state when the persisted snapshot has not changed.
+  useEffect(() => {
+    if (!activeThreadId) return undefined;
+    const threadIdStr = String(activeThreadId);
+    let stopped = false;
+    let requestPending = false;
+    const controller = new AbortController();
+    const reconcileFromDatabase = () => {
+      if (stopped || requestPending) return;
+      requestPending = true;
+      fetch(`/api/threads/${encodeURIComponent(threadIdStr)}/messages`, { signal: controller.signal })
+        .then((response) => response.json())
+        .then((data) => {
+          if (stopped || !Array.isArray(data)) return;
+          setMessages((previous) => {
+            const existing = previous[threadIdStr] || [];
+            const merged = reconcileOutgoingTextEchoes(mergeSnapshotSelfHealing(existing, preserveOrderAnchors(data, existing)));
+            if (messageSnapshotSignature(existing) === messageSnapshotSignature(merged)) return previous;
+            return { ...previous, [threadIdStr]: merged };
+          });
+        })
+        .catch(() => {})
+        .finally(() => { requestPending = false; });
+    };
+    const timer = setInterval(reconcileFromDatabase, 4000);
+    return () => { stopped = true; clearInterval(timer); controller.abort(); };
+  }, [activeThreadId]);
+
+  useEffect(() => {
+    if (!activeThreadId || !isConnected) return;
+    requestThreadMessageSync(activeThreadId, 'initial');
+  }, [activeThreadId, isConnected, requestThreadMessageSync]);
+
+  useEffect(() => {
+    if (!activeThreadId) return;
+    const threadIdStr = String(activeThreadId);
+    const requestVersion = (contactRequestVersionRef.current.get(threadIdStr) || 0) + 1;
+    contactRequestVersionRef.current.set(threadIdStr, requestVersion);
+    fetch(`/api/contacts/${threadIdStr}`)
+      .then(r => r.json())
+      .then(data => {
+        if (contactRequestVersionRef.current.get(threadIdStr) !== requestVersion) return;
+        setContacts(prev => ({ ...prev, [threadIdStr]: { thread_id: threadIdStr, ...data } }));
+        // The thread list can arrive before the contact/avatar lookup. Promote
+        // the durable contact avatar into the active thread as soon as it is
+        // available so ChatHeader/MessageBubble do not fall back to a letter.
+        if (data?.avatar_url) {
+          setThreads(prev => prev.map((thread) => (
+            String(thread.id) === threadIdStr
+              ? { ...thread, avatar_url: data.avatar_url }
+              : thread
+          )));
+        }
+        const verifiedName = getVerifiedContactName(data);
+        if (verifiedName) {
+          setThreads(prev => prev.map((thread) => {
+            if (String(thread.id) !== threadIdStr) return thread;
+            const currentName = thread.contact_name || thread.name;
+            return isPlaceholderContactName(currentName)
+              ? { ...thread, contact_name: verifiedName }
+              : thread;
+          }));
+        }
+      })
+      .catch(() => {});
+  }, [activeThreadId]);
+
+  const connectedAccountsKey = accounts
+    .map((a) => `${a.id}:${a.is_extension_connected ? 1 : 0}:${a.status || ''}`)
+    .join('|');
+  const prevCapabilitiesThreadRef = useRef(null);
+
+  const [capRefreshTick, setCapRefreshTick] = useState(0);
+
+  useEffect(() => {
+    const onRefreshCapabilities = () => {
+      setCapRefreshTick((n) => n + 1);
+      loadInboxSources().catch(() => {});
+    };
+    window.addEventListener('crm:refresh-capabilities', onRefreshCapabilities);
+    return () => window.removeEventListener('crm:refresh-capabilities', onRefreshCapabilities);
+  }, [loadInboxSources]);
+
+  useEffect(() => {
+    if (!activeThreadId) {
+      prevCapabilitiesThreadRef.current = null;
+      setRichCapabilities(null);
+      return;
+    }
+    const threadId = String(activeThreadId);
+    const controller = new AbortController();
+    if (prevCapabilitiesThreadRef.current !== threadId) {
+      prevCapabilitiesThreadRef.current = threadId;
+      setRichCapabilities(null);
+    }
+    fetch('/api/threads/' + encodeURIComponent(threadId) + '/rich-message-capabilities', {
+      signal: controller.signal
+    })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Không tải được khả năng gửi.');
+        return data;
+      })
+      .then(setRichCapabilities)
+      .catch((error) => {
+        if (error.name !== 'AbortError') {
+          setRichCapabilities({
+            text: { enabled: false },
+            image: { enabled: false, mime_types: [] },
+            file: { enabled: false, mime_types: [] },
+            disabled_reason: error.message
+          });
+        }
+      });
+    return () => controller.abort();
+  }, [activeThreadId, isConnected, connectedAccountsKey, capRefreshTick]);
+
+  return {
+    loadInboxSources,
+    loadLeadStatuses,
+    handleCreateLeadStatus,
+    handleDeleteLeadStatus,
+    loadAccounts,
+    loadThreads,
+    loadThreadsRef,
+    loadWaitingCount,
+    reminderBellMuted,
+    handleToggleReminderBell,
+    handleAnswerIncomingCall,
+    refreshThreadListThrottled,
+    handleToggleThreadPinned,
+    handleToggleThreadUnread,
+    sidebarSyncActive,
+    sidebarSyncSecondsRemaining,
+    handleToggleSidebarSync,
+    requestThreadNavigation,
+    handleConversationTabChange,
+    requestThreadMessageSync,
+  };
+}

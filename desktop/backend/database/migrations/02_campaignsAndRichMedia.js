@@ -1,0 +1,670 @@
+const fs = require('fs');
+const path = require('path');
+const schemaSql = fs.readFileSync(path.join(__dirname, '../schema.sql'), 'utf8');
+
+module.exports = [
+  {
+    version: 14,
+    name: "add_bulk_campaigns",
+    up: (db) => {
+      for (const [name, type] of [["campaign_id", "TEXT"], ["campaign_recipient_id", "TEXT"], ["campaign_attempt_id", "TEXT"], ["idempotency_key", "TEXT"]]) {
+        try { db.exec("ALTER TABLE message_queue ADD COLUMN " + name + " " + type + ";"); } catch (e) { }
+      }
+      db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_message_queue_idempotency ON message_queue(idempotency_key) WHERE idempotency_key IS NOT NULL;");
+      db.exec(fs.readFileSync(path.join(__dirname, "campaignSchema.sql"), "utf8"));
+      console.log("[DB] Migration v14: Added bulk campaign persistence.");
+    }
+  },
+  {
+    version: 15,
+    name: 'complete_bulk_campaigns',
+    up: (db) => {
+      const addColumn = (table, name, type) => {
+        try { db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type};`); } catch (error) { }
+      };
+      addColumn('contacts', 'campaign_opt_out', 'BOOLEAN NOT NULL DEFAULT 0');
+      addColumn('campaigns', 'send_cap', 'INTEGER NOT NULL DEFAULT 50');
+      addColumn('campaigns', 'quiet_hours_start', "TEXT NOT NULL DEFAULT '00:00'");
+      addColumn('campaigns', 'quiet_hours_end', "TEXT NOT NULL DEFAULT '00:00'");
+      addColumn('campaigns', 'feature_version', "TEXT NOT NULL DEFAULT '026-v1'");
+      addColumn('campaign_attempts', 'attachment_status', "TEXT DEFAULT 'not_requested'");
+      addColumn('campaign_attempts', 'attachment_error', 'TEXT');
+      addColumn('campaign_audit_events', 'actor_user_id', 'INTEGER');
+      addColumn('campaign_audit_events', 'actor_type', "TEXT NOT NULL DEFAULT 'system'");
+      addColumn('message_queue', 'source_id', 'TEXT');
+      addColumn('message_queue', 'source_type', 'TEXT');
+      addColumn('message_queue', 'page_id', 'TEXT');
+      addColumn('message_queue', 'attachment_id', 'TEXT');
+      addColumn('message_queue', 'attachment_path', 'TEXT');
+      addColumn('message_queue', 'attachment_mime_type', 'TEXT');
+      addColumn('message_queue', 'attachment_name', 'TEXT');
+      db.exec(fs.readFileSync(path.join(__dirname, '../campaignSchema.sql'), 'utf8'));
+      db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_message_queue_idempotency ON message_queue(idempotency_key) WHERE idempotency_key IS NOT NULL;');
+      console.log('[DB] Migration v15: Completed campaign limits, attachments, audit, and queue routing fields.');
+    }
+  },
+  {
+    version: 16,
+    name: 'add_crm_rich_messaging',
+    up: (db) => {
+      const addColumn = (table, name, type) => {
+        try { db.exec('ALTER TABLE ' + table + ' ADD COLUMN ' + name + ' ' + type + ';'); } catch (error) { }
+      };
+      addColumn('messages', 'attachment_id', 'TEXT REFERENCES outbound_attachments(id)');
+      addColumn('messages', 'latest_attempt_id', 'TEXT REFERENCES outbound_attempts(id)');
+      addColumn('messages', 'media_name', 'TEXT');
+      addColumn('messages', 'media_mime_type', 'TEXT');
+      addColumn('messages', 'media_size', 'INTEGER');
+      addColumn('message_queue', 'outbound_attempt_id', 'TEXT REFERENCES outbound_attempts(id)');
+      addColumn('message_queue', 'attachment_media_type', 'TEXT');
+      addColumn('message_queue', 'attachment_byte_size', 'INTEGER');
+      addColumn('message_queue', 'attachment_checksum', 'TEXT');
+      addColumn('message_queue', 'contract_version', 'INTEGER NOT NULL DEFAULT 1');
+
+      // Re-executing the idempotent schema creates the two new tables after the
+      // legacy columns exist. Rich-message queue rows intentionally keep the
+      // campaign-owned message_queue.idempotency_key NULL.
+      db.exec(schemaSql);
+      db.exec('CREATE INDEX IF NOT EXISTS idx_message_queue_outbound_attempt ON message_queue(outbound_attempt_id) WHERE outbound_attempt_id IS NOT NULL;');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_messages_latest_attempt ON messages(latest_attempt_id) WHERE latest_attempt_id IS NOT NULL;');
+      console.log('[DB] Migration v16: Added CRM rich messaging persistence.');
+    }
+  },
+  {
+    version: 17,
+    name: 'add_contact_custom_fields',
+    up: (db) => {
+      try { db.exec("ALTER TABLE contacts ADD COLUMN custom_fields TEXT DEFAULT '[]';"); } catch (e) { }
+      console.log('[DB] Migration v17: Added contacts.custom_fields.');
+    }
+  },
+  {
+    version: 18,
+    name: 'add_contact_address',
+    up: (db) => {
+      try { db.exec('ALTER TABLE contacts ADD COLUMN address TEXT;'); } catch (e) { }
+      console.log('[DB] Migration v18: Added contacts.address.');
+    }
+  },
+  {
+    version: 19,
+    name: 'add_followup_archive',
+    up: (db) => {
+      try { db.exec('ALTER TABLE threads ADD COLUMN archived_at DATETIME;'); } catch (e) { }
+      db.exec("CREATE TABLE IF NOT EXISTS conversation_reminders (id INTEGER PRIMARY KEY AUTOINCREMENT, thread_id TEXT NOT NULL UNIQUE, due_at DATETIME NOT NULL, note TEXT, status TEXT NOT NULL DEFAULT 'active', created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(thread_id) REFERENCES threads(id) ON DELETE CASCADE); CREATE INDEX IF NOT EXISTS idx_conversation_reminders_due ON conversation_reminders(status, due_at);");
+      console.log('[DB] Migration v19: Added CRM follow-up reminders and archive state.');
+    }
+  },
+  {
+    version: 20,
+    name: 'add_phone_capture_automation',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS contact_phone_captures (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          thread_id TEXT NOT NULL,
+          normalized_phone TEXT NOT NULL,
+          raw_phone TEXT NOT NULL,
+          message_id TEXT NOT NULL,
+          message_timestamp_ms INTEGER DEFAULT 0,
+          detected_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          rule_version INTEGER NOT NULL DEFAULT 1,
+          selection_state TEXT NOT NULL DEFAULT 'candidate' CHECK(selection_state IN ('selected', 'candidate', 'ignored')),
+          FOREIGN KEY(thread_id) REFERENCES threads(id) ON DELETE CASCADE,
+          UNIQUE(message_id, normalized_phone)
+        );
+      `);
+      db.exec('CREATE INDEX IF NOT EXISTS idx_contact_phone_captures_thread ON contact_phone_captures(thread_id, message_timestamp_ms);');
+
+      try { db.exec('ALTER TABLE contacts ADD COLUMN phone_source TEXT;'); } catch (e) { }
+      try { db.exec('ALTER TABLE contacts ADD COLUMN phone_capture_id INTEGER REFERENCES contact_phone_captures(id);'); } catch (e) { }
+      try { db.exec('ALTER TABLE contacts ADD COLUMN phone_captured_at DATETIME;'); } catch (e) { }
+
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS campaign_phone_capture_actions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          campaign_id TEXT NOT NULL,
+          campaign_recipient_id TEXT NOT NULL,
+          phone_capture_id INTEGER NOT NULL,
+          policy TEXT NOT NULL,
+          state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending', 'stop_applied', 'thank_queued', 'thank_confirmed', 'thank_failed', 'status_applied', 'status_unavailable')),
+          thank_you_client_message_id TEXT,
+          applied_status_id INTEGER,
+          error_detail TEXT,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY(campaign_id) REFERENCES campaigns(id) ON DELETE CASCADE,
+          FOREIGN KEY(campaign_recipient_id) REFERENCES campaign_recipients(id) ON DELETE CASCADE,
+          FOREIGN KEY(phone_capture_id) REFERENCES contact_phone_captures(id),
+          UNIQUE(campaign_recipient_id, phone_capture_id)
+        );
+      `);
+
+      try { db.exec("ALTER TABLE campaigns ADD COLUMN phone_capture_policy TEXT NOT NULL DEFAULT 'continue';"); } catch (e) { }
+      try { db.exec('ALTER TABLE campaigns ADD COLUMN phone_capture_thank_you_text TEXT;'); } catch (e) { }
+      // Deliberately no FK here (unlike contacts.phone_capture_id above) - a
+      // campaign must be able to keep pointing at a since-deleted status
+      // (FR-012) so a later capture can report phone_capture_status_unavailable,
+      // instead of either losing that fact or having the status deletion
+      // itself blocked by a dangling reference.
+      try { db.exec('ALTER TABLE campaigns ADD COLUMN phone_capture_status_id INTEGER;'); } catch (e) { }
+
+      // Legacy non-empty phone values predate provenance tracking - mark them
+      // explicitly protected so PhoneCaptureService never treats a contact
+      // that already has a phone as if it were empty (FR-006).
+      db.exec("UPDATE contacts SET phone_source = 'legacy' WHERE phone IS NOT NULL AND phone != '' AND phone_source IS NULL;");
+
+      console.log('[DB] Migration v20: Added phone capture automation schema.');
+    }
+  },
+  {
+    version: 22,
+    name: 'add_global_phone_capture_automation',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS phone_capture_automation_settings (
+          id INTEGER PRIMARY KEY CHECK(id = 1),
+          is_enabled INTEGER NOT NULL DEFAULT 0 CHECK(is_enabled IN (0, 1)),
+          status_id INTEGER REFERENCES lead_statuses(id) ON DELETE SET NULL,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+      `);
+      db.prepare('INSERT OR IGNORE INTO phone_capture_automation_settings (id, is_enabled, status_id) VALUES (1, 0, NULL)').run();
+      console.log('[DB] Migration v22: Added global phone capture automation setting.');
+    }
+  },
+  {
+    version: 21,
+    name: 'fix_campaign_phone_capture_status_fk',
+    up: (db) => {
+      // v20 accidentally added phone_capture_status_id with a hard FK to
+      // lead_statuses, which would block deleting any status a campaign
+      // still references - the opposite of FR-012's intent. SQLite can't
+      // drop a column constraint in place, so rebuild the table without it
+      // (a fresh install skips straight to the fixed v20 definition above
+      // and never needs this).
+      const columns = db.prepare('PRAGMA table_info(campaigns)').all();
+      if (!columns.some((c) => c.name === 'phone_capture_status_id')) {
+        console.log('[DB] Migration v21: campaigns.phone_capture_status_id absent, nothing to fix.');
+        return;
+      }
+      const fkList = db.prepare('PRAGMA foreign_key_list(campaigns)').all();
+      const hasStatusFk = fkList.some((fk) => fk.from === 'phone_capture_status_id');
+      if (!hasStatusFk) {
+        console.log('[DB] Migration v21: campaigns.phone_capture_status_id already has no FK.');
+        return;
+      }
+
+      // Verified empirically: DROP TABLE on a table other rows reference via
+      // ON DELETE CASCADE actually fires those cascades in SQLite, even
+      // though it's a schema change, not a DML delete. Every table in that
+      // cascade closure (direct + transitive, via campaign_recipients and
+      // campaign_messages) must be backed up before the drop and restored
+      // after, or this "fix" would silently wipe every campaign's history.
+      const cascadeChildren = [
+        'campaign_recipients', 'campaign_messages', 'campaign_audit_events',
+        'campaign_attempts', 'campaign_phone_capture_actions', 'campaign_attachments'
+      ];
+      for (const t of cascadeChildren) {
+        db.exec('CREATE TEMP TABLE backup_' + t + ' AS SELECT * FROM ' + t);
+      }
+
+      db.exec(`
+        CREATE TABLE campaigns_v21 (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          source_scope TEXT,
+          account_scope TEXT,
+          status TEXT NOT NULL CHECK(status IN ('draft', 'ready', 'running', 'pausing', 'paused', 'cancelling', 'cancelled', 'completed', 'completed_with_errors', 'failed')) DEFAULT 'draft',
+          start_position INTEGER NOT NULL DEFAULT 1,
+          direction TEXT NOT NULL CHECK(direction IN ('asc', 'desc')) DEFAULT 'asc',
+          pacing_ms INTEGER NOT NULL DEFAULT 5000,
+          max_retries INTEGER NOT NULL DEFAULT 0,
+          send_cap INTEGER NOT NULL DEFAULT 50,
+          quiet_hours_start TEXT NOT NULL DEFAULT '00:00',
+          quiet_hours_end TEXT NOT NULL DEFAULT '00:00',
+          feature_version TEXT NOT NULL DEFAULT '026-v1',
+          created_by INTEGER,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          started_at DATETIME,
+          finished_at DATETIME,
+          phone_capture_policy TEXT NOT NULL DEFAULT 'continue' CHECK(phone_capture_policy IN ('continue', 'stop_remaining', 'thank_then_stop')),
+          phone_capture_thank_you_text TEXT,
+          phone_capture_status_id INTEGER,
+          FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE SET NULL
+        );
+      `);
+      db.exec(`
+        INSERT INTO campaigns_v21
+          (id, name, source_scope, account_scope, status, start_position, direction, pacing_ms,
+           max_retries, send_cap, quiet_hours_start, quiet_hours_end, feature_version, created_by,
+           created_at, updated_at, started_at, finished_at,
+           phone_capture_policy, phone_capture_thank_you_text, phone_capture_status_id)
+        SELECT
+          id, name, source_scope, account_scope, status, start_position, direction, pacing_ms,
+          max_retries, send_cap, quiet_hours_start, quiet_hours_end, feature_version, created_by,
+          created_at, updated_at, started_at, finished_at,
+          phone_capture_policy, phone_capture_thank_you_text, phone_capture_status_id
+        FROM campaigns;
+      `);
+      db.exec('DROP TABLE campaigns;');
+      db.exec('ALTER TABLE campaigns_v21 RENAME TO campaigns;');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_campaigns_status ON campaigns(status);');
+
+      // Restore parent-before-child so each row's own FK targets already exist.
+      const restoreOrder = [
+        'campaign_recipients', 'campaign_messages',
+        'campaign_attempts', 'campaign_phone_capture_actions', 'campaign_attachments',
+        'campaign_audit_events'
+      ];
+      for (const t of restoreOrder) {
+        const cols = db.prepare('PRAGMA table_info(' + t + ')').all().map((c) => c.name).join(',');
+        db.exec('DELETE FROM ' + t); // cascade may already have emptied it - ensure clean
+        db.exec('INSERT INTO ' + t + ' (' + cols + ') SELECT ' + cols + ' FROM backup_' + t);
+        db.exec('DROP TABLE backup_' + t);
+      }
+
+      const check = db.prepare('PRAGMA foreign_key_check').all();
+      if (check.length > 0) {
+        throw new Error('Migration v21 left dangling foreign keys: ' + JSON.stringify(check));
+      }
+      console.log('[DB] Migration v21: Rebuilt campaigns table without the phone_capture_status_id FK; all campaign history preserved.');
+    }
+  },
+  {
+    version: 23,
+    name: 'add_campaign_recipient_route_snapshot',
+    up: (db) => {
+      try { db.exec("ALTER TABLE campaign_recipients ADD COLUMN source_type_snapshot TEXT;"); } catch (e) { }
+      try { db.exec("ALTER TABLE campaign_recipients ADD COLUMN source_external_id_snapshot TEXT;"); } catch (e) { }
+      try { db.exec("ALTER TABLE campaign_recipients ADD COLUMN source_display_name_snapshot TEXT;"); } catch (e) { }
+      console.log('[DB] Migration v23: Added route snapshot columns to campaign_recipients table.');
+    }
+  },
+  {
+    version: 24,
+    name: 'add_campaign_attachment_manifests',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS campaign_attachment_manifests (
+          id TEXT PRIMARY KEY,
+          campaign_message_id TEXT NOT NULL,
+          kind TEXT NOT NULL CHECK(kind IN ('files', 'folder_zip')),
+          item_count INTEGER NOT NULL CHECK(item_count > 0),
+          total_bytes INTEGER NOT NULL CHECK(total_bytes >= 0),
+          archive_name TEXT,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY(campaign_message_id) REFERENCES campaign_messages(id) ON DELETE CASCADE
+        );
+      `);
+      try { db.exec("ALTER TABLE campaign_attachments ADD COLUMN manifest_id TEXT REFERENCES campaign_attachment_manifests(id) ON DELETE CASCADE;"); } catch (e) { }
+      db.exec("CREATE INDEX IF NOT EXISTS idx_campaign_attachments_manifest ON campaign_attachments(manifest_id);");
+      console.log('[DB] Migration v24: Added campaign_attachment_manifests table and campaign_attachments.manifest_id (spec 040).');
+    }
+  },
+  {
+    version: 25,
+    name: 'add_message_queue_manifest_id',
+    up: (db) => {
+      try { db.exec("ALTER TABLE message_queue ADD COLUMN manifest_id TEXT;"); } catch (e) { }
+      console.log('[DB] Migration v25: Added message_queue.manifest_id for manifest-aware dispatch (spec 040).');
+    }
+  },
+  {
+    version: 26,
+    name: 'add_message_sequence_and_sender_role',
+    up: (db) => {
+      try { db.exec("ALTER TABLE messages ADD COLUMN sender_role TEXT NOT NULL DEFAULT 'customer' CHECK(sender_role IN ('customer', 'operator'));"); } catch (e) { }
+      try { db.exec('ALTER TABLE messages ADD COLUMN sequence_order INTEGER;'); } catch (e) { }
+      db.exec(`
+        UPDATE messages
+        SET sequence_order = COALESCE(sequence_order, id),
+            sender_role = CASE WHEN is_outgoing = 1 THEN 'operator' ELSE 'customer' END;
+        CREATE TRIGGER IF NOT EXISTS messages_sequence_after_insert AFTER INSERT ON messages BEGIN
+          UPDATE messages
+          SET sequence_order = COALESCE(new.sequence_order, new.id),
+              sender_role = CASE WHEN new.is_outgoing = 1 THEN 'operator' ELSE 'customer' END
+          WHERE id = new.id;
+        END;
+        CREATE TRIGGER IF NOT EXISTS messages_role_after_direction_update AFTER UPDATE OF is_outgoing ON messages BEGIN
+          UPDATE messages
+          SET sender_role = CASE WHEN new.is_outgoing = 1 THEN 'operator' ELSE 'customer' END
+          WHERE id = new.id;
+        END;
+        CREATE INDEX IF NOT EXISTS idx_messages_thread_sequence ON messages(thread_id, sequence_order, id);
+      `);
+      console.log('[DB] Migration v26: Added durable message sequence and sender role.');
+    }
+  },
+  {
+    version: 27,
+    name: 'add_local_user_auth_sessions',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS auth_sessions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id INTEGER NOT NULL,
+          token_hash TEXT NOT NULL UNIQUE,
+          expires_at DATETIME NOT NULL,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          last_seen_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_auth_sessions_expiry ON auth_sessions(expires_at);
+      `);
+      console.log('[DB] Migration v27: Added local CRM user sessions.');
+    }
+  },
+  {
+    version: 28,
+    name: 'fix_crm_outgoing_call_direction',
+    up: (db) => {
+      db.exec(`
+        UPDATE messages
+        SET is_outgoing = 1,
+            sender_role = 'operator',
+            direction_status = 'confirmed'
+        WHERE fb_message_id LIKE 'call_ended_%';
+      `);
+      console.log('[DB] Migration v28: Corrected CRM-originated call logs to outgoing.');
+    }
+  },
+  {
+    version: 29,
+    name: 'isolate_facebook_accounts_by_crm_user',
+    up: (db) => {
+      try { db.exec('ALTER TABLE accounts ADD COLUMN owner_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE;'); } catch (error) { }
+      db.exec('CREATE INDEX IF NOT EXISTS idx_accounts_owner_user ON accounts(owner_user_id);');
+      console.log('[DB] Migration v29: Added per-user ownership for Facebook accounts.');
+    }
+  },
+  {
+    version: 30,
+    name: 'enterprise_company_membership_and_account_assignments',
+    up: (db) => {
+      try { db.exec('ALTER TABLE users ADD COLUMN company_id INTEGER;'); } catch (error) { }
+      try { db.exec("ALTER TABLE users ADD COLUMN company_role TEXT NOT NULL DEFAULT 'ADMIN' CHECK(company_role IN ('ADMIN','EMPLOYEE'));"); } catch (error) { }
+      try { db.exec('ALTER TABLE accounts ADD COLUMN company_id INTEGER;'); } catch (error) { }
+      db.exec(`
+        UPDATE users SET company_id=id WHERE company_id IS NULL;
+        UPDATE accounts SET company_id=owner_user_id WHERE company_id IS NULL;
+        CREATE TABLE IF NOT EXISTS account_user_assignments (
+          account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+          user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          assigned_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY(account_id,user_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_users_company ON users(company_id,company_role);
+        CREATE INDEX IF NOT EXISTS idx_accounts_company ON accounts(company_id);
+        CREATE INDEX IF NOT EXISTS idx_account_assignments_user ON account_user_assignments(user_id,account_id);
+      `);
+      console.log('[DB] Migration v30: Added enterprise membership and Facebook assignments.');
+    }
+  },
+  {
+    version: 53,
+    name: 'add_local_contact_nickname',
+    up: (db) => {
+      try { db.exec('ALTER TABLE contacts ADD COLUMN nickname TEXT;'); } catch (error) { }
+      console.log('[DB] Migration v53: Verified CRM-only contact nicknames.');
+    }
+  },
+  {
+    version: 54,
+    name: 'add_google_identity_to_users',
+    up: (db) => {
+      try { db.exec('ALTER TABLE users ADD COLUMN google_id TEXT;'); } catch (error) { }
+      try { db.exec('ALTER TABLE users ADD COLUMN email TEXT;'); } catch (error) { }
+      try { db.exec('ALTER TABLE users ADD COLUMN avatar_url TEXT;'); } catch (error) { }
+      db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_id ON users(google_id) WHERE google_id IS NOT NULL;');
+      db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email COLLATE NOCASE) WHERE email IS NOT NULL;');
+      console.log('[DB] Migration v54: Added Google identity fields.');
+    }
+  },
+  {
+    version: 55,
+    name: 'allow_call_media_type_in_messages',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE messages_v55 (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            thread_id TEXT NOT NULL,
+            fb_message_id TEXT UNIQUE,
+            client_message_id TEXT,
+            sender_id TEXT NOT NULL,
+            content TEXT,
+            media_type TEXT CHECK(media_type IN ('text', 'image', 'video', 'voice', 'file', 'call')) DEFAULT 'text',
+            media_url TEXT,
+            local_media_path TEXT,
+            attachment_id TEXT REFERENCES outbound_attachments(id),
+            latest_attempt_id TEXT REFERENCES outbound_attempts(id),
+            media_name TEXT,
+            media_mime_type TEXT,
+            media_size INTEGER CHECK(media_size IS NULL OR media_size >= 0),
+            is_outgoing BOOLEAN NOT NULL DEFAULT 0,
+            sender_role TEXT NOT NULL DEFAULT 'customer' CHECK(sender_role IN ('customer', 'operator')),
+            sequence_order INTEGER,
+            direction_status TEXT NOT NULL DEFAULT 'confirmed' CHECK(direction_status IN ('confirmed', 'pending')),
+            is_unsent BOOLEAN NOT NULL DEFAULT 0,
+            delivery_status TEXT CHECK(delivery_status IN ('pending', 'sent', 'failed')) DEFAULT 'sent',
+            delivery_error TEXT,
+            timestamp_ms INTEGER DEFAULT 0,
+            timestamp_source TEXT DEFAULT 'unknown',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY(thread_id) REFERENCES threads(id) ON DELETE CASCADE
+        );
+
+        INSERT INTO messages_v55 (
+            id, thread_id, fb_message_id, client_message_id, sender_id, content, media_type, media_url,
+            local_media_path, attachment_id, latest_attempt_id, media_name, media_mime_type, media_size,
+            is_outgoing, sender_role, sequence_order, direction_status, is_unsent, delivery_status,
+            delivery_error, timestamp_ms, timestamp_source, created_at
+        )
+        SELECT
+            id, thread_id, fb_message_id, client_message_id, sender_id, content, media_type, media_url,
+            local_media_path, attachment_id, latest_attempt_id, media_name, media_mime_type, media_size,
+            is_outgoing, COALESCE(NULLIF(sender_role, ''), CASE WHEN is_outgoing = 1 THEN 'operator' ELSE 'customer' END),
+            sequence_order, direction_status, is_unsent, delivery_status,
+            delivery_error, timestamp_ms, timestamp_source, created_at
+        FROM messages;
+
+        DROP TABLE messages;
+        ALTER TABLE messages_v55 RENAME TO messages;
+
+        CREATE INDEX IF NOT EXISTS idx_messages_thread_sequence ON messages(thread_id, sequence_order, id);
+        CREATE INDEX IF NOT EXISTS idx_messages_latest_attempt ON messages(latest_attempt_id) WHERE latest_attempt_id IS NOT NULL;
+
+        DROP TRIGGER IF EXISTS messages_ai_insert;
+        DROP TRIGGER IF EXISTS messages_ai_update;
+        DROP TRIGGER IF EXISTS messages_ai_delete;
+        DROP TRIGGER IF EXISTS messages_sequence_after_insert;
+        DROP TRIGGER IF EXISTS messages_role_after_direction_update;
+
+        CREATE TRIGGER IF NOT EXISTS messages_ai_insert AFTER INSERT ON messages BEGIN
+            INSERT INTO messages_fts(rowid, content, thread_id, sender_id)
+            VALUES (new.id, new.content, new.thread_id, new.sender_id);
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS messages_ai_update AFTER UPDATE ON messages BEGIN
+            UPDATE messages_fts SET content = new.content, thread_id = new.thread_id, sender_id = new.sender_id
+            WHERE rowid = old.id;
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS messages_ai_delete AFTER DELETE ON messages BEGIN
+            DELETE FROM messages_fts WHERE rowid = old.id;
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS messages_sequence_after_insert AFTER INSERT ON messages BEGIN
+          UPDATE messages
+          SET sequence_order = COALESCE(new.sequence_order, new.id),
+              sender_role = CASE WHEN new.is_outgoing = 1 THEN 'operator' ELSE 'customer' END
+          WHERE id = new.id;
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS messages_role_after_direction_update AFTER UPDATE OF is_outgoing ON messages BEGIN
+          UPDATE messages
+          SET sender_role = CASE WHEN new.is_outgoing = 1 THEN 'operator' ELSE 'customer' END
+          WHERE id = new.id;
+        END;
+      `);
+      console.log('[DB] Migration v55: Rebuilt messages table to allow media_type="call".');
+    }
+  },
+  {
+    version: 56,
+    name: 'add_inbox_folder_to_threads',
+    up: (db) => {
+      try {
+        db.exec("ALTER TABLE threads ADD COLUMN inbox_folder TEXT CHECK(inbox_folder IN ('INBOX', 'MESSAGE_REQUEST_SPAM', 'MESSAGE_REQUEST_POSSIBLE')) DEFAULT 'INBOX';");
+        console.log('[DB] Migration v56: Added threads.inbox_folder column.');
+      } catch (e) {
+        console.log('[DB] Migration v56: threads.inbox_folder already exists, skipped.');
+      }
+    }
+  },
+  {
+    version: 57,
+    name: 'add_campaign_response_events',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS campaign_response_events (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          campaign_id TEXT NOT NULL,
+          campaign_recipient_id TEXT NOT NULL,
+          message_id INTEGER NOT NULL UNIQUE,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY(campaign_id) REFERENCES campaigns(id) ON DELETE CASCADE,
+          FOREIGN KEY(campaign_recipient_id) REFERENCES campaign_recipients(id) ON DELETE CASCADE,
+          FOREIGN KEY(message_id) REFERENCES messages(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_campaign_response_recipient
+          ON campaign_response_events(campaign_recipient_id, id);
+      `);
+    }
+  },
+  {
+    version: 58,
+    name: 'store_outbound_video_metadata_natively',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE outbound_attachments_v58 (
+          id TEXT PRIMARY KEY,
+          thread_id TEXT NOT NULL,
+          created_by INTEGER,
+          original_name TEXT NOT NULL,
+          safe_name TEXT NOT NULL,
+          media_type TEXT NOT NULL CHECK(media_type IN ('image', 'video', 'file')),
+          mime_type TEXT NOT NULL,
+          byte_size INTEGER NOT NULL CHECK(byte_size > 0),
+          storage_path TEXT NOT NULL,
+          checksum_sha256 TEXT NOT NULL CHECK(length(checksum_sha256) = 64),
+          status TEXT NOT NULL CHECK(status IN ('staged', 'queued', 'sending', 'sent', 'failed', 'expired', 'deleted')) DEFAULT 'staged',
+          validation_error TEXT,
+          created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          expires_at DATETIME,
+          consumed_by_message_id INTEGER UNIQUE,
+          FOREIGN KEY(thread_id) REFERENCES threads(id) ON DELETE CASCADE,
+          FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE SET NULL,
+          FOREIGN KEY(consumed_by_message_id) REFERENCES messages(id) ON DELETE SET NULL
+        );
+        INSERT INTO outbound_attachments_v58 (
+          id, thread_id, created_by, original_name, safe_name, media_type, mime_type,
+          byte_size, storage_path, checksum_sha256, status, validation_error,
+          created_at, expires_at, consumed_by_message_id
+        )
+        SELECT
+          id, thread_id, created_by, original_name, safe_name,
+          CASE
+            WHEN lower(safe_name) LIKE '%.mp4' OR lower(storage_path) LIKE '%.mp4' THEN 'video'
+            WHEN lower(safe_name) LIKE '%.mov' OR lower(storage_path) LIKE '%.mov' THEN 'video'
+            WHEN lower(safe_name) LIKE '%.avi' OR lower(storage_path) LIKE '%.avi' THEN 'video'
+            ELSE media_type
+          END,
+          CASE
+            WHEN lower(safe_name) LIKE '%.mp4' OR lower(storage_path) LIKE '%.mp4' THEN 'video/mp4'
+            WHEN lower(safe_name) LIKE '%.mov' OR lower(storage_path) LIKE '%.mov' THEN 'video/quicktime'
+            WHEN lower(safe_name) LIKE '%.avi' OR lower(storage_path) LIKE '%.avi' THEN 'video/x-msvideo'
+            ELSE mime_type
+          END,
+          byte_size, storage_path, checksum_sha256, status, validation_error,
+          created_at, expires_at, consumed_by_message_id
+        FROM outbound_attachments;
+        DROP TABLE outbound_attachments;
+        ALTER TABLE outbound_attachments_v58 RENAME TO outbound_attachments;
+        CREATE INDEX IF NOT EXISTS idx_outbound_attachments_thread_status
+          ON outbound_attachments(thread_id, status, created_at);
+        CREATE INDEX IF NOT EXISTS idx_outbound_attachments_expiry
+          ON outbound_attachments(status, expires_at);
+        CREATE INDEX IF NOT EXISTS idx_outbound_attachments_checksum
+          ON outbound_attachments(checksum_sha256);
+      `);
+      console.log('[DB] Migration v58: Outbound video metadata is now stored as video MIME natively.');
+    }
+  },
+  {
+    version: 59,
+    name: 'allow_video_media_type_in_message_queue',
+    up: (db) => {
+      const tableSql = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='message_queue'").get()?.sql || '';
+      if (/attachment_media_type\s+TEXT\s+CHECK\s*\(attachment_media_type\s+IN\s*\([^)]*'video'/i.test(tableSql)) {
+        console.log('[DB] Migration v59: message_queue already accepts video.');
+        return;
+      }
+      db.exec(`
+        CREATE TABLE message_queue_v59 (
+          id TEXT PRIMARY KEY,
+          thread_id TEXT NOT NULL,
+          account_id TEXT NOT NULL,
+          source_id TEXT,
+          source_type TEXT CHECK(source_type IN ('personal_messenger', 'page_messenger')),
+          page_id TEXT,
+          content TEXT NOT NULL DEFAULT '',
+          attachment_id TEXT,
+          attachment_path TEXT,
+          attachment_mime_type TEXT,
+          attachment_name TEXT,
+          outbound_attempt_id TEXT REFERENCES outbound_attempts(id),
+          attachment_media_type TEXT CHECK(attachment_media_type IN ('image', 'video', 'file')),
+          attachment_byte_size INTEGER CHECK(attachment_byte_size IS NULL OR attachment_byte_size > 0),
+          attachment_checksum TEXT,
+          manifest_id TEXT,
+          contract_version INTEGER NOT NULL DEFAULT 1,
+          campaign_id TEXT,
+          campaign_recipient_id TEXT,
+          campaign_attempt_id TEXT,
+          idempotency_key TEXT UNIQUE,
+          status TEXT CHECK(status IN ('pending', 'processing', 'sent', 'failed')) DEFAULT 'pending',
+          error_reason TEXT,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          processed_at DATETIME,
+          FOREIGN KEY(thread_id) REFERENCES threads(id) ON DELETE CASCADE
+        );
+        INSERT INTO message_queue_v59 (
+          id, thread_id, account_id, source_id, source_type, page_id, content,
+          attachment_id, attachment_path, attachment_mime_type, attachment_name,
+          outbound_attempt_id, attachment_media_type, attachment_byte_size,
+          attachment_checksum, manifest_id, contract_version, campaign_id,
+          campaign_recipient_id, campaign_attempt_id, idempotency_key, status,
+          error_reason, created_at, processed_at
+        )
+        SELECT
+          id, thread_id, account_id, source_id, source_type, page_id, content,
+          attachment_id, attachment_path, attachment_mime_type, attachment_name,
+          outbound_attempt_id, attachment_media_type, attachment_byte_size,
+          attachment_checksum, manifest_id, contract_version, campaign_id,
+          campaign_recipient_id, campaign_attempt_id, idempotency_key, status,
+          error_reason, created_at, processed_at
+        FROM message_queue;
+        DROP TABLE message_queue;
+        ALTER TABLE message_queue_v59 RENAME TO message_queue;
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_message_queue_idempotency
+          ON message_queue(idempotency_key) WHERE idempotency_key IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS idx_message_queue_outbound_attempt
+          ON message_queue(outbound_attempt_id) WHERE outbound_attempt_id IS NOT NULL;
+      `);
+      console.log('[DB] Migration v59: message_queue now accepts image/video/file attachments.');
+    }
+  }
+];

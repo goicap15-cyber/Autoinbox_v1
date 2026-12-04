@@ -1908,85 +1908,165 @@
   // profile.php?id=<digits> trong DOM (right rail → header → vùng chat);
   // không đoán vanity link vì dễ trúng đường hệ thống.
   const CONTACT_PROFILE_HREF_ID_RE = /[?&]id=(\d{6,18})/;
+  const CONTACT_PROFILE_USER_PATH_RE = /\/user\/(\d{6,18})(?:\/|$|\?)/i;
+  const CONTACT_PROFILE_NUMERIC_PATH_RE = /^\/(\d{6,18})\/?$/;
   const sentThreadProfileUrls = new Map();
   let profileUrlScanTimer = null;
   // Đường hệ thống của facebook.com - trông như vanity link nhưng không phải
   // profile người dùng; chặn trước khi nhận vanity (chỉ xét 1 segment).
-  const VANITY_BLOCKLIST_RE = /^(?:help|policies|privacy|policy|business|marketplace|watch|gaming|groups|pages|events|support|settings|login|recover|me|profile|photo|photos|stories|story|permalink|plugins|sharer|share|dialog|ajax|api|about|ads|advertise|careers|legal|terms|conditions|facebook|fb|meta|threads|reel|reels|memory|memories|friends|bookmarks|saved|feed|home|ntf|notification|notifications|help\.community|transparency|accessibility|fundraisers|donate|weather|local|gaming\.video|college|sports|movies|tv|quizzes|notes)$/i;
-  function isSafeVanityProfileHref(href) {
+  const VANITY_BLOCKLIST_RE = /^(?:help|policies|privacy|policy|business|marketplace|watch|gaming|groups|pages|events|support|settings|login|recover|me|profile|photo|photos|stories|story|permalink|plugins|sharer|share|dialog|ajax|api|about|ads|advertise|careers|legal|terms|conditions|facebook|fb|meta|threads|reel|reels|memory|memories|friends|bookmarks|saved|feed|home|ntf|notification|notifications|help\.community|transparency|accessibility|fundraisers|donate|weather|local|gaming\.video|college|sports|movies|tv|quizzes|notes|messages|messenger|latest|inbox)$/i;
+  const PROFILE_ANCHOR_LABEL_HINTS = [
+    'trang cá nhân',
+    'xem trang cá nhân',
+    'mở trang cá nhân',
+    'xem hồ sơ',
+    'view profile',
+    'open profile',
+    'view facebook profile',
+    'profile',
+  ];
+  const CONVERSATION_INFO_TOGGLE_HINTS = [
+    'thông tin cuộc trò chuyện',
+    'thông tin về đoạn chat',
+    'chi tiết cuộc trò chuyện',
+    'conversation information',
+    'chat info',
+    'chat details',
+  ];
+  function normalizeBarePersonalThreadId(rawId) {
+    const s = String(rawId || '').trim();
+    const m = s.match(/\/messages\/(?:e2ee\/)?t\/([^/?#]+)/i);
+    if (m) return decodeURIComponent(m[1]);
+    return s;
+  }
+  function normalizePersonalProfileHref(href, selfUid = null) {
+    const raw = String(href || '').trim();
+    if (!raw || raw.startsWith('#') || raw.startsWith('javascript:')) return null;
+    if (/\/messages\//i.test(raw)) return null;
+    const selfUidStr = selfUid ? String(selfUid).trim() : '';
+    const qMatch = raw.match(CONTACT_PROFILE_HREF_ID_RE);
+    if (qMatch) {
+      if (selfUidStr && qMatch[1] === selfUidStr) return null;
+      return `https://www.facebook.com/profile.php?id=${qMatch[1]}`;
+    }
+    const userMatch = raw.match(CONTACT_PROFILE_USER_PATH_RE);
+    if (userMatch) {
+      if (selfUidStr && userMatch[1] === selfUidStr) return null;
+      return `https://www.facebook.com/profile.php?id=${userMatch[1]}`;
+    }
     try {
-      const u = new URL(href, 'https://www.facebook.com');
-      if (u.hostname !== 'www.facebook.com' && !/^[a-z]{2}-[a-z]{2}\.facebook\.com$/.test(u.hostname)) return null;
+      const u = new URL(raw, 'https://www.facebook.com');
+      if (u.hostname !== 'www.facebook.com' && u.hostname !== 'm.facebook.com' && u.hostname !== 'facebook.com' && !/^[a-z]{2}-[a-z]{2}\.facebook\.com$/.test(u.hostname)) {
+        return null;
+      }
+      const numMatch = u.pathname.match(CONTACT_PROFILE_NUMERIC_PATH_RE);
+      if (numMatch) {
+        if (selfUidStr && numMatch[1] === selfUidStr) return null;
+        return `https://www.facebook.com/profile.php?id=${numMatch[1]}`;
+      }
       const segs = u.pathname.split('/').filter(Boolean);
       if (segs.length !== 1) return null;
       const vanity = segs[0];
-      if (!/^[A-Za-z0-9.\-]{5,50}$/.test(vanity)) return null;
+      if (!/^[A-Za-z0-9._\-]{5,50}$/.test(vanity)) return null;
       if (/\.(?:php|html?|js|css|png|jpe?g|gif|svg|mp4)$/i.test(vanity)) return null;
       if (VANITY_BLOCKLIST_RE.test(vanity)) return null;
+      if (selfUidStr && vanity === selfUidStr) return null;
       return `https://www.facebook.com/${vanity}`;
-    } catch (_) { return null; }
-  }
-  function extractCustomerProfileUrlFromDom() {
-    // 0) Nút "Profile" trên right-rail Messenger (điểm DOM thật, khách hàng
-    //    gửi về 2026-10-07): <a aria-label="Profile" href="/<uid>/">. Label
-    //    đổi theo ngôn ngữ UI (Profile / Trang cá nhân) nên so không dấu hoa
-    //    thường; uid 6-18 số -> chuẩn hoá thành profile.php?id=<uid>.
-    for (const a of document.querySelectorAll('a[aria-label][href]')) {
-      const label = String(a.getAttribute('aria-label') || '').trim().toLowerCase();
-      if (label !== 'profile' && label !== 'trang cá nhân') continue;
-      const href = a.getAttribute('href') || '';
-      const uidMatch = href.match(/\/(\d{6,18})\/?$/);
-      if (uidMatch) return `https://www.facebook.com/profile.php?id=${uidMatch[1]}`;
-      const vanityUrl = isSafeVanityProfileHref(href);
-      if (vanityUrl) return vanityUrl;
+    } catch (_) {
+      return null;
     }
+  }
+  function extractCustomerProfileUrlFromDom(selfUid = null) {
     const rail = document.querySelector('div[role="complementary"]');
     const mainHeader = document.querySelector('div[role="main"] header');
     const main = document.querySelector('div[role="main"]');
-    // 1) UID tường minh (profile.php?id=<digits>) - an toàn nhất, quét cả vùng chat
-    for (const scope of [rail, mainHeader, main].filter(Boolean)) {
-      for (const a of scope.querySelectorAll('a[href*="profile.php?id="]')) {
-        const match = (a.getAttribute('href') || '').match(CONTACT_PROFILE_HREF_ID_RE);
-        if (match) return `https://www.facebook.com/profile.php?id=${match[1]}`;
+    // 0) Nút Profile / Trang cá nhân (hỗ trợ cả tiếng Việt & tiếng Anh, kể cả
+    //    dạng "Trang cá nhân của <Tên>" hoặc "Xem trang cá nhân")
+    for (const scope of [rail, mainHeader, main, document].filter(Boolean)) {
+      for (const a of scope.querySelectorAll('a[href]')) {
+        const label = [a.getAttribute('aria-label'), a.getAttribute('title'), a.textContent]
+          .filter(Boolean)
+          .join(' ')
+          .trim()
+          .toLowerCase();
+        if (!label || !PROFILE_ANCHOR_LABEL_HINTS.some((h) => label.includes(h))) continue;
+        const normalized = normalizePersonalProfileHref(a.getAttribute('href') || '', selfUid);
+        if (normalized) return normalized;
       }
     }
-    // 2) Vanity link - chỉ nhận right rail + header (vùng thuộc về khách),
-    //    đã chặn đường hệ thống; vùng chat không xét để tránh link trôi nổi.
+    // 1) UID tường minh (profile.php?id=<digits>, /user/<digits>) trong vùng chat/rail/header
+    for (const scope of [rail, mainHeader, main].filter(Boolean)) {
+      for (const a of scope.querySelectorAll('a[href*="profile.php?id="], a[href*="/user/"]')) {
+        const normalized = normalizePersonalProfileHref(a.getAttribute('href') || '', selfUid);
+        if (normalized) return normalized;
+      }
+    }
+    // 2) Link trên header hoặc cột phải (hoạt động NGAY CẢ KHI cột phải đang đóng)
     for (const scope of [rail, mainHeader].filter(Boolean)) {
       for (const a of scope.querySelectorAll('a[href]')) {
-        const vanityUrl = isSafeVanityProfileHref(a.getAttribute('href') || '');
-        if (vanityUrl) return vanityUrl;
+        const normalized = normalizePersonalProfileHref(a.getAttribute('href') || '', selfUid);
+        if (normalized) return normalized;
+      }
+    }
+    // 3) Fallback header đầu vùng main (khi Messenger không dùng thẻ <header>)
+    if (main) {
+      const mainTop = main.getBoundingClientRect ? main.getBoundingClientRect().top : 0;
+      for (const a of main.querySelectorAll('a[href]')) {
+        const rect = a.getBoundingClientRect ? a.getBoundingClientRect() : null;
+        if (rect && rect.height > 0 && rect.top - mainTop <= 110) {
+          const normalized = normalizePersonalProfileHref(a.getAttribute('href') || '', selfUid);
+          if (normalized) return normalized;
+        }
       }
     }
     return null;
   }
-  function maybeSendCustomerProfileUrl(thread_id) {
-    if (String(thread_id) !== String(currentBaselineThreadId)) return;
-    const profileUrl = extractCustomerProfileUrlFromDom();
-    if (!profileUrl || sentThreadProfileUrls.get(thread_id) === profileUrl) return;
+  function findConversationInfoToggle() {
+    const main = document.querySelector('div[role="main"]') || document;
+    for (const el of main.querySelectorAll('[aria-label], [title]')) {
+      const label = String(el.getAttribute('aria-label') || el.getAttribute('title') || '').trim().toLowerCase();
+      if (!label || !CONVERSATION_INFO_TOGGLE_HINTS.some((h) => label.includes(h))) continue;
+      const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      if (!rect || (rect.width > 0 && rect.height > 0)) return el;
+    }
+    return null;
+  }
+  function isCurrentDomThread(thread_id) {
+    const target = normalizeBarePersonalThreadId(thread_id);
+    if (!target) return false;
+    const fromUrl = normalizeBarePersonalThreadId(window.location.href);
+    if (fromUrl && fromUrl === target) return true;
+    return normalizeBarePersonalThreadId(currentBaselineThreadId) === target;
+  }
+  function maybeSendCustomerProfileUrl(thread_id, { force = false, selfUid = null } = {}) {
+    if (!force && !isCurrentDomThread(thread_id)) return null;
+    const profileUrl = extractCustomerProfileUrlFromDom(selfUid);
+    if (!profileUrl) return null;
+    if (!force && sentThreadProfileUrls.get(thread_id) === profileUrl) return profileUrl;
     sentThreadProfileUrls.set(thread_id, profileUrl);
     if (sentThreadProfileUrls.size > 400) sentThreadProfileUrls.delete(sentThreadProfileUrls.keys().next().value);
     try {
       if (chrome?.runtime?.id) {
         chrome.runtime.sendMessage({
           type: 'UPDATE_THREAD_METADATA',
-          data: { thread_id, profile_url: profileUrl }
+          data: { thread_id, profile_url: profileUrl, source_type: 'personal_messenger' }
         });
         console.log(`[CRM] Đã gửi link profile của khách cho backend: ${profileUrl}`);
         if (profileUrlScanTimer) { clearInterval(profileUrlScanTimer); profileUrlScanTimer = null; }
       }
     } catch (_) {}
+    return profileUrl;
   }
   function scheduleCustomerProfileUrlScan(thread_id) {
     // Quét vài nhịp đầu (DOM hydrate lệch) + quét định kỳ 12s tới khi tìm
     // thấy: hội thoại sync xong từ trước không có sự kiện đổi thread, và
-    // tab Messenger có thể đã đ sẵn đúng thread này từ trước đó.
+    // tab Messenger có thể đã mở sẵn đúng thread này từ trước đó.
     if (profileUrlScanTimer) { clearInterval(profileUrlScanTimer); profileUrlScanTimer = null; }
-    [800, 2500, 6000].forEach((delay) => setTimeout(() => {
+    [600, 2000, 5000].forEach((delay) => setTimeout(() => {
       try { maybeSendCustomerProfileUrl(thread_id); } catch (_) {}
     }, delay));
     profileUrlScanTimer = setInterval(() => {
-      if (String(thread_id) !== String(currentBaselineThreadId)) {
+      if (!isCurrentDomThread(thread_id)) {
         clearInterval(profileUrlScanTimer);
         profileUrlScanTimer = null;
         return;
@@ -1994,6 +2074,41 @@
       try { maybeSendCustomerProfileUrl(thread_id); } catch (_) {}
     }, 12000);
   }
+
+  // Lệnh chủ động từ CRM/background khi người dùng bấm "Lấy link profile"
+  try {
+    if (chrome?.runtime?.onMessage) {
+      chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+        if (!msg || msg.type !== 'SCRAPE_PERSONAL_PROFILE_URL') return undefined;
+        const reqData = msg.data || {};
+        const reqThreadId = String(reqData.thread_id || '');
+        const selfUid = reqData.self_uid || null;
+        (async () => {
+          try {
+            let found = maybeSendCustomerProfileUrl(reqThreadId, { force: true, selfUid });
+            if (!found) {
+              // Nếu cột thông tin bên phải đang đóng, bấm nhẹ nút "Thông tin cuộc trò chuyện"
+              const hasRail = Boolean(document.querySelector('div[role="complementary"]'));
+              if (!hasRail) {
+                const toggle = findConversationInfoToggle();
+                if (toggle) {
+                  toggle.click();
+                  for (let i = 0; i < 6 && !found; i++) {
+                    await new Promise((r) => setTimeout(r, 400));
+                    found = maybeSendCustomerProfileUrl(reqThreadId, { force: true, selfUid });
+                  }
+                }
+              }
+            }
+            sendResponse({ ok: Boolean(found), profile_url: found || null, reason: found ? 'ok' : 'not_found' });
+          } catch (err) {
+            sendResponse({ ok: false, profile_url: null, reason: err?.message || 'scrape_error' });
+          }
+        })();
+        return true;
+      });
+    }
+  } catch (_) {}
 
   function makeDomMessageId(thread_id, parsed) {
     // Real Facebook native id (data-message-id/data-id/mid.*) is always the

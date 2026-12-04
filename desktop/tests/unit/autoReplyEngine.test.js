@@ -293,3 +293,181 @@ test('{keyword} thay bằng cụm từ khóa đã khớp', () => withTestDb(asyn
   );
   assert.equal(calls[0].text, 'Bạn hỏi "báo giá" đúng không?');
 }));
+
+
+// ── Spec 062: Khớp thông minh, Cooldown, Khung giờ, Delay, Edit & Test Match ──
+
+test('khớp không dấu tiếng Việt (mặc định accent_insensitive = 1) và hỗ trợ tắt (accent_insensitive = 0)', () => withTestDb(async (db) => {
+  const id = autoReplyEngine.createRule({
+    account_id: 'acc_1',
+    keywords: ['báo giá', 'địa chỉ'],
+    response_template: 'Shop gửi thông tin ạ',
+    accent_insensitive: 1,
+  }).id;
+
+  const calls = [];
+  assert.equal(
+    await autoReplyEngine.processIncoming({ thread_id: 'thread_1', content: 'cho e xin bao gia voi a' }, recordingSender(calls)),
+    true
+  );
+  assert.equal(
+    await autoReplyEngine.processIncoming({ thread_id: 'thread_2', content: 'dia chi shop o dau vay' }, recordingSender(calls)),
+    true
+  );
+  assert.equal(calls.length, 2);
+
+  // Chuyển sang phân biệt dấu
+  autoReplyEngine.updateRule(id, { accent_insensitive: 0 });
+  autoReplyEngine.resetRuleFired(id);
+  const calls2 = [];
+  assert.equal(
+    await autoReplyEngine.processIncoming({ thread_id: 'thread_1', content: 'cho e xin bao gia' }, recordingSender(calls2)),
+    false
+  );
+  assert.equal(
+    await autoReplyEngine.processIncoming({ thread_id: 'thread_1', content: 'cho e xin báo giá' }, recordingSender(calls2)),
+    true
+  );
+}));
+
+test('chế độ khớp từ hoàn chỉnh (word) tránh khớp nhầm "giá" trong "giáo viên", còn contains thì khớp', () => withTestDb(async (db) => {
+  const id = autoReplyEngine.createRule({
+    account_id: 'acc_1',
+    keywords: ['giá'],
+    response_template: 'Bảng giá đây ạ',
+    match_mode: 'word',
+    accent_insensitive: 1,
+  }).id;
+
+  const calls = [];
+  assert.equal(
+    await autoReplyEngine.processIncoming({ thread_id: 'thread_1', content: 'mình là giáo viên dạy toán' }, recordingSender(calls)),
+    false
+  );
+  assert.equal(
+    await autoReplyEngine.processIncoming({ thread_id: 'thread_1', content: 'giai đoạn này bận quá' }, recordingSender(calls)),
+    false
+  );
+  assert.equal(
+    await autoReplyEngine.processIncoming({ thread_id: 'thread_1', content: 'cho xin gia?' }, recordingSender(calls)),
+    true
+  );
+
+  // Chuyển sang contains
+  autoReplyEngine.updateRule(id, { match_mode: 'contains' });
+  autoReplyEngine.resetRuleFired(id);
+  const calls2 = [];
+  assert.equal(
+    await autoReplyEngine.processIncoming({ thread_id: 'thread_1', content: 'mình là giáo viên' }, recordingSender(calls2)),
+    true
+  );
+}));
+
+test('cooldown_hours > 0 chặn gửi lại trong thời gian chờ và cho phép gửi lại sau khi hết cooldown', () => withTestDb(async (db) => {
+  const id = autoReplyEngine.createRule({
+    account_id: 'acc_1',
+    keywords: ['giá'],
+    response_template: 'Báo giá mới nhất',
+    cooldown_hours: 24,
+  }).id;
+
+  const calls = [];
+  assert.equal(
+    await autoReplyEngine.processIncoming({ thread_id: 'thread_1', content: 'giá bao nhiêu' }, recordingSender(calls)),
+    true
+  );
+  assert.equal(
+    await autoReplyEngine.processIncoming({ thread_id: 'thread_1', content: 'giá sao shop' }, recordingSender(calls)),
+    false
+  );
+
+  // Giả lập lần gửi trước cách đây 25 giờ
+  db.prepare("UPDATE auto_reply_fired SET fired_at = datetime('now', '-25 hours') WHERE auto_reply_id = ? AND thread_id = ?")
+    .run(id, 'thread_1');
+
+  assert.equal(
+    await autoReplyEngine.processIncoming({ thread_id: 'thread_1', content: 'hỏi lại giá ạ' }, recordingSender(calls)),
+    true
+  );
+  assert.equal(calls.length, 2);
+}));
+
+test('khung giờ hoạt động (active_from → active_to) hỗ trợ cả trong ngày và xuyên đêm', () => {
+  const { isWithinActiveWindow } = autoReplyEngine;
+  const makeDate = (h, m) => new Date(2026, 11, 3, h, m, 0);
+
+  // Không cấu hình => 24/7
+  assert.equal(isWithinActiveWindow(null, null, makeDate(3, 0)), true);
+
+  // Trong ngày 08:00 -> 17:30
+  assert.equal(isWithinActiveWindow('08:00', '17:30', makeDate(8, 0)), true);
+  assert.equal(isWithinActiveWindow('08:00', '17:30', makeDate(12, 15)), true);
+  assert.equal(isWithinActiveWindow('08:00', '17:30', makeDate(17, 30)), true);
+  assert.equal(isWithinActiveWindow('08:00', '17:30', makeDate(7, 59)), false);
+  assert.equal(isWithinActiveWindow('08:00', '17:30', makeDate(18, 0)), false);
+
+  // Xuyên đêm 22:00 -> 08:00
+  assert.equal(isWithinActiveWindow('22:00', '08:00', makeDate(22, 0)), true);
+  assert.equal(isWithinActiveWindow('22:00', '08:00', makeDate(23, 45)), true);
+  assert.equal(isWithinActiveWindow('22:00', '08:00', makeDate(2, 30)), true);
+  assert.equal(isWithinActiveWindow('22:00', '08:00', makeDate(8, 0)), true);
+  assert.equal(isWithinActiveWindow('22:00', '08:00', makeDate(14, 0)), false);
+});
+
+test('delay_seconds tự hủy gửi nếu nhân viên trả lời trước (ai_paused_until được đặt trong lúc chờ)', () => withTestDb(async (db) => {
+  autoReplyEngine.createRule({
+    account_id: 'acc_1',
+    keywords: ['giá'],
+    response_template: 'Báo giá sau delay',
+    delay_seconds: 1,
+  });
+
+  // Nhân viên trả lời sau 100ms
+  setTimeout(() => {
+    db.prepare('UPDATE threads SET ai_paused_until = ? WHERE id = ?').run(Date.now() + 60000, 'thread_1');
+  }, 100);
+
+  const calls = [];
+  const replied = await autoReplyEngine.processIncoming(
+    { thread_id: 'thread_1', content: 'giá bao nhiêu' },
+    recordingSender(calls)
+  );
+  assert.equal(replied, false);
+  assert.equal(calls.length, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS c FROM auto_reply_fired').get().c, 0);
+}));
+
+test('updateRule, resetRuleFired, getRules.fired_count và testMatch hoạt động chính xác', () => withTestDb(async (db) => {
+  const id = autoReplyEngine.createRule({
+    account_id: 'acc_1',
+    keywords: ['báo giá'],
+    response_template: 'Chào {ten_khach_hang}, giá cũ',
+  }).id;
+
+  const upd = autoReplyEngine.updateRule(id, {
+    response_template: 'Chào {ten_khach_hang}, giá mới của {account_name} cho "{keyword}"',
+    cooldown_hours: 12,
+    delay_seconds: 5,
+  });
+  assert.equal(upd.success, true);
+
+  const sim = autoReplyEngine.testMatch('acc_1', 'shop oi cho xin bao gia', { contact_name: 'Minh' });
+  assert.equal(sim.matched, true);
+  assert.equal(sim.rule_id, id);
+  assert.equal(sim.keyword, 'báo giá');
+  assert.equal(sim.delay_seconds, 5);
+  assert.equal(sim.cooldown_hours, 12);
+  assert.equal(sim.response, 'Chào Minh, giá mới của Tài khoản Demo cho "báo giá"');
+
+  const noMatch = autoReplyEngine.testMatch('acc_1', 'hello shop');
+  assert.equal(noMatch.matched, false);
+
+  // Kiểm tra fired_count & resetRuleFired
+  db.prepare('INSERT INTO auto_reply_fired (auto_reply_id, thread_id) VALUES (?, ?)').run(id, 'thread_1');
+  assert.equal(autoReplyEngine.getRules('acc_1')[0].fired_count, 1);
+
+  const resetRes = autoReplyEngine.resetRuleFired(id);
+  assert.equal(resetRes.success, true);
+  assert.equal(resetRes.cleared, 1);
+  assert.equal(autoReplyEngine.getRules('acc_1')[0].fired_count, 0);
+}));

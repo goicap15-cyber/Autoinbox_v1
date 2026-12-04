@@ -27,12 +27,14 @@
   const IDENTITY_MIN_LEFT = 300;    // header khung chat giữa; sidebar trái bị loại
 
   const DETAILS_TOGGLE_LABELS = [
-    'thông tin chi tiết', 'chi tiết', 'details', 'detail information',
-    'contact info', 'contact information'
+    'thông tin chi tiết', 'chi tiết', 'thông tin khách hàng', 'hồ sơ',
+    'details', 'detail information', 'contact info', 'contact information',
+    'customer info', 'about', 'info'
   ];
   const PROFILE_ANCHOR_LABELS = [
-    'xem trang cá nhân', 'trang cá nhân trên facebook', 'xem hồ sơ',
-    'view profile', 'view facebook profile', 'view profile on facebook'
+    'xem trang cá nhân', 'trang cá nhân trên facebook', 'mở trang cá nhân',
+    'trang cá nhân', 'xem hồ sơ', 'view profile', 'open profile',
+    'view facebook profile', 'view profile on facebook', 'facebook profile'
   ];
 
   const delay = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -42,31 +44,56 @@
   function normalizeName(name) {
     return nfc(name).toLowerCase().replace(/\s+/g, ' ').trim();
   }
+  function stripAccentsAndSymbols(name) {
+    return nfc(name)
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  function namesMatchLoosely(domText, targetName) {
+    const a = normalizeName(domText);
+    const b = normalizeName(targetName);
+    if (!a || !b) return false;
+    if (a === b) return true;
+    const sa = stripAccentsAndSymbols(domText);
+    const sb = stripAccentsAndSymbols(targetName);
+    if (!sa || !sb || sb.length < 2) return false;
+    return sa === sb || sa.includes(sb) || sb.includes(sa);
+  }
 
-  // A6.1 — danh tính: leaf có text TRÙNG KHÍT tên khách ở vùng giữa màn hình.
-  // Kỹ thuật đã chạy thật ở campaign DOM (background COMPOSER_POLL); loại
-  // sidebar trái (left nhỏ) và complementary/aside để không nhầm hàng khác.
-  function identityConfirmed(cleanName) {
-    if (!cleanName || cleanName.length < 2 || cleanName === 'khách hàng') return false;
+  // A6.1 — danh tính: ưu tiên leaf khớp tên khách ở vùng giữa màn hình;
+  // nếu URL đã khóa đúng selected_item_id=<convId> thì chấp nhận ngay cả khi tên DB rỗng/"Khách hàng".
+  function identityConfirmed(cleanName, convId) {
+    const urlHasConv = Boolean(convId && String(location.href || '').includes(`selected_item_id=${convId}`));
+    if (!cleanName || cleanName.length < 2 || cleanName === 'khách hàng') {
+      return urlHasConv;
+    }
     for (const el of document.querySelectorAll('div,span,h1,h2,h3,h4,a,strong,b')) {
       if (el.children.length !== 0) continue;
       const rect = el.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) continue;
       if (rect.left < IDENTITY_MIN_LEFT) continue;
       if (el.closest('[role="complementary"], aside')) continue;
-      if (normalizeName(el.textContent) === cleanName) return true;
+      if (namesMatchLoosely(el.textContent, cleanName)) return true;
     }
-    return false;
+    return urlHasConv;
   }
 
-  // Guard kép: anchor profile phải nằm trong khối DOM chứa tên khách (panel
-  // chi tiết luôn có tên ở đầu — bằng chứng inspect 2026-10-20).
+  // Guard kép: anchor profile phải nằm trong khối DOM chứa tên khách (hoặc không có tên để đối chiếu).
   function underElementContainingName(anchor, cleanName) {
+    if (!cleanName || cleanName.length < 2 || cleanName === 'khách hàng') return true;
+    const targetFold = stripAccentsAndSymbols(cleanName);
     let node = anchor;
-    for (let depth = 0; depth < 10 && node && node !== document.body; depth++) {
+    for (let depth = 0; depth < 12 && node && node !== document.body; depth++) {
       node = node.parentElement;
       if (!node) break;
-      if (normalizeName(node.textContent).includes(cleanName)) return true;
+      const text = normalizeName(node.textContent);
+      if (text.includes(cleanName) || (targetFold && stripAccentsAndSymbols(text).includes(targetFold))) return true;
     }
     return false;
   }
@@ -116,7 +143,7 @@
 
     while (Date.now() < deadline) {
       if (!isCurrent()) return null;
-      if (identityConfirmed(cleanName)) {
+      if (identityConfirmed(cleanName, data.conv_id)) {
         sawIdentity = true;
         const url = extractProfileUrl(extractor, cleanName);
         if (url) return { profile_url: url, reason: 'ok' };

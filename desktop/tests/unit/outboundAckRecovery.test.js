@@ -1,13 +1,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
+const { readBackendServerSource } = require('../helpers/backendSourceReader');
 
 // Sau b60 (bị roll back): sweeper 30s GIỮ row pending - không delete mù quáng
 // (thủ phạm mất tin burst 12:54), không đánh failed (nút "Thử lại" hiện oan
 // khi tin thực tế đã lên Messenger). Chỉ delete khi tin chắc chắn đã lưu ở
 // chỗ khác (echo/history bắt được mid thật riêng).
 test('30s ACK sweeper keeps pending rows and never marks them failed', () => {
-  const server = fs.readFileSync('desktop/backend/server.js', 'utf8');
+  const server = readBackendServerSource();
   const start = server.indexOf('Never leave the CRM bubble pending forever');
   assert.ok(start >= 0, 'sweeper entry marker missing');
   const end = server.indexOf('}, 30000);', start);
@@ -25,7 +26,7 @@ test('30s ACK sweeper keeps pending rows and never marks them failed', () => {
 });
 
 test('sweeper treats a real mid on the pending row as proof of delivery', () => {
-  const server = fs.readFileSync('desktop/backend/server.js', 'utf8');
+  const server = readBackendServerSource();
   const start = server.indexOf('Never leave the CRM bubble pending forever');
   const end = server.indexOf('}, 30000);', start);
   const sweeper = server.slice(start, end);
