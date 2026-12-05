@@ -32,7 +32,7 @@ class InboxSyncScheduler {
     // 2026-10-16: user muốn tin nhắn chờ về liên tục như hội thoại - lịch 30s
     // chạy trong chế độ always-on (trước đây chỉ chạy trong cửa sổ 120s sau
     // khi bấm icon sync).
-    requestsIntervalMs = 30000,
+    requestsIntervalMs = 120000,
     // Sidebar work is bounded so a stalled Facebook lazy surface cannot hold
     // the extension command lane for minutes.
     sidebarTimeoutMs = 45000,

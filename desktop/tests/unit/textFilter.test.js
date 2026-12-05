@@ -241,3 +241,68 @@ test('2026-12-05: messageIngestTransaction blocks fake __bubble_N Like alongside
     db.close();
   }
 });
+
+test('2026-12-05: upsertThread rejects empty request shells, keeps Meta Business Support in INBOX, and sanitizes request URLs on INBOX threads', () => {
+  const { getTestDatabase } = require('../helpers/testDatabase');
+  const ConversationRepository = require('../../backend/repositories/ConversationRepository');
+  const db = getTestDatabase(':memory:');
+  try {
+    db.prepare('INSERT INTO accounts (id, name, profile_dir) VALUES (?, ?, ?)').run('acc1', 'Lê Văn Khang', '/unused');
+
+    // 1. Empty shell on /messages/requests -> skipped (null)
+    const emptyShell = ConversationRepository.upsertThread({
+      id: '100069675247539',
+      account_id: 'acc1',
+      contact_name: 'Ampona PuangnaJamu',
+      thread_url: 'https://www.facebook.com/messages/requests/t/100069675247539/',
+      last_message: null,
+      inbox_folder: 'MESSAGE_REQUEST_POSSIBLE'
+    }, db);
+    assert.equal(emptyShell, null);
+
+    // 2. Meta Business Support -> forced to INBOX + URL sanitized to /messages/t/...
+    const metaSupport = ConversationRepository.upsertThread({
+      id: '1690084501262716',
+      account_id: 'acc1',
+      contact_name: 'Meta Business Support',
+      thread_url: 'https://www.facebook.com/messages/requests/t/1690084501262716/',
+      last_message: 'This is the official chat with Meta Business Support.',
+      inbox_folder: 'MESSAGE_REQUEST_POSSIBLE'
+    }, db);
+    assert.equal(metaSupport.inbox_folder, 'INBOX');
+    assert.equal(metaSupport.thread_url, 'https://www.facebook.com/messages/t/1690084501262716/');
+
+    // 3. Real stranger request with content -> kept in MESSAGE_REQUEST_POSSIBLE
+    const realReq = ConversationRepository.upsertThread({
+      id: '100070908503246',
+      account_id: 'acc1',
+      contact_name: 'Kim Cúc',
+      thread_url: 'https://www.facebook.com/messages/requests/t/100070908503246/',
+      last_message: 'Helo bạn j đó ơiiiii',
+      inbox_folder: 'MESSAGE_REQUEST_POSSIBLE'
+    }, db);
+    assert.equal(realReq.inbox_folder, 'MESSAGE_REQUEST_POSSIBLE');
+
+    // 4. Existing INBOX thread never gets moved to MESSAGE_REQUEST_POSSIBLE
+    ConversationRepository.upsertThread({
+      id: '100086427459551',
+      account_id: 'acc1',
+      contact_name: 'Hoài Tú',
+      thread_url: 'https://www.facebook.com/messages/t/100086427459551/',
+      last_message: 'r đó',
+      inbox_folder: 'INBOX'
+    }, db);
+    const afterReqScan = ConversationRepository.upsertThread({
+      id: '100086427459551',
+      account_id: 'acc1',
+      contact_name: 'Hoài Tú',
+      thread_url: 'https://www.facebook.com/messages/requests/t/100086427459551/',
+      last_message: 'r đó',
+      inbox_folder: 'MESSAGE_REQUEST_POSSIBLE'
+    }, db);
+    assert.equal(afterReqScan.inbox_folder, 'INBOX');
+    assert.equal(afterReqScan.thread_url, 'https://www.facebook.com/messages/t/100086427459551/');
+  } finally {
+    db.close();
+  }
+});

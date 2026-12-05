@@ -1,8 +1,8 @@
 {
-  "version": "1.0.45",
-  "releasedAt": "2026-12-05T04:49:06.359Z",
-  "notes": "Sua triet de loi dinh ten Unread sent you a message, loc Reply? va chan nhan doi tin sidebar_preview",
+  "version": "1.0.46",
+  "releasedAt": "2026-12-05T06:57:16.280Z",
+  "notes": "Sua triet de loi hoi thoai tu nhay sang Tin nhan cho, chan vo rong va tach biet tab Requests",
   "requiresRestart": true,
-  "sizeBytes": 2445349,
-  "sha256": "3414ae93bc7cb5c45da9ef2e30aa2f8ece8c639ebd2fcc7ed9f8ee2a89966e87"
+  "sizeBytes": 2447224,
+  "sha256": "e1f23743db96da98afbbdf782fb0a4340ca688e70f94c3605449186aa7485c41"
 }

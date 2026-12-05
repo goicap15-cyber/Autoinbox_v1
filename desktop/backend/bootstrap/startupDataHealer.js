@@ -1130,9 +1130,40 @@ function runStartupDataCleanup(ctx) {
           OR last_message LIKE 'You missed a%call%'
           OR last_message LIKE 'Bạn đã bỏ lỡ cuộc gọi%'
           OR last_message LIKE 'Cuộc gọi nhỡ%'
+          OR last_message LIKE 'This is the official chat with Meta%'
+          OR contact_name IN ('Meta Business Support', 'Meta AI', 'Meta Business Agent', 'Facebook', 'Messenger')
           OR EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = threads.id AND m.is_outgoing = 1)
         )
     `).run();
+
+    // Xóa các vỏ hội thoại rỗng không có bất kỳ tin nhắn thật hay nội dung preview nào trong Tin nhắn chờ
+    // (vd các dòng rỗng 'Chưa có tin nhắn' bị quét nhầm trên trang /messages/requests)
+    db.prepare(`
+      DELETE FROM threads
+      WHERE inbox_folder IN ('MESSAGE_REQUEST_POSSIBLE', 'MESSAGE_REQUEST_SPAM')
+        AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = threads.id LIMIT 1)
+        AND NOT EXISTS (SELECT 1 FROM message_queue mq WHERE mq.thread_id = threads.id LIMIT 1)
+        AND (
+          last_message IS NULL
+          OR TRIM(last_message) = ''
+          OR TRIM(last_message) = 'Chưa có tin nhắn'
+        )
+    `).run();
+
+    // Làm sạch thread_url bị dính '/requests/' hoặc '/spam/' trên tất cả các hội thoại đang nằm ở INBOX
+    // để khi bấm vào hội thoại chính, Chrome không bao giờ bị điều hướng nhảy sang giao diện Tin nhắn chờ
+    const dirtyInboxUrls = db.prepare(`
+      SELECT id, external_thread_id, thread_url FROM threads
+      WHERE COALESCE(inbox_folder, 'INBOX') = 'INBOX'
+        AND (thread_url LIKE '%/messages/%requests/%' OR thread_url LIKE '%/messages/%spam/%')
+    `).all();
+    for (const row of dirtyInboxUrls) {
+      const bare = String(row.external_thread_id || row.id || '').split(':').pop();
+      if (bare) {
+        db.prepare('UPDATE threads SET thread_url = ? WHERE id = ?')
+          .run(`https://www.facebook.com/messages/t/${encodeURIComponent(bare)}/`, row.id);
+      }
+    }
 
     const allThreadPreviews = db.prepare('SELECT id, last_message FROM threads WHERE last_message IS NOT NULL').all();
     for (const tp of allThreadPreviews) {

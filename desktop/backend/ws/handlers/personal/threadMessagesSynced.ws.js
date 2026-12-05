@@ -80,7 +80,7 @@ function createThreadMessagesSyncedWsHandler(ctx) {
   return async function handle(msg, ws) {
     switch (msg.type) {
         case 'THREAD_MESSAGES_SYNCED': {
-          const { account_id, thread_id, messages, reason, mode, cursor, checkpoint, fetched_count, scroll_delta, page_id } = msg.data;
+          const { account_id, thread_id, messages, reason, mode, cursor, checkpoint, fetched_count, scroll_delta, page_id, promoted_to_inbox } = msg.data;
           const routeDetail = msg.data?.route_detail ? ` | header="${String(msg.data.route_detail).slice(0, 80)}"` : '';
           console.log(`[WS] THREAD_MESSAGES_SYNCED: thread=${thread_id} mode=${mode||'full'} count=${messages?.length || 0}${reason ? ` reason=${reason}` : ''}${reason === 'thread_route_mismatch' ? routeDetail : ''}`);
           // Phase C (2026-10-01): ket qua ve = kenh dispatch song 2 chieu, reset
@@ -535,6 +535,20 @@ function createThreadMessagesSyncedWsHandler(ctx) {
                authoritative: true,
                sync_status: resolvedSyncStatus
              });
+          }
+
+          if (!page_id && (promoted_to_inbox === true || (Array.isArray(messages) && messages.some((m) => m?.is_outgoing === 1 || m?.is_outgoing === true)))) {
+            try {
+              const curThread = db.prepare('SELECT id, external_thread_id, inbox_folder, thread_url FROM threads WHERE id = ?').get(thread_id);
+              if (curThread && ['MESSAGE_REQUEST_POSSIBLE', 'MESSAGE_REQUEST_SPAM'].includes(String(curThread.inbox_folder || ''))) {
+                const bareId = String(curThread.external_thread_id || curThread.id || '').split(':').pop();
+                const cleanUrl = bareId ? `https://www.facebook.com/messages/t/${encodeURIComponent(bareId)}/` : curThread.thread_url;
+                db.prepare("UPDATE threads SET inbox_folder = 'INBOX', thread_url = ? WHERE id = ?").run(cleanUrl, curThread.id);
+                io.emit('THREAD_INBOX_FOLDER_CHANGED', { thread_id: String(curThread.id), inbox_folder: 'INBOX' });
+                io.emit('MESSAGE_REQUEST_REMOVED', { thread_id: String(curThread.id) });
+                io.emit('THREAD_LIST_UPDATED', { thread_id: String(curThread.id), account_id });
+              }
+            } catch (_) {}
           }
 
           const historyJobKey = String(account_id);

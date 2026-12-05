@@ -7805,7 +7805,7 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
           }
           const discovered = resume ? new Map(sectionCheckpoint.threads) : new Map();
           let roundsWithoutNew = 0;
-          const maxDiscoveryRounds = isRealtimeRequestScan && target.requestSection ? 12 : (isRealtimeScan ? 1 : 60);
+          const maxDiscoveryRounds = isRealtimeScan ? 1 : (target.requestSection ? 8 : 60);
           if (isRealtimeInboxScan && !target.requestSection) {
             await chrome.scripting.executeScript({
               target: { tabId: target.tab.id },
@@ -7840,15 +7840,17 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
                 || /^(?:Bạn đã gửi|You (?:sent|shared))/iu.test(String(text || '').trim());
               const isNonRequestSystemPreview = (text) => {
                 const t = String(text || '').replace(/\s+/g, ' ').trim();
-                if (!t) return false;
+                if (!t || /^chưa có tin nhắn$/iu.test(t)) return true;
                 return /^(?:you(?:'re| are) now friends with|các bạn hiện là bạn bè|bạn và .+ đã trở thành bạn bè|.+ đã kết nối trên messenger|.+ connected on messenger)/iu.test(t)
                   || /^(?:you missed a (?:video |audio )?call|bạn đã bỏ lỡ cuộc gọi|cuộc gọi nhỡ|cuộc gọi (?:thoại|video)|audio call|video call)/iu.test(t)
-                  || /^(?:message unavailable|tin nhắn không khả dụng|this message is unavailable|end-to-end encrypted|được mã hóa đầu cuối)$/iu.test(t);
+                  || /^(?:message unavailable|tin nhắn không khả dụng|this message is unavailable|end-to-end encrypted|được mã hóa đầu cuối)/iu.test(t)
+                  || /^this is the official chat with meta\b/iu.test(t);
               };
               const isBogusRequestName = (nameStr) => {
                 const n = String(nameStr || '').replace(/\s+/g, ' ').trim();
                 return !n
-                  || /^(?:Facebook user|Người dùng Facebook)$/i.test(n)
+                  || /^(?:Facebook user|Người dùng Facebook|Meta Business Support|Meta AI|Meta Business Agent|Facebook|Messenger)$/i.test(n)
+                  || /^Khách hàng\s*\(/i.test(n)
                   || /^(?:\d+\s+)?(?:new\s+)?message\s+requests?$/iu.test(n)
                   || /^(?:yêu cầu tin nhắn(?:\s+mới)?|tin nhắn (?:đang )?chờ(?:\s+mới)?|chats?|đoạn chat)$/iu.test(n);
               };
@@ -7998,6 +8000,18 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
         }
       } catch (targetErr) {
         console.warn(`[FB Engine] Không scrape được tab ${target.tab.id}:`, targetErr.message);
+      } finally {
+        if (target.requestSection) {
+          try {
+            const homeChatTab = await getRegisteredTab(FbCrmMessengerTabRoles.roleKey(account_id, 'chat')).catch(() => null);
+            if (homeChatTab?.id && homeChatTab.id !== target.tab?.id) {
+              const win = await chrome.windows.get(homeChatTab.windowId).catch(() => null);
+              if (!win?.focused) {
+                await chrome.tabs.update(homeChatTab.id, { active: true }).catch(() => null);
+              }
+            }
+          } catch (_) {}
+        }
       }
     }
 
@@ -9400,7 +9414,8 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
   const targetAcc = account_id || user_id;
   if (page_id) lastPageSyncAt.set(String(page_id), Date.now());
   const navigationThreadId = extractBareThreadId(external_thread_id || thread_id);
-  const usesVisibleCrmTab = !page_id && !_history_tab_id
+  const isRequestSurfaceUrl = /\/messages\/(?:(?:e2ee\/)?(?:requests|spam)|(?:requests|spam)\/e2ee)(?:\/|\?)/i.test(String(thread_url || ''));
+  const usesVisibleCrmTab = !page_id && !_history_tab_id && !isRequestSurfaceUrl
     && ['crm_navigation', 'crm_scroll_older', 'crm_scroll_viewport'].includes(baseReason);
   const navigationToken = (page_id || _history_tab_id)
     ? null
@@ -9412,13 +9427,17 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
   // Page threads use the exact Business Suite asset. Personal threads always
   // go through ensureFacebookMessagesTab, which validates c_user/account_id;
   // never trust an arbitrary active Messenger tab.
+  // Tuyệt đối KHÔNG điều hướng tab 'chat' chính vào URL /messages/requests/... để tránh
+  // làm cột danh sách hội thoại chính trên Chrome tự nhảy sang giao diện Tin nhắn chờ.
   let tab = _history_tab_id
     ? await chrome.tabs.get(_history_tab_id).catch(() => null)
     : page_id
       ? await getBusinessSuiteTab(page_id)
-      : usesVisibleCrmTab
-        ? await ensureRoleMessengerTab(targetAcc, 'chat')
-        : await ensureRoleMessengerTab(targetAcc, 'history');
+      : isRequestSurfaceUrl
+        ? (await ensureRoleMessengerTab(targetAcc, 'requests', { freshOnly: true }) || await ensureRoleMessengerTab(targetAcc, 'history'))
+        : usesVisibleCrmTab
+          ? await ensureRoleMessengerTab(targetAcc, 'chat')
+          : await ensureRoleMessengerTab(targetAcc, 'history');
 
   if (!tab && page_id) {
     // 2026-09-30 (Phase 2): ngân sách tab page - trước khi tạo tab mới, đuổi
@@ -11540,18 +11559,31 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           previousDomTimestamp = currentTimestamp;
         }
 
-        const finalThreadMatch = location.href.match(/\/messages\/(?:e2ee\/)?t\/([^\/?#]+)/) ||
+        const finalThreadMatch = location.href.match(/\/messages\/(?:(?:requests(?:\/spam)?|spam)\/)?(?:e2ee\/)?t\/([^\/?#]+)/i) ||
+          location.href.match(/\/messages\/e2ee\/(?:requests(?:\/spam)?|spam)\/t\/([^\/?#]+)/i) ||
           location.href.match(/[?&](?:selected_item_id|thread_id)=([^&#]+)/);
         const finalThreadId = finalThreadMatch ? decodeURIComponent(finalThreadMatch[1]) : null;
         const finalActiveSidebar = document.querySelector('a[aria-current="page"][href*="/messages/"], a[aria-current="true"][href*="/messages/"]');
-        const finalActiveMatch = (finalActiveSidebar?.getAttribute('href') || '').match(/\/messages\/(?:e2ee\/)?t\/([^\/?#]+)/);
+        const finalActiveHref = finalActiveSidebar?.getAttribute('href') || '';
+        const finalActiveMatch = finalActiveHref.match(/\/messages\/(?:(?:requests(?:\/spam)?|spam)\/)?(?:e2ee\/)?t\/([^\/?#]+)/i) ||
+          finalActiveHref.match(/\/messages\/e2ee\/(?:requests(?:\/spam)?|spam)\/t\/([^\/?#]+)/i);
         const finalActiveId = finalActiveMatch ? decodeURIComponent(finalActiveMatch[1]) : null;
         if (!historyContextMatches(mainContainer) || String(finalThreadId) !== String(targetThreadId) || (finalActiveId && String(finalActiveId) !== String(targetThreadId))) {
           return { _reason: 'thread_changed_during_parse' };
         }
 
+        const isStillOnRequestSurface = /\/messages\/(?:(?:e2ee\/)?(?:requests|spam)|(?:requests|spam)\/e2ee)(?:\/|\?|$)/i.test(location.pathname);
+        const hasRequestDecisionButtons = [...document.querySelectorAll('button, [role="button"], a[role="button"]')].some((el) => {
+          const r = el.getBoundingClientRect();
+          if (r.width <= 16 || r.height <= 16) return false;
+          const lbl = String(el.innerText || el.textContent || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+          return /^(?:Chấp nhận|Accept|Xóa|Delete|Từ chối|Decline|Ignore)$/i.test(lbl);
+        });
+        const hasNormalComposer = Boolean(document.querySelector('[contenteditable="true"], [role="textbox"]'));
+        const promotedToInbox = !isStillOnRequestSurface || (hasNormalComposer && !hasRequestDecisionButtons) || messages.some((m) => m.is_outgoing === 1 || m.is_outgoing === true);
+
         const filteredMessages = messages.filter(m => !boundaryIds.has(m.fb_message_id));
-        return { messages: filteredMessages, skipped_count: messages.length - filteredMessages.length, boundary_reached: boundaryReached, stop_reason: stopReason, resume_marker_reached: resumeMarkerReached, hydration_wait_rounds: hydrationWaitRounds };
+        return { messages: filteredMessages, skipped_count: messages.length - filteredMessages.length, boundary_reached: boundaryReached, stop_reason: stopReason, resume_marker_reached: resumeMarkerReached, hydration_wait_rounds: hydrationWaitRounds, promoted_to_inbox: promotedToInbox };
       },
       args: [navigationThreadId, mode, cursor, contact_name, Number(scroll_delta) || 0, trustedHistoryViewportChanged]
     });
@@ -11629,7 +11661,8 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
       checkpoint: newCursor,
       fetched_count: messagesArray.length + parserSkipped,
       skipped_count: parserSkipped,
-      scroll_delta: Number(scroll_delta) || 0
+      scroll_delta: Number(scroll_delta) || 0,
+      promoted_to_inbox: Boolean(!Array.isArray(parsedResult) && parsedResult?.promoted_to_inbox)
     });
     return { ok: true, checkpoint: newCursor };
   } catch (err) {
