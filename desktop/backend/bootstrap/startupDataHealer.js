@@ -294,6 +294,56 @@ function runStartupDataCleanup(ctx) {
       const touchedThreads = new Set();
       const delMsgStmt = db.prepare('DELETE FROM messages WHERE id = ?');
 
+      // Bước A0 (chạy TRƯỚC Bước B): Dọn sạch cụm bong bóng giả __bubble_N bị tràn từ ngăn bên phải
+      // "Thành viên trong đoạn chat" vào message cuối của nhóm (vd '22. Ads TexaCoat': mid.$... = 'ok e',
+      // kéo theo __bubble_1 = 'Thành viên trong đoạn chat', __bubble_2 = 'Đỗ Tuyến', __bubble_3 = 'Jessica Luu đã thêm',
+      // ..., 'Người tạo nhóm', 'Thêm người'). Chạy trước Bước B để dùng chính các nhãn đặc trưng của ngăn thành viên
+      // nhận diện chính xác họ mid bị nhiễm và xóa toàn bộ nhánh __bubble_M từ đầu ngăn thành viên trở đi,
+      // giữ nguyên 100% tin nhắn gốc (mid gốc và các __bubble thực sự nằm trước ngăn thành viên).
+      const DRAWER_HEADER_EXACT_RE = /^(?:Thành viên trong đoạn chat|Thành viên nhóm|Người trong đoạn chat|Chat members|Group members|Thông tin về đoạn chat|Conversation information|Tùy chỉnh đoạn chat|Customize chat)$/iu;
+      const DRAWER_MARKER_RE = /^(?:Thành viên trong đoạn chat|Thành viên nhóm|Người trong đoạn chat|Chat members|Group members|Người tạo nhóm|Group creator|Quản trị viên nhóm|Group admin|Thêm người|Add people|Mời thành viên)$/iu;
+      const DRAWER_ADDED_BY_RE = /^(?:[^\n]{1,60}\s+đã thêm|Added by\s+[^\n]{1,60})$/iu;
+      const allBubbleTextRows = db.prepare(`
+        SELECT id, thread_id, fb_message_id, content
+        FROM messages
+        WHERE fb_message_id LIKE '%__bubble_%'
+          AND (media_url IS NULL OR TRIM(media_url) = '')
+          AND attachment_id IS NULL
+          AND (media_type IS NULL OR media_type = 'text')
+      `).all();
+      const familyBubblesMap = new Map();
+      for (const bRow of allBubbleTextRows) {
+        const m = String(bRow.fb_message_id || '').match(/^(.+)__bubble_(\d+)$/);
+        if (!m) continue;
+        const familyKey = `${bRow.thread_id}\u0000${m[1]}`;
+        let list = familyBubblesMap.get(familyKey);
+        if (!list) {
+          list = [];
+          familyBubblesMap.set(familyKey, list);
+        }
+        list.push({
+          id: bRow.id,
+          thread_id: bRow.thread_id,
+          bubbleIdx: Number(m[2]),
+          trimmed: String(bRow.content || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[\u00A0\u202F\u2007]/g, ' ').trim()
+        });
+      }
+      for (const [, list] of familyBubblesMap.entries()) {
+        const hasDrawerSignature = list.some((item) => DRAWER_MARKER_RE.test(item.trimmed) || DRAWER_ADDED_BY_RE.test(item.trimmed));
+        if (!hasDrawerSignature) continue;
+        let startIdx = 1;
+        const headerItems = list.filter((item) => DRAWER_HEADER_EXACT_RE.test(item.trimmed));
+        if (headerItems.length > 0) {
+          startIdx = Math.min(...headerItems.map((item) => item.bubbleIdx));
+        }
+        for (const item of list) {
+          if (item.bubbleIdx >= startIdx) {
+            delMsgStmt.run(item.id);
+            if (item.thread_id) touchedThreads.add(item.thread_id);
+          }
+        }
+      }
+
       // Bước A (chạy TRƯỚC khi xóa nhãn rác): Xóa toàn bộ nút Like giả ('👍' mang hậu tố __bubble_N)
       // nằm chung message family với một tin nhắn khác (tin chữ thật hoặc mảnh nhãn giờ 'by a participant').
       // Tin 👍 thật từ khách (mid gốc hoặc chuỗi nhiều 👍 liên tiếp toàn '👍') được giữ nguyên 100%.
@@ -454,6 +504,24 @@ function runStartupDataCleanup(ctx) {
         `);
         for (const tid of touchedThreads) {
           syncThreadPreviewStmt.run(tid);
+        }
+      }
+
+      // Bước E: Sửa các thread nhóm bị lưu nhầm dòng thông báo sự kiện ('Lệ Quyên đã rời khỏi nhóm.') làm tên hội thoại
+      const GROUP_EVENT_CONTACT_NAME_RE = /^.{1,80}\s+(?:đã rời khỏi nhóm|left the group|đã thêm\s+.{1,80}\s+vào nhóm|added\s+.{1,80}\s+to the group|đã xóa\s+.{1,80}\s+khỏi nhóm|removed\s+.{1,80}\s+from the group)\.?$/iu;
+      const pollutedGroupEventThreads = db.prepare(`
+        SELECT id, contact_name FROM threads
+        WHERE contact_name LIKE '%đã rời khỏi nhóm%'
+           OR contact_name LIKE '%left the group%'
+           OR contact_name LIKE '%vào nhóm%'
+           OR contact_name LIKE '%to the group%'
+           OR contact_name LIKE '%khỏi nhóm%'
+           OR contact_name LIKE '%from the group%'
+      `).all();
+      for (const pgt of pollutedGroupEventThreads) {
+        if (GROUP_EVENT_CONTACT_NAME_RE.test(String(pgt.contact_name || '').trim())) {
+          db.prepare('UPDATE threads SET contact_name = ? WHERE id = ?').run('Nhóm chat', pgt.id);
+          db.prepare('UPDATE contacts SET name = ? WHERE thread_id = ?').run('Nhóm chat', pgt.id);
         }
       }
     } catch (_) {}

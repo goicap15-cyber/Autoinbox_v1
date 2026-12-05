@@ -1073,6 +1073,42 @@
   }
 
 
+  const CHAT_INFO_DRAWER_MARKER_SELECTOR = '[aria-label*="Thành viên trong đoạn chat" i], [aria-label*="Chat members" i], [aria-label*="Thành viên nhóm" i], [aria-label*="Group members" i], [aria-label*="Thông tin về đoạn chat" i], [aria-label*="Conversation information" i], [aria-label*="Chi tiết cuộc trò chuyện" i], [aria-label*="Tùy chỉnh đoạn chat" i], [aria-label*="Customize chat" i], [aria-label*="File phương tiện" i], [aria-label*="Media, files and links" i], [aria-label*="Quyền riêng tư và hỗ trợ" i], [aria-label*="Privacy and support" i]';
+
+  function hasChatInfoDrawerMarkers(container) {
+    if (!container?.querySelector) return false;
+    return Boolean(container.querySelector(CHAT_INFO_DRAWER_MARKER_SELECTOR));
+  }
+
+  function isInsideChatInfoDrawer(el, boundaryRoot) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.matches?.('[data-message-id], [data-scope="messages_table"]') || el.closest?.('[data-message-id], [data-scope="messages_table"]')) {
+      return false;
+    }
+    if (el.closest?.('[role="complementary"], [role="navigation"], [role="dialog"], [role="listitem"]')) {
+      return true;
+    }
+    if (el.closest?.(CHAT_INFO_DRAWER_MARKER_SELECTOR)) {
+      return true;
+    }
+    const scopeRoot = boundaryRoot || el.closest?.('div[role="main"]') || document.querySelector('div[role="main"]') || document.body;
+    const activeLog = scopeRoot?.querySelector?.('[role="log"]');
+    if (activeLog && el !== activeLog && !activeLog.contains(el) && !el.contains(activeLog)) {
+      return true;
+    }
+    let cur = el;
+    while (cur && cur !== scopeRoot && cur !== document.body) {
+      if (
+        !cur.querySelector?.('[data-message-id], [data-scope="messages_table"], [role="log"], [role="textbox"], [contenteditable="true"], [aria-label*="Tin nhắn do"], [aria-label*="Message sent"]')
+        && hasChatInfoDrawerMarkers(cur)
+      ) {
+        return true;
+      }
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
   function parseMessagesFromDOMNode(node, isRealtime = false) {
     if (!node || node.nodeType !== 1) return [];
 
@@ -1082,7 +1118,12 @@
     // Ã„Âảm bảo node nằm trong vùng chat trung tâm main, không nằm trong composer/header/nav
     const inMain = node.closest?.('div[role="main"]');
     const inComposer = node.closest?.(COMPOSER_EXCLUDE);
-    if (!inMain || inComposer) return [];
+    if (!inMain || inComposer || isInsideChatInfoDrawer(node, inMain)) return [];
+
+    const activeLogInMain = inMain.querySelector?.('[role="log"]');
+    if (activeLogInMain && node !== activeLogInMain && node.contains(activeLogInMain) && !node.closest?.('div[role="article"], [data-message-id]')) {
+      node = activeLogInMain;
+    }
 
     // Ã¢â€â‚¬Ã¢â€â‚¬ XÃƒÂ¡c minh node thuÃ¡Â»â„¢c hoÃ¡ÂºÂ·c chÃ¡Â»Â©a message row thÃ¡ÂºÂ­t Ã¢â€â‚¬Ã¢â€€
     // Facebook Ã„â€˜ÃƒÂ£ chuyÃ¡Â»Æ’n message container tÃ¡Â»Â« role="row" sang role="article"
@@ -1090,13 +1131,21 @@
     // hiÃ¡Â»Æ’n thÃ¡Â»â€¹ caption vÃƒÂ  <img> dÃ†Â°Ã¡Â»â€ºi dÃ¡ÂºÂ¡ng 2 node con riÃƒÂªng biÃ¡Â»â€¡t cÃ¡Â»Â§a cÃƒÂ¹ng 1
     // article; MutationObserver chÃ¡Â»â€° bÃƒÂ¡o node vÃ¡Â»Â«a thÃƒÂªm (thÃ†Â°Ã¡Â»Âng là node caption
     // nhÃ¡Â»Â), nÃƒÂªn phÃ¡ÂºÂ£i leo lÃƒÂªn article mÃ¡Â»â€ºi thÃ¡ÂºÂ¥y Ã„â€˜Ã†Â°Ã¡Â»Â£c cÃ¡ÂºÂ£ <img> anh em của nó.
-    const directArticleOrUnit = node.closest?.('div[role="article"]') || node.closest?.('[data-message-id]');
+    const rawDirectArticle = node.closest?.('div[role="article"]');
+    const safeDirectArticle = (
+      rawDirectArticle
+      && !rawDirectArticle.querySelector?.('[role="log"]')
+      && !hasChatInfoDrawerMarkers(rawDirectArticle)
+      && (rawDirectArticle.querySelectorAll?.('[data-message-id]')?.length || 0) <= 1
+    ) ? rawDirectArticle : null;
+    const directArticleOrUnit = safeDirectArticle || node.closest?.('[data-message-id]');
     if (!directArticleOrUnit && node.querySelectorAll) {
       const nestedUnits = Array.from(node.querySelectorAll('div[role="article"], [data-message-id]')).filter((unit) => {
+        if (unit.closest?.(COMPOSER_EXCLUDE) || isInsideChatInfoDrawer(unit, inMain)) return false;
         const parentUnit = unit.parentElement?.closest?.('div[role="article"], [data-message-id]');
         return !parentUnit || !node.contains(parentUnit);
       });
-      if (nestedUnits.length > 1) {
+      if (nestedUnits.length > 1 || (nestedUnits.length === 1 && (hasChatInfoDrawerMarkers(node) || node.querySelector?.('[role="log"]')))) {
         let combined = [];
         for (const unit of nestedUnits) {
           combined = combined.concat(parseMessagesFromDOMNode(unit, isRealtime));
@@ -1104,24 +1153,22 @@
         return combined;
       }
     }
-    const directRowMatch = directArticleOrUnit || node.closest?.('div[role="row"]');
+    const rawDirectRow = node.closest?.('div[role="row"]');
+    const safeDirectRow = (
+      rawDirectRow
+      && !rawDirectRow.querySelector?.('[role="log"]')
+      && !hasChatInfoDrawerMarkers(rawDirectRow)
+      && (rawDirectRow.querySelectorAll?.('[data-message-id]')?.length || 0) <= 1
+    ) ? rawDirectRow : null;
+    const directRowMatch = directArticleOrUnit || safeDirectRow;
     if (!directRowMatch) {
-      // node isn't itself scoped to a single row - check whether it's a bulk
-      // container holding MULTIPLE separate rows (e.g. Facebook mounting a
-      // whole thread's worth of content at once on a fresh/cold profile's
-      // initial load, or a large virtualization re-render) before falling
-      // back to treating the whole thing as one row below. Live evidence
-      // (2026-08-20, fresh Chrome-for-Testing profile): a page's intro card
-      // (follower count, category tag, "conversation details" link) and
-      // several unrelated real messages all got merged into ONE fake "row"
-      // this way, sharing the SAME arbitrary native_id and SAME arbitrary
-      // direction reading (whichever nested element the querySelector calls
-      // below happened to match first) - producing both garbage-as-message
-      // rows AND ghost duplicates of already-seen real messages with a
-      // flipped direction. Recursing per actual row gives each one its own
-      // correctly-scoped native_id/direction lookup instead.
-      const nestedRows = node.querySelectorAll('div[role="article"], div[role="row"]');
-      if (nestedRows.length > 1) {
+      const nestedRows = Array.from(node.querySelectorAll('div[role="article"], div[role="row"]')).filter((r) => (
+        !r.closest?.(COMPOSER_EXCLUDE)
+        && !isInsideChatInfoDrawer(r, inMain)
+        && !r.querySelector?.('[role="log"]')
+        && !hasChatInfoDrawerMarkers(r)
+      ));
+      if (nestedRows.length > 1 || (nestedRows.length === 1 && hasChatInfoDrawerMarkers(node))) {
         let combined = [];
         for (const row of nestedRows) {
           combined = combined.concat(parseMessagesFromDOMNode(row, isRealtime));
@@ -1334,11 +1381,16 @@
       }
       return false;
     };
-    const allBubbles = searchRoot.querySelectorAll?.('div[dir="auto"], span[dir="auto"]');
+    const bubbleSearchRoot = (nativeIdEl && searchRoot !== nativeIdEl && hasChatInfoDrawerMarkers(searchRoot))
+      ? nativeIdEl
+      : searchRoot;
+    const allBubbles = bubbleSearchRoot.querySelectorAll?.('div[dir="auto"], span[dir="auto"]');
     const visibleBubbles = [];
     if (allBubbles && allBubbles.length > 0) {
       for (const b of allBubbles) {
         if (b.closest(COMPOSER_EXCLUDE)) continue;
+        if (isInsideChatInfoDrawer(b, inMain)) continue;
+        if (nativeIdEl && b.closest?.('[data-message-id]') && b.closest('[data-message-id]') !== nativeIdEl) continue;
         if (isVisuallyHiddenScreenReaderNode(b)) continue;
         visibleBubbles.push(b);
       }
@@ -2621,7 +2673,11 @@
 
       const inMain = node.closest?.('div[role="main"]');
       const inComposerOrHeader = node.closest?.('form, [role="contentinfo"], [aria-label*="composer"], [aria-label*="Soạn"], header, nav');
-      if (!inMain || inComposerOrHeader) return;
+      if (!inMain || inComposerOrHeader || isInsideChatInfoDrawer(node, inMain)) return;
+      const activeLogInMain = inMain.querySelector?.('[role="log"]');
+      if (activeLogInMain && node !== activeLogInMain && node.contains(activeLogInMain) && !node.closest?.('div[role="article"], [data-message-id]')) {
+        node = activeLogInMain;
+      }
 
       const parsedMessages = parseMessagesFromDOMNode(node, true);
       if (parsedMessages.length === 0) return;

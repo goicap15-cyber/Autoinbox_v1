@@ -171,6 +171,10 @@ const SYSTEM_PATTERNS = [
   /^(?:Trả\s*lời|Reply)\s*\?$/iu,
   // Tóm tắt thông báo chưa đọc trên sidebar tiếng Anh/Việt ("UnreadLê Văn Khang sent you a message: ...", "Lê Văn Khang sent you a message.2w")
   /^(?:Unread\s*|Chưa\s+đọc\s*)?[^\n]{1,80}\s+(?:sent\s+you\s+a\s+message|sent\s+a\s+message|đã\s+gửi\s+(?:một\s+)?tin\s+nhắn(?:\s+cho\s+bạn)?)(?:\s*:\s*["“][\s\S]*["”])?\.?(?:\s*\d+\s*[smhdwy])?$/iu,
+  // Nhãn chrome từ ngăn bên phải "Thông tin về đoạn chat / Thành viên trong đoạn chat" trên Messenger nhóm
+  /^(?:Thành viên|Members|Thành viên trong đoạn chat|Thành viên nhóm|Người trong đoạn chat|Chat members|Group members|Người tạo nhóm|Group creator|Quản trị viên nhóm|Group admin|Thêm người|Add people|Mời thành viên|Facebook user)$/iu,
+  /^[^\n]{1,60}\s+đã thêm$/iu,
+  /^Added by\s+[^\n]{1,60}$/iu,
 
   // AI-agent UI của Business Suite (lead campaign bot) - các chip đánh giá
   // và system notice render trong vùng tin nhắn, crawler nuốt nhầm thành
@@ -488,7 +492,11 @@ const INVALID_CONTACT_NAME_PATTERNS = [
   /^(?:Bài viết và thước phim|Posts and reels|Ghi chú|Nhãn|Chi tiết)$/i,
   /^Unread(?=\p{Lu}|\s|:)/u,
   /\bsent\s+(?:you\s+)?(?:a\s+|an\s+|\d+\s+)?(?:messages?|photos?|images?|videos?|attachments?|stickers?|gifs?|voice\s+messages?|audio|files?)\b/i,
-  /\.\d{1,3}[smhdwy]$/i
+  /\.\d{1,3}[smhdwy]$/i,
+  /^.{1,80}\s+(?:đã rời khỏi nhóm|left the group)\.?$/iu,
+  /^.{1,80}\s+(?:đã thêm|added)\s+.{1,80}\s+(?:vào nhóm|to the group)\.?$/iu,
+  /^.{1,80}\s+(?:đã xóa|removed)\s+.{1,80}\s+(?:khỏi nhóm|from the group)\.?$/iu,
+  /^.{1,80}\s+(?:đã đặt tên nhóm|đã đổi tên nhóm|changed the group(?:\s+name)?|named the group)/iu
 ];
 
 function isInvalidContactName(name) {

@@ -446,3 +446,104 @@ test('2026-12-05: SYNC_THREADS_RESULT commits real INBOX conversations without F
     db.close();
   }
 });
+
+test('2026-12-05: filters Group Member drawer chrome, rejects group leave notices as contact_name, and self-heals drawer-bleed __bubble_N clusters', () => {
+  const { getTestDatabase } = require('../helpers/testDatabase');
+  const ConversationRepository = require('../../backend/repositories/ConversationRepository');
+  const OutboundDomCorrelationService = require('../../backend/services/OutboundDomCorrelationService');
+  const { runStartupDataCleanup } = require('../../backend/bootstrap/startupDataHealer');
+  const serverFilter = require('../../backend/utils/textFilter');
+  const extFilter = globalThis.FbCrmTextFilter;
+
+  for (const f of [serverFilter, extFilter]) {
+    for (const drawerJunk of [
+      'Thành viên trong đoạn chat',
+      'Chat members',
+      'Người tạo nhóm',
+      'Group creator',
+      'Thêm người',
+      'Add people',
+      'Jessica Luu đã thêm',
+      'Trường Giang đã thêm',
+      'Added by Jessica Luu',
+      'Facebook user',
+    ]) {
+      assert.equal(f.isSystemOrMetadataText(drawerJunk), true, `phải nhận diện nhãn ngăn thành viên: ${drawerJunk}`);
+      assert.equal(f.cleanMessageText(drawerJunk), '', `phải lọc rỗng nhãn ngăn thành viên: ${drawerJunk}`);
+    }
+    assert.equal(f.isInvalidContactName('Lệ Quyên đã rời khỏi nhóm.'), true);
+    assert.equal(f.isInvalidContactName('Alice left the group.'), true);
+    assert.equal(f.isInvalidContactName('Trường Giang đã thêm Đỗ Tuyến vào nhóm.'), true);
+    assert.equal(f.cleanContactName('Lệ Quyên đã rời khỏi nhóm.', 'Nhóm chat'), 'Nhóm chat');
+    // Real group names remain untouched
+    assert.equal(f.isInvalidContactName('22. Ads TexaCoat'), false);
+    assert.equal(f.cleanContactName('22. Ads TexaCoat'), '22. Ads TexaCoat');
+  }
+
+  const db = getTestDatabase(':memory:');
+  try {
+    db.prepare('INSERT INTO accounts (id, name, profile_dir) VALUES (?, ?, ?)').run('100091876592610', 'Quán Hoàng Mỹ', '/unused');
+    ConversationRepository.upsertThread({
+      id: '7294308770680833',
+      account_id: '100091876592610',
+      contact_name: '22. Ads TexaCoat',
+      last_message: 'Thêm người',
+      inbox_folder: 'INBOX',
+    }, db);
+    db.prepare(`
+      INSERT INTO threads (id, account_id, contact_name, last_message, inbox_folder)
+      VALUES (?, ?, ?, ?, ?)
+    `).run('5276146292422135', '100091876592610', 'Lệ Quyên đã rời khỏi nhóm.', null, 'INBOX');
+    db.prepare(`
+      INSERT INTO contacts (thread_id, name) VALUES (?, ?)
+    `).run('5276146292422135', 'Lệ Quyên đã rời khỏi nhóm.');
+
+    const insertRawMsg = db.prepare(`
+      INSERT INTO messages (thread_id, fb_message_id, sender_id, sender_name, content, media_type, is_outgoing, timestamp_ms)
+      VALUES (?, ?, 'CONTACT', ?, ?, 'text', 0, ?)
+    `);
+    const baseMid = 'mid.$gABnqIpsokAGoYyLaP2iMd2QuyfJr';
+    insertRawMsg.run('7294308770680833', baseMid, 'Mạnh Thiện', 'ok e', 1796215680000);
+    const leakedDrawerItems = [
+      [1, 'Thành viên trong đoạn chat'],
+      [2, 'Đỗ Tuyến'],
+      [3, 'Jessica Luu đã thêm'],
+      [4, 'Đợi Tôi'],
+      [5, 'Trường Giang đã thêm'],
+      [6, 'Facebook user'],
+      [7, 'Giang Nguyen'],
+      [9, 'Jessica Luu'],
+      [10, 'Người tạo nhóm'],
+      [25, 'Thêm người'],
+    ];
+    for (const [bIdx, txt] of leakedDrawerItems) {
+      insertRawMsg.run('7294308770680833', `${baseMid}__bubble_${bIdx}`, 'Mạnh Thiện', txt, 1796215680000 + bIdx);
+    }
+
+    runStartupDataCleanup({
+      db,
+      io: { emit: () => {} },
+      ConversationRepository,
+      OutboundDomCorrelationService,
+      cleanContactName: serverFilter.cleanContactName,
+      cleanMessageText: serverFilter.cleanMessageText,
+      isKnownPageSystemNotice: serverFilter.isKnownPageSystemNotice,
+      isSidebarActivitySummary: serverFilter.isSidebarActivitySummary,
+      isSystemOrMetadataText: serverFilter.isSystemOrMetadataText,
+      messageDeliveryHelpers: { storeReplyTargetForRow: () => {} },
+    });
+
+    const survivingMsgs = db.prepare('SELECT fb_message_id, content FROM messages WHERE thread_id = ? ORDER BY id ASC').all('7294308770680833');
+    assert.deepEqual(survivingMsgs, [
+      { fb_message_id: baseMid, content: 'ok e' },
+    ]);
+    const texaThread = db.prepare('SELECT contact_name, last_message FROM threads WHERE id = ?').get('7294308770680833');
+    assert.equal(texaThread.contact_name, '22. Ads TexaCoat');
+    assert.equal(texaThread.last_message, 'ok e');
+
+    const healedGroupThread = db.prepare('SELECT contact_name FROM threads WHERE id = ?').get('5276146292422135');
+    assert.equal(healedGroupThread.contact_name, 'Nhóm chat');
+  } finally {
+    db.close();
+  }
+});

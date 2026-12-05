@@ -5323,44 +5323,57 @@ async function scanGroupMembersInTab(tabId, expectedThreadId) {
         return null;
       };
 
-      headerEl = findHeader();
-      if (!headerEl) {
-        // Panel chi tiết đang đóng — bấm nút mở (label chứa Chi tiết/Details/Thông tin)
-        const toggle = [...document.querySelectorAll('[role="button"], button')]
-          .find((el) => {
-            const label = String(el.getAttribute('aria-label') || '').toLowerCase();
-            const rect = el.getBoundingClientRect();
-            return rect.width > 0 && rect.height > 0
-              && (label.includes('chi tiết') || label.includes('details') || label.includes('thông tin'));
-          });
-        if (toggle) {
-          for (const type of ['mousedown', 'mouseup', 'click']) {
-            toggle.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+      let openedDrawerToggle = null;
+      const clickDrawerToggle = (btn) => {
+        if (!btn || !btn.isConnected) return;
+        for (const type of ['mousedown', 'mouseup', 'click']) {
+          btn.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+        }
+      };
+
+      try {
+        headerEl = findHeader();
+        if (!headerEl) {
+          // Panel chi tiết đang đóng — bấm nút mở (label chứa Chi tiết/Details/Thông tin)
+          const toggle = [...document.querySelectorAll('[role="button"], button')]
+            .find((el) => {
+              const label = String(el.getAttribute('aria-label') || '').toLowerCase();
+              const rect = el.getBoundingClientRect();
+              return rect.width > 0 && rect.height > 0
+                && (label.includes('chi tiết') || label.includes('details') || label.includes('thông tin'));
+            });
+          if (toggle) {
+            openedDrawerToggle = toggle;
+            clickDrawerToggle(toggle);
+            await sleep(900);
           }
-          await sleep(900);
         }
-      }
-      if (expandHeader()) await sleep(700);
-      regionEl = findRegion();
-      if (!regionEl) return { ok: true, thread_id: threadId, members: [], reason: 'member_section_not_found' };
-      collectRows();
-      let stableRounds = 0;
-      for (let round = 0; round < 40; round++) {
-        const beforeCount = members.size;
-        const scroller = findScroller();
-        if (!scroller) break;
-        const beforeTop = scroller.scrollTop;
-        scroller.scrollBy(0, Math.max(200, scroller.clientHeight * 0.8));
-        await sleep(320);
+        if (expandHeader()) await sleep(700);
+        regionEl = findRegion();
+        if (!regionEl) return { ok: true, thread_id: threadId, members: [], reason: 'member_section_not_found' };
         collectRows();
-        if (members.size === beforeCount && scroller.scrollTop === beforeTop) {
-          stableRounds += 1;
-          if (stableRounds >= 2) break;
-        } else {
-          stableRounds = 0;
+        let stableRounds = 0;
+        for (let round = 0; round < 40; round++) {
+          const beforeCount = members.size;
+          const scroller = findScroller();
+          if (!scroller) break;
+          const beforeTop = scroller.scrollTop;
+          scroller.scrollBy(0, Math.max(200, scroller.clientHeight * 0.8));
+          await sleep(320);
+          collectRows();
+          if (members.size === beforeCount && scroller.scrollTop === beforeTop) {
+            stableRounds += 1;
+            if (stableRounds >= 2) break;
+          } else {
+            stableRounds = 0;
+          }
+        }
+        return { ok: true, thread_id: threadId, members: [...members.values()] };
+      } finally {
+        if (openedDrawerToggle && openedDrawerToggle.isConnected && (findHeader() || findRegion())) {
+          clickDrawerToggle(openedDrawerToggle);
         }
       }
-      return { ok: true, thread_id: threadId, members: [...members.values()] };
     },
     args: [expectedThreadId || null]
   }).then((r) => r?.[0]?.result || null).catch(() => null);
@@ -8464,6 +8477,7 @@ function scrapeFacebookSidebar() {
       const GLUED_PRESENCE_PREFIX = /^(?:Unread(?=\p{Lu}|\s|:)\s*:?\s*|Chưa\s+đọc(?=\p{Lu}|\s|:)\s*:?\s*|Active\s+now|Active\s+recently|Active\s+\d+\s*(?:s|sec|secs|second|seconds|m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days|w)(?:\s+ago)?|Đang\s+hoạt\s+động|Đã\s+hoạt\s+động(?:\s+\d+\s*(?:giây|phút|giờ|ngày|tuần)(?:\s+trước)?)?|Hoạt\s+động\s+\d+\s*(?:giây|phút|giờ|ngày|tuần)(?:\s+trước)?)\s*(?=[\p{L}])/iu;
       const SIDEBAR_SNIPPET_JUNK_RE = /^(?:trả\s*lời\s*\??|reply\s*\??|trao\s+đổi\s+thêm\s*\??|follow\s*-?\s*up\s*\??|(?:one|an?|\d+)\s+(?:rich\s+content\s+)?attachments?\s+attached\.?|(?:unread\s*|chưa\s+đọc\s*)?[^\n]{1,80}\s+(?:sent\s+you\s+a\s+message|sent\s+a\s+message|đã\s+gửi\s+(?:một\s+)?tin\s+nhắn(?:\s+cho\s+bạn)?)(?:\s*:\s*["“][\s\S]*["”])?\.?(?:\s*\d+\s*[smhdwy])?|đang gõ(?: tin nhắn)?|typing[.…]*|đã xem(?: tin nhắn)?|seen|đã nhìn(?: tin nhắn)?|xem tin nhắn|tin nhắn mới|gửi tin nhắn|hủy bỏ|đang gọi\W*|tin nhắn chưa đọc\s*:?|unread(?:\s+messages?)?\s*:?|chưa\s+đọc\s*:?)$/iu;
       const SIDEBAR_TIME_LINE_RE = /^(?:bây giờ|just now|vừa xong|vài giây|a few seconds ago|hôm qua|yesterday|thứ\s+[a-zà-ỹ]+|chủ\s+nhật|(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)(?:,?\s+\d{1,2}:\d{2}(?:\s*(?:am|pm|sa|ch))?)?|\d{1,2}:\d{2}(?:\s*(?:am|pm|sa|ch))?|\d+\s*(?:giây|phút|giờ|ngày|tuần|tháng|năm|s|sec|secs|m|min|mins|h|hr|hrs|d|w|y|wk|yr)(?:\s*(?:trước|ago))?)$/iu;
+      const GROUP_SYSTEM_EVENT_NAME_RE = /^.{1,80}\s+(?:đã rời khỏi nhóm|left the group|đã thêm\s+.{1,80}\s+vào nhóm|added\s+.{1,80}\s+to the group|đã xóa\s+.{1,80}\s+khỏi nhóm|removed\s+.{1,80}\s+from the group|đã đặt tên nhóm|đã đổi tên nhóm|changed the group(?:\s+name)?|named the group)\.?$/iu;
 
       const sanitizeCandidateName = (val) => String(val || '')
         .replace(/[\u200B-\u200D\uFEFF]/g, '')
@@ -8489,7 +8503,7 @@ function scrapeFacebookSidebar() {
         && !/^(?:Bạn|Tôi|You)\s*:/iu.test(cand)
       );
       function SIDEBAR_SNIPPET_JUNK_LOCAL_CHECK(cand) {
-        return SIDEBAR_SNIPPET_JUNK_RE.test(cand) || SIDEBAR_TIME_LINE_RE.test(cand);
+        return SIDEBAR_SNIPPET_JUNK_RE.test(cand) || SIDEBAR_TIME_LINE_RE.test(cand) || GROUP_SYSTEM_EVENT_NAME_RE.test(cand);
       }
 
       let name = '';
@@ -8514,7 +8528,9 @@ function scrapeFacebookSidebar() {
         }
       }
       if (!name || isSystemText(name)) {
-        name = ('Khách hàng (' + thread_id.substring(0, 8) + ')');
+        const rawRowTxt = String(rowContainer.innerText || rowContainer.textContent || '');
+        const looksLikeGroupRow = /(?:đã rời khỏi nhóm|left the group|vào nhóm|to the group|khỏi nhóm|from the group)/iu.test(rawRowTxt);
+        name = looksLikeGroupRow ? 'Nhóm chat' : ('Khách hàng (' + thread_id.substring(0, 8) + ')');
       }
 
       // 3. Kiểm tra trạng thái unread
@@ -9715,29 +9731,77 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
         const MESSAGE_ROW_SELECTOR = 'div[role="row"], div[role="article"]';
         const FALLBACK_MESSAGE_SELECTOR = 'div[data-scope="messages_table"] div[dir="auto"]';
         const UI_EXCLUDE = 'form, [contenteditable="true"], [role="textbox"], [role="contentinfo"], header, nav, [role="complementary"]';
+        const CHAT_INFO_DRAWER_MARKER_SELECTOR = '[aria-label*="Thành viên trong đoạn chat" i], [aria-label*="Chat members" i], [aria-label*="Thành viên nhóm" i], [aria-label*="Group members" i], [aria-label*="Thông tin về đoạn chat" i], [aria-label*="Conversation information" i], [aria-label*="Chi tiết cuộc trò chuyện" i], [aria-label*="Tùy chỉnh đoạn chat" i], [aria-label*="Customize chat" i], [aria-label*="File phương tiện" i], [aria-label*="Media, files and links" i], [aria-label*="Quyền riêng tư và hỗ trợ" i], [aria-label*="Privacy and support" i]';
+        function hasChatInfoDrawerMarkers(container) {
+          if (!container?.querySelector) return false;
+          return Boolean(container.querySelector(CHAT_INFO_DRAWER_MARKER_SELECTOR));
+        }
+        function isInsideChatInfoDrawer(el, boundaryRoot) {
+          if (!el || el.nodeType !== 1) return false;
+          if (el.matches?.('[data-message-id], [data-scope="messages_table"]') || el.closest?.('[data-message-id], [data-scope="messages_table"]')) {
+            return false;
+          }
+          if (el.closest?.('[role="complementary"], [role="navigation"], [role="dialog"], [role="listitem"]')) {
+            return true;
+          }
+          if (el.closest?.(CHAT_INFO_DRAWER_MARKER_SELECTOR)) {
+            return true;
+          }
+          const scopeRoot = boundaryRoot || document.querySelector('div[role="main"]') || document.body;
+          const activeLog = scopeRoot?.querySelector?.('[role="log"]');
+          if (activeLog && el !== activeLog && !activeLog.contains(el) && !el.contains(activeLog)) {
+            return true;
+          }
+          let cur = el;
+          while (cur && cur !== scopeRoot && cur !== document.body) {
+            if (
+              !cur.querySelector?.('[data-message-id], [data-scope="messages_table"], [role="log"], [role="textbox"], [contenteditable="true"], [aria-label*="Tin nhắn do"], [aria-label*="Message sent"]')
+              && hasChatInfoDrawerMarkers(cur)
+            ) {
+              return true;
+            }
+            cur = cur.parentElement;
+          }
+          return false;
+        }
+        function isSafeMessageRowWrapper(wrapper, scopeRoot) {
+          if (!wrapper || !scopeRoot?.contains(wrapper)) return false;
+          if (wrapper.closest?.(UI_EXCLUDE) || isInsideChatInfoDrawer(wrapper, scopeRoot)) return false;
+          if (wrapper.querySelector?.('[role="log"]')) return false;
+          if (hasChatInfoDrawerMarkers(wrapper)) return false;
+          if ((wrapper.querySelectorAll?.('[data-message-id]')?.length || 0) > 1) return false;
+          return true;
+        }
         function collectMessageRows(root) {
           // Messenger currently mixes several generations of message markup
-          // in one mounted viewport. Some bubbles are role=row/article while
-          // others expose only data-message-id or a semantic aria-label. Do
-          // not stop at the first selector that happens to return something:
-          // that previously reduced a fully mounted latest viewport to only
-          // one or two messages.
-          const rows = new Set(Array.from(root.querySelectorAll(MESSAGE_ROW_SELECTOR)));
-          const semanticUnits = root.querySelectorAll(
+          // in one mounted viewport. Scope strictly to [role="log"] when
+          // present and exclude the right-side Chat Info / Group Members
+          // drawer (which lives inside div[role="main"] in Messenger Comet)
+          // so member names can never bleed into chat messages.
+          const effectiveRoot = root?.querySelector?.('[role="log"]') || root;
+          if (!effectiveRoot) return [];
+          const rows = new Set(
+            Array.from(effectiveRoot.querySelectorAll(MESSAGE_ROW_SELECTOR))
+              .filter((r) => isSafeMessageRowWrapper(r, root))
+          );
+          const semanticUnits = effectiveRoot.querySelectorAll(
             '[data-message-id], [data-scope="messages_table"][aria-label], [aria-roledescription][aria-label]'
           );
           for (const unit of semanticUnits) {
-            if (unit.closest(UI_EXCLUDE)) continue;
+            if (unit.closest(UI_EXCLUDE) || isInsideChatInfoDrawer(unit, root)) continue;
             const wrapper = unit.closest(MESSAGE_ROW_SELECTOR);
-            rows.add(wrapper && root.contains(wrapper) ? wrapper : unit);
+            rows.add(isSafeMessageRowWrapper(wrapper, root) && effectiveRoot.contains(wrapper) ? wrapper : unit);
           }
           if (rows.size === 0) {
-            Array.from(root.querySelectorAll(FALLBACK_MESSAGE_SELECTOR))
-            .filter((node) => !node.closest(UI_EXCLUDE))
+            Array.from(effectiveRoot.querySelectorAll(FALLBACK_MESSAGE_SELECTOR))
+            .filter((node) => !node.closest(UI_EXCLUDE) && !isInsideChatInfoDrawer(node, root))
             .filter((node) => node.hasAttribute('data-message-id') || node.closest('[data-message-id], [aria-roledescription]'))
-            .forEach((node) => rows.add(node.closest(MESSAGE_ROW_SELECTOR) || node));
+            .forEach((node) => {
+              const wrapper = node.closest(MESSAGE_ROW_SELECTOR);
+              rows.add(isSafeMessageRowWrapper(wrapper, root) && effectiveRoot.contains(wrapper) ? wrapper : node);
+            });
           }
-          return [...rows].filter((node) => root.contains(node)).sort((left, right) => {
+          return [...rows].filter((node) => root.contains(node) && !isInsideChatInfoDrawer(node, root)).sort((left, right) => {
             if (left === right) return 0;
             return left.compareDocumentPosition(right) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
           });
@@ -10419,7 +10483,9 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           /^(?:Biểu tượng cảm xúc|Emoji)$/i,
           /^(?:Biệt danh|Nicknames)$/i,
           /^(?:Tạo nhóm|Create group)$/i,
-          /^(?:Thành viên|Members)$/i,
+          /^(?:Thành viên|Members|Thành viên trong đoạn chat|Thành viên nhóm|Người trong đoạn chat|Chat members|Group members|Người tạo nhóm|Group creator|Quản trị viên nhóm|Group admin|Thêm người|Add people|Mời thành viên|Facebook user|Người dùng Facebook)$/iu,
+          /^[^\n]{1,60}\s+đã thêm$/iu,
+          /^Added by\s+[^\n]{1,60}$/iu,
           /^(?:Tên người dùng|Username)$/i,
           /^(?:Gỡ|Remove|Unsend)$/i,
           /^(?:Trả lời|Reply)$/i,
@@ -10767,7 +10833,11 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
               const parentUnit = unit.parentElement?.closest('[data-message-id]');
               return !parentUnit || !row.contains(parentUnit);
             });
-          return nativeUnits.length > 1 ? nativeUnits : [row];
+          if (nativeUnits.length > 1) return nativeUnits;
+          if (nativeUnits.length === 1 && (hasChatInfoDrawerMarkers(row) || row.querySelector?.('[role="log"]'))) {
+            return nativeUnits;
+          }
+          return [row];
         });
         const liveMids = new Set();
         for (const r of liveRows) {
@@ -10797,7 +10867,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
         let lastFallbackTime = 0;
 
         allRows.forEach((row, idx) => {
-          if (row.closest(COMPOSER_EXCLUDE) || !historyRowMatchesThread(row)) return;
+          if (row.closest(COMPOSER_EXCLUDE) || isInsideChatInfoDrawer(row, mainContainer) || !historyRowMatchesThread(row)) return;
 
           const rowAriaLabel = row.getAttribute('aria-label') || '';
           // Trên cấu trúc role="article" mới, aria-label thật không nằm trên
@@ -10834,9 +10904,12 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
 
           if (!hasMessageLabel && !hasNativeId && !rowEmojiContent) return;
 
-          const bubblesInRow = Array.from(row.querySelectorAll('div[dir="auto"], span[dir="auto"]'));
+          const bubbleScope = (nativeIdEl && row !== nativeIdEl && hasChatInfoDrawerMarkers(row)) ? nativeIdEl : row;
+          const bubblesInRow = Array.from(bubbleScope.querySelectorAll('div[dir="auto"], span[dir="auto"]'));
           const visibleBubblesInRow = bubblesInRow.filter(b => {
             if (b.closest(COMPOSER_EXCLUDE)) return false;
+            if (isInsideChatInfoDrawer(b, mainContainer)) return false;
+            if (nativeIdEl && b.closest('[data-message-id]') && b.closest('[data-message-id]') !== nativeIdEl) return false;
             if (isVisuallyHiddenScreenReaderNode(b, row)) return false;
             return true;
           });

@@ -1,9 +1,9 @@
 {
-  "version": "1.0.49",
-  "releasedAt": "2026-12-05T09:08:29.289Z",
-  "notes": "Sửa lỗi kết nối máy chủ cập nhật (hỗ trợ cả repo Private/Public) và kích hoạt tự động đồng bộ hội thoại 1 lần ngay khi mở ứng dụng",
+  "version": "1.0.50",
+  "releasedAt": "2026-12-05T09:48:02.456Z",
+  "notes": "Khoanh vùng ranh giới DOM khung chat chặn tràn ngăn thành viên nhóm, lọc thông báo rời nhóm và tự dọn sạch dữ liệu rác cũ",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2452253,
-  "sha256": "14759de6cc7b730ab94750e1a06aa3e8614b822b4599c50d98d884ad46918ffc"
+  "sizeBytes": 2455208,
+  "sha256": "b556ca62949414da1df0e5a1d02f375d3b5b017431031e5dd96decc0646fd161"
 }
