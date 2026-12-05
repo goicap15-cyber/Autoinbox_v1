@@ -306,3 +306,59 @@ test('2026-12-05: upsertThread rejects empty request shells, keeps Meta Business
     db.close();
   }
 });
+
+test('2026-12-05: strips multi-locale date prefixes, filters Vietnamese attachment notices, maps Like sticker title to 👍, and deduplicates __bubble_1 clones', () => {
+  const { cleanMessageText, isSystemOrMetadataText } = require('../../backend/utils/textFilter');
+  const vm = require('vm');
+  const fs = require('fs');
+  const path = require('path');
+  const extCtx = { console };
+  vm.createContext(extCtx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'extension', 'textFilter.js'), 'utf8'), extCtx);
+  const extFilter = extCtx.FbCrmTextFilter;
+
+  for (const filterImpl of [{ cleanMessageText, isSystemOrMetadataText }, extFilter]) {
+    assert.equal(
+      filterImpl.cleanMessageText('30 Tháng 10, 2026: Tools a thêm cột proxy em có gì thêm cột proxy vào api , làm sao cho tools a đẩy cả cột proxy về sedding thì bên sedding sẽ tự gắn proxy đó luôn để nuôi nhé'),
+      'Tools a thêm cột proxy em có gì thêm cột proxy vào api , làm sao cho tools a đẩy cả cột proxy về sedding thì bên sedding sẽ tự gắn proxy đó luôn để nuôi nhé'
+    );
+    assert.equal(filterImpl.cleanMessageText('30 Tháng 10, 2026: Oke a'), 'Oke a');
+    assert.equal(filterImpl.cleanMessageText('3 Tháng 11, 2026: Nhắn đê'), 'Nhắn đê');
+    assert.equal(filterImpl.cleanMessageText('Tin nhắn do Bảo Long gửi lúc 16:10 30 Tháng 10, 2026: Oke a'), 'Oke a');
+    assert.equal(filterImpl.cleanMessageText('Lúc 16:09, 30 Tháng 10, 2026, Bảo Long: Oke a'), 'Oke a');
+    assert.equal(filterImpl.cleanMessageText('Lúc 14:38 29 Tháng 3, 2025, Người dùng Facebook: Chào shop'), 'Chào shop');
+    assert.equal(filterImpl.cleanMessageText('Oct 30, 2026: Hello there'), 'Hello there');
+    assert.equal(filterImpl.cleanMessageText('30 October 2026: Hello there'), 'Hello there');
+    assert.equal(filterImpl.cleanMessageText('Enter, Message sent 13:58 by Alice: See https://example.invalid/a:b'), 'See https://example.invalid/a:b');
+    assert.equal(filterImpl.cleanMessageText('https://t.me/gbmtoolshare'), 'https://t.me/gbmtoolshare');
+
+    assert.equal(filterImpl.cleanMessageText('1 Tháng 10, 2026: Có một hình ảnh đính kèm'), '');
+    assert.equal(filterImpl.cleanMessageText('2 Tháng 10, 2026: Có một video đính kèm'), '');
+    assert.equal(filterImpl.isSystemOrMetadataText('Có một hình ảnh đính kèm'), true);
+    assert.equal(filterImpl.cleanMessageText('2 Tháng 10, 2026: Có một nhãn dán đính kèm, tiêu đề là Like, thumbs up'), '👍');
+    assert.equal(filterImpl.cleanMessageText('One sticker attached, titled Like, thumbs up'), '👍');
+  }
+
+  const { getTestDatabase } = require('../helpers/testDatabase');
+  const ConversationRepository = require('../../backend/repositories/ConversationRepository');
+  const db = getTestDatabase(':memory:');
+  try {
+    db.prepare('INSERT INTO accounts (id, name, profile_dir) VALUES (?, ?, ?)').run('acc_9465', 'Lê Văn Khang', '/unused');
+    ConversationRepository.upsertThread({ id: 't_long', account_id: 'acc_9465', contact_name: 'Nguyễn Bảo Long' }, db);
+
+    ConversationRepository.saveMessagesTransaction('t_long', [
+      { fb_message_id: 'mid.$cAABi91rGyeqnUCwvTWhHubm8AE_1', content: 'Oke a', media_type: 'text', is_outgoing: 0, timestamp_ms: 1793351400000, timestamp_source: 'facebook_payload' },
+      { fb_message_id: 'mid.$cAABi91rGyeqnUCwvTWhHubm8AE_1__bubble_1', content: '30 Tháng 10, 2026: Oke a', media_type: 'text', is_outgoing: 0, timestamp_ms: 1793351400001, timestamp_source: 'facebook_payload' },
+      { fb_message_id: 'mid.$cAABi91rGyeqnUCwvTWhHubm8AE_2', content: '1 Tháng 10, 2026: Có một hình ảnh đính kèm', media_type: 'text', is_outgoing: 0, timestamp_ms: 1793351400002, timestamp_source: 'facebook_payload' },
+      { fb_message_id: 'mid.$cAABi91rGyeqnUCwvTWhHubm8AE_3', content: '2 Tháng 10, 2026: Có một nhãn dán đính kèm, tiêu đề là Like, thumbs up', media_type: 'text', is_outgoing: 0, timestamp_ms: 1793351400003, timestamp_source: 'facebook_payload' },
+    ], db);
+
+    const saved = db.prepare('SELECT fb_message_id, content FROM messages WHERE thread_id = ? ORDER BY timestamp_ms ASC, id ASC').all('t_long');
+    assert.deepEqual(saved, [
+      { fb_message_id: 'mid.$cAABi91rGyeqnUCwvTWhHubm8AE_1', content: 'Oke a' },
+      { fb_message_id: 'mid.$cAABi91rGyeqnUCwvTWhHubm8AE_3', content: '👍' },
+    ]);
+  } finally {
+    db.close();
+  }
+});

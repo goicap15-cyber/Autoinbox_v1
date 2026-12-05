@@ -12,7 +12,7 @@
     if (/Tin nhắn do (?:Bạn|You) gửi|Message sent by you|You sent/i.test(value)) return true;
     if (/Tin nhắn do .+? gửi|Message sent by .+?(?: at|$)/i.test(value)) return false;
 
-    const timedSender = value.match(/^Lúc\s+.+?,\s*(.+?):/i);
+    const timedSender = value.match(/^Lúc\s+(?:[^:\n]*?\d{1,2}:\d{2}(?::\d{2})?)?[^:\n]*,\s*([^,:\n]{1,60}):/iu);
     if (timedSender) return /^(?:Bạn|You)$/i.test(normalize(timedSender[1]));
     return null;
   }

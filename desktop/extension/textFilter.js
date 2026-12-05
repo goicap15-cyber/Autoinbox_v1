@@ -113,7 +113,8 @@ function isBareVietnamMobileText(text) {
     // Nhãn hệ thống của attachment unfurl & rich attachment accessibility placeholder
     /^Bạn đã gửi (?:một )?(?:file|tệp|tập tin|ảnh|video) đính kèm\.?$/i,
     /^You sent (?:an )?attachment\.?$/i,
-    /^(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|\d+|An?)\s+(?:(?:rich\s+content|media|file|audio|voice)\s+)?(?:attachments?|images?|photos?|videos?|files?|audios?|stickers?|gifs?)\s+attached\.?$/i,
+    /^(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|\d+|An?)\s+(?:(?:rich\s+content|media|file|audio|voice)\s+)?(?:attachments?|images?|photos?|videos?|files?|audios?|stickers?|gifs?)\s+attached(?:\s*,\s*titled\s+[^\n]+)?\.?$/i,
+    /^Có\s+(?:một|\d+)\s+(?:hình\s+ảnh|ảnh|bức\s+ảnh|video|tệp|tập\s+tin|file|tệp\s+âm\s+thanh|tin\s+nhắn\s+thoại|liên\s+kết|nhãn\s+dán|nội\s+dung\s+phong\s+phú|file\s+đính\s+kèm)(?:\s+được)?\s+đính\s+kèm(?:\s*,\s*tiêu\s+đề\s+là\s+[^\n]+)?\.?$/iu,
     /^(?:Rich\s+content\s+attachment|Một\s+tệp\s+đính\s+kèm\s+nội\s+dung\s+phong\s+phú(?:\s+được\s+đính\s+kèm)?)\.?$/iu,
     /^(?:(?:Bạn|Tôi|You|[^\n]{1,80})\s+)?(?:đã gửi|sent|shared)\s+(?:(?:một|\d+|an?|one)\s+)?(?:ảnh|bức ảnh|photo|photos|image|images|video|videos|tệp|file|files|tập tin|nhãn dán|sticker|GIF|tin nhắn thoại|file âm thanh|voice message|audio)(?:\s+đính kèm)?\.?$/iu,
     /^(?:[^\n]{1,60}[\s\u00a0]*[·•][\s\u00a0]*)?(?:Đã chỉnh sửa|Edited|Đã ghim|Pinned)\.?$/iu,
@@ -250,14 +251,13 @@ function isBareVietnamMobileText(text) {
     text = text.replace(/^(?:Tin nh\u1eafn ch\u01b0a \u0111\u1ecdc|Unread messages?):\s*/iu, '').trim();
     if (!text) return '';
 
-    // 1. Strip accessibility prefix (handling 'Tin nhắn do X gửi lúc Thứ Năm 18:00ch:', 'Tin nhắn do X gửi lúc 18:00:', etc.)
-    text = text.replace(/^(?:Nhập,\s*)?Tin nhắn do [\s\S]+? gửi lúc [^\n]*?(?:ch:|\b\d{1,2}:\d{2}(?:\s*(?:ch|sa|am|pm|sáng|chiều|tối))?(?:[:\s]+|$))\s*/i, '').trim();
-    text = text.replace(/^(?:Nhập,\s*)?Message sent by [\s\S]+? at [^\n]*?(?:\b\d{1,2}:\d{2}(?:\s*(?:[ap]m))?(?:[:\s]+|$)|:\s+)\s*/i, '').trim();
-    // Nhãn trợ năng dạng "Enter, Message sent 13:58 by Khang: <payload>" -
-    // bubble icon-only/text của Messenger E2EE để nguyên nhãn này trong DOM
-    // text; strip prefix giữ lại payload (emoji HOẶC text - bản cũ chỉ giữ
-    // emoji làm tin text của operator thành bubble nhãn trần).
-    text = text.replace(/^Enter,\s*Message sent\b[^:\n]*(?::\d{2}[^:\n]*)?:\s*/iu, '').trim();
+    // 1. Strip accessibility prefix (mọi biến thể ngôn ngữ/ngày tháng)
+    text = text.replace(/^(?:Nhập,\s*|Enter,\s*)?Tin nhắn do [^\n:]+? gửi lúc [^\n:]*?(?:\b\d{1,2}:\d{2}(?:\s*(?:ch|sa|am|pm|sáng|chiều|tối))?[^\n:]*?:\s*|ch:\s*|\b\d{1,2}:\d{2}(?:\s*(?:ch|sa|am|pm|sáng|chiều|tối))?(?:[:\s]+|$))\s*/iu, '').trim();
+    text = text.replace(/^(?:Nhập,\s*|Enter,\s*)?Message sent by [^\n:]+? at [^\n:]*?(?:\b\d{1,2}:\d{2}(?:\s*(?:[ap]m))?[^\n:]*?:\s*|:\s+|\b\d{1,2}:\d{2}(?:\s*(?:[ap]m))?(?:[:\s]+|$))\s*/iu, '').trim();
+    text = text.replace(/^(?:Enter,\s*|Nhập,\s*)?Message sent\b[^:\n]*(?::\d{2}[^:\n]*)?:\s*/iu, '').trim();
+    text = text.replace(/^(?:Nhập,\s*|Enter,\s*)?Lúc\s+(?:[^:\n]*?\d{1,2}:\d{2}(?::\d{2})?)?[^:\n]*,\s*[^,:\n]{1,60}:\s*/iu, '').trim();
+    text = text.replace(/^(?:(?:Thứ\s*(?:[2-7]|Hai|Ba|Tư|Năm|Sáu|Bảy)|Chủ\s*Nhật|T[2-7]|CN),?\s*)?\d{1,2}\s+(?:Tháng|thg)\s+\d{1,2}(?:,?\s*\d{4})?(?:,?\s*(?:lúc\s+)?\d{1,2}:\d{2}(?:\s*(?:AM|PM|SA|CH|sáng|chiều|tối))?)?\s*:(?!\/\/)\s*/iu, '').trim();
+    text = text.replace(/^(?:(?:Mon(?:day)?|Tue(?:s(?:day)?)?|Wed(?:nesday)?|Thu(?:r(?:s(?:day)?)?)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?),?\s*)?(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2}(?:,?\s*\d{4})?|\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?(?:,?\s*\d{4})?)(?:,?\s*(?:at\s+)?\d{1,2}:\d{2}(?:\s*(?:AM|PM))?)?\s*:(?!\/\/)\s*/iu, '').trim();
     text = text.replace(/^Nhập,\s*/i, '').trim();
     text = text.replace(/^[:\s]+/, '').trim();
 
@@ -286,7 +286,10 @@ function isBareVietnamMobileText(text) {
     text = text.replace(/^\d{1,2}(?::\d{2}){1,2}\s*\/\s*\d{1,2}(?::\d{2}){1,2}(?:\s+|\n|\r)/i, '').trim();
     text = text.replace(/(?:\s+|\n|\r)\d{1,2}(?::\d{2}){1,2}\s*\/\s*\d{1,2}(?::\d{2}){1,2}$/i, '').trim();
 
-    if (/^(?:thích|like|biểu tượng thích|biểu tượng cảm xúc thích|gửi biểu tượng thích|thumbs up)$/i.test(text)) {
+    if (
+      /^(?:thích|like|biểu tượng thích|biểu tượng cảm xúc thích|gửi biểu tượng thích|thumbs up)$/i.test(text)
+      || /^(?:Có\s+một\s+nhãn\s+dán\s+đính\s+kèm,\s*tiêu\s+đề\s+là|(?:One|A)\s+sticker\s+attached,\s*titled)\s+(?:Like,\s*thumbs?\s*up|thumbs?\s*up|thích)\.?$/iu.test(text)
+    ) {
       return '👍';
     }
 

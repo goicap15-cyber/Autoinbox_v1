@@ -9989,6 +9989,33 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             && match && decodeURIComponent(match[1]) === String(targetThreadId)
             && (!activeMatch || decodeURIComponent(activeMatch[1]) === String(targetThreadId));
         }
+        function isVisuallyHiddenScreenReaderNode(el, stopAt) {
+          if (!el || el.nodeType !== 1) return false;
+          if (el.getAttribute?.('aria-hidden') === 'true' || el.getAttribute?.('data-crm-sr-hidden') === '1') return true;
+          if (el.closest?.('[aria-hidden="true"], [data-crm-sr-hidden="1"]')) return true;
+          if (typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') return false;
+          if (el.isConnected === false) return false;
+          let cur = el;
+          let depth = 0;
+          while (cur && cur !== stopAt && cur !== document.body && depth < 8) {
+            depth++;
+            const style = window.getComputedStyle(cur);
+            if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return true;
+            const clip = String(style.clip || '');
+            const clipPath = String(style.clipPath || '');
+            if (/rect\(\s*0(?:px)?[\s,]+0(?:px)?[\s,]+0(?:px)?[\s,]+0(?:px)?\s*\)/i.test(clip)) return true;
+            if (/inset\(\s*(?:50%|100%)/i.test(clipPath)) return true;
+            if (typeof cur.getBoundingClientRect === 'function') {
+              const rect = cur.getBoundingClientRect();
+              if (rect && rect.width > 0 && rect.width <= 4 && rect.height > 0 && rect.height <= 4
+                && (style.overflow === 'hidden' || style.overflowX === 'hidden' || (clip && clip !== 'auto') || (clipPath && clipPath !== 'none'))) {
+                return true;
+              }
+            }
+            cur = cur.parentElement;
+          }
+          return false;
+        }
         const harvestedUnitsByMid = new Map();
         function harvestMountedRows(container) {
           if (!historyContextMatches(container)) {
@@ -10010,11 +10037,15 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             // Geometry/group stamps belong to this mounted observation, not
             // an earlier native ID that React rendered in the same DOM node.
             for (const field of ['left-avatar', 'group-sender', 'group-avatar']) unit.removeAttribute(`data-crm-${field}`);
-            for (const element of unit.querySelectorAll('[data-crm-rel-center], [data-crm-media-rel-center], [data-crm-img-w], [data-crm-img-h]')) {
-              for (const field of ['rel-center', 'media-rel-center', 'img-w', 'img-h']) element.removeAttribute(`data-crm-${field}`);
+            for (const element of unit.querySelectorAll('[data-crm-rel-center], [data-crm-media-rel-center], [data-crm-img-w], [data-crm-img-h], [data-crm-sr-hidden]')) {
+              for (const field of ['rel-center', 'media-rel-center', 'img-w', 'img-h', 'sr-hidden']) element.removeAttribute(`data-crm-${field}`);
             }
             if (dirRect.width > 0) {
               for (const b of unit.querySelectorAll('div[dir="auto"], span[dir="auto"]')) {
+                if (isVisuallyHiddenScreenReaderNode(b, unit)) {
+                  b.setAttribute('data-crm-sr-hidden', '1');
+                  continue;
+                }
                 const br = b.getBoundingClientRect();
                 if (br && br.width > 0) {
                   const rel = (br.left + br.width / 2 - dirRect.left) / dirRect.width;
@@ -10044,12 +10075,12 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
               const articleRow = outerRow.querySelectorAll('[data-message-id]').length > 1 ? unit : outerRow;
               let groupSender = '';
               const unitLabel = String(unit.getAttribute('aria-label') || '');
-              const uMatch = unitLabel.match(/^Lúc\s+[^,]+(?:,\s*\d{4})?,\s*([^:]+?)(?::|$)/i) || unitLabel.match(/Tin nhắn do ([^]+?) gửi lúc/i) || unitLabel.match(/Message sent by ([^]+?) at/i);
+              const uMatch = unitLabel.match(/^Lúc\s+(?:[^:\n]*?\d{1,2}:\d{2}(?::\d{2})?)?[^:\n]*,\s*([^,:\n]{1,60})(?::|$)/iu) || unitLabel.match(/Tin nhắn do ([^]+?) gửi lúc/i) || unitLabel.match(/Message sent by ([^]+?) at/i);
               if (uMatch && !/^(?:Bạn|You)$/i.test(uMatch[1].trim())) groupSender = uMatch[1].trim();
               if (!groupSender) {
                 for (const sib of articleRow.querySelectorAll('[data-message-id][aria-label], [aria-label^="Lúc "], [aria-label*="Tin nhắn do"]')) {
                   const sLbl = String(sib.getAttribute('aria-label') || '');
-                  const sMatch = sLbl.match(/^Lúc\s+[^,]+(?:,\s*\d{4})?,\s*([^:]+?)(?::|$)/i) || sLbl.match(/Tin nhắn do ([^]+?) gửi lúc/i) || sLbl.match(/Message sent by ([^]+?) at/i);
+                  const sMatch = sLbl.match(/^Lúc\s+(?:[^:\n]*?\d{1,2}:\d{2}(?::\d{2})?)?[^:\n]*,\s*([^,:\n]{1,60})(?::|$)/iu) || sLbl.match(/Tin nhắn do ([^]+?) gửi lúc/i) || sLbl.match(/Message sent by ([^]+?) at/i);
                   if (sMatch && !/^(?:Bạn|You)$/i.test(sMatch[1].trim())) { groupSender = sMatch[1].trim(); break; }
                 }
               }
@@ -10364,8 +10395,9 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           /^(?:Trao\s+đổi\s+thêm|Follow\s*-?\s*up)\??$/i,
           /^(?:Trả\s*lời|Reply)\s*\?$/iu,
           /^(?:Unread\s*|Chưa\s+đọc\s*)?[^\n]{1,80}\s+(?:sent\s+you\s+a\s+message|sent\s+a\s+message|đã\s+gửi\s+(?:một\s+)?tin\s+nhắn(?:\s+cho\s+bạn)?)(?:\s*:\s*["“][\s\S]*["”])?\.?(?:\s*\d+\s*[smhdwy])?$/iu,
-          /^(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|\d+|An?)\s+(?:(?:rich\s+content|media|file|audio|voice)\s+)?(?:attachments?|images?|photos?|videos?|files?|audios?|stickers?|gifs?)\s+attached\.?$/i,
+          /^(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|\d+|An?)\s+(?:(?:rich\s+content|media|file|audio|voice)\s+)?(?:attachments?|images?|photos?|videos?|files?|audios?|stickers?|gifs?)\s+attached(?:,\s*titled\s+[^\n]+)?\.?$/i,
           /^(?:Rich\s+content\s+attachment|Một\s+tệp\s+đính\s+kèm\s+nội\s+dung\s+phong\s+phú(?:\s+được\s+đính\s+kèm)?)\.?$/iu,
+          /^Có\s+(?:một|\d+)\s+(?:hình\s+ảnh|ảnh|bức\s+ảnh|video|tệp|tập\s+tin|file|tệp\s+âm\s+thanh|tin\s+nhắn\s+thoại|liên\s+kết|nhãn\s+dán|nội\s+dung\s+phong\s+phú|file\s+đính\s+kèm)(?:\s+được)?\s+đính\s+kèm(?:\s*,\s*tiêu\s+đề\s+là\s+[^\n]+)?\.?$/iu,
           /Tin nhắn và cuộc gọi (?:đang )?được bảo mật/i,
           /bảo mật bằng tính năng mã hóa/i,
           /bảo mật đầu cuối/i,
@@ -10426,7 +10458,8 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           // Pill ngày EN ("Oct 16, 2026, 10:49 AM") + mảnh pill cắt DOM
           // ("58 AM by Khang") - DOM history nhặt thành tin rác (2026-11-03).
           /^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2},?\s+\d{4}(?:,?\s+\d{1,2}:\d{2}\s*(?:AM|PM)?)?$/i,
-          /^\d{1,2}(?::\d{2})?\s*(?:AM|PM)\s+by\s+[A-ZÀ-ỸĐ][\p{L}\p{M}\s.]{0,40}$/u,
+          /^\d{1,2}(?::\d{2})?\s*(?:AM|PM|am|pm|SA|CH|sa|ch)\s+by(?:\s*:?|\s+(?:a\s+(?:participant|member|user)|an\s+admin|someone|unknown|you|participant)\b[\s.!]*|\s+\p{Lu}[\p{L}\p{M}\s.]{0,40})$/u,
+          /^\d{1,2}:\d{2}\s+by(?:\s*:?|\s+(?:a\s+(?:participant|member|user)|an\s+admin|someone|unknown|you|participant)\b[\s.!]*|\s+\p{Lu}[\p{L}\p{M}\s.]{0,40})$/u,
           /^(?:(?:Bạn|Tôi|You|[^\n]{1,80})\s+)?(?:đã gửi|sent|shared)\s+(?:(?:một|\d+|an?|one)\s+)?(?:ảnh|bức ảnh|photo|photos|image|images|video|videos|tệp|file|files|tập tin|nhãn dán|sticker|GIF|tin nhắn thoại|file âm thanh|voice message|audio)(?:\s+đính kèm)?\.?$/iu,
           /^(?:[^\n]{1,60}[\s\u00a0]*[·•][\s\u00a0]*)?(?:Đã chỉnh sửa|Edited|Đã ghim|Pinned)\.?$/iu,
           /^(?:drive\.google\.com|docs\.google\.com|Google Docs|Google Drive|youtube\.com|youtu\.be|facebook\.com|fb\.watch|tiktok\.com|vt\.tiktok\.com|instagram\.com|zalo\.me|shopee\.vn|lazada\.vn|tiki\.vn|maps\.app\.goo\.gl|goo\.gl|bit\.ly)$/i
@@ -10446,9 +10479,13 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           if (!raw) return '';
           let t = String(raw).replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[\u00A0\u202F\u2007]/g, ' ').trim();
           if (!t) return '';
-          t = t.replace(/^(?:Nhập,\s*)?Tin nhắn do [\s\S]+? gửi lúc [^\n]*?(?:ch:|\b\d{1,2}:\d{2}(?:\s*(?:ch|sa|am|pm|sáng|chiều|tối))?(?:[:\s]+|$))\s*/i, '').trim();
-          t = t.replace(/^(?:Nhập,\s*)?Message sent by [\s\S]+? at [^\n]*?(?:\b\d{1,2}:\d{2}(?:\s*(?:[ap]m))?(?:[:\s]+|$)|:\s+)\s*/i, '').trim();
-          t = t.replace(/^Enter,\s*Message sent\b[^:\n]*(?::\d{2}[^:\n]*)?:\s*/iu, '').trim();
+          t = t.replace(/^(?:Tin nh\u1eafn ch\u01b0a \u0111\u1ecdc|Unread messages?):\s*/iu, '').trim();
+          t = t.replace(/^(?:Nhập,\s*|Enter,\s*)?Tin nhắn do [^\n:]+? gửi lúc [^\n:]*?(?:\b\d{1,2}:\d{2}(?:\s*(?:ch|sa|am|pm|sáng|chiều|tối))?[^\n:]*?:\s*|ch:\s*|\b\d{1,2}:\d{2}(?:\s*(?:ch|sa|am|pm|sáng|chiều|tối))?(?:[:\s]+|$))\s*/iu, '').trim();
+          t = t.replace(/^(?:Nhập,\s*|Enter,\s*)?Message sent by [^\n:]+? at [^\n:]*?(?:\b\d{1,2}:\d{2}(?:\s*(?:[ap]m))?[^\n:]*?:\s*|:\s+|\b\d{1,2}:\d{2}(?:\s*(?:[ap]m))?(?:[:\s]+|$))\s*/iu, '').trim();
+          t = t.replace(/^(?:Enter,\s*|Nhập,\s*)?Message sent\b[^:\n]*(?::\d{2}[^:\n]*)?:\s*/iu, '').trim();
+          t = t.replace(/^(?:Nhập,\s*|Enter,\s*)?Lúc\s+(?:[^:\n]*?\d{1,2}:\d{2}(?::\d{2})?)?[^:\n]*,\s*[^,:\n]{1,60}:\s*/iu, '').trim();
+          t = t.replace(/^(?:(?:Thứ\s*(?:[2-7]|Hai|Ba|Tư|Năm|Sáu|Bảy)|Chủ\s*Nhật|T[2-7]|CN),?\s*)?\d{1,2}\s+(?:Tháng|thg)\s+\d{1,2}(?:,?\s*\d{4})?(?:,?\s*(?:lúc\s+)?\d{1,2}:\d{2}(?:\s*(?:AM|PM|SA|CH|sáng|chiều|tối))?)?\s*:(?!\/\/)\s*/iu, '').trim();
+          t = t.replace(/^(?:(?:Mon(?:day)?|Tue(?:s(?:day)?)?|Wed(?:nesday)?|Thu(?:r(?:s(?:day)?)?)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?),?\s*)?(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2}(?:,?\s*\d{4})?|\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?(?:,?\s*\d{4})?)(?:,?\s*(?:at\s+)?\d{1,2}:\d{2}(?:\s*(?:AM|PM))?)?\s*:(?!\/\/)\s*/iu, '').trim();
           t = t.replace(/^Nhập,\s*/i, '').trim();
           t = t.replace(/^[:\s]+/, '').trim();
           const sentEmojiMatch = t.match(/^[^,\n]{1,80}\s+(?:đã gửi|sent),\s*(.+)$/i);
@@ -10457,9 +10494,16 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             if (payload && !/[A-Za-zÀ-ỹ0-9]/.test(payload)) t = payload;
           }
           t = t.replace(/(?:\n|\r|\s{2,})(?:Đã gửi|Đã nhận|Đã xem|Sent|Delivered|Seen|Nhấn Enter để gửi)\s*$/i, '').trim();
+          t = t.replace(/(?<=\S)(?:Đã gửi|Đã nhận|Đã xem|Sent|Delivered|Seen)$/i, '').trim();
           t = t.replace(/^\d{1,2}:\d{2}\s*(?:T[2-7]|CN|AM|PM|SA|CH)?\s*$/i, '').replace(/(?:\n|\r)\s*\d{1,2}:\d{2}\s*(?:T[2-7]|CN|AM|PM|SA|CH)?$/i, '').trim();
           t = t.replace(/^(?:Mon(?:day)?|Tue(?:s(?:day)?)?|Wed(?:nesday)?|Thu(?:r(?:s(?:day)?)?)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?|Today|Yesterday),?\s+(?:at\s+)?\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:AM|PM|SA|CH))?\s*$/i, '').trim();
           t = t.replace(/^[:\s]+/, '').trim();
+          if (
+            /^(?:thích|like|biểu tượng thích|biểu tượng cảm xúc thích|gửi biểu tượng thích|thumbs up)$/i.test(t)
+            || /^(?:Có\s+một\s+nhãn\s+dán\s+đính\s+kèm,\s*tiêu\s+đề\s+là|(?:One|A)\s+sticker\s+attached,\s*titled)\s+(?:Like,\s*thumbs?\s*up|thumbs?\s*up|thích)\.?$/iu.test(t)
+          ) {
+            return '👍';
+          }
           if (!t || isSystemText(t)) return '';
           return t;
         }
@@ -10792,10 +10836,12 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           if (!hasMessageLabel && !hasNativeId && !rowEmojiContent) return;
 
           const bubblesInRow = Array.from(row.querySelectorAll('div[dir="auto"], span[dir="auto"]'));
-          let leafBubbles = bubblesInRow.filter(b => {
+          const visibleBubblesInRow = bubblesInRow.filter(b => {
             if (b.closest(COMPOSER_EXCLUDE)) return false;
-            return !b.querySelector('div[dir="auto"], span[dir="auto"]');
+            if (isVisuallyHiddenScreenReaderNode(b, row)) return false;
+            return true;
           });
+          let leafBubbles = visibleBubblesInRow.filter(b => !visibleBubblesInRow.some(other => other !== b && b.contains(other)));
           if (leafBubbles.length > 1 && leafBubbles.some((b) => !b.closest('a[href]'))) {
             leafBubbles = leafBubbles.filter((b) => !b.closest('a[href]'));
           }
@@ -10859,7 +10905,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             }
             const ownArt = bubble.closest('[data-message-id]');
             const ownLbl = ownArt?.getAttribute('aria-label') || '';
-            const ownSender = ownLbl.match(/^Lúc\s+.*,\s*([^:]+?):\s+(.+)$/);
+            const ownSender = ownLbl.match(/^Lúc\s+(?:[^:\n]*?\d{1,2}:\d{2}(?::\d{2})?)?[^:\n]*,\s*([^,:\n]{1,60}):\s+([\s\S]+)$/iu);
             if (ownSender && bubbleText.replace(/\s+/g, ' ').trim().toLowerCase() === ownSender[1].replace(/\s+/g, ' ').trim().toLowerCase()) return true;
             if (isClockMinuteFragment(bubbleText, effectiveLabel || ownLbl, rowMidTs)) {
               sawActualClockMinuteInRow = true;
@@ -10877,7 +10923,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           if (!rowEmojiContent && hasOnlyClockFragments && sawActualClockMinuteInRow && !hadFilteredSystemLeafInRow) {
             const familyUnit = row.closest('[data-message-id], div[role="row"], div[role="article"]') || nativeIdEl || row;
             const familyHasOtherText = Array.from(familyUnit.querySelectorAll('div[dir="auto"], span[dir="auto"]')).some((el) => {
-              if (el.closest(COMPOSER_EXCLUDE) || el.closest('h3')) return false;
+              if (el.closest(COMPOSER_EXCLUDE) || el.closest('h3') || isVisuallyHiddenScreenReaderNode(el, familyUnit)) return false;
               const ct = cleanText(el.textContent || '');
               if (!ct || isSenderLabelFragment(ct) || /^(?:Tôi|Bạn|You)$/i.test(ct)) return false;
               return !isClockMinuteFragment(ct, effectiveLabel, rowMidTs);
@@ -10895,7 +10941,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                 const h = Number(r?.height || svg.getAttribute('height') || 0);
                 return w >= 32 && w <= 68 && h >= 32 && h <= 68 && Math.abs(w - h) <= 10;
               });
-              if (standaloneLikeSvg) rowEmojiContent = '👍';
+              if (hasOnlyClockFragments && row.querySelector('svg') && standaloneLikeSvg) rowEmojiContent = '👍';
             }
           }
           if (rowEmojiContent && (leafBubbles.length === 0 || hasOnlyClockFragments) && !mediaUrl && !isVideoMessage && photoElements.length === 0) leafBubbles = [row];
@@ -11091,7 +11137,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
               : '';
             const mediaArticleLabel = nativeIdEl?.getAttribute('aria-label')
               || row.getAttribute('aria-label') || '';
-            const mediaArticleSender = mediaArticleLabel.match(/^Lúc\s+[^,]+(?:,\s*\d{4})?,\s*([^:]+?)(?::\s*([\s\S]*))?$/i);
+            const mediaArticleSender = mediaArticleLabel.match(/^Lúc\s+(?:[^:\n]*?\d{1,2}:\d{2}(?::\d{2})?)?[^:\n]*,\s*([^,:\n]{1,60})(?::\s*([\s\S]*))?$/iu);
             if (mediaArticleSender && !/^(?:Bạn|You)$/i.test(mediaArticleSender[1].trim())) {
               mediaOutgoing = false;
               mediaMemberName = mediaArticleSender[1].trim();
@@ -11185,7 +11231,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                 }
                 directionMatched = true;
               } else {
-                const newLabelMatch = currentLabel.match(/^Lúc\s+.+,\s*(.+?):\s*/i);
+                const newLabelMatch = currentLabel.match(/^Lúc\s+(?:[^:\n]*?\d{1,2}:\d{2}(?::\d{2})?)?[^:\n]*,\s*([^,:\n]{1,60}):\s*/iu);
                 if (newLabelMatch) {
                   const rawSender = newLabelMatch[1].trim();
                   if (/^(?:Bạn|You)$/i.test(rawSender)) {
@@ -11288,7 +11334,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
               }
             }
             const ownArticleLabel = ownArticleEl ? (ownArticleEl.getAttribute('aria-label') || '') : '';
-            const ownSenderMatch = ownArticleLabel.match(/^Lúc\s+[^,]+(?:,\s*\d{4})?,\s*([^:]+?)(?::\s*([\s\S]*))?$/i);
+            const ownSenderMatch = ownArticleLabel.match(/^Lúc\s+(?:[^:\n]*?\d{1,2}:\d{2}(?::\d{2})?)?[^:\n]*,\s*([^,:\n]{1,60})(?::\s*([\s\S]*))?$/iu);
             if (ownSenderMatch) {
               const ownSender = ownSenderMatch[1].trim();
               if (!/^(?:Bạn|You)$/i.test(ownSender)) {
@@ -11311,7 +11357,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                 const outerArt = ownArticleEl || row;
                 for (const sib of outerArt.querySelectorAll?.('[data-message-id][aria-label], [aria-label^="Lúc "], [aria-label*="Tin nhắn do"]') || []) {
                   const sLbl = String(sib.getAttribute('aria-label') || '');
-                  const sMatch = sLbl.match(/^Lúc\s+[^,]+(?:,\s*\d{4})?,\s*([^:]+?)(?::|$)/i) || sLbl.match(/Tin nhắn do ([^]+?) gửi lúc/i);
+                  const sMatch = sLbl.match(/^Lúc\s+(?:[^:\n]*?\d{1,2}:\d{2}(?::\d{2})?)?[^:\n]*,\s*([^,:\n]{1,60})(?::|$)/iu) || sLbl.match(/Tin nhắn do ([^]+?) gửi lúc/i);
                   if (sMatch && !/^(?:Bạn|You)$/i.test(sMatch[1].trim())) {
                     labelSenderName = sMatch[1].trim();
                     senderName = labelSenderName;
@@ -11465,17 +11511,17 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           // (reproduce: 2 tin báo cáo 12:14 nhóm ORDER MEDIA chỉ còn row tên).
           const rowArticleEl = row.closest('[data-message-id]') || row;
           const rowArticleLabel = rowArticleEl?.getAttribute?.('aria-label') || '';
-          const rowArticleSender = rowArticleLabel.match(/^Lúc\s+.*,\s*([^:]+?):\s+(.+)$/);
+          const rowArticleSender = rowArticleLabel.match(/^Lúc\s+(?:[^:\n]*?\d{1,2}:\d{2}(?::\d{2})?)?[^:\n]*,\s*([^,:\n]{1,60}):\s+([\s\S]+)$/iu);
           if (rowArticleSender && !/^(?:Bạn|You)$/i.test(rowArticleSender[1].trim())) {
-            const ariaContent = String(rowArticleSender[2] || '').replace(/\s+/g, ' ').trim();
+            const ariaContent = cleanText(String(rowArticleSender[2] || '').replace(/\s+/g, ' ').trim());
             const ariaName = rowArticleSender[1].replace(/\s+/g, ' ').trim();
             if (ariaContent && ariaContent.length <= 1000
               && !CALL_CARD_TITLE_HIST_RE.test(ariaName)
               && ariaContent.toLowerCase() !== ariaName.toLowerCase()
               && !isSystemText(ariaContent)) {
-              if (rowMediaMessage && !String(rowMediaMessage.content || '').trim()) {
+              if (rowMediaMessage && !String(rowMediaMessage.content || '').trim() && ariaContent !== '👍') {
                 rowMediaMessage.content = ariaContent;
-              } else if (!rowPushedText) {
+              } else if (!rowMediaMessage && !rowPushedText) {
                 const fallbackNative = nativeIdEl?.getAttribute('data-message-id') || nativeIdEl?.getAttribute('data-id')
                   || nativeIdEl?.getAttribute('id') || row.getAttribute('data-message-id') || row.getAttribute('data-id') || null;
                 const fallbackId = fallbackNative || `dom_${targetThreadId}_aria_${stringHash(ariaContent)}_${idx}`;

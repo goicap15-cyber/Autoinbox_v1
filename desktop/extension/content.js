@@ -964,7 +964,11 @@
     if (filter?.cleanMessageText) {
       cleanText = filter.cleanMessageText(cleanText);
     } else {
-      cleanText = cleanText.replace(/^(?:Nhập,\s*)?Tin nhắn do [\s\S]+? gửi lúc [^\n]*?(?:ch:|\b\d{1,2}:\d{2}(?:\s*(?:ch|sa|am|pm|sáng|chiều|tối))?(?:[:\s]+|$))\s*/i, '').trim();
+      cleanText = cleanText.replace(/^(?:Nhập,\s*|Enter,\s*)?Tin nhắn do [^\n:]+? gửi lúc [^\n:]*?(?:\b\d{1,2}:\d{2}(?:\s*(?:ch|sa|am|pm|sáng|chiều|tối))?[^\n:]*?:\s*|ch:\s*|\b\d{1,2}:\d{2}(?:\s*(?:ch|sa|am|pm|sáng|chiều|tối))?(?:[:\s]+|$))\s*/iu, '').trim();
+      cleanText = cleanText.replace(/^(?:Enter,\s*|Nhập,\s*)?Message sent\b[^:\n]*(?::\d{2}[^:\n]*)?:\s*/iu, '').trim();
+      cleanText = cleanText.replace(/^(?:Nhập,\s*|Enter,\s*)?Lúc\s+(?:[^:\n]*?\d{1,2}:\d{2}(?::\d{2})?)?[^:\n]*,\s*[^,:\n]{1,60}:\s*/iu, '').trim();
+      cleanText = cleanText.replace(/^(?:(?:Thứ\s*(?:[2-7]|Hai|Ba|Tư|Năm|Sáu|Bảy)|Chủ\s*Nhật|T[2-7]|CN),?\s*)?\d{1,2}\s+(?:Tháng|thg)\s+\d{1,2}(?:,?\s*\d{4})?(?:,?\s*(?:lúc\s+)?\d{1,2}:\d{2}(?:\s*(?:AM|PM|SA|CH|sáng|chiều|tối))?)?\s*:(?!\/\/)\s*/iu, '').trim();
+      cleanText = cleanText.replace(/^(?:(?:Mon(?:day)?|Tue(?:s(?:day)?)?|Wed(?:nesday)?|Thu(?:r(?:s(?:day)?)?)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?),?\s*)?(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2}(?:,?\s*\d{4})?|\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?(?:,?\s*\d{4})?)(?:,?\s*(?:at\s+)?\d{1,2}:\d{2}(?:\s*(?:AM|PM))?)?\s*:(?!\/\/)\s*/iu, '').trim();
       cleanText = cleanText.replace(/^Nhập,\s*/i, '').trim();
       cleanText = cleanText.replace(/^[:\s]+/, '').trim();
       const sentEmojiMatch = cleanText.match(/^[^,\n]{1,80}\s+(?:đã gửi|sent),\s*(.+)$/i);
@@ -976,6 +980,12 @@
       cleanText = cleanText.replace(/^(?:\d{1,2}:\d{2}(?:\s*(?:T[2-7]|CN|AM|PM|ch|sa|chiều|sáng|tối))?|\d{1,2}\s*(?:ch|sa|am|pm|chiều|sáng|tối)|T[2-7]|CN)\s*$/i, '').replace(/(?:\n|\r)\s*(?:\d{1,2}:\d{2}(?:\s*(?:T[2-7]|CN|AM|PM|ch|sa|chiều|sáng|tối))?|\d{1,2}\s*(?:ch|sa|am|pm|chiều|sáng|tối)|T[2-7]|CN)$/i, '').trim();
       cleanText = cleanText.replace(/^\d{1,2}(?::\d{2})?\s+\d{1,2}\s+(?:Tháng|thg)\s+\d{1,2}(?:,?\s*\d{4})?\s*$/i, '').trim();
       cleanText = cleanText.replace(/^[:\s]+/, '').trim();
+      if (/^(?:Có\s+một\s+nhãn\s+dán\s+đính\s+kèm,\s*tiêu\s+đề\s+là|(?:One|A)\s+sticker\s+attached,\s*titled)\s+(?:Like,\s*thumbs?\s*up|thumbs?\s*up|thích)\.?$/iu.test(cleanText)) {
+        return '👍';
+      }
+      if (/^Có\s+(?:một|\d+)\s+(?:hình\s+ảnh|ảnh|bức\s+ảnh|video|tệp|tập\s+tin|file|tệp\s+âm\s+thanh|tin\s+nhắn\s+thoại|liên\s+kết|nhãn\s+dán|nội\s+dung\s+phong\s+phú|file\s+đính\s+kèm)(?:\s+được)?\s+đính\s+kèm(?:\s*,\s*tiêu\s+đề\s+là\s+[^\n]+)?\.?$/iu.test(cleanText)) {
+        return '';
+      }
     }
     return cleanText;
   }
@@ -1297,19 +1307,46 @@
 
     // Ã¢â€â‚¬Ã¢â€â‚¬ TÃƒÂ¬m tÃ¡ÂºÂ¥t cÃ¡ÂºÂ£ leaf bubbles Ã¢â€â‚¬Ã¢â€€
     const searchRoot = messageRow || node;
+    const isVisuallyHiddenScreenReaderNode = (el) => {
+      if (!el || el.nodeType !== 1) return false;
+      if (el.getAttribute?.('aria-hidden') === 'true' || el.getAttribute?.('data-crm-sr-hidden') === '1') return true;
+      if (el.closest?.('[aria-hidden="true"], [data-crm-sr-hidden="1"]')) return true;
+      if (typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') return false;
+      if (el.isConnected === false) return false;
+      let cur = el;
+      let depth = 0;
+      while (cur && cur !== searchRoot && cur !== document.body && depth < 8) {
+        depth++;
+        const style = window.getComputedStyle(cur);
+        if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return true;
+        const clip = String(style.clip || '');
+        const clipPath = String(style.clipPath || '');
+        if (/rect\(\s*0(?:px)?[\s,]+0(?:px)?[\s,]+0(?:px)?[\s,]+0(?:px)?\s*\)/i.test(clip)) return true;
+        if (/inset\(\s*(?:50%|100%)/i.test(clipPath)) return true;
+        if (typeof cur.getBoundingClientRect === 'function') {
+          const rect = cur.getBoundingClientRect();
+          if (rect && rect.width > 0 && rect.width <= 4 && rect.height > 0 && rect.height <= 4
+            && (style.overflow === 'hidden' || style.overflowX === 'hidden' || (clip && clip !== 'auto') || (clipPath && clipPath !== 'none'))) {
+            return true;
+          }
+        }
+        cur = cur.parentElement;
+      }
+      return false;
+    };
     const allBubbles = searchRoot.querySelectorAll?.('div[dir="auto"], span[dir="auto"]');
-    const leafBubbles = [];
+    const visibleBubbles = [];
     if (allBubbles && allBubbles.length > 0) {
       for (const b of allBubbles) {
         if (b.closest(COMPOSER_EXCLUDE)) continue;
-        if (!b.querySelector('div[dir="auto"], span[dir="auto"]')) {
-          leafBubbles.push(b);
-        }
+        if (isVisuallyHiddenScreenReaderNode(b)) continue;
+        visibleBubbles.push(b);
       }
     }
+    const leafBubbles = visibleBubbles.filter((b) => !visibleBubbles.some((other) => other !== b && b.contains(other)));
 
     if (leafBubbles.length === 0) {
-      if (searchRoot.matches?.('div[dir="auto"], span[dir="auto"]') && !searchRoot.querySelector('div[dir="auto"], span[dir="auto"]')) {
+      if (searchRoot.matches?.('div[dir="auto"], span[dir="auto"]') && !isVisuallyHiddenScreenReaderNode(searchRoot) && !searchRoot.querySelector('div[dir="auto"], span[dir="auto"]')) {
         if (!searchRoot.closest(COMPOSER_EXCLUDE)) {
           leafBubbles.push(searchRoot);
         }
@@ -1323,11 +1360,11 @@
     if (isRealtime) {
       // Filter visual bubbles to avoid clones, hidden texts, or accessibility wrappers
       finalBubbles = finalBubbles.filter(b => {
+        if (isVisuallyHiddenScreenReaderNode(b)) return false;
         const rects = b.getClientRects();
         if (!rects || rects.length === 0) return false;
         const rect = b.getBoundingClientRect();
         if (rect.width === 0 || rect.height === 0) return false;
-        // KiÃ¡Â»Æ’m tra xem cÃƒÂ³ bÃ¡Â»â€¹ Ã¡ÂºÂ©n qua CSS khÃƒÂ´ng
         const style = window.getComputedStyle(b);
         if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
         return true;
@@ -1509,7 +1546,7 @@
     if (!effectiveLabel && ownArticleLabel) effectiveLabel = ownArticleLabel;
     const rowNativeIdForTs = nativeIdEl?.getAttribute('data-message-id') || nativeIdEl?.getAttribute('data-id') || nativeIdEl?.getAttribute('id') || messageRow.getAttribute?.('data-message-id') || messageRow.getAttribute?.('data-id') || null;
     const rowMidTs = extractMidTimestampMs(rowNativeIdForTs);
-    const ownSenderMatch = ownArticleLabel.match(/^Lúc\s+[^,]+(?:,\s*\d{4})?,\s*([^:]+?)(?::\s*([\s\S]*))?$/i);
+    const ownSenderMatch = ownArticleLabel.match(/^Lúc\s+(?:[^:\n]*?\d{1,2}:\d{2}(?::\d{2})?)?[^:\n]*,\s*([^,:\n]{1,60})(?::\s*([\s\S]*))?$/iu);
     if (ownSenderMatch && !/^(?:Bạn|You)$/i.test(ownSenderMatch[1].trim())) {
       is_outgoing = false;
       sender_name = ownSenderMatch[1].trim();
@@ -1525,7 +1562,7 @@
       const outerArt = bubbleArticleEl || messageRow;
       for (const sib of outerArt.querySelectorAll?.('[data-message-id][aria-label], [aria-label^="Lúc "], [aria-label*="Tin nhắn do"]') || []) {
         const sLbl = String(sib.getAttribute('aria-label') || '');
-        const sMatch = sLbl.match(/^Lúc\s+[^,]+(?:,\s*\d{4})?,\s*([^:]+?)(?::|$)/i) || sLbl.match(/Tin nhắn do ([^]+?) gửi lúc/i);
+        const sMatch = sLbl.match(/^Lúc\s+(?:[^:\n]*?\d{1,2}:\d{2}(?::\d{2})?)?[^:\n]*,\s*([^,:\n]{1,60})(?::|$)/iu) || sLbl.match(/Tin nhắn do ([^]+?) gửi lúc/i);
         if (sMatch && !/^(?:Bạn|You)$/i.test(sMatch[1].trim())) {
           labelSenderName = sMatch[1].trim();
           sender_name = labelSenderName;
@@ -1633,7 +1670,7 @@
           const h = Number(r?.height || svg.getAttribute('height') || 0);
           return w >= 32 && w <= 68 && h >= 32 && h <= 68 && Math.abs(w - h) <= 10;
         });
-        if (standaloneLikeSvg) rowEmojiContent = '👍';
+        if (hasOnlyClockFragments && messageRow.querySelector?.('svg') && standaloneLikeSvg) rowEmojiContent = '👍';
       }
     }
     if (rowEmojiContent && (finalBubbles.length === 0 || hasOnlyClockFragments) && !isPhotoMessage && !isVideoMessage) {
@@ -1696,10 +1733,10 @@
       // article vẫn mang preview đủ text ("Lúc 12:14 PM, Hà Anh: Báo cáo...").
       // (merge v1.0.22-26: giữ fallback này trên nhánh multi-media mới)
       if (!caption && ownSenderMatch) {
-        const ariaCaption = String(ownSenderMatch[2] || '').replace(/\s+/g, ' ').trim();
+        const ariaCaption = cleanBubbleText(String(ownSenderMatch[2] || '').replace(/\s+/g, ' ').trim());
         const ariaCaptionNorm = ariaCaption.toLowerCase();
         const labelNorm = labelSenderName ? labelSenderName.replace(/\s+/g, ' ').trim().toLowerCase() : '';
-        if (ariaCaption && ariaCaption.length <= 1000
+        if (ariaCaption && ariaCaption !== '👍' && ariaCaption.length <= 1000
           && ariaCaptionNorm !== labelNorm
           && !(filter?.isSystemOrMetadataText && filter.isSystemOrMetadataText(ariaCaption))) {
           caption = ariaCaption;
@@ -1877,7 +1914,7 @@
     // "Văn" mang mid thật). aria-label của article luôn mang preview ĐỦ text
     // ("Lúc 12:14 PM, Hà Anh: Báo cáo 12h Media...") — dùng làm nội dung dự
     // phòng khi KHÔNG có lá text nào được emit cho row này.
-    const ariaContent = ownSenderMatch ? String(ownSenderMatch[2] || '').replace(/\s+/g, ' ').trim() : '';
+    const ariaContent = ownSenderMatch ? cleanBubbleText(String(ownSenderMatch[2] || '').replace(/\s+/g, ' ').trim()) : '';
     if (ariaContent && ariaContent.length <= 1000) {
       const nameNorm = labelSenderName ? labelSenderName.replace(/\s+/g, ' ').trim().toLowerCase() : '';
       const ariaNorm = ariaContent.toLowerCase();

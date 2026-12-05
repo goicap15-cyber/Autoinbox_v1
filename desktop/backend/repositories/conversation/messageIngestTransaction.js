@@ -180,7 +180,7 @@ function createMessageIngestMethods(ConversationRepository) {
               const otherId = String(other?.fb_message_id || other?.messageId || '');
               if (!otherId || otherId === stableId) return false;
               if (otherId.replace(/__bubble_\d+$/, '') !== bubbleFamilyBaseId) return false;
-              const otherRaw = String(other?.content || '').trim();
+              const otherRaw = cleanMessageText(String(other?.content || '').trim());
               return Boolean(otherRaw && otherRaw !== '👍');
             });
             const dbHasNonThumbSibling = !batchHasNonThumbSibling && Boolean(
@@ -342,7 +342,7 @@ function createMessageIngestMethods(ConversationRepository) {
         // gốc dán nhầm tên người gửi còn text thật nằm dưới id __bubble_N).
         // KHÔNG áp cho id anchor kiểu peer@msgr.N__bubble_N - đó là id tổng
         // hợp cho pending outgoing, có thể là tin thật riêng (like-group).
-        if (/^mid\.\$/.test(String(stableId))) {
+        if (/^(?:mid\.\$|\d+@msgr\.\d+)/.test(String(stableId))) {
           const bubbleFamilyId = String(stableId).replace(/__bubble_\d+$/, '');
           const incomingText = String(content || '').trim();
           const isIncomingLinkCardFile = /\.(?:mp4|mov|avi|mkv|png|jpe?g|pdf|docx?|xlsx?|zip|rar)$/i.test(incomingText);

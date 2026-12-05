@@ -322,22 +322,79 @@ function runStartupDataCleanup(ctx) {
         }
       }
 
-      // Bước B: Xóa toàn bộ mảnh nhãn giờ 'by a participant' / '55 PM by', thông báo E2EE
-      // 'Message not restored' / 'Messages are missing' (kể cả row ảnh lỗi chưa khôi phục media_url=NULL),
-      // và nhãn 'One image attached'.
-      const e2eeAndByFragRe = /^(?:Enter,\s*|Nhập,\s*)?(?:Messages?\s+(?:not\s+restored|are\s+missing|is\s+missing|unavailable|cannot\s+be\s+displayed)|This\s+message\s+(?:was\s+not\s+restored|is\s+unavailable)|Couldn['’]t\s+restore\s+messages?|Unable\s+to\s+restore\s+messages?|Missing\s+messages?|Missing\s+chat\s+history|Some\s+messages\s+are\s+missing|(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|\d+|An?)\s+(?:(?:rich\s+content|media|file|audio|voice)\s+)?(?:attachments?|images?|photos?|videos?|files?|audios?|stickers?|gifs?)\s+attached)\.?$|^(?:Enter,\s*|Nhập,\s*)?\d{1,2}(?::\d{2})?\s*(?:AM|PM|SA|CH|SÁNG|CHIỀU|TỐI)\s+by(?:\s*:?|\s+(?:a\s+(?:participant|member|user)|an\s+admin|someone|unknown|you|participant)\b[\s.!]*)$|^(?:Enter,\s*|Nhập,\s*)?\d{1,2}:\d{2}\s+by(?:\s*:?|\s+(?:a\s+(?:participant|member|user)|an\s+admin|someone|unknown|you|participant)\b[\s.!]*)$/iu;
-      const candidateJunkMsgs = db.prepare(`
-        SELECT id, thread_id, content, media_type FROM messages
-        WHERE (media_url IS NULL OR TRIM(media_url) = '')
-          AND attachment_id IS NULL
-          AND (media_type IS NULL OR media_type != 'call')
+      // Bước B: Chuẩn hóa nội dung tin nhắn bị dính tiền tố ngày tháng / nhãn trợ năng
+      // ("30 Tháng 10, 2026: Oke a" -> "Oke a", "Có một nhãn dán đính kèm, tiêu đề là Like, thumbs up" -> "👍")
+      // và xóa triệt để mảnh nhãn giờ 'by a participant' / '55 PM by', thông báo E2EE 'Message not restored',
+      // cùng nhãn đính kèm 'Có một hình ảnh đính kèm' / 'One image attached'.
+      const effectiveCleanMessageText = ctx.cleanMessageText || require('../utils/textFilter').cleanMessageText;
+      const e2eeAndByFragRe = /^(?:Enter,\s*|Nhập,\s*)?(?:Messages?\s+(?:not\s+restored|are\s+missing|is\s+missing|unavailable|cannot\s+be\s+displayed)|This\s+message\s+(?:was\s+not\s+restored|is\s+unavailable)|Couldn['’]t\s+restore\s+messages?|Unable\s+to\s+restore\s+messages?|Missing\s+messages?|Missing\s+chat\s+history|Some\s+messages\s+are\s+missing|(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|\d+|An?)\s+(?:(?:rich\s+content|media|file|audio|voice)\s+)?(?:attachments?|images?|photos?|videos?|files?|audios?|stickers?|gifs?)\s+attached(?:,\s*titled\s+[^\n]+)?|Có\s+(?:một|\d+)\s+(?:hình\s+ảnh|ảnh|bức\s+ảnh|video|tệp|tập\s+tin|file|tệp\s+âm\s+thanh|tin\s+nhắn\s+thoại|liên\s+kết|nhãn\s+dán|nội\s+dung\s+phong\s+phú|file\s+đính\s+kèm)(?:\s+được)?\s+đính\s+kèm)\.?$|^(?:Enter,\s*|Nhập,\s*)?\d{1,2}(?::\d{2})?\s*(?:AM|PM|SA|CH|SÁNG|CHIỀU|TỐI)\s+by(?:\s*:?|\s+(?:a\s+(?:participant|member|user)|an\s+admin|someone|unknown|you|participant)\b[\s.!]*)$|^(?:Enter,\s*|Nhập,\s*)?\d{1,2}:\d{2}\s+by(?:\s*:?|\s+(?:a\s+(?:participant|member|user)|an\s+admin|someone|unknown|you|participant)\b[\s.!]*)$/iu;
+      const updateMsgContentStmt = db.prepare('UPDATE messages SET content = ? WHERE id = ?');
+      const candidateMsgs = db.prepare(`
+        SELECT id, thread_id, content, media_type, media_url, attachment_id FROM messages
+        WHERE (media_type IS NULL OR media_type != 'call')
           AND content IS NOT NULL
+          AND TRIM(content) != ''
       `).all();
-      for (const mRow of candidateJunkMsgs) {
-        const cleaned = String(mRow.content || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[\u00A0\u202F\u2007]/g, ' ').trim();
-        if (e2eeAndByFragRe.test(cleaned) || (mRow.media_type === 'text' && isSystemOrMetadataText(cleaned))) {
+      for (const mRow of candidateMsgs) {
+        const rawTrimmed = String(mRow.content || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[\u00A0\u202F\u2007]/g, ' ').trim();
+        const hasRealMediaUrl = Boolean((mRow.media_url && String(mRow.media_url).trim()) || mRow.attachment_id);
+        const isMediaRow = hasRealMediaUrl || Boolean(mRow.media_type && mRow.media_type !== 'text');
+        const nextContent = effectiveCleanMessageText(rawTrimmed);
+        if (nextContent === '👍' && !isMediaRow) {
+          if (mRow.content !== '👍') {
+            updateMsgContentStmt.run('👍', mRow.id);
+            if (mRow.thread_id) touchedThreads.add(mRow.thread_id);
+          }
+          continue;
+        }
+        if (!hasRealMediaUrl && (e2eeAndByFragRe.test(rawTrimmed) || (!isMediaRow && (!nextContent || isSystemOrMetadataText(nextContent))))) {
           delMsgStmt.run(mRow.id);
           if (mRow.thread_id) touchedThreads.add(mRow.thread_id);
+          continue;
+        }
+        if (!nextContent || (isMediaRow && nextContent === '👍')) {
+          if (hasRealMediaUrl && mRow.content !== '') {
+            updateMsgContentStmt.run('', mRow.id);
+            if (mRow.thread_id) touchedThreads.add(mRow.thread_id);
+          } else if (!hasRealMediaUrl) {
+            delMsgStmt.run(mRow.id);
+            if (mRow.thread_id) touchedThreads.add(mRow.thread_id);
+          }
+          continue;
+        }
+        if (nextContent !== mRow.content) {
+          updateMsgContentStmt.run(nextContent, mRow.id);
+          if (mRow.thread_id) touchedThreads.add(mRow.thread_id);
+        }
+      }
+
+      // Bước B2: Xóa các bản sao __bubble_N bị nhân đôi nội dung với message gốc (mid.$ / @msgr.)
+      // do span trợ năng 1x1px của Facebook sinh ra trước khi được gọt tiền tố ngày tháng ("Oke a" x2).
+      const candidateDupLeafRows = db.prepare(`
+        SELECT id, thread_id, fb_message_id, content
+        FROM messages
+        WHERE fb_message_id LIKE '%__bubble_%'
+          AND (media_url IS NULL OR TRIM(media_url) = '')
+          AND attachment_id IS NULL
+          AND (media_type IS NULL OR media_type = 'text')
+          AND content IS NOT NULL
+          AND TRIM(content) != ''
+          AND TRIM(content) != '👍'
+      `).all();
+      const hasSameContentBaseStmt = db.prepare(`
+        SELECT 1 FROM messages
+        WHERE thread_id = ?
+          AND fb_message_id = ?
+          AND TRIM(COALESCE(content, '')) = TRIM(?)
+        LIMIT 1
+      `);
+      for (const leafRow of candidateDupLeafRows) {
+        const baseId = String(leafRow.fb_message_id || '').replace(/__bubble_\d+$/, '');
+        if (!baseId || baseId.length < 12) continue;
+        if (/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+$/u.test(String(leafRow.content || '').trim())) continue;
+        if (hasSameContentBaseStmt.get(leafRow.thread_id, baseId, leafRow.content)) {
+          delMsgStmt.run(leafRow.id);
+          if (leafRow.thread_id) touchedThreads.add(leafRow.thread_id);
         }
       }
 
@@ -361,12 +418,16 @@ function runStartupDataCleanup(ctx) {
         if (dp.thread_id) touchedThreads.add(dp.thread_id);
       }
 
-      // Bước D: Làm sạch các thread đang bị dính last_message rác ('Reply?', 'Follow up?', '... sent you a message')
+      // Bước D: Làm sạch các thread đang bị dính last_message rác ('Reply?', 'Follow up?', '... sent you a message', tiền tố ngày)
       const dirtyPreviewThreads = db.prepare(`
         SELECT id FROM threads
         WHERE TRIM(COALESCE(last_message, '')) IN ('Reply?', 'Trả lời?', 'Follow up?', 'Trao đổi thêm?')
            OR last_message LIKE '%sent you a message%'
            OR last_message LIKE 'Unread%'
+           OR last_message LIKE '%Tháng %:%'
+           OR last_message LIKE '%thg %:%'
+           OR last_message LIKE '%đính kèm%'
+           OR last_message LIKE '%attached%'
       `).all();
       for (const dpt of dirtyPreviewThreads) {
         if (dpt.id) touchedThreads.add(dpt.id);

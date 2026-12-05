@@ -16,7 +16,7 @@
   // embedded in the date portion ("29 Tháng 3, 2025,") and only backtracks to
   // the LAST comma before the name - a non-greedy first segment stops at the
   // FIRST comma instead, folding "2025, " into the captured name.
-  const NEW_LABEL_PATTERN = /^Lúc\s+.+,\s*(.+?):\s*/i;
+  const NEW_LABEL_PATTERN = /^Lúc\s+(?:[^:\n]*?\d{1,2}:\d{2}(?::\d{2})?)?[^:\n]*,\s*([^,:\n]{1,60}):\s*/iu;
 
   // Returns { matched: false } when direction genuinely cannot be determined -
   // callers MUST skip the message rather than defaulting to incoming/outgoing,
