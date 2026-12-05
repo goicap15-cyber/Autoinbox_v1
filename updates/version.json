@@ -1,8 +1,8 @@
 {
-  "version": "1.0.43",
-  "releasedAt": "2026-12-05T03:58:54.083Z",
-  "notes": "Loc triet de text rac E2EE (Message not restored, Messages are missing, 55 PM by) va tu khoi phuc ten that + avatar tai khoan Facebook",
+  "version": "1.0.44",
+  "releasedAt": "2026-12-05T04:20:50.068Z",
+  "notes": "Xoa triet de nut Like gia va manh nhan gio by a participant trong lich su chat",
   "requiresRestart": true,
-  "sizeBytes": 2439990,
-  "sha256": "91659f6c6b8aca7f87a10581e30acf469c031e23898672bb46d0c1fdc80e8d48"
+  "sizeBytes": 2442561,
+  "sha256": "0591a50b5a765dc191067aca48e5411bc7d025573b3c5a947ad3c6571ad16037"
 }

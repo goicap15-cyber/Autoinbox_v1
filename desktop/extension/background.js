@@ -10340,7 +10340,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           /^Messages and calls are end-to-end encrypted\.?$/i,
           /^Enter,\s*Message sent\b/i,
           /^(?:Trao\s+đổi\s+thêm|Follow\s*-?\s*up)\??$/i,
-          /^(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|\d+|An?)\s+(?:rich\s+content\s+)?attachments?\s+attached\.?$/i,
+          /^(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|\d+|An?)\s+(?:(?:rich\s+content|media|file|audio|voice)\s+)?(?:attachments?|images?|photos?|videos?|files?|audios?|stickers?|gifs?)\s+attached\.?$/i,
           /^(?:Rich\s+content\s+attachment|Một\s+tệp\s+đính\s+kèm\s+nội\s+dung\s+phong\s+phú(?:\s+được\s+đính\s+kèm)?)\.?$/iu,
           /Tin nhắn và cuộc gọi (?:đang )?được bảo mật/i,
           /bảo mật bằng tính năng mã hóa/i,
@@ -10455,11 +10455,11 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           const t = String(value || '').trim();
           if (!t) return false;
           // Mảnh nhãn giờ-gửi FB dính vào bong bóng ("59 PM by You", "3:36 PM
-          // by Khang", hoặc bị cắt tên sau chữ by thành "55 PM by", "02 PM by").
-          return /(?:^|\s)\d{0,2}:\d{2}\s?(?:[AaPp][Mm]|[Ss][Aa]|[Cc][Hh]|[Ss][Áá][Nn][Gg]|[Cc][Hh][Ii][Ềề][Uu]|[Tt][Ốố][Ii])?\s+[Bb][Yy]\s+\p{Lu}[\p{L}\p{M}.'\-]*(?:\s+[\p{L}\p{M}.'\-]+){0,4}$/u.test(t)
-            || /^\d{1,2}\s?(?:[AaPp][Mm]|[Ss][Aa]|[Cc][Hh])\s+[Bb][Yy]\s+\p{Lu}[\p{L}\p{M}.'\-]*(?:\s+[\p{L}\p{M}.'\-]+){0,4}$/u.test(t)
-            || /^(?:[Ee]nter,\s*|[Nn]hập,\s*)?\d{1,2}(?::\d{2})?\s*(?:[AaPp][Mm]|[Ss][Aa]|[Cc][Hh]|[Ss][Áá][Nn][Gg]|[Cc][Hh][Ii][Ềề][Uu]|[Tt][Ốố][Ii])\s+[Bb][Yy](?:\s*:?|\s+\p{Lu}[\p{L}\p{M}.'\-]*(?:\s+[\p{L}\p{M}.'\-]+){0,4})?$/u.test(t)
-            || /^(?:[Ee]nter,\s*|[Nn]hập,\s*)?\d{1,2}:\d{2}\s+[Bb][Yy](?:\s*:?|\s+\p{Lu}[\p{L}\p{M}.'\-]*(?:\s+[\p{L}\p{M}.'\-]+){0,4})?$/u.test(t);
+          // by Khang", "36 AM by a participant", "22pm by a participant", "55 PM by").
+          return /(?:^|\s)\d{0,2}:\d{2}\s?(?:[AaPp][Mm]|[Ss][Aa]|[Cc][Hh]|[Ss][Áá][Nn][Gg]|[Cc][Hh][Ii][Ềề][Uu]|[Tt][Ốố][Ii])?\s+[Bb][Yy]\s+(?:(?:a\s+(?:participant|member|user)|an\s+admin|someone|unknown|you|participant)\b[\s.!]*|\p{Lu}[\p{L}\p{M}.'\-]*(?:\s+[\p{L}\p{M}.'\-]+){0,4})$/u.test(t)
+            || /^\d{1,2}\s?(?:[AaPp][Mm]|[Ss][Aa]|[Cc][Hh])\s+[Bb][Yy]\s+(?:(?:a\s+(?:participant|member|user)|an\s+admin|someone|unknown|you|participant)\b[\s.!]*|\p{Lu}[\p{L}\p{M}.'\-]*(?:\s+[\p{L}\p{M}.'\-]+){0,4})$/u.test(t)
+            || /^(?:[Ee]nter,\s*|[Nn]hập,\s*)?\d{1,2}(?::\d{2})?\s*(?:[AaPp][Mm]|[Ss][Aa]|[Cc][Hh]|[Ss][Áá][Nn][Gg]|[Cc][Hh][Ii][Ềề][Uu]|[Tt][Ốố][Ii])\s+[Bb][Yy](?:\s*:?|\s+(?:a\s+(?:participant|member|user)|an\s+admin|someone|unknown|you|participant)\b[\s.!]*|\s+\p{Lu}[\p{L}\p{M}.'\-]*(?:\s+[\p{L}\p{M}.'\-]+){0,4})?$/u.test(t)
+            || /^(?:[Ee]nter,\s*|[Nn]hập,\s*)?\d{1,2}:\d{2}\s+[Bb][Yy](?:\s*:?|\s+(?:a\s+(?:participant|member|user)|an\s+admin|someone|unknown|you|participant)\b[\s.!]*|\s+\p{Lu}[\p{L}\p{M}.'\-]*(?:\s+[\p{L}\p{M}.'\-]+){0,4})?$/u.test(t);
         }
 
         function stringHash(str) {
@@ -10814,19 +10814,66 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
 
           const rowMidTs = extractMidTimestampMs(nativeIdEl?.getAttribute('data-message-id') || nativeIdEl?.getAttribute('data-id') || nativeIdEl?.getAttribute('id') || row.getAttribute('data-message-id'))
             || Number(readMessageFiberAttribute(nativeIdEl || row, 'ts')) || 0;
+          let sawActualClockMinuteInRow = false;
+          let hadFilteredSystemLeafInRow = false;
           const hasOnlyClockFragments = leafBubbles.length > 0 && leafBubbles.every((bubble) => {
             if (bubble.closest('h3')) return true;
-            const bubbleText = cleanText(bubble.textContent || '');
-            if (!bubbleText) return true;
+            const rawLeaf = String(bubble.textContent || '').trim();
+            const bubbleText = cleanText(rawLeaf);
+            if (!bubbleText) {
+              if (rawLeaf) hadFilteredSystemLeafInRow = true;
+              return true;
+            }
+            if (isSenderLabelFragment(bubbleText)) {
+              hadFilteredSystemLeafInRow = true;
+              return true;
+            }
             if (/^(?:Tôi|Bạn|You)$/i.test(bubbleText.trim())) return true;
-            if (rowEmojiContent && /^\d{1,2}(?:\s*(?:sáng|chiều|tối|am|pm|sa|ch))?$/i.test(bubbleText.trim())) return true;
+            if (rowEmojiContent && /^\d{1,2}(?:\s*(?:sáng|chiều|tối|am|pm|sa|ch))?$/i.test(bubbleText.trim())) {
+              sawActualClockMinuteInRow = true;
+              return true;
+            }
             const ownArt = bubble.closest('[data-message-id]');
             const ownLbl = ownArt?.getAttribute('aria-label') || '';
             const ownSender = ownLbl.match(/^Lúc\s+.*,\s*([^:]+?):\s+(.+)$/);
             if (ownSender && bubbleText.replace(/\s+/g, ' ').trim().toLowerCase() === ownSender[1].replace(/\s+/g, ' ').trim().toLowerCase()) return true;
-            return isClockMinuteFragment(bubbleText, effectiveLabel || ownLbl, rowMidTs);
+            if (isClockMinuteFragment(bubbleText, effectiveLabel || ownLbl, rowMidTs)) {
+              sawActualClockMinuteInRow = true;
+              return true;
+            }
+            return false;
           });
-          if (!rowEmojiContent && hasOnlyClockFragments && row.querySelector('svg')) rowEmojiContent = '👍';
+          // Tuyệt đối KHÔNG lấy bừa row.querySelector('svg') làm '👍': mọi tin nhắn đến
+          // đều có avatar khách <svg><mask/><g><image/></g></svg> bên trái kèm giờ phút,
+          // và các dòng E2EE "Message not restored" đều có icon cảnh báo <svg>!
+          // Chỉ nhận Like SVG không có <title> khi: không có lá text hệ thống bị lọc,
+          // có mảnh phút thật, trong cùng [data-message-id]/row cha không có bất kỳ lá
+          // nội dung chữ nào khác, và thẻ <svg> là vector thuần kích thước sticker (32-68px,
+          // không chứa <image>/<mask>, không nằm trong nút bấm).
+          if (!rowEmojiContent && hasOnlyClockFragments && sawActualClockMinuteInRow && !hadFilteredSystemLeafInRow) {
+            const familyUnit = row.closest('[data-message-id], div[role="row"], div[role="article"]') || nativeIdEl || row;
+            const familyHasOtherText = Array.from(familyUnit.querySelectorAll('div[dir="auto"], span[dir="auto"]')).some((el) => {
+              if (el.closest(COMPOSER_EXCLUDE) || el.closest('h3')) return false;
+              const ct = cleanText(el.textContent || '');
+              if (!ct || isSenderLabelFragment(ct) || /^(?:Tôi|Bạn|You)$/i.test(ct)) return false;
+              return !isClockMinuteFragment(ct, effectiveLabel, rowMidTs);
+            });
+            if (!familyHasOtherText) {
+              const standaloneLikeSvg = Array.from(row.querySelectorAll('svg')).find((svg) => {
+                if (svg.closest(COMPOSER_EXCLUDE)) return false;
+                if (svg.closest('[role="button"], button, a, h3, h4, header, nav, [aria-hidden="true"]')) return false;
+                if (svg.getAttribute('aria-hidden') === 'true') return false;
+                if (svg.querySelector('image, img, mask, pattern')) return false;
+                const paths = svg.querySelectorAll('path');
+                if (paths.length < 1 || paths.length > 3) return false;
+                const r = svg.getBoundingClientRect?.();
+                const w = Number(r?.width || svg.getAttribute('width') || 0);
+                const h = Number(r?.height || svg.getAttribute('height') || 0);
+                return w >= 32 && w <= 68 && h >= 32 && h <= 68 && Math.abs(w - h) <= 10;
+              });
+              if (standaloneLikeSvg) rowEmojiContent = '👍';
+            }
+          }
           if (rowEmojiContent && (leafBubbles.length === 0 || hasOnlyClockFragments) && !mediaUrl && !isVideoMessage && photoElements.length === 0) leafBubbles = [row];
           // upstream v1.0.26: row thuần chrome (không lá, không media, không
           // photo — kiểu "Đã gửi 1 ảnh") bị bỏ sớm, không sinh row rác.

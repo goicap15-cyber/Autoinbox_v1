@@ -270,18 +270,51 @@ function runStartupDataCleanup(ctx) {
       }
     } catch (_) {}
     try {
-      const e2eeAndByFragRe = /^(?:Enter,\s*|Nhập,\s*)?(?:Messages?\s+(?:not\s+restored|are\s+missing|is\s+missing|unavailable|cannot\s+be\s+displayed)|This\s+message\s+(?:was\s+not\s+restored|is\s+unavailable)|Couldn['’]t\s+restore\s+messages?|Unable\s+to\s+restore\s+messages?|Missing\s+messages?|Missing\s+chat\s+history|Some\s+messages\s+are\s+missing)\.?$|^(?:Enter,\s*|Nhập,\s*)?\d{1,2}(?::\d{2})?\s*(?:AM|PM|SA|CH|SÁNG|CHIỀU|TỐI)\s+by\s*:?$|^(?:Enter,\s*|Nhập,\s*)?\d{1,2}:\d{2}\s+by\s*:?$/iu;
-      const candidateJunkMsgs = db.prepare(`
-        SELECT id, thread_id, content FROM messages
-        WHERE (media_url IS NULL OR TRIM(media_url) = '')
-          AND (media_type IS NULL OR media_type = 'text')
-          AND content IS NOT NULL
-      `).all();
       const touchedThreads = new Set();
       const delMsgStmt = db.prepare('DELETE FROM messages WHERE id = ?');
+
+      // Bước A (chạy TRƯỚC khi xóa nhãn rác): Xóa toàn bộ nút Like giả ('👍' mang hậu tố __bubble_N)
+      // nằm chung message family với một tin nhắn khác (tin chữ thật hoặc mảnh nhãn giờ 'by a participant').
+      // Tin 👍 thật từ khách (mid gốc hoặc chuỗi nhiều 👍 liên tiếp toàn '👍') được giữ nguyên 100%.
+      const bubbleThumbRows = db.prepare(`
+        SELECT id, thread_id, fb_message_id FROM messages
+        WHERE TRIM(content) = '👍'
+          AND fb_message_id LIKE '%__bubble_%'
+      `).all();
+      const hasNonThumbInFamilyStmt = db.prepare(`
+        SELECT 1 FROM messages
+        WHERE thread_id = ?
+          AND id != ?
+          AND (fb_message_id = ? OR fb_message_id LIKE ? || '__bubble_%')
+          AND (
+            (content IS NOT NULL AND TRIM(content) != '' AND TRIM(content) != '👍')
+            OR (media_type IS NOT NULL AND media_type != 'text')
+          )
+        LIMIT 1
+      `);
+      for (const tRow of bubbleThumbRows) {
+        const baseId = String(tRow.fb_message_id || '').replace(/__bubble_\d+$/, '');
+        if (!baseId) continue;
+        if (hasNonThumbInFamilyStmt.get(tRow.thread_id, tRow.id, baseId, baseId)) {
+          delMsgStmt.run(tRow.id);
+          if (tRow.thread_id) touchedThreads.add(tRow.thread_id);
+        }
+      }
+
+      // Bước B: Xóa toàn bộ mảnh nhãn giờ 'by a participant' / '55 PM by', thông báo E2EE
+      // 'Message not restored' / 'Messages are missing' (kể cả row ảnh lỗi chưa khôi phục media_url=NULL),
+      // và nhãn 'One image attached'.
+      const e2eeAndByFragRe = /^(?:Enter,\s*|Nhập,\s*)?(?:Messages?\s+(?:not\s+restored|are\s+missing|is\s+missing|unavailable|cannot\s+be\s+displayed)|This\s+message\s+(?:was\s+not\s+restored|is\s+unavailable)|Couldn['’]t\s+restore\s+messages?|Unable\s+to\s+restore\s+messages?|Missing\s+messages?|Missing\s+chat\s+history|Some\s+messages\s+are\s+missing|(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|\d+|An?)\s+(?:(?:rich\s+content|media|file|audio|voice)\s+)?(?:attachments?|images?|photos?|videos?|files?|audios?|stickers?|gifs?)\s+attached)\.?$|^(?:Enter,\s*|Nhập,\s*)?\d{1,2}(?::\d{2})?\s*(?:AM|PM|SA|CH|SÁNG|CHIỀU|TỐI)\s+by(?:\s*:?|\s+(?:a\s+(?:participant|member|user)|an\s+admin|someone|unknown|you|participant)\b[\s.!]*)$|^(?:Enter,\s*|Nhập,\s*)?\d{1,2}:\d{2}\s+by(?:\s*:?|\s+(?:a\s+(?:participant|member|user)|an\s+admin|someone|unknown|you|participant)\b[\s.!]*)$/iu;
+      const candidateJunkMsgs = db.prepare(`
+        SELECT id, thread_id, content, media_type FROM messages
+        WHERE (media_url IS NULL OR TRIM(media_url) = '')
+          AND attachment_id IS NULL
+          AND (media_type IS NULL OR media_type != 'call')
+          AND content IS NOT NULL
+      `).all();
       for (const mRow of candidateJunkMsgs) {
         const cleaned = String(mRow.content || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[\u00A0\u202F\u2007]/g, ' ').trim();
-        if (e2eeAndByFragRe.test(cleaned)) {
+        if (e2eeAndByFragRe.test(cleaned) || (mRow.media_type === 'text' && isSystemOrMetadataText(cleaned))) {
           delMsgStmt.run(mRow.id);
           if (mRow.thread_id) touchedThreads.add(mRow.thread_id);
         }

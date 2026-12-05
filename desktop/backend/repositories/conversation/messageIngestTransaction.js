@@ -159,11 +159,52 @@ function createMessageIngestMethods(ConversationRepository) {
             .filter(Boolean);
           if (badCaps.includes(capLow)) cleanedContent = '';
         }
+        const rawUnrestoredRe = /^(?:Enter,\s*|Nhập,\s*)?(?:Messages?\s+(?:not\s+restored|are\s+missing|is\s+missing|unavailable|cannot\s+be\s+displayed)|This\s+message\s+(?:was\s+not\s+restored|is\s+unavailable)|Couldn['’]t\s+restore\s+messages?|Unable\s+to\s+restore\s+messages?|Missing\s+messages?|Missing\s+chat\s+history|Some\s+messages\s+are\s+missing|Không\s+khôi\s+phục\s+được\s+tin\s+nhắn|Thiếu\s+tin\s+nhắn|Thiếu\s+lịch\s+sử\s+chat.*)\.?$/iu;
+        if (!mediaUrl && !msg.attachment_id && mediaType !== 'call' && rawUnrestoredRe.test(String(msg.content || '').trim())) {
+          result.skippedCount += 1;
+          continue;
+        }
         if (!mediaUrl && (mediaType === 'text' || !mediaType) && (!cleanedContent || isSystemOrMetadataText(cleanedContent) || cleanedContent === 'Đang tải...')) {
           result.skippedCount += 1;
           continue;
         }
         content = cleanedContent;
+        // Chặn triệt để nút Like giả ('👍') sinh ra từ sub-row avatar/timestamp của cùng
+        // một [data-message-id] có tin nhắn chữ thật (vd base='Alo', __bubble_2='👍').
+        // Một message ID gốc của Facebook KHÔNG BAO GIỜ vừa là câu chữ vừa là nhãn dán 👍.
+        const bubbleFamilyBaseId = String(stableId || '').replace(/__bubble_\d+$/, '');
+        const isBubbleLeafId = /__bubble_\d+$/.test(String(stableId || ''));
+        if (bubbleFamilyBaseId && bubbleFamilyBaseId.length >= 10) {
+          if (content === '👍' && isBubbleLeafId) {
+            const batchHasNonThumbSibling = messages.some((other) => {
+              const otherId = String(other?.fb_message_id || other?.messageId || '');
+              if (!otherId || otherId === stableId) return false;
+              if (otherId.replace(/__bubble_\d+$/, '') !== bubbleFamilyBaseId) return false;
+              const otherRaw = String(other?.content || '').trim();
+              return Boolean(otherRaw && otherRaw !== '👍');
+            });
+            const dbHasNonThumbSibling = !batchHasNonThumbSibling && Boolean(
+              database.prepare(`
+                SELECT 1 FROM messages
+                WHERE thread_id = ?
+                  AND (fb_message_id = ? OR fb_message_id LIKE ? || '__bubble_%')
+                  AND content IS NOT NULL AND TRIM(content) != '' AND TRIM(content) != '👍'
+                LIMIT 1
+              `).get(threadId, bubbleFamilyBaseId, bubbleFamilyBaseId)
+            );
+            if (batchHasNonThumbSibling || dbHasNonThumbSibling) {
+              result.skippedCount += 1;
+              continue;
+            }
+          } else if (content && content !== '👍') {
+            database.prepare(`
+              DELETE FROM messages
+              WHERE thread_id = ?
+                AND fb_message_id LIKE ? || '__bubble_%'
+                AND TRIM(content) = '👍'
+            `).run(threadId, bubbleFamilyBaseId);
+          }
+        }
         // H1 (2026-11-09): nhãn tên thành viên nhóm bị parser nhặt thành tin
         // (content trùng tên, member_name rỗng) — chặn đối xứng cổng realtime.
         if (!mediaUrl && (mediaType === 'text' || !mediaType)

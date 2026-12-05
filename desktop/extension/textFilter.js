@@ -113,7 +113,7 @@ function isBareVietnamMobileText(text) {
     // Nhãn hệ thống của attachment unfurl & rich attachment accessibility placeholder
     /^Bạn đã gửi (?:một )?(?:file|tệp|tập tin|ảnh|video) đính kèm\.?$/i,
     /^You sent (?:an )?attachment\.?$/i,
-    /^(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|\d+|An?)\s+(?:rich\s+content\s+)?attachments?\s+attached\.?$/i,
+    /^(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|\d+|An?)\s+(?:(?:rich\s+content|media|file|audio|voice)\s+)?(?:attachments?|images?|photos?|videos?|files?|audios?|stickers?|gifs?)\s+attached\.?$/i,
     /^(?:Rich\s+content\s+attachment|Một\s+tệp\s+đính\s+kèm\s+nội\s+dung\s+phong\s+phú(?:\s+được\s+đính\s+kèm)?)\.?$/iu,
     /^(?:(?:Bạn|Tôi|You|[^\n]{1,80})\s+)?(?:đã gửi|sent|shared)\s+(?:(?:một|\d+|an?|one)\s+)?(?:ảnh|bức ảnh|photo|photos|image|images|video|videos|tệp|file|files|tập tin|nhãn dán|sticker|GIF|tin nhắn thoại|file âm thanh|voice message|audio)(?:\s+đính kèm)?\.?$/iu,
     /^(?:[^\n]{1,60}[\s\u00a0]*[·•][\s\u00a0]*)?(?:Đã chỉnh sửa|Edited|Đã ghim|Pinned)\.?$/iu,
@@ -207,13 +207,13 @@ function isBareVietnamMobileText(text) {
   // viết hoa đầu từ để không nuốt tin thật kiểu "gặp 3 PM by zoom". \s đã
   // bao gồm U+202F narrow space mà FB dùng giữa phút và AM/PM.
   const FB_SENDER_LABEL_FRAGMENT_PATTERNS = [
-    /(?:^|\s)\d{0,2}:\d{2}\s?(?:[AaPp][Mm]|[Ss][Aa]|[Cc][Hh]|[Ss][Áá][Nn][Gg]|[Cc][Hh][Ii][Ềề][Uu]|[Tt][Ốố][Ii])?\s+[Bb][Yy]\s+\p{Lu}[\p{L}\p{M}.'\-]*(?:\s+[\p{L}\p{M}.'\-]+){0,4}$/u,
-    /^\d{1,2}\s?(?:[AaPp][Mm]|[Ss][Aa]|[Cc][Hh])\s+[Bb][Yy]\s+\p{Lu}[\p{L}\p{M}.'\-]*(?:\s+[\p{L}\p{M}.'\-]+){0,4}$/u,
-    /^(?:[Ee]nter,\s*|[Nn]hập,\s*)?\d{1,2}(?::\d{2})?\s*(?:[AaPp][Mm]|[Ss][Aa]|[Cc][Hh]|[Ss][Áá][Nn][Gg]|[Cc][Hh][Ii][Ềề][Uu]|[Tt][Ốố][Ii])\s+[Bb][Yy](?:\s*:?|\s+\p{Lu}[\p{L}\p{M}.'\-]*(?:\s+[\p{L}\p{M}.'\-]+){0,4})?$/u,
-    /^(?:[Ee]nter,\s*|[Nn]hập,\s*)?\d{1,2}:\d{2}\s+[Bb][Yy](?:\s*:?|\s+\p{Lu}[\p{L}\p{M}.'\-]*(?:\s+[\p{L}\p{M}.'\-]+){0,4})?$/u,
+    /(?:^|\s)\d{0,2}:\d{2}\s?(?:[AaPp][Mm]|[Ss][Aa]|[Cc][Hh]|[Ss][Áá][Nn][Gg]|[Cc][Hh][Ii][Ềề][Uu]|[Tt][Ốố][Ii])?\s+[Bb][Yy]\s+(?:(?:a\s+(?:participant|member|user)|an\s+admin|someone|unknown|you|participant)\b[\s.!]*|\p{Lu}[\p{L}\p{M}.'\-]*(?:\s+[\p{L}\p{M}.'\-]+){0,4})$/u,
+    /^\d{1,2}\s?(?:[AaPp][Mm]|[Ss][Aa]|[Cc][Hh])\s+[Bb][Yy]\s+(?:(?:a\s+(?:participant|member|user)|an\s+admin|someone|unknown|you|participant)\b[\s.!]*|\p{Lu}[\p{L}\p{M}.'\-]*(?:\s+[\p{L}\p{M}.'\-]+){0,4})$/u,
+    /^(?:[Ee]nter,\s*|[Nn]hập,\s*)?\d{1,2}(?::\d{2})?\s*(?:[AaPp][Mm]|[Ss][Aa]|[Cc][Hh]|[Ss][Áá][Nn][Gg]|[Cc][Hh][Ii][Ềề][Uu]|[Tt][Ốố][Ii])\s+[Bb][Yy](?:\s*:?|\s+(?:a\s+(?:participant|member|user)|an\s+admin|someone|unknown|you|participant)\b[\s.!]*|\s+\p{Lu}[\p{L}\p{M}.'\-]*(?:\s+[\p{L}\p{M}.'\-]+){0,4})?$/u,
+    /^(?:[Ee]nter,\s*|[Nn]hập,\s*)?\d{1,2}:\d{2}\s+[Bb][Yy](?:\s*:?|\s+(?:a\s+(?:participant|member|user)|an\s+admin|someone|unknown|you|participant)\b[\s.!]*|\s+\p{Lu}[\p{L}\p{M}.'\-]*(?:\s+[\p{L}\p{M}.'\-]+){0,4})?$/u,
     // Nhãn trợ năng nguyên vẹn làm cả bubble: "Message sent October 16,
-    // 2026, 9:58 AM by Khang" (có/không ngày), "Tin nhắn do X gửi lúc 9:58".
-    /^(?:Enter,\s*)?message sent\b[^\n]*\b\d{1,2}(?::\d{2})?\b[^\n]*\bby(?:\s*:?$|\s+[A-ZÀ-Ỹ][^\n]*$)/i,
+    // 2026, 9:58 AM by Khang" hoặc "... by a participant", "Tin nhắn do X gửi lúc 9:58".
+    /^(?:Enter,\s*)?message sent\b[^\n]*\b\d{1,2}(?::\d{2})?\b[^\n]*\bby(?:\s*:?$|\s+(?:a\s+(?:participant|member|user)|an\s+admin|someone|unknown|you|participant)\b[^\n]*$|\s+[A-ZÀ-Ỹ][^\n]*$)/i,
     /^tin nhắn do [^\n]+? gửi lúc\s*\d{1,2}:\d{2}/i
   ];
 

@@ -172,6 +172,14 @@ test('2026-12-05: filters English UI noise (Follow up?, Thu 10:33\\u202fAM, 9 se
       '55\u202fPM by',
       '14:55 by',
       '55 PM by Công',
+      '36 AM by a participant',
+      '57 AM by a participant',
+      '22pm by a participant',
+      '02pm by a participant',
+      '14:55 by a participant',
+      'Message sent November 14, 2026, 11:36 AM by a participant',
+      'One image attached',
+      'One video attached',
     ]) {
       assert.equal(f.isSystemOrMetadataText(e2eeJunk), true, `phải nhận diện rác: ${e2eeJunk}`);
       assert.equal(f.cleanMessageText(e2eeJunk), '', `phải lọc rỗng: ${e2eeJunk}`);
@@ -181,7 +189,42 @@ test('2026-12-05: filters English UI noise (Follow up?, Thu 10:33\\u202fAM, 9 se
     assert.equal(f.cleanMessageText('Chưa'), 'Chưa');
     assert.equal(f.cleanMessageText('K'), 'K');
     assert.equal(f.cleanMessageText('Ok'), 'Ok');
+    assert.equal(f.cleanMessageText('4-5h'), '4-5h');
+    assert.equal(f.cleanMessageText('Cỗ bàn sếp ạ'), 'Cỗ bàn sếp ạ');
+    assert.equal(f.cleanMessageText('👍'), '👍');
     assert.equal(f.cleanMessageText('2 by 4'), '2 by 4');
     assert.equal(f.cleanMessageText('3 PM by zoom'), '3 PM by zoom');
+  }
+});
+
+test('2026-12-05: messageIngestTransaction blocks fake __bubble_N Like alongside real text while preserving real consecutive Likes', () => {
+  const { getTestDatabase } = require('../helpers/testDatabase');
+  const ConversationRepository = require('../../backend/repositories/ConversationRepository');
+  const db = getTestDatabase(':memory:');
+  try {
+    db.prepare('INSERT INTO accounts (id, name, profile_dir) VALUES (?, ?, ?)').run('acc1', 'Lê Văn Khang', '/unused');
+    ConversationRepository.upsertThread({ id: 't_cong', account_id: 'acc1', contact_name: 'Công' }, db);
+
+    // Case 1: Mixed family ('36 AM by a participant' + fake '__bubble_1' 👍 + real '__bubble_2' '4-5h') -> ONLY '4-5h' survives!
+    ConversationRepository.saveMessagesTransaction('t_cong', [
+      { fb_message_id: '100005464758715@msgr.7527227992948824596', content: '36 AM by a participant', media_type: 'text', is_outgoing: 0, timestamp_ms: 1794631002652, timestamp_source: 'facebook_payload' },
+      { fb_message_id: '100005464758715@msgr.7527227992948824596__bubble_1', content: '👍', media_type: 'text', is_outgoing: 0, timestamp_ms: 1794631002652, timestamp_source: 'facebook_payload' },
+      { fb_message_id: '100005464758715@msgr.7527227992948824596__bubble_2', content: '4-5h', media_type: 'text', is_outgoing: 0, timestamp_ms: 1794631002652, timestamp_source: 'facebook_payload' },
+    ], db);
+
+    // Case 2: Genuine consecutive Likes in one article (base='👍', __bubble_1='👍') -> BOTH real Likes survive!
+    ConversationRepository.saveMessagesTransaction('t_cong', [
+      { fb_message_id: '100005464758715@msgr.7527999999999999999', content: '👍', media_type: 'text', is_outgoing: 0, timestamp_ms: 1794632000000, timestamp_source: 'facebook_payload' },
+      { fb_message_id: '100005464758715@msgr.7527999999999999999__bubble_1', content: '👍', media_type: 'text', is_outgoing: 0, timestamp_ms: 1794632000001, timestamp_source: 'facebook_payload' },
+    ], db);
+
+    const saved = db.prepare('SELECT fb_message_id, content FROM messages WHERE thread_id = ? ORDER BY timestamp_ms ASC, id ASC').all('t_cong');
+    assert.deepEqual(saved, [
+      { fb_message_id: '100005464758715@msgr.7527227992948824596__bubble_2', content: '4-5h' },
+      { fb_message_id: '100005464758715@msgr.7527999999999999999', content: '👍' },
+      { fb_message_id: '100005464758715@msgr.7527999999999999999__bubble_1', content: '👍' },
+    ]);
+  } finally {
+    db.close();
   }
 });

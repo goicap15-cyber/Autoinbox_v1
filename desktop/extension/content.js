@@ -1580,26 +1580,62 @@
       }
     }
 
-    // A Like row can contain a visual minute fragment (for example 37sáng)
-    // beside its SVG. That fragment is timestamp chrome, not message text.
+    let sawActualClockMinute = false;
+    let hadFilteredSystemLeaf = false;
     const hasOnlyClockFragments = finalBubbles.length > 0 && finalBubbles.every((bubble) => {
-      const bubbleText = cleanBubbleText(bubble.textContent);
+      const rawLeaf = String(bubble.textContent || '').trim();
+      const bubbleText = cleanBubbleText(rawLeaf);
       if (bubble.closest('h3')) return true;
-      if (!bubbleText) return true;
+      if (!bubbleText) {
+        if (rawLeaf) hadFilteredSystemLeaf = true;
+        return true;
+      }
+      if (filter?.isSystemOrMetadataText && filter.isSystemOrMetadataText(bubbleText)) {
+        hadFilteredSystemLeaf = true;
+        return true;
+      }
       if (/^(?:Tôi|Bạn|You)$/i.test(bubbleText.trim())) return true;
       const lower = bubbleText.replace(/\s+/g, ' ').trim().toLowerCase();
       if (labelSenderName && lower === labelSenderName.replace(/\s+/g, ' ').trim().toLowerCase()) return true;
       if (sender_name && lower === sender_name.replace(/\s+/g, ' ').trim().toLowerCase()) return true;
       if (contactNameStr && lower === contactNameStr.replace(/\s+/g, ' ').trim().toLowerCase()) return true;
-      if (rowEmojiContent && /^\d{1,2}(?:\s*(?:sáng|chiều|tối|am|pm|sa|ch))?$/i.test(bubbleText.trim())) return true;
-      return isClockMinuteFragment(bubbleText, effectiveLabel || ownArticleLabel, rowMidTs);
+      if (rowEmojiContent && /^\d{1,2}(?:\s*(?:sáng|chiều|tối|am|pm|sa|ch))?$/i.test(bubbleText.trim())) {
+        sawActualClockMinute = true;
+        return true;
+      }
+      if (isClockMinuteFragment(bubbleText, effectiveLabel || ownArticleLabel, rowMidTs)) {
+        sawActualClockMinute = true;
+        return true;
+      }
+      return false;
     });
-    // Some Messenger builds expose no semantic title for a received Like, but
-    // the message row still contains its SVG and a dir=auto timestamp minute.
-    // In that exact shape the minute (e.g. 55) must become the Like glyph.
-    // (merge v1.0.22-26: upstream rewrite dropped this line — restored, bg.js
-    // side vẫn giữ tại nhánh leafBubbles history-sync.)
-    if (!rowEmojiContent && hasOnlyClockFragments && messageRow.querySelector?.('svg')) rowEmojiContent = '👍';
+    // Không bao giờ gán bừa messageRow.querySelector('svg') -> '👍' vì avatar khách
+    // bên trái (<svg><mask/><g><image/></g></svg>) và icon cảnh báo E2EE đều là <svg>.
+    if (!rowEmojiContent && hasOnlyClockFragments && sawActualClockMinute && !hadFilteredSystemLeaf) {
+      const familyUnit = messageRow.closest?.('[data-message-id], div[role="row"], div[role="article"]') || nativeIdEl || messageRow;
+      const familyHasOtherText = Array.from(familyUnit?.querySelectorAll?.('div[dir="auto"], span[dir="auto"]') || []).some((el) => {
+        if (el.closest(COMPOSER_EXCLUDE) || el.closest('h3')) return false;
+        const ct = cleanBubbleText(el.textContent || '');
+        if (!ct || (filter?.isSystemOrMetadataText && filter.isSystemOrMetadataText(ct))) return false;
+        if (/^(?:Tôi|Bạn|You)$/i.test(ct.trim())) return false;
+        return !isClockMinuteFragment(ct, effectiveLabel || ownArticleLabel, rowMidTs);
+      });
+      if (!familyHasOtherText) {
+        const standaloneLikeSvg = Array.from(messageRow.querySelectorAll?.('svg') || []).find((svg) => {
+          if (svg.closest(COMPOSER_EXCLUDE)) return false;
+          if (svg.closest('[role="button"], button, a, h3, h4, header, nav, [aria-hidden="true"]')) return false;
+          if (svg.getAttribute('aria-hidden') === 'true') return false;
+          if (svg.querySelector('image, img, mask, pattern')) return false;
+          const paths = svg.querySelectorAll('path');
+          if (paths.length < 1 || paths.length > 3) return false;
+          const r = svg.getBoundingClientRect?.();
+          const w = Number(r?.width || svg.getAttribute('width') || 0);
+          const h = Number(r?.height || svg.getAttribute('height') || 0);
+          return w >= 32 && w <= 68 && h >= 32 && h <= 68 && Math.abs(w - h) <= 10;
+        });
+        if (standaloneLikeSvg) rowEmojiContent = '👍';
+      }
+    }
     if (rowEmojiContent && (finalBubbles.length === 0 || hasOnlyClockFragments) && !isPhotoMessage && !isVideoMessage) {
       // Messenger gộp NHIỀU like/sticker giống nhau gửi liên tiếp vào MỘT
       // article - phải phát MỘT message cho TỪNG emoji, nếu không nửa số
