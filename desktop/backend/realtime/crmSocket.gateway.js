@@ -39,7 +39,43 @@ function registerCrmSocketGateway(ctx) {
     sendPageThreadViaGraphAttachment,
   } = messageDeliveryHelpers;
 
+  let startupUiAutoSyncTriggered = false;
+
   io.on('connection', (socket) => {
+    try {
+      const userAccounts = enterpriseAccess.listAccounts(socket.user) || [];
+      let maxExpiresAt = 0;
+      if (!startupUiAutoSyncTriggered) {
+        const connectedAccs = userAccounts
+          .map((a) => String(a?.id || ''))
+          .filter((accId) => accId && extensionConnections.get(accId)?.readyState === WebSocket.OPEN);
+        if (connectedAccs.length > 0) {
+          startupUiAutoSyncTriggered = true;
+          for (const accId of connectedAccs) {
+            const st = InboxSyncScheduler.accounts.get(accId);
+            if (!st || st.windowSource !== 'operator' || Number(st.syncEnabledUntil || 0) <= Date.now()) {
+              const syncState = InboxSyncScheduler.startSyncWindow(accId, 120000);
+              maxExpiresAt = Math.max(maxExpiresAt, Number(syncState?.expires_at || 0));
+            } else {
+              maxExpiresAt = Math.max(maxExpiresAt, Number(st.syncEnabledUntil || 0));
+            }
+            dispatchPageSidebarSync(accId, 'startup_auto_sync');
+            socket.emit('FACEBOOK_SYNC_STATUS', { account_id: accId, status: 'running', count: 0 });
+          }
+        }
+      }
+      for (const acc of userAccounts) {
+        const accId = String(acc?.id || '');
+        const st = accId ? InboxSyncScheduler.accounts.get(accId) : null;
+        if (st && !st.autoRealtimeOnly && Number(st.syncEnabledUntil || 0) > Date.now()) {
+          maxExpiresAt = Math.max(maxExpiresAt, Number(st.syncEnabledUntil || 0));
+        }
+      }
+      if (maxExpiresAt > Date.now()) {
+        socket.emit('SIDEBAR_SYNC_WINDOW_STATE', { enabled: true, expires_at: maxExpiresAt });
+      }
+    } catch (_) {}
+
     socket.on('REQUEST_BULK_HISTORY_SYNC', ({ job_id, threads = [] } = {}) => {
       const requested = Array.isArray(threads) ? threads : [];
       const allowed = requested.filter((thread) =>

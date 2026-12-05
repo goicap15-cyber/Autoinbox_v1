@@ -220,15 +220,51 @@ export function useSidebarThreads({
     return () => clearInterval(timer);
   }, [sidebarSyncUntil]);
 
+  const [facebookSyncInfo, setFacebookSyncInfo] = useState(null);
+  const fbSyncClearTimerRef = useRef(null);
+
   useEffect(() => {
     if (!socket) return undefined;
     const handleSyncWindowState = ({ enabled, expires_at } = {}) => {
       const nextUntil = enabled ? Number(expires_at || 0) : 0;
       setSidebarSyncUntil(nextUntil > Date.now() ? nextUntil : 0);
       setSidebarSyncClock(Date.now());
+      if (!enabled) {
+        setFacebookSyncInfo(null);
+      }
+    };
+    const handleFacebookSyncStatus = ({ account_id, status, count } = {}) => {
+      if (fbSyncClearTimerRef.current) {
+        clearTimeout(fbSyncClearTimerRef.current);
+        fbSyncClearTimerRef.current = null;
+      }
+      if (status === 'running') {
+        setFacebookSyncInfo((prev) => ({
+          account_id,
+          status: 'running',
+          count: Math.max(Number(count || 0), Number(prev?.count || 0)),
+        }));
+      } else if (status === 'completed' || status === 'paused') {
+        setFacebookSyncInfo({
+          account_id,
+          status: 'completed',
+          count: Number(count || 0),
+        });
+        fbSyncClearTimerRef.current = setTimeout(() => {
+          setFacebookSyncInfo(null);
+          fbSyncClearTimerRef.current = null;
+        }, 4000);
+      } else if (status === 'cancelled') {
+        setFacebookSyncInfo(null);
+      }
     };
     socket.on('SIDEBAR_SYNC_WINDOW_STATE', handleSyncWindowState);
-    return () => socket.off('SIDEBAR_SYNC_WINDOW_STATE', handleSyncWindowState);
+    socket.on('FACEBOOK_SYNC_STATUS', handleFacebookSyncStatus);
+    return () => {
+      socket.off('SIDEBAR_SYNC_WINDOW_STATE', handleSyncWindowState);
+      socket.off('FACEBOOK_SYNC_STATUS', handleFacebookSyncStatus);
+      if (fbSyncClearTimerRef.current) clearTimeout(fbSyncClearTimerRef.current);
+    };
   }, [socket]);
 
   const handleToggleSidebarSync = useCallback(() => {
@@ -468,6 +504,7 @@ export function useSidebarThreads({
     handleToggleThreadUnread,
     sidebarSyncActive,
     sidebarSyncSecondsRemaining,
+    facebookSyncInfo,
     handleToggleSidebarSync,
     handleContinueFacebookSync,
     handleCancelFacebookSync,

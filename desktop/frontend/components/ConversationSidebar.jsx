@@ -71,7 +71,7 @@ export default function ConversationSidebar({
   threads = [], activeThreadId, onSelectThread, reminderBellMuted, onToggleReminderBell,
   onCompleteReminder, onCancelReminder,
   activeTab, onTabChange, searchQuery, onSearchChange, isConnected, onOpenSearch,
-  sidebarSyncActive = false, sidebarSyncSecondsRemaining = 0, onToggleSidebarSync,
+  sidebarSyncActive = false, sidebarSyncSecondsRemaining = 0, facebookSyncInfo = null, onToggleSidebarSync,
   waitingCount = 0,
   accounts = [],
   inboxSources = [],
@@ -313,6 +313,19 @@ export default function ConversationSidebar({
         </div>
 
         <ConversationFilters activeTab={activeTab} onTabChange={onTabChange} waitingCount={waitingCount} dateRange={dateRange} onDateRangeChange={onDateRangeChange} />
+        {facebookSyncInfo && !bulkHistoryProgress && (
+          <div className="flex items-center justify-between rounded-lg bg-[var(--color-accent-subtle)] px-2.5 py-1.5 text-[11px] text-[var(--color-accent)]">
+            <span className="flex items-center gap-1.5 font-medium">
+              {facebookSyncInfo.status === 'running' && <RefreshCw size={12} className="animate-spin shrink-0" />}
+              {facebookSyncInfo.status === 'running'
+                ? 'Đang tự động đồng bộ hội thoại Facebook...'
+                : 'Đã đồng bộ danh sách hội thoại'}
+            </span>
+            {Number(facebookSyncInfo.count) > 0 && (
+              <span className="font-semibold tabular-nums">{facebookSyncInfo.count}</span>
+            )}
+          </div>
+        )}
         {bulkHistoryProgress && (
           <div className="flex items-center justify-between rounded-lg bg-[var(--color-bg-surface)] px-2.5 py-1.5 text-[11px] text-[var(--color-text-muted)]">
             <span>

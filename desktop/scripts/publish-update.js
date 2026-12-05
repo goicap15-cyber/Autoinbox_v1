@@ -103,6 +103,7 @@ function addDirToZip(zip, fsDir, zipPrefix) {
   const sha256 = crypto.createHash('sha256').update(zipBuf).digest('hex');
   const finalManifest = {
     ...versionMeta,
+    downloadUrl: 'https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip',
     sizeBytes: zipBuf.length,
     sha256,
   };

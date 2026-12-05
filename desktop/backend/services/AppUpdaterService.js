@@ -8,23 +8,31 @@ const JSZip = require('jszip');
 const { APP_DATA_ROOT } = require('../utils/appDataRoot');
 
 const DEFAULT_GITHUB_REPO = 'itadsup1-boop/autoinbox';
+const FALLBACK_PUBLIC_GITHUB_REPO = 'goicap15-cyber/Autoinbox_v1';
 const DEFAULT_GITHUB_BRANCH = 'prod-owner-only';
 
 let cachedGitCredentialToken = null;
 function getGitCredentialToken() {
   if (cachedGitCredentialToken !== null) return cachedGitCredentialToken;
-  try {
-    const out = execFileSync('git', ['credential', 'fill'], {
-      input: 'protocol=https\nhost=github.com\n\n',
-      encoding: 'utf8',
-      timeout: 4000,
-      windowsHide: true,
-    });
-    const m = String(out || '').match(/^password=(.+)$/m);
-    cachedGitCredentialToken = m ? m[1].trim() : '';
-  } catch (_) {
-    cachedGitCredentialToken = '';
+  const gitCandidates = ['git', 'C:\\Program Files\\Git\\cmd\\git.exe', 'C:\\Program Files (x86)\\Git\\cmd\\git.exe'];
+  for (const gitBin of gitCandidates) {
+    try {
+      if (gitBin !== 'git' && !fs.existsSync(gitBin)) continue;
+      const out = execFileSync(gitBin, ['credential', 'fill'], {
+        input: 'protocol=https\nhost=github.com\n\n',
+        encoding: 'utf8',
+        timeout: 3500,
+        windowsHide: true,
+        env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
+      });
+      const m = String(out || '').match(/^password=(.+)$/m);
+      if (m && m[1].trim()) {
+        cachedGitCredentialToken = m[1].trim();
+        return cachedGitCredentialToken;
+      }
+    } catch (_) {}
   }
+  cachedGitCredentialToken = '';
   return cachedGitCredentialToken;
 }
 
@@ -117,12 +125,18 @@ class AppUpdaterService {
       checkedAt: null,
     };
 
-    // Tự động kiểm tra bản cập nhật ngầm mỗi 25 giây để app đang mở tự nhận thông báo ngay
+    // Tự động kiểm tra bản cập nhật ngầm định kỳ (2 phút/lần + kiểm tra sớm sau 4 giây khởi động)
+    this.initialCheckTimer = setTimeout(() => {
+      if (!['checking', 'downloading', 'applying', 'restarting'].includes(this.status.state)) {
+        this.checkForUpdates().catch(() => {});
+      }
+    }, 4000);
+    if (this.initialCheckTimer.unref) this.initialCheckTimer.unref();
     this.pollTimer = setInterval(() => {
       if (!['checking', 'downloading', 'applying', 'restarting'].includes(this.status.state)) {
         this.checkForUpdates().catch(() => {});
       }
-    }, 25000);
+    }, 120000);
     if (this.pollTimer.unref) this.pollTimer.unref();
   }
 
@@ -215,81 +229,75 @@ class AppUpdaterService {
   async fetchRemoteManifest() {
     const cfg = this.getConfig();
     const token = cfg.githubToken || getGitCredentialToken();
-    const headers = {};
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    }
+    const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
 
     // 1. Nếu có cấu hình URL manifest trực tiếp
     if (cfg.customManifestUrl) {
-      const buf = await fetchBuffer(`${cfg.customManifestUrl}${cfg.customManifestUrl.includes('?') ? '&' : '?'}t=${Date.now()}`, headers);
-      return JSON.parse(buf.toString('utf8'));
-    }
-
-    // 2. Thử lấy từ GitHub Releases (/releases/latest)
-    try {
-      const releaseApiUrl = `https://api.github.com/repos/${cfg.repo}/releases/latest`;
-      const buf = await fetchBuffer(releaseApiUrl, {
-        ...headers,
-        Accept: 'application/vnd.github+json',
-      });
-      const release = JSON.parse(buf.toString('utf8'));
-      if (release && release.tag_name) {
-        const version = String(release.tag_name).replace(/^v/i, '').trim();
-        const zipAsset = Array.isArray(release.assets)
-          ? release.assets.find((a) => /\.zip$/i.test(a.name || ''))
-          : null;
-        const manifestAsset = Array.isArray(release.assets)
-          ? release.assets.find((a) => /version\.json$/i.test(a.name || ''))
-          : null;
-
-        if (manifestAsset?.browser_download_url) {
-          const mBuf = await fetchBuffer(manifestAsset.browser_download_url, headers);
-          const mJson = JSON.parse(mBuf.toString('utf8'));
-          if (zipAsset?.browser_download_url && !mJson.downloadUrl) {
-            mJson.downloadUrl = zipAsset.browser_download_url;
+      try {
+        const buf = await fetchBuffer(
+          `${cfg.customManifestUrl}${cfg.customManifestUrl.includes('?') ? '&' : '?'}t=${Date.now()}`,
+          { 'Cache-Control': 'no-cache', Pragma: 'no-cache' }
+        );
+        const parsed = JSON.parse(buf.toString('utf8'));
+        if (parsed && parsed.version) {
+          if (!parsed.downloadUrl) {
+            parsed.downloadUrl = cfg.customManifestUrl.replace(/version\.json(?:\?.*)?$/i, 'crm-update.zip');
           }
-          return mJson;
+          return parsed;
         }
-
-        if (zipAsset?.browser_download_url) {
-          return {
-            version,
-            releasedAt: release.published_at || release.created_at || new Date().toISOString(),
-            notes: release.body || release.name || `Bản cập nhật v${version}`,
-            downloadUrl: zipAsset.browser_download_url,
-          };
-        }
-      }
-    } catch (_) {
-      // Fallback sang đọc trực tiếp từ nhánh (branch) trên GitHub
+      } catch (_) {}
     }
 
-    // 3. Ưu tiên đọc qua raw.githubusercontent.com (không bị giới hạn 60 req/giờ của GitHub API trên máy khách thuê)
-    try {
-      const rawHeaders = { ...headers, 'Cache-Control': 'no-cache', Pragma: 'no-cache' };
-      // Với repo Public không cần gửi kèm local token nếu không cấu hình githubToken riêng
-      if (!cfg.githubToken) delete rawHeaders.Authorization;
-      const rawManifestUrl = `https://raw.githubusercontent.com/${cfg.repo}/${cfg.branch}/updates/version.json?t=${Date.now()}`;
-      const rawBuf = await fetchBuffer(rawManifestUrl, rawHeaders);
-      const manifest = JSON.parse(rawBuf.toString('utf8'));
-      if (!manifest.downloadUrl) {
-        manifest.downloadUrl = `https://raw.githubusercontent.com/${cfg.repo}/${cfg.branch}/updates/crm-update.zip?t=${Date.now()}`;
-      }
-      return manifest;
-    } catch (_) {}
+    const candidateRepos = [...new Set([cfg.repo, DEFAULT_GITHUB_REPO, FALLBACK_PUBLIC_GITHUB_REPO].filter(Boolean))];
+    let lastError = null;
 
-    // 4. Fallback đọc từ nhánh GitHub qua Contents API (hỗ trợ cả Repo Private)
-    const contentsManifestUrl = `https://api.github.com/repos/${cfg.repo}/contents/updates/version.json?ref=${encodeURIComponent(cfg.branch)}`;
-    const contentsBuf = await fetchBuffer(contentsManifestUrl, {
-      ...headers,
-      Accept: 'application/vnd.github.raw',
-    });
-    const manifest = JSON.parse(contentsBuf.toString('utf8'));
-    if (!manifest.downloadUrl) {
-      manifest.downloadUrl = `https://api.github.com/repos/${cfg.repo}/contents/updates/crm-update.zip?ref=${encodeURIComponent(cfg.branch)}`;
+    // 2. Ưu tiên đọc qua raw.githubusercontent.com (không tốn quota 60 req/giờ của GitHub API)
+    // Hỗ trợ tự động cả repo Private (khi có token) lẫn repo Public dự phòng (không cần token trên máy khách).
+    for (const repo of candidateRepos) {
+      const rawManifestUrl = `https://raw.githubusercontent.com/${repo}/${cfg.branch}/updates/version.json?t=${Date.now()}`;
+      const headerAttempts = token
+        ? [
+            { 'Cache-Control': 'no-cache', Pragma: 'no-cache', Authorization: `Bearer ${token}` },
+            { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+          ]
+        : [{ 'Cache-Control': 'no-cache', Pragma: 'no-cache' }];
+      for (const attemptHeaders of headerAttempts) {
+        try {
+          const rawBuf = await fetchBuffer(rawManifestUrl, attemptHeaders);
+          const manifest = JSON.parse(rawBuf.toString('utf8'));
+          if (manifest && manifest.version) {
+            manifest.downloadUrl = `https://raw.githubusercontent.com/${repo}/${cfg.branch}/updates/crm-update.zip?t=${Date.now()}`;
+            manifest._resolvedRepo = repo;
+            return manifest;
+          }
+        } catch (err) {
+          lastError = err;
+        }
+      }
     }
-    return manifest;
+
+    // 3. Fallback đọc qua GitHub Contents API (hỗ trợ Repo Private qua REST API)
+    for (const repo of candidateRepos) {
+      try {
+        const contentsManifestUrl = `https://api.github.com/repos/${repo}/contents/updates/version.json?ref=${encodeURIComponent(cfg.branch)}`;
+        const contentsBuf = await fetchBuffer(contentsManifestUrl, {
+          ...authHeaders,
+          Accept: 'application/vnd.github.raw',
+        });
+        const manifest = JSON.parse(contentsBuf.toString('utf8'));
+        if (manifest && manifest.version) {
+          if (!manifest.downloadUrl) {
+            manifest.downloadUrl = `https://raw.githubusercontent.com/${FALLBACK_PUBLIC_GITHUB_REPO}/${cfg.branch}/updates/crm-update.zip?t=${Date.now()}`;
+          }
+          manifest._resolvedRepo = repo;
+          return manifest;
+        }
+      } catch (err) {
+        lastError = err;
+      }
+    }
+
+    throw lastError || new Error('Không thể lấy thông tin bản cập nhật từ máy chủ.');
   }
 
   async checkForUpdates() {
@@ -408,10 +416,11 @@ class AppUpdaterService {
 
       const cfg = this.getConfig();
       const token = cfg.githubToken || getGitCredentialToken();
-      const headers = {
-        Accept: 'application/vnd.github.raw',
-      };
-      if (token) headers.Authorization = `Bearer ${token}`;
+      const candidateUrls = [...new Set([
+        downloadUrl,
+        `https://raw.githubusercontent.com/${FALLBACK_PUBLIC_GITHUB_REPO}/${cfg.branch}/updates/crm-update.zip?t=${Date.now()}`,
+        `https://raw.githubusercontent.com/${DEFAULT_GITHUB_REPO}/${cfg.branch}/updates/crm-update.zip?t=${Date.now()}`,
+      ].filter(Boolean))];
 
       this.emitStatus({
         state: 'downloading',
@@ -420,7 +429,29 @@ class AppUpdaterService {
         error: null,
       });
 
-      const zipBuffer = await this.downloadWithProgress(downloadUrl, headers);
+      let zipBuffer = null;
+      let lastDownloadErr = null;
+      for (const candidateUrl of candidateUrls) {
+        const isApiUrl = candidateUrl.includes('api.github.com/');
+        const headerVariants = isApiUrl
+          ? [{ Accept: 'application/vnd.github.raw', ...(token ? { Authorization: `Bearer ${token}` } : {}) }]
+          : (token
+              ? [{}, { Authorization: `Bearer ${token}` }]
+              : [{}]);
+        for (const reqHeaders of headerVariants) {
+          try {
+            zipBuffer = await this.downloadWithProgress(candidateUrl, reqHeaders);
+            if (zipBuffer && zipBuffer.length > 1024) break;
+          } catch (dlErr) {
+            lastDownloadErr = dlErr;
+            zipBuffer = null;
+          }
+        }
+        if (zipBuffer && zipBuffer.length > 1024) break;
+      }
+      if (!zipBuffer) {
+        throw lastDownloadErr || new Error('Không tải được gói cập nhật từ máy chủ.');
+      }
 
       this.emitStatus({
         state: 'applying',

@@ -529,7 +529,11 @@ function createAccountSessionWsHandler(ctx) {
               newAccountBootstrapSyncs.delete(String(account_id));
               scheduleNewAccountBootstrapSync(account_id);
             } else if (!isSameConnection) {
-              InboxSyncScheduler.startSyncWindow(account_id, 120000);
+              const syncRes = InboxSyncScheduler.startSyncWindow(account_id, 120000);
+              if (syncRes?.enabled) {
+                io.emit('SIDEBAR_SYNC_WINDOW_STATE', { enabled: true, expires_at: syncRes.expires_at });
+                io.emit('FACEBOOK_SYNC_STATUS', { account_id: String(account_id), status: 'running', count: 0 });
+              }
             }
           }
 

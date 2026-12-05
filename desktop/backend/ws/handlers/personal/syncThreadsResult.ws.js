@@ -128,6 +128,8 @@ function createSyncThreadsResultWsHandler(ctx) {
           if (!isRealtimeSidebarHint) {
             io.emit('FACEBOOK_SYNC_STATUS', { account_id, status: sync_status || (partial ? 'running' : 'completed'), checkpoint: checkpoint || [], count: threads?.length || 0 });
             domReplaySuppressUntil.set(account_id, Date.now() + 5000);
+          } else if (partial === true && InboxSyncScheduler.accounts?.get?.(String(account_id))?.activeScanMode === 'full') {
+            io.emit('FACEBOOK_SYNC_STATUS', { account_id, status: 'running', count: threads?.length || 0 });
           }
           if (threads?.length) {
             // Keep a small list of already-known conversations whose unread

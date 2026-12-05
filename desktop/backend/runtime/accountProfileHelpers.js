@@ -176,10 +176,20 @@ function createAccountProfileHelpers({
     const dispatch = () => {
       if (!newAccountBootstrapSyncs.has(key)) return;
       const attempt = stateObj.attempt++;
+      let syncRes = null;
       if (!InboxSyncScheduler.isSyncWindowActive(key)) {
-        InboxSyncScheduler.startSyncWindow(key, 120000);
+        syncRes = InboxSyncScheduler.startSyncWindow(key, 120000);
       }
-      const dispatched = InboxSyncScheduler.requestSidebarSync(key, 'new_account_bootstrap', { force: attempt === 0, scanMode: 'full' });
+      const dispatched = syncRes
+        ? true
+        : InboxSyncScheduler.requestSidebarSync(key, 'new_account_bootstrap', { force: attempt === 0, scanMode: 'full' });
+      const io = getIo?.();
+      if (io) {
+        const st = InboxSyncScheduler.accounts.get(key);
+        const exp = Number(syncRes?.expires_at || st?.syncEnabledUntil || (Date.now() + 120000));
+        io.emit('SIDEBAR_SYNC_WINDOW_STATE', { enabled: true, expires_at: exp });
+        io.emit('FACEBOOK_SYNC_STATUS', { account_id: key, status: 'running', count: 0 });
+      }
       console.log(`[NEW_ACCOUNT_BOOTSTRAP_SYNC] account=${key} attempt=${attempt + 1}/${delays.length} dispatched=${dispatched}`);
       if (stateObj.attempt >= delays.length) {
         newAccountBootstrapSyncs.delete(key);

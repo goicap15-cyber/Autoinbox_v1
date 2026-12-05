@@ -160,6 +160,7 @@ export default function App() {
     handleToggleThreadUnread,
     sidebarSyncActive,
     sidebarSyncSecondsRemaining,
+    facebookSyncInfo,
     handleToggleSidebarSync,
     handleContinueFacebookSync,
     handleCancelFacebookSync,
@@ -499,6 +500,7 @@ export default function App() {
         isConnected={isConnected} onOpenSearch={hasPermission(sessionUser, PERMISSIONS.SEARCH_USE) ? openSearchModal : null}
         sidebarSyncActive={sidebarSyncActive}
         sidebarSyncSecondsRemaining={sidebarSyncSecondsRemaining}
+        facebookSyncInfo={facebookSyncInfo}
         onToggleSidebarSync={handleToggleSidebarSync}
         accounts={accounts}
         inboxSources={inboxSources}

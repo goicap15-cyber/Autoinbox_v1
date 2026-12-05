@@ -1,8 +1,9 @@
 {
-  "version": "1.0.48",
-  "releasedAt": "2026-12-05T08:38:12.153Z",
-  "notes": "Khôi phục đầy đủ menu đồng bộ hội thoại cũ, quét sâu hội thoại Facebook và vá lỗi FOREIGN KEY chặn lưu danh sách hội thoại",
+  "version": "1.0.49",
+  "releasedAt": "2026-12-05T09:08:29.289Z",
+  "notes": "Sửa lỗi kết nối máy chủ cập nhật (hỗ trợ cả repo Private/Public) và kích hoạt tự động đồng bộ hội thoại 1 lần ngay khi mở ứng dụng",
   "requiresRestart": true,
-  "sizeBytes": 2450998,
-  "sha256": "4a9b9717927d6f0570c6cd6d583180b71f828d0474cf2daae5315a9be6df2f15"
+  "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
+  "sizeBytes": 2452253,
+  "sha256": "14759de6cc7b730ab94750e1a06aa3e8614b822b4599c50d98d884ad46918ffc"
 }
