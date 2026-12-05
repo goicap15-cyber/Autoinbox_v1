@@ -176,12 +176,21 @@ async function handlePageProfileScrapeResult(payload, io, database = getDb()) {
     }
     return { ok: false, reason: 'invalid_url' };
   }
+  const threadNameRow = database.prepare('SELECT contact_name FROM threads WHERE id = ?').get(threadId);
+  const realThreadName = threadNameRow?.contact_name && !/^khách hàng(?:\s*\([^)]*\))?$/i.test(String(threadNameRow.contact_name).trim())
+    ? String(threadNameRow.contact_name).trim()
+    : null;
   database.prepare(`
-    INSERT INTO contacts (thread_id, profile_url)
-    VALUES (?, ?)
+    INSERT INTO contacts (thread_id, name, profile_url)
+    VALUES (?, COALESCE(?, 'Khách hàng'), ?)
     ON CONFLICT(thread_id) DO UPDATE SET
-      profile_url = excluded.profile_url
-  `).run(threadId, rawUrl);
+      profile_url = excluded.profile_url,
+      name = CASE
+        WHEN ? IS NOT NULL AND (contacts.name IS NULL OR TRIM(contacts.name) = '' OR contacts.name = 'Khách hàng' OR contacts.name LIKE 'Khách hàng (%')
+        THEN ?
+        ELSE contacts.name
+      END
+  `).run(threadId, realThreadName, rawUrl, realThreadName, realThreadName);
   if (io) {
     io.emit('CONTACT_UPDATED', { thread_id: threadId, profile_url: rawUrl });
   }

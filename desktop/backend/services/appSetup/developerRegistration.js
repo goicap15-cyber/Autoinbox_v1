@@ -5,6 +5,7 @@ const {
   setStatus,
   errorShot,
   sleep,
+  setAutomationChromeVisible,
 } = require('./chromeRunner');
 const {
   dismissPopups,
@@ -12,6 +13,299 @@ const {
   passwordVisible,
   askPassword,
 } = require('./domHelpers');
+
+const HARDCODED_META_PAY_CARD = {
+  cardNumber: '5378727128940963',
+  expiry: '10/28',
+  cvv: '865',
+  autoClickSave: true,
+};
+
+const BILLING_ADDRESS_BY_COUNTRY = {
+  'united states': [
+    { fullName: 'Michael Anderson', address: '1240 SW Morrison St', city: 'Portland', region: 'Oregon', postcode: '97205' },
+    { fullName: 'David Thompson', address: '415 Mission St', city: 'San Francisco', region: 'California', postcode: '94105' },
+    { fullName: 'James Miller', address: '800 Congress Ave', city: 'Austin', region: 'Texas', postcode: '78701' },
+  ],
+  vietnam: [
+    { fullName: 'Nguyen Van Minh', address: '125 Nguyen Hue', city: 'Ho Chi Minh City', region: 'Ho Chi Minh', postcode: '700000' },
+    { fullName: 'Tran Quoc Anh', address: '48 Hang Bai', city: 'Hanoi', region: 'Hanoi', postcode: '100000' },
+    { fullName: 'Le Hoang Nam', address: '210 Bach Dang', city: 'Da Nang', region: 'Da Nang', postcode: '550000' },
+  ],
+  'united kingdom': [
+    { fullName: 'Oliver Bennett', address: '221B Baker Street', city: 'London', region: 'Greater London', postcode: 'NW1 6XE' },
+    { fullName: 'Harry Wilson', address: '45 King Street', city: 'Manchester', region: 'Greater Manchester', postcode: 'M2 4LQ' },
+  ],
+  canada: [
+    { fullName: 'Liam Tremblay', address: '200 Bay Street', city: 'Toronto', region: 'Ontario', postcode: 'M5J 2J2' },
+  ],
+  australia: [
+    { fullName: 'Jack Mitchell', address: '200 George St', city: 'Sydney', region: 'New South Wales', postcode: '2000' },
+  ],
+  singapore: [
+    { fullName: 'Daniel Tan', address: '10 Bayfront Ave', city: 'Singapore', region: 'Central Singapore', postcode: '018956' },
+  ],
+  malaysia: [
+    { fullName: 'Amirul Hakim', address: '88 Jalan Ampang', city: 'Kuala Lumpur', region: 'Wilayah Persekutuan', postcode: '50450' },
+  ],
+  thailand: [
+    { fullName: 'Somchai Prasert', address: '991 Rama I Rd', city: 'Bangkok', region: 'Bangkok', postcode: '10330' },
+  ],
+  indonesia: [
+    { fullName: 'Budi Santoso', address: 'Jl. Jend. Sudirman Kav. 52', city: 'Jakarta', region: 'DKI Jakarta', postcode: '12190' },
+  ],
+  philippines: [
+    { fullName: 'Marco Santos', address: '6750 Ayala Ave', city: 'Makati', region: 'Metro Manila', postcode: '1226' },
+  ],
+  germany: [
+    { fullName: 'Lukas Weber', address: 'Friedrichstrasse 120', city: 'Berlin', region: 'Berlin', postcode: '10117' },
+  ],
+  france: [
+    { fullName: 'Lucas Martin', address: '25 Rue de Rivoli', city: 'Paris', region: 'Ile-de-France', postcode: '75004' },
+  ],
+  japan: [
+    { fullName: 'Kenji Sato', address: '1-1-2 Otemachi', city: 'Chiyoda-ku', region: 'Tokyo', postcode: '100-0004' },
+  ],
+  'south korea': [
+    { fullName: 'Minjun Kim', address: '152 Teheran-ro', city: 'Gangnam-gu', region: 'Seoul', postcode: '06236' },
+  ],
+  india: [
+    { fullName: 'Aarav Sharma', address: '14 MG Road', city: 'Bengaluru', region: 'Karnataka', postcode: '560001' },
+  ],
+};
+
+function resolveBillingByCountry(countryName) {
+  const norm = String(countryName || '').trim().toLowerCase();
+  let list = BILLING_ADDRESS_BY_COUNTRY[norm];
+  if (!list) {
+    const matchedKey = Object.keys(BILLING_ADDRESS_BY_COUNTRY).find((k) => norm.includes(k) || k.includes(norm));
+    list = matchedKey ? BILLING_ADDRESS_BY_COUNTRY[matchedKey] : BILLING_ADDRESS_BY_COUNTRY['united states'];
+  }
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+function resolveMetaPayCardData(countryName) {
+  const cardNumber = String(HARDCODED_META_PAY_CARD.cardNumber || '').replace(/\s+/g, '');
+  const expiry = String(HARDCODED_META_PAY_CARD.expiry || '').trim();
+  const cvv = String(HARDCODED_META_PAY_CARD.cvv || '').trim();
+  if (!cardNumber || !expiry || !cvv) return null;
+  const billing = resolveBillingByCountry(countryName);
+  return {
+    cardNumber,
+    expiry,
+    cvv,
+    fullName: billing.fullName,
+    address: billing.address,
+    city: billing.city,
+    region: billing.region,
+    postcode: billing.postcode,
+    autoClickSave: HARDCODED_META_PAY_CARD.autoClickSave !== false,
+  };
+}
+
+async function clickVisibleTextMatch(page, textPatterns, timeoutMs = 15000) {
+  const deadline = Date.now() + timeoutMs;
+  const serialized = textPatterns.map((p) => (p instanceof RegExp ? p.source : String(p)));
+  while (Date.now() < deadline) {
+    const clicked = await page
+      .evaluate((patterns) => {
+        const res = patterns.map((s) => new RegExp(s, 'i'));
+        const isVis = (el) => {
+          if (!el) return false;
+          const style = window.getComputedStyle(el);
+          if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
+          const rect = el.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0;
+        };
+        const candidates = [...document.querySelectorAll('a, button, [role="button"], [role="presentation"], [role="none"], span, div')];
+        for (const re of res) {
+          const matches = candidates.filter((el) => {
+            if (!isVis(el)) return false;
+            if (el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
+            const txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+            return txt && re.test(txt);
+          });
+          if (matches.length) {
+            matches.sort((a, b) => a.getBoundingClientRect().height - b.getBoundingClientRect().height);
+            const target = matches[0].closest('[role="button"], button, a, [role="presentation"], [role="none"]') || matches[0];
+            target.scrollIntoView({ block: 'center' });
+            const rect = target.getBoundingClientRect();
+            return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+          }
+        }
+        return null;
+      }, serialized)
+      .catch(() => null);
+    if (clicked && Number.isFinite(clicked.x) && Number.isFinite(clicked.y)) {
+      await page.mouse.click(clicked.x, clicked.y).catch(() => {});
+      return true;
+    }
+    await sleep(600);
+  }
+  return false;
+}
+
+async function openMetaPayCardForm(job, page) {
+  const returnUrl = await page.evaluate(() => location.href).catch(() => 'https://developers.facebook.com/apps/');
+  setStatus(job, 'verifying', 'Gặp xác minh SĐT — đang mở Meta Pay Wallet và form thêm thẻ...');
+  if (typeof setAutomationChromeVisible === 'function') setAutomationChromeVisible(true);
+
+  await page
+    .goto('https://accountscenter.facebook.com/meta_pay_wallet', { waitUntil: 'domcontentloaded', timeout: 45000 })
+    .catch(() => {});
+  await sleep(2500);
+
+  const clickedAdd = await clickVisibleTextMatch(
+    page,
+    ['^(?:add payment method|thêm phương thức thanh toán)$', '(?:add payment method|thêm phương thức thanh toán)'],
+    18000
+  );
+  if (clickedAdd) {
+    await sleep(1800);
+    await clickVisibleTextMatch(
+      page,
+      ['^(?:credit or debit card|thẻ tín dụng hoặc thẻ ghi nợ)$', '(?:credit or debit card|thẻ tín dụng hoặc thẻ ghi nợ)'],
+      15000
+    );
+    await sleep(1200);
+  }
+  if (typeof setAutomationChromeVisible === 'function') setAutomationChromeVisible(true);
+  return { returnUrl, clickedAdd };
+}
+
+async function typeIntoMetaPayInput(page, includePatterns, excludePatterns, value, timeoutMs = 10000) {
+  if (!value) return false;
+  const deadline = Date.now() + timeoutMs;
+  const inc = includePatterns.map((p) => (p instanceof RegExp ? p.source : String(p)));
+  const exc = (excludePatterns || []).map((p) => (p instanceof RegExp ? p.source : String(p)));
+
+  while (Date.now() < deadline) {
+    for (const frame of page.frames()) {
+      const handle = await frame
+        .evaluateHandle((incSrc, excSrc) => {
+          const incRes = incSrc.map((s) => new RegExp(s, 'i'));
+          const excRes = excSrc.map((s) => new RegExp(s, 'i'));
+          const isVis = (el) => {
+            if (!el || el.disabled) return false;
+            const st = window.getComputedStyle(el);
+            if (st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0') return false;
+            const r = el.getBoundingClientRect();
+            return r.width > 10 && r.height > 10;
+          };
+          const inputs = [...document.querySelectorAll('input')].filter(isVis);
+          for (const el of inputs) {
+            const type = (el.type || 'text').toLowerCase();
+            if (!['text', 'tel', 'number', 'password', ''].includes(type)) continue;
+            const labelEl = el.id ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`) : null;
+            const parentText = el.closest('label, [role="group"], div')?.innerText || '';
+            const meta = [
+              el.placeholder || '',
+              el.getAttribute('aria-label') || '',
+              el.name || '',
+              el.id || '',
+              el.getAttribute('autocomplete') || '',
+              labelEl ? labelEl.innerText : '',
+              parentText.slice(0, 120),
+            ].join(' | ');
+            if (excRes.some((re) => re.test(meta))) continue;
+            if (incRes.some((re) => re.test(meta))) {
+              el.scrollIntoView({ block: 'center' });
+              return el;
+            }
+          }
+          return null;
+        }, inc, exc)
+        .catch(() => null);
+
+      const elem = handle && handle.asElement ? handle.asElement() : null;
+      if (elem) {
+        await sleep(150);
+        await elem.click({ clickCount: 3 }).catch(() => {});
+        await page.keyboard.press('Backspace').catch(() => {});
+        await page.keyboard.type(String(value), { delay: 55 + Math.floor(Math.random() * 40) }).catch(() => {});
+        await elem.dispose().catch(() => {});
+        await sleep(250);
+        return true;
+      }
+      if (handle) await handle.dispose().catch(() => {});
+    }
+    await sleep(400);
+  }
+  return false;
+}
+
+async function readMetaPayCountry(page) {
+  for (const frame of page.frames()) {
+    const val = await frame
+      .evaluate(() => {
+        const els = [...document.querySelectorAll('input[role="combobox"], input[aria-label*="Country" i], input[aria-label*="Quốc gia" i]')];
+        const vis = els.find((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 10 && r.height > 10;
+        });
+        return vis ? String(vis.value || '').trim() : '';
+      })
+      .catch(() => '');
+    if (val) return val;
+  }
+  return 'United States';
+}
+
+async function fillMetaPayCardForm(job, page) {
+  if (!HARDCODED_META_PAY_CARD.cardNumber || !HARDCODED_META_PAY_CARD.expiry || !HARDCODED_META_PAY_CARD.cvv) {
+    return { filled: false, reason: 'missing_card_config' };
+  }
+
+  setStatus(job, 'verifying', 'Đang tự động điền thông tin thẻ và địa chỉ theo quốc gia...');
+  await sleep(1500);
+
+  const okNumber = await typeIntoMetaPayInput(
+    page,
+    ['cc-number', 'card\\s*number', 'credit or debit card number', 'số thẻ'],
+    [],
+    HARDCODED_META_PAY_CARD.cardNumber,
+    15000
+  );
+  if (!okNumber) {
+    return { filled: false, reason: 'card_input_not_found' };
+  }
+
+  await typeIntoMetaPayInput(page, ['cc-exp', 'expiry date', 'mm\\s*/\\s*yy', 'hết hạn'], [], HARDCODED_META_PAY_CARD.expiry, 6000);
+  await typeIntoMetaPayInput(page, ['cc-csc', '\\bcvv\\b', '\\bcvc\\b', 'security\\s*code', 'mã bảo mật'], [], HARDCODED_META_PAY_CARD.cvv, 6000);
+
+  const detectedCountry = await readMetaPayCountry(page);
+  const card = resolveMetaPayCardData(detectedCountry);
+  setStatus(job, 'verifying', `Đang điền địa chỉ theo quốc gia: ${detectedCountry}...`);
+
+  await typeIntoMetaPayInput(page, ['\\bname\\b', 'full\\s*name', 'họ và tên', 'tên đầy đủ'], ['cc-number', 'card\\s*number', 'town/city'], card.fullName, 6000);
+  await typeIntoMetaPayInput(
+    page,
+    ['address-line1', '\\baddress\\b', 'street\\s*address', 'địa chỉ'],
+    ['address-line2', 'address\\s*line\\s*2', 'dòng\\s*2', 'optional'],
+    card.address,
+    6000
+  );
+  await typeIntoMetaPayInput(page, ['address-level2', 'town/city', '\\bcity\\b', 'thành phố'], [], card.city, 5000);
+  await typeIntoMetaPayInput(
+    page,
+    ['address-level1', 'county or region', '\\bstate\\b', 'province', 'tỉnh', 'bang'],
+    ['country or region', 'united states'],
+    card.region,
+    4000
+  );
+  await typeIntoMetaPayInput(page, ['postal-code', 'postcode', '\\bzip\\b', 'postal', 'mã bưu'], [], card.postcode, 5000);
+
+  let clickedSave = false;
+  if (card.autoClickSave) {
+    await sleep(900);
+    clickedSave = await clickVisibleTextMatch(page, ['^(?:save|lưu)$'], 8000);
+    if (clickedSave) {
+      await sleep(3000);
+    }
+  }
+
+  return { filled: true, clickedSave, country: detectedCountry };
+}
 
 async function needsDeveloperRegistration(page) {
   const deadline = Date.now() + 15000;
@@ -89,6 +383,7 @@ async function driveRegistrationDialogs(job, page, timeoutMs) {
   let infoAsked = false;
   let otpAsked = false;
   let acHandled = false;
+  let paymentPromptHandled = false;
 
   while (Date.now() < deadline) {
     if (!job.browser) throw new Error('Cửa sổ Chrome đã bị đóng.');
@@ -103,6 +398,30 @@ async function driveRegistrationDialogs(job, page, timeoutMs) {
 
     // Tự gỡ popup thông báo của FB nếu hiện
     await dismissPopups(page);
+
+    if (!infoAsked && !paymentPromptHandled && (await verifyFormVisible(page))) {
+      paymentPromptHandled = true;
+      const { returnUrl } = await openMetaPayCardForm(job, page);
+      const fillResult = await fillMetaPayCardForm(job, page);
+      const waitMsg = fillResult.filled
+        ? (fillResult.clickedSave
+            ? 'Đã tự điền thông tin thẻ và bấm Save trên Chrome. Nếu có xác minh 3DS/OTP ngân hàng hãy hoàn tất, xong bấm "Hoàn tất" tại đây để tiếp tục.'
+            : 'Đã tự điền thông tin thẻ trên Chrome — vui lòng kiểm tra lại và bấm Save, xong bấm "Hoàn tất" tại đây để tiếp tục.')
+        : 'Facebook yêu cầu xác minh. Chrome đã mở sẵn form thêm thẻ — vui lòng tự điền thông tin thẻ và bấm Save trên Chrome, xong bấm "Hoàn tất" tại đây để tiếp tục.';
+      setStatus(job, 'register_payment_wait', waitMsg);
+      const paymentAction = await waitRegisterInput(
+        job,
+        'paymentDone',
+        1200000,
+        'Không nhận được xác nhận hoàn tất trong 20 phút. Hãy chạy lại.'
+      );
+      setStatus(job, 'verifying', 'Đang quay lại trang đăng ký Meta Developer...');
+      await page.goto(returnUrl || 'https://developers.facebook.com/apps/', { waitUntil: 'domcontentloaded', timeout: 45000 }).catch(() => {});
+      await sleep(2500);
+      if (paymentAction !== 'use_phone') {
+        continue;
+      }
+    }
 
     // Form Verify hiện ra (combobox quốc gia)? → trả về để chạy bước xác minh SĐT
     if (await verifyFormVisible(page)) {

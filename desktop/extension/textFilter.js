@@ -1,7 +1,7 @@
 // AutoChatbot - Extension Text Filter Utility
 
 (function () {
-  const RELATIVE_TIME_METADATA_RE = /^\d+\s*(?:gi\u00e2y|ph\u00fat|gi\u1edd|ng\u00e0y|tu\u1ea7n|th\u00e1ng|n\u0103m|seconds?|minutes?|hours?|days?|weeks?|months?|years?)(?:\s*(?:tr\u01b0\u1edbc|ago))?$/iu;
+  const RELATIVE_TIME_METADATA_RE = /^(?:\d+\s*(?:gi\u00e2y|ph\u00fat|gi\u1edd|ng\u00e0y|tu\u1ea7n|th\u00e1ng|n\u0103m|secs?|seconds?|mins?|minutes?|hrs?|hours?|days?|wks?|weeks?|mos?|months?|yrs?|years?)(?:\s*(?:tr\u01b0\u1edbc|ago))?|\d{1,3}\s*(?:m|min|mins|minutes?|ph\u00fat|h|hr|hrs|hours?|gi\u1edd)\s+\d{1,2}\s*(?:s|sec|secs|seconds?|gi\u00e2y))$/iu;
   
 // Số điện thoại di động VN dạng số trơn (0/84/+84 + 9 số, đầu số đang hoạt
 // động). Khách hay gửi SĐT dưới dạng đúng các con số - pattern junk số dài
@@ -27,9 +27,9 @@ function isBareVietnamMobileText(text) {
     /^Messages and calls are secured with end-to-end encryption\.?$/i,
     /^Messages and calls are end-to-end encrypted\.?$/i,
     // Nhãn phân cách thời gian dạng tắt khi Messenger UI tiếng Anh ("9w",
-    // "2d", "5h", "3m"...) - separator, không phải tin nhắn
+    // "2d", "5h", "3m", "9 secs"...) - separator/call duration, không phải tin nhắn
     // (reproduce 2026-10-07: "9w" thành bubble rác trong hội thoại).
-    /^\d{1,2}\s?(?:s|sec|m|min|h|hr|d|w|mo|y)$/i,
+    /^\d{1,2}\s?(?:s|sec|secs|m|min|mins|h|hr|hrs|d|w|mo|y)$/i,
 
     // Footer, Privacy & Links
     /^Tìm hiểu thêm$/i,
@@ -49,6 +49,7 @@ function isBareVietnamMobileText(text) {
     // thoảng nhả nguyên nhãn "Enter, Message sent 15:15 by Khang" thành một
     // row riêng, tin thật luôn đến bằng row của chính nó (reproduce 15:15).
     /^Enter,\s*Message sent \d{1,2}:\d{2}\s+by\s+.+$/i,
+    /^Enter,\s*Message sent\b/i,
     /^Thiếu lịch sử chat/i,
     /^Thiếu tin nhắn\.?$/i,
     /^Không khôi phục được tin nhắn\.?$/i,
@@ -80,8 +81,9 @@ function isBareVietnamMobileText(text) {
 
     // Status & Presence (exact standalone matches only)
     /^(?:Đã gửi|Đã nhận|Đã xem|Sent|Delivered|Seen)$/i,
-  /^(?:Đã gửi|Đã nhận|Đã xem|Sent|Delivered|Seen)\s+\d+\s+(?:giây|phút|giờ|ngày|tuần|tháng|năm)\s+(?:trước|ago)$/i,
-    /^(?:Đang hoạt động.*|Hoạt động(?:\s+\d+.*)?|Đã hoạt động.*|Active now|Active recently|Active \d+.*|Online|Offline)$/i,
+    /^(?:Đã gửi|Đã nhận|Đã xem|Sent|Delivered|Seen)\s+\d+\s+(?:giây|phút|giờ|ngày|tuần|tháng|năm)\s+(?:trước|ago)$/i,
+    /^(?:Sent|Delivered|Seen)\s+(?:just\s+now|\d+\s*(?:s|sec|secs|second|seconds|m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days)\s+ago)$/i,
+    /^(?:Đang hoạt động.*|Hoạt động(?:\s+\d+.*)?|Đã hoạt động.*|Active now.*|Active recently.*|Active \d+.*|Online|Offline)$/i,
     /^(?:Typing[.…]*|Đang nhập[.…]*|Đang gửi[.…]*|Sending[.…]*)$/i,
     /^(?:Đang tải|Loading)[.…]*$/i,
 
@@ -96,6 +98,7 @@ function isBareVietnamMobileText(text) {
     /^(?:(?:Thứ\s*(?:[2-7]|Hai|Ba|Tư|Năm|Sáu|Bảy)|Chủ Nhật|T[2-7]|CN),?\s*)?\d{1,2}:\d{2}(?:\s*(?:T[2-7]|CN|AM|PM|ch|sa|chiều|sáng|tối))?$/i,
     /^(?:(?:Thứ\s*(?:[2-7]|Hai|Ba|Tư|Năm|Sáu|Bảy)|Chủ Nhật|T[2-7]|CN),?\s*)?\d{1,2}\s*(?:ch|sa|am|pm|chiều|sáng|tối)$/i,
     /^(?:T[2-7]|CN)$/i,
+    /^(?:Mon(?:day)?|Tue(?:s(?:day)?)?|Wed(?:nesday)?|Thu(?:r(?:s(?:day)?)?)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?|Today|Yesterday),?[\s\u00a0\u202f]+(?:at[\s\u00a0\u202f]+)?\d{1,2}:\d{2}(?::\d{2})?(?:[\s\u00a0\u202f]*(?:AM|PM|SA|CH))?$/i,
     // Short date/time separator headers (e.g. "53 9 Tháng 9, 2026", "9 Tháng 9", "Thứ Năm, 9 Tháng 9")
     /^(?:(?:Thứ\s*(?:[2-7]|Hai|Ba|Tư|Năm|Sáu|Bảy)|Chủ Nhật|T[2-7]|CN),?\s*)?(?:\d{1,2}(?::\d{2})?(?:\s*(?:ch|sa|am|pm|sáng|chiều|tối))?\s+)?\d{1,2}\s+(?:Tháng|thg)\s+\d{1,2}(?:,?\s*\d{4})?$/i,
 
@@ -104,10 +107,11 @@ function isBareVietnamMobileText(text) {
     /^0:\d{2}$/i,
 
 
-    // Nhãn hệ thống của attachment unfurl (link share -> Messenger render
-    // 'Bạn đã gửi một file đính kèm.') - không bao giờ là tin nhắn thật.
+    // Nhãn hệ thống của attachment unfurl & rich attachment accessibility placeholder
     /^Bạn đã gửi (?:một )?(?:file|tệp|tập tin|ảnh|video) đính kèm\.?$/i,
     /^You sent (?:an )?attachment\.?$/i,
+    /^(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|\d+|An?)\s+(?:rich\s+content\s+)?attachments?\s+attached\.?$/i,
+    /^(?:Rich\s+content\s+attachment|Một\s+tệp\s+đính\s+kèm\s+nội\s+dung\s+phong\s+phú(?:\s+được\s+đính\s+kèm)?)\.?$/iu,
     /^(?:(?:Bạn|Tôi|You|[^\n]{1,80})\s+)?(?:đã gửi|sent|shared)\s+(?:(?:một|\d+|an?|one)\s+)?(?:ảnh|bức ảnh|photo|photos|image|images|video|videos|tệp|file|files|tập tin|nhãn dán|sticker|GIF|tin nhắn thoại|file âm thanh|voice message|audio)(?:\s+đính kèm)?\.?$/iu,
     /^(?:[^\n]{1,60}[\s\u00a0]*[·•][\s\u00a0]*)?(?:Đã chỉnh sửa|Edited|Đã ghim|Pinned)\.?$/iu,
     /^(?:drive\.google\.com|docs\.google\.com|Google Docs|Google Drive|youtube\.com|youtu\.be|facebook\.com|fb\.watch|tiktok\.com|vt\.tiktok\.com|instagram\.com|zalo\.me|shopee\.vn|lazada\.vn|tiki\.vn|maps\.app\.goo\.gl|goo\.gl|bit\.ly)$/i,
@@ -128,9 +132,9 @@ function isBareVietnamMobileText(text) {
     // (thread Li Min Tài ×3). Từ nối đuôi được giữ lại như phía trên.
     /^(?!.+(?:chưa|rồi|xong|sao|đâu|gì|à|hả|nhỉ|nha|thôi|luôn|vậy|đấy|đó|nhé)\s*[?！?.!…]*$)[^?！?\n]{1,48} đã trả lời bạn\.?$/iu,
     /^(?!.+(?:yet|already|right|now|ok|okay)\s*[?！?.!…]*$)[^?！?\n]{1,48} replied to you\.?$/iu,
-    // Chip gợi ý trả lời của Messenger (suggested replies hiện dưới ô soạn thảo,
-    // vd 'Trao đổi thêm?') - DOM observer đọc nhầm thành bubble tin của khách.
-    /^Trao đổi thêm\??$/i,
+    // Chip gợi ý trả lời của Messenger (suggested replies hiện dưới ô soạn thảo / cuối đoạn chat,
+    // vd 'Trao đổi thêm?', 'Follow up?') - DOM observer đọc nhầm thành bubble tin của khách.
+    /^(?:Trao\s+đổi\s+thêm|Follow\s*-?\s*up)\??$/i,
 
     // AI-agent UI của Business Suite (lead campaign bot) - các chip đánh giá
     // và system notice render trong vùng tin nhắn, crawler nuốt nhầm thành
@@ -210,9 +214,9 @@ function isBareVietnamMobileText(text) {
 
   function isSystemOrMetadataText(text) {
     if (isBareVietnamMobileText(text)) return false; // SĐT VN: không phải junk
-    if (/^d{9,}$/.test(String(text || '').trim())) return true; // chuỗi số rác dài (đã loại SĐT VN)
+    if (/^\d{9,}$/.test(String(text || '').trim())) return true; // chuỗi số rác dài (đã loại SĐT VN)
     if (!text || typeof text !== 'string') return true;
-    const trimmed = text.trim();
+    const trimmed = text.replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[\u00A0\u202F\u2007]/g, ' ').trim();
     if (!trimmed) return true;
     if (SEPARATOR_ONLY_REGEX.test(trimmed)) return true;
     if (/(?:Chưa\s*có\s*tin\s*nhắn|ChÃ|tin\s*nh[áÃaàáảãạâầấẩẫậăằắẳẵặ]*[n]|No\s*messages?)/i.test(trimmed)) return true;
@@ -229,11 +233,7 @@ function isBareVietnamMobileText(text) {
 
   function cleanMessageText(rawText) {
     if (!rawText || typeof rawText !== 'string') return '';
-    let text = rawText.trim();
-
-    // Zero-width / invisibile chars (chip rỗng của AI-agent chứa \u200B) -
-    // strip trước mọi check để chip rỗng về '' và bị lọc như rác.
-    text = text.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+    let text = rawText.replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[\u00A0\u202F\u2007]/g, ' ').trim();
     if (!text) return '';
 
     // Messenger can prepend its unread divider to the first visible bubble.
@@ -269,6 +269,8 @@ function isBareVietnamMobileText(text) {
     // 3. Strip leading/trailing timestamps ONLY if isolated/standalone on line
     text = text.replace(/^(?:(?:Thứ\s*(?:[2-7]|Hai|Ba|Tư|Năm|Sáu|Bảy)|Chủ Nhật|T[2-7]|CN),?\s*)?(?:\d{1,2}:\d{2}(?:\s*(?:T[2-7]|CN|AM|PM|ch|sa|chiều|sáng|tối))?|\d{1,2}\s*(?:ch|sa|am|pm|chiều|sáng|tối)|T[2-7]|CN)\s*$/i, '')
       .replace(/(?:\n|\r|\s{2,})\s*(?:(?:Thứ\s*(?:[2-7]|Hai|Ba|Tư|Năm|Sáu|Bảy)|Chủ Nhật|T[2-7]|CN),?\s*)?(?:\d{1,2}:\d{2}(?:\s*(?:T[2-7]|CN|AM|PM|ch|sa|chiều|sáng|tối))?|\d{1,2}\s*(?:ch|sa|am|pm|chiều|sáng|tối)|T[2-7]|CN)$/i, '').trim();
+    text = text.replace(/^(?:Mon(?:day)?|Tue(?:s(?:day)?)?|Wed(?:nesday)?|Thu(?:r(?:s(?:day)?)?)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?|Today|Yesterday),?\s+(?:at\s+)?\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:AM|PM|SA|CH))?\s*$/i, '')
+      .replace(/(?:\n|\r|\s{2,})\s*(?:Mon(?:day)?|Tue(?:s(?:day)?)?|Wed(?:nesday)?|Thu(?:r(?:s(?:day)?)?)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?|Today|Yesterday),?\s+(?:at\s+)?\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:AM|PM|SA|CH))?$/i, '').trim();
     text = text.replace(/^(?:(?:Thứ\s*(?:[2-7]|Hai|Ba|Tư|Năm|Sáu|Bảy)|Chủ Nhật|T[2-7]|CN),?\s*)?(?:\d{1,2}(?::\d{2})?(?:\s*(?:ch|sa|am|pm|sáng|chiều|tối))?\s+)?\d{1,2}\s+(?:Tháng|thg)\s+\d{1,2}(?:,?\s*\d{4})?\s*$/i, '')
       .replace(/(?:\n|\r|\s{2,})\s*(?:(?:Thứ\s*(?:[2-7]|Hai|Ba|Tư|Năm|Sáu|Bảy)|Chủ Nhật|T[2-7]|CN),?\s*)?(?:\d{1,2}(?::\d{2})?(?:\s*(?:ch|sa|am|pm|sáng|chiều|tối))?\s+)?\d{1,2}\s+(?:Tháng|thg)\s+\d{1,2}(?:,?\s*\d{4})?$/i, '').trim();
     text = text.replace(/^[:\s]+/, '').trim();
@@ -292,10 +294,15 @@ function isBareVietnamMobileText(text) {
     /^(?:Tất cả tin nhắn|Tất cả|All messages|All)$/i,
     /(?:Tất cả tin nhắn\s*){2,}/i,
     /(?:All messages\s*){2,}/i,
-    /(?:Hộp thư đến\s*){2,}/i,
+    /^(?:Hộp thư đến\s*){2,}/i,
+    /(?:Hộp thư\s*){2,}/i,
+    /(?:Inbox\s*){2,}/i,
+    /^Khách hàng(?:\s*\([^)]*\))?$/i,
     /Meta Business Suite/i,
     /^(?:Tin nhắn trực tiếp|Direct messages)$/i,
-    /^(?:Tin nhắn|Messages)$/i,
+    /^(?:Tin nhắn|Messages|Chats?|Đoạn chat|Trò chuyện|Requests|Marketplace)$/i,
+    /^(?:\d+\s+)?(?:new\s+)?message\s+requests?$/i,
+    /^(?:yêu cầu tin nhắn(?:\s+mới)?|tin nhắn (?:đang )?chờ(?:\s+mới)?)$/i,
     /^(?:Hộp thư đến|Hộp thư|Inbox)$/i,
     /^(?:Chưa đọc|Unread)$/i,
     /^(?:Đã xong|Done)$/i,
@@ -303,7 +310,7 @@ function isBareVietnamMobileText(text) {
     /^(?:Spam|Thư rác)$/i,
     /^(?:Bình luận.*|Comments.*)$/i,
     /^(?:Thông báo|Notifications)$/i,
-    /^(?:Đang hoạt động.*|Hoạt động(?:\s+\d+.*)?|Đã hoạt động.*|Active now|Active recently|Active \d+.*|Online|Offline)$/i,
+    /^(?:Đang hoạt động.*|Hoạt động(?:\s+\d+.*)?|Đã hoạt động.*|Active now.*|Active recently.*|Active \d+.*|Online|Offline)$/i,
     /^(?:Đang|Loading|Đang tải)[.…]*$/i,
     /^(?:Nhấn Enter để gửi|Press Enter to send)$/i,
     /^(?:Tin nhắn và cuộc gọi.*|bảo mật.*)$/i,
@@ -329,11 +336,36 @@ function isBareVietnamMobileText(text) {
     return false;
   }
 
-  function cleanContactName(rawName, fallback = 'Khách hàng') {
+  const GLUED_PRESENCE_PREFIX_RE = /^(?:Active\s+now|Active\s+recently|Active\s+\d+\s*(?:s|sec|secs|second|seconds|m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days|w)(?:\s+ago)?|Đang\s+hoạt\s+động|Đã\s+hoạt\s+động(?:\s+\d+\s*(?:giây|phút|giờ|ngày|tuần)(?:\s+trước)?)?|Hoạt\s+động\s+\d+\s*(?:giây|phút|giờ|ngày|tuần)(?:\s+trước)?)\s*(?=[\p{L}])/iu;
+  const GLUED_PRESENCE_SUFFIX_RE = /(?<=[\p{L}\p{M}])(?:Active\s+now|Active\s+recently|Active\s+\d+\s*(?:s|sec|secs|m|min|mins|h|hr|hrs|d|w)(?:\s+ago)?|Đang\s+hoạt\s+động)[\s\S]*$/iu;
+  const CALL_CARD_TITLE_RE = /^(?:(?:missed|incoming|outgoing|unanswered|declined)\s+)?(?:audio|video|voice)\s+call(?:\s+\d{1,2}(?::\d{2}){1,2}\s*(?:am|pm)?)?$|^(?:missed\s+call|call\s+ended|no\s+answer)$/i;
+  const CALL_CARD_TITLE_VN_RE = /^(?:đã\s+(?:nhỡ|bỏ\s*lỡ)\s+|bỏ\s*lỡ\s*)?cuộc\s*gọi(?:\s+(?:thoại|video|âm\s*thanh|nhỡ|bị\s*lỡ)){0,2}$/i;
+
+  function isCallSenderHeaderName(name) {
+    const trimmed = String(name || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[\u00A0\u202F\u2007]/g, ' ').trim();
+    if (!trimmed) return false;
+    return CALL_CARD_TITLE_RE.test(trimmed) || CALL_CARD_TITLE_VN_RE.test(trimmed);
+  }
+
+  function cleanContactName(rawName, fallback = 'Khách hàng', knownLastMessage = '') {
     if (!rawName || typeof rawName !== 'string') return fallback;
-    const trimmed = rawName.trim();
-    if (isInvalidContactName(trimmed)) return fallback;
-    return trimmed;
+    let stripped = rawName
+      .replace(/[\u200B-\u200D\uFEFF]/g, '')
+      .replace(/[\u00A0\u202F\u2007]/g, ' ')
+      .replace(/(?:Tin nhắn chưa đọc|Unread messages?)\s*:[\s\S]*$/iu, '')
+      .replace(GLUED_PRESENCE_PREFIX_RE, '')
+      .replace(GLUED_PRESENCE_SUFFIX_RE, '')
+      .replace(/\s*[·•]\s*(?:\d+\s*(?:giây|phút|giờ|ngày|tuần|tháng|năm|s|sec|secs|m|min|mins|h|hr|hrs|d|w|y)(?:\s*(?:trước|ago))?|bây giờ|just now|vừa xong|hôm qua|yesterday)\s*$/iu, '')
+      .trim();
+    const preview = String(knownLastMessage || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[\u00A0\u202F\u2007]/g, ' ').trim();
+    if (preview && stripped.length > preview.length + 1 && stripped.endsWith(preview)) {
+      const candidate = stripped.slice(0, stripped.length - preview.length).trim();
+      if (candidate.length >= 2 && !isInvalidContactName(candidate)) {
+        stripped = candidate;
+      }
+    }
+    if (isInvalidContactName(stripped)) return fallback;
+    return stripped;
   }
 
   // 2026-09-29: Business Suite attribution "Người gửi: <agent>" under every
@@ -373,6 +405,7 @@ function isBareVietnamMobileText(text) {
     cleanMessageText,
     isInvalidContactName,
     cleanContactName,
+    isCallSenderHeaderName,
     stripBizSentByAttribution,
     isBizSentByAttributionOnly,
     isBizFeedbackOnly

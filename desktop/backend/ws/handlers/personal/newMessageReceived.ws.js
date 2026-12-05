@@ -98,6 +98,14 @@ function createNewMessageReceivedWsHandler(ctx) {
             console.warn(`[WS] ⚠️ Bỏ qua tin nhắn từ Thread ID không hợp lệ hoặc blacklist: "${threadId}"`);
             break;
           }
+          const _rawSenderHeader = String(m.member_name || m.sender_name || '').trim();
+          const _senderIsCallCard = /^(?:(?:missed|incoming|outgoing|unanswered|declined)\s+)?(?:audio|video|voice)\s+call\b|^(?:missed\s+call|call\s+ended|no\s+answer)$|^(?:đã\s+(?:nhỡ|bỏ\s*lỡ)\s+|bỏ\s*lỡ\s*)?cuộc\s*gọi/iu.test(_rawSenderHeader);
+          if (_senderIsCallCard) {
+            m.member_name = null;
+            m.sender_name = null;
+            m.media_type = 'call';
+            m.content = normalizeCallRowContent(_rawSenderHeader);
+          }
           const _rawContentLower = (m.content || '').toLowerCase();
           const isCallLog = _rawContentLower.includes('cuộc gọi') || _rawContentLower.includes('bỏ lỡ') || _rawContentLower.includes('đã nhỡ') || _rawContentLower.includes('nhỡ cuộc') || _rawContentLower.includes('chat video')
             || _rawContentLower.includes('audio call') || _rawContentLower.includes('video call') || _rawContentLower.includes('missed call')

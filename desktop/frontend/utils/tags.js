@@ -4,6 +4,13 @@
  */
 
 export const STARTER_TAGS = ['Tiềm năng', 'Quan tâm', 'Cần tư vấn'];
+export const DEFAULT_LEAD_TAGS = [
+  { name: 'Tiềm năng', color: '#22C55E', text_color: '#FFFFFF' },
+  { name: 'Quan tâm', color: '#F59E0B', text_color: '#FFFFFF' },
+  { name: 'Cần tư vấn', color: '#3B82F6', text_color: '#FFFFFF' },
+  { name: 'Đã chốt', color: '#8B5CF6', text_color: '#FFFFFF' },
+];
+export const DEFAULT_TAG_NAMES = DEFAULT_LEAD_TAGS.map((t) => t.name);
 export const MAX_TAG_LENGTH = 40;
 export const MAX_TAGS_PER_CONTACT = 20;
 

@@ -7,6 +7,7 @@ function createAccountsRouter(ctx) {
 
   router.get('/api/accounts', ctrl.listAccounts);
   router.post('/api/accounts/new-session', ctrl.startNewSession);
+  router.post('/api/accounts/import-session', ctrl.importSession);
   router.get('/api/accounts/vietseeding/config', ctrl.getVietSeedingConfig);
   router.post('/api/accounts/vietseeding/config', ctrl.saveVietSeedingConfig);
   router.get('/api/accounts/vietseeding/import-status', ctrl.getVietSeedingImportStatus);

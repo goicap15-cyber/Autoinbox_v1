@@ -187,6 +187,92 @@ function runStartupDataCleanup(ctx) {
   } = ctx;
   const { storeReplyTargetForRow } = messageDeliveryHelpers;
 
+  // Pre-heal: tách tên khách bị dính trạng thái ("Active nowNguyễn Bảo Longtest 2")
+  // và gập các bong bóng thẻ cuộc gọi bị tách sai sender_name ("Audio call" -> "9 secs",
+  // "Missed audio call" -> "One rich content attachment attached") về media_type='call'
+  // TRƯỚC khối dọn dẹp chuẩn bên dưới.
+  try {
+    const gluedNameThreads = db.prepare(`
+      SELECT id, contact_name, last_message FROM threads
+      WHERE contact_name LIKE 'Active %'
+         OR contact_name LIKE '%Active now%'
+         OR contact_name LIKE 'Đang hoạt động%'
+         OR contact_name LIKE 'Đã hoạt động%'
+         OR contact_name LIKE 'Hoạt động %'
+         OR contact_name LIKE '%Tin nhắn chưa đọc:%'
+         OR contact_name LIKE '%Unread message%'
+    `).all();
+    if (gluedNameThreads.length > 0) {
+      const recentThreadMsgsStmt = db.prepare(`
+        SELECT DISTINCT TRIM(content) AS c FROM messages
+        WHERE thread_id = ? AND content IS NOT NULL AND TRIM(content) != ''
+        ORDER BY id DESC LIMIT 25
+      `);
+      for (const gt of gluedNameThreads) {
+        let healedName = cleanContactName(gt.contact_name, 'Khách hàng', gt.last_message);
+        if (healedName && healedName !== 'Khách hàng') {
+          const recentMsgs = recentThreadMsgsStmt.all(gt.id)
+            .map((r) => String(r.c || '').trim())
+            .filter((s) => s.length >= 2 && s.length < healedName.length - 1)
+            .sort((a, b) => b.length - a.length);
+          for (const snippet of recentMsgs) {
+            if (healedName.endsWith(snippet)) {
+              const cand = healedName.slice(0, healedName.length - snippet.length).trim();
+              if (cand.length >= 2) {
+                healedName = cleanContactName(cand, healedName);
+                break;
+              }
+            }
+          }
+        }
+        if (healedName && healedName !== gt.contact_name) {
+          db.prepare('UPDATE threads SET contact_name = ? WHERE id = ?').run(healedName, gt.id);
+          db.prepare('UPDATE contacts SET name = ? WHERE thread_id = ?').run(healedName, gt.id);
+        }
+      }
+    }
+
+    const CALL_SENDER_JUNK_RE = /^(?:(?:missed|incoming|outgoing|unanswered|declined)\s+)?(?:audio|video|voice)\s+call(?:\s+\d{1,2}(?::\d{2}){1,2}\s*(?:am|pm)?)?$|^(?:missed\s+call|call\s+ended|no\s+answer)$|^(?:đã\s+(?:nhỡ|bỏ\s*lỡ)\s+|bỏ\s*lỡ\s*)?cuộc\s*gọi(?:\s+(?:thoại|video|âm\s*thanh|nhỡ|bị\s*lỡ)){0,2}$/iu;
+    const pollutedCallRows = db.prepare(`
+      SELECT id, thread_id, sender_name, content, is_outgoing
+      FROM messages
+      WHERE sender_name IS NOT NULL AND TRIM(sender_name) != ''
+    `).all();
+    for (const cr of pollutedCallRows) {
+      const sName = String(cr.sender_name || '').trim();
+      if (!CALL_SENDER_JUNK_RE.test(sName)) continue;
+      const isMissed = /(?:missed|nhỡ|bỏ\s*lỡ|no\s+answer|unanswered|declined)/iu.test(sName);
+      const isVid = /video/iu.test(sName);
+      let callLabel = isMissed
+        ? (isVid ? 'Cuộc gọi video nhỡ' : 'Cuộc gọi nhỡ')
+        : (isVid ? 'Cuộc gọi video' : 'Cuộc gọi thoại');
+      const durM = !isMissed && String(cr.content || '').trim().match(/^(\d{1,3})\s*(giây|phút|giờ|secs?|seconds?|mins?|minutes?|hrs?|hours?)$/iu);
+      if (durM) {
+        const u = durM[2].toLowerCase();
+        const vnUnit = /^s/.test(u) || u === 'giây' ? 'giây' : (/^m/.test(u) || u === 'phút' ? 'phút' : 'giờ');
+        callLabel += ` • ${durM[1]} ${vnUnit}`;
+      }
+      db.prepare(`
+        UPDATE messages
+        SET media_type = 'call',
+            sender_name = NULL,
+            content = ?,
+            is_outgoing = CASE WHEN ? = 1 THEN 0 ELSE is_outgoing END
+        WHERE id = ?
+      `).run(callLabel, isMissed ? 1 : 0, cr.id);
+    }
+    try {
+      const gmRows = db.prepare('SELECT rowid AS rid, name FROM group_members').all();
+      for (const gm of gmRows) {
+        if (CALL_SENDER_JUNK_RE.test(String(gm.name || '').trim())) {
+          db.prepare('DELETE FROM group_members WHERE rowid = ?').run(gm.rid);
+        }
+      }
+    } catch (_) {}
+  } catch (preHealErr) {
+    console.warn('[DB PreHeal] Warning:', preHealErr.message);
+  }
+
     // Dọn dẹp các tên rác hệ thống (ví dụ: "Tất cả tin nhắn", "Hộp thư đến", "Tin nhắn") đã lưu vào CSDL trước đây
   try {
     const dirtySystemNames = [
@@ -728,22 +814,6 @@ function runStartupDataCleanup(ctx) {
       db.prepare('UPDATE contacts SET name = ? WHERE thread_id = ?').run(cleaned, pt.id);
     }
 
-    // (4j-req) Trả các hội thoại hộp thư chính bị đẩy nhầm sang Tin nhắn chờ về lại INBOX
-    db.prepare(`
-      UPDATE threads
-      SET inbox_folder = 'INBOX'
-      WHERE inbox_folder IN ('MESSAGE_REQUEST_POSSIBLE', 'MESSAGE_REQUEST_SPAM')
-        AND (
-          thread_url IS NULL
-          OR (thread_url NOT LIKE '%/requests/%' AND thread_url NOT LIKE '%/spam/%')
-          OR contact_name IN ('Facebook user', 'Người dùng Facebook')
-          OR last_message LIKE 'Tôi:%'
-          OR last_message LIKE 'Bạn:%'
-          OR last_message LIKE 'Bạn đã gửi%'
-          OR EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = threads.id AND m.is_outgoing = 1)
-        )
-    `).run();
-
     // (4k) Gỡ trạng thái chưa đọc bị kẹt (unread_manual = 1 do lỗi quét lại bubble cũ) trên hội thoại cũ
     db.prepare(`
       UPDATE threads
@@ -893,6 +963,93 @@ function runStartupDataCleanup(ctx) {
   }
 
   // Drains message_queue (marker preserved for startup cleanup hash boundary)
+  try {
+    db.prepare(`
+      UPDATE threads
+      SET contact_name = TRIM(last_message),
+          last_message = NULL
+      WHERE inbox_folder IN ('MESSAGE_REQUEST_POSSIBLE', 'MESSAGE_REQUEST_SPAM')
+        AND LOWER(TRIM(COALESCE(contact_name, ''))) IN ('message request', 'message requests', 'new message request', 'new message requests', 'tin nhắn chờ', 'tin nhắn đang chờ', 'yêu cầu tin nhắn')
+        AND TRIM(COALESCE(last_message, '')) != ''
+        AND LENGTH(TRIM(last_message)) <= 80
+    `).run();
+
+    db.prepare(`
+      DELETE FROM threads
+      WHERE inbox_folder IN ('MESSAGE_REQUEST_POSSIBLE', 'MESSAGE_REQUEST_SPAM')
+        AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = threads.id LIMIT 1)
+        AND (
+          LOWER(TRIM(COALESCE(last_message, ''))) IN ('message unavailable', 'tin nhắn không khả dụng', 'this message is unavailable')
+          OR LOWER(TRIM(COALESCE(contact_name, ''))) IN ('message request', 'message requests', 'new message request', 'new message requests', 'tin nhắn chờ', 'tin nhắn đang chờ', 'yêu cầu tin nhắn')
+        )
+    `).run();
+
+    db.prepare(`
+      UPDATE threads
+      SET inbox_folder = 'INBOX'
+      WHERE inbox_folder IN ('MESSAGE_REQUEST_POSSIBLE', 'MESSAGE_REQUEST_SPAM')
+        AND (
+          thread_url IS NULL
+          OR (thread_url NOT LIKE '%/requests/%' AND thread_url NOT LIKE '%/spam/%')
+          OR contact_name IN ('Facebook user', 'Người dùng Facebook')
+          OR last_message LIKE 'Tôi:%'
+          OR last_message LIKE 'Bạn:%'
+          OR last_message LIKE 'You:%'
+          OR last_message LIKE 'Bạn đã gửi%'
+          OR last_message LIKE 'You sent%'
+          OR last_message LIKE 'You%now friends with%'
+          OR last_message LIKE 'Các bạn hiện là bạn bè%'
+          OR last_message LIKE 'Bạn và % đã trở thành bạn bè%'
+          OR last_message LIKE 'You missed a%call%'
+          OR last_message LIKE 'Bạn đã bỏ lỡ cuộc gọi%'
+          OR last_message LIKE 'Cuộc gọi nhỡ%'
+          OR EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = threads.id AND m.is_outgoing = 1)
+        )
+    `).run();
+
+    const allThreadPreviews = db.prepare('SELECT id, last_message FROM threads WHERE last_message IS NOT NULL').all();
+    for (const tp of allThreadPreviews) {
+      const lm = String(tp.last_message || '').trim();
+      if (lm && lm !== 'Chưa có tin nhắn' && lm !== '[Đính kèm]' && lm !== '[Ảnh]' && (isSystemOrMetadataText(lm) || isSidebarActivitySummary(lm))) {
+        const fallbackMsg = db.prepare(`
+          SELECT content FROM messages
+          WHERE thread_id = ? AND COALESCE(TRIM(content), '') != ''
+          ORDER BY COALESCE(sequence_order, id) DESC, id DESC LIMIT 1
+        `).get(tp.id);
+        db.prepare('UPDATE threads SET last_message = ? WHERE id = ?')
+          .run(fallbackMsg?.content || 'Chưa có tin nhắn', tp.id);
+      }
+    }
+
+    // Đồng bộ tên thật từ threads.contact_name sang contacts.name cho các hội thoại
+    // (đặc biệt hội thoại Fanpage) có contacts.name đang kẹt ở 'Khách hàng'
+    db.prepare(`
+      UPDATE contacts
+      SET name = (SELECT t.contact_name FROM threads t WHERE t.id = contacts.thread_id)
+      WHERE (
+        name IS NULL
+        OR TRIM(name) = ''
+        OR name = 'Khách hàng'
+        OR name LIKE 'Khách hàng (%'
+        OR name IN ('Người dùng Facebook', 'Facebook user', 'Customer')
+      )
+      AND EXISTS (
+        SELECT 1 FROM threads t
+        WHERE t.id = contacts.thread_id
+          AND t.contact_name IS NOT NULL
+          AND TRIM(t.contact_name) != ''
+          AND t.contact_name != 'Khách hàng'
+          AND t.contact_name NOT LIKE 'Khách hàng (%'
+          AND t.contact_name NOT IN ('Người dùng Facebook', 'Facebook user', 'Customer')
+      )
+    `).run();
+
+    if (io && typeof io.emit === 'function') {
+      io.emit('THREAD_LIST_UPDATED');
+    }
+  } catch (postHealErr) {
+    console.warn('[DB PostHeal] Warning:', postHealErr.message);
+  }
 }
 
 module.exports = {

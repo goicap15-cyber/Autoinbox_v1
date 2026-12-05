@@ -5,6 +5,8 @@ import { ConfirmDialog, Toast } from './CrmFeedback.jsx';
 import { HexColorPicker } from 'react-colorful';
 import {
   STARTER_TAGS,
+  DEFAULT_LEAD_TAGS,
+  DEFAULT_TAG_NAMES,
   MAX_TAG_LENGTH,
   MAX_TAGS_PER_CONTACT,
   parseTags,
@@ -46,19 +48,29 @@ export default function LeadDetailsPanel({ contactInfo, onSaveContact, onExportL
   useEffect(() => { newTagColorRef.current = newTagColor; }, [newTagColor]);
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/lead-tags').then((r) => (r.ok ? r.json() : [])).then((rows) => {
-      if (cancelled || !Array.isArray(rows)) return;
-      const map = {};
-      rows.forEach((row) => {
-        map[String(row.name || '').toLowerCase()] = {
-          bg: row.color || '#6366F1',
-          text: row.text_color || '#FFFFFF'
-        };
-      });
-      setTagColors(map);
-      setTagDefs(rows);
-    }).catch(() => {});
-    return () => { cancelled = true; };
+    const fetchLeadTags = () => {
+      fetch('/api/lead-tags').then((r) => (r.ok ? r.json() : [])).then((rows) => {
+        if (cancelled || !Array.isArray(rows)) return;
+        const map = {};
+        DEFAULT_LEAD_TAGS.forEach((def) => {
+          map[def.name.toLowerCase()] = { bg: def.color, text: def.text_color || '#FFFFFF' };
+        });
+        rows.forEach((row) => {
+          map[String(row.name || '').toLowerCase()] = {
+            bg: row.color || '#6366F1',
+            text: row.text_color || '#FFFFFF'
+          };
+        });
+        setTagColors(map);
+        setTagDefs(rows);
+      }).catch(() => {});
+    };
+    fetchLeadTags();
+    window.addEventListener('crm:lead-tags-updated', fetchLeadTags);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('crm:lead-tags-updated', fetchLeadTags);
+    };
   }, []);
   const [nickname, setNickname] = useState('');
   const [phone, setPhone] = useState('');
@@ -369,6 +381,7 @@ export default function LeadDetailsPanel({ contactInfo, onSaveContact, onExportL
               : d
           )
         );
+        window.dispatchEvent(new CustomEvent('crm:lead-tags-updated'));
       })
       .catch(() => {});
     setNewTagColor({ bg: '#6366F1', text: '#FFFFFF' });
@@ -419,6 +432,7 @@ export default function LeadDetailsPanel({ contactInfo, onSaveContact, onExportL
       if (colorPickerTag && String(colorPickerTag.name || '').trim().toLowerCase() === targetLower) {
         setColorPickerTag(null);
       }
+      window.dispatchEvent(new CustomEvent('crm:lead-tags-updated'));
     } catch (_) {
       setTagSaveError('Không thể xóa nhãn. Vui lòng thử lại.');
     } finally {
@@ -560,7 +574,15 @@ export default function LeadDetailsPanel({ contactInfo, onSaveContact, onExportL
     );
   }
 
-  const facebookName = contactInfo.name || contactInfo.contact_name || 'Khách hàng';
+  const isPlaceholderFacebookName = (val) => {
+    const norm = String(val || '').trim().toLocaleLowerCase('vi-VN');
+    return !norm || norm === 'khách hàng' || norm.startsWith('khách hàng (') || norm === 'customer' || norm === 'người dùng facebook' || norm === 'facebook user';
+  };
+  const facebookName = (!isPlaceholderFacebookName(contactInfo.contact_name) ? contactInfo.contact_name : '')
+    || (!isPlaceholderFacebookName(contactInfo.name) ? contactInfo.name : '')
+    || contactInfo.contact_name
+    || contactInfo.name
+    || 'Khách hàng';
   const name = nickname.trim() || facebookName;
   const nameInitials = pickInitials(name);
   const avatarColor = pickAvatarColor(contactInfo.thread_id || name);
@@ -647,7 +669,7 @@ export default function LeadDetailsPanel({ contactInfo, onSaveContact, onExportL
     });
   };
 
-  // Mọi nhãn hiển thị: starter + định nghĩa lead_tags + nhãn đang gắn
+  // Mọi nhãn hiển thị: 4 nhãn mặc định + định nghĩa lead_tags + nhãn đang gắn
   const allTagDefs = (() => {
     const seen = new Set();
     const list = [];
@@ -659,15 +681,15 @@ export default function LeadDetailsPanel({ contactInfo, onSaveContact, onExportL
       seen.add(lk);
       list.push(key);
     };
-    STARTER_TAGS.forEach(push);
+    DEFAULT_TAG_NAMES.forEach(push);
     tagDefs.forEach((d) => push(d && d.name));
     committedTags.forEach(push);
     return list;
   })();
 
-  // Các nhãn tùy chỉnh có thể xóa hẳn khỏi hệ thống (không bao gồm 3 nhãn mặc định)
+  // Các nhãn tùy chỉnh có thể xóa hẳn khỏi hệ thống (không bao gồm 4 nhãn mặc định)
   const customTagDefs = tagDefs.filter(
-    (d) => d && d.id && !STARTER_TAGS.some((s) => s.toLowerCase() === String(d.name || '').trim().toLowerCase())
+    (d) => d && d.id && !DEFAULT_TAG_NAMES.some((s) => s.toLowerCase() === String(d.name || '').trim().toLowerCase())
   );
 
   // Popover đổi màu nhãn — dùng chung trong và ngoài editor.
@@ -710,6 +732,7 @@ export default function LeadDetailsPanel({ contactInfo, onSaveContact, onExportL
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ name, color: colorPickerTag.bg, text_color: colorPickerTag.text })
               });
+              window.dispatchEvent(new CustomEvent('crm:lead-tags-updated'));
             } catch (_) {}
             setColorPickerTag(null);
           }}

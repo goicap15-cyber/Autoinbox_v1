@@ -214,7 +214,11 @@ export function useThreadActions({
     );
     setContacts((prev) => ({ ...prev, [contactThreadId]: persistedContact }));
     setThreads((prev) => prev.map((thread) => (String(thread.id) === contactThreadId
-      ? { ...thread, nickname: persistedContact.nickname || null }
+      ? {
+          ...thread,
+          nickname: persistedContact.nickname || null,
+          ...(persistedContact.tags !== undefined ? { tags: persistedContact.tags } : {}),
+        }
       : thread)));
     const verifiedName = getVerifiedContactName(persistedContact);
     if (verifiedName) {

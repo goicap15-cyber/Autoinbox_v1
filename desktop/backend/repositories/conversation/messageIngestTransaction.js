@@ -7,6 +7,7 @@ const {
   isBizFeedbackOnly,
   isCallCardChromeText,
   isStrongCallCardChromeText,
+  isCallSenderHeaderName,
   normalizeCallRowContent,
 } = require('../../utils/textFilter');
 const { isKnownPageSystemNotice } = require('../../utils/pageSystemNotice');
@@ -94,14 +95,19 @@ function createMessageIngestMethods(ConversationRepository) {
       // batch preview (server.js) không tự hấp thụ chính nó.
       const incomingAbsorbContents = [];
       for (const msg of msgs) {
-        const isOutgoing = msg.is_outgoing === true || msg.is_outgoing === 1 ? 1 : 0;
+        const rawSenderHeaderCandidate = String(msg.member_name || msg.sender_name || '').trim();
+        const senderIsCallHeader = isCallSenderHeaderName(rawSenderHeaderCandidate);
+        let isOutgoing = msg.is_outgoing === true || msg.is_outgoing === 1 ? 1 : 0;
+        if (senderIsCallHeader && /(?:missed|nhỡ|bỏ\s*lỡ)/iu.test(rawSenderHeaderCandidate)) {
+          isOutgoing = 0;
+        }
         const directionStatus = msg.direction_status === 'pending' || msg.directionStatus === 'pending'
           ? 'pending'
           : 'confirmed';
         const senderId = msg.sender_id || msg.sender || (isOutgoing ? String(msg.account_id || 'SYSTEM') : 'CONTACT');
         // Tên thành viên thật trong hội thoại NHÓM - extension chỉ điền
-        // member_name khi giải được từ aria-label tin (không bao giờ là tên nhóm).
-        const memberName = (!isOutgoing && msg.member_name)
+        // member_name khi giải được từ aria-label tin (không bao giờ là tên nhóm hay tiêu đề card cuộc gọi).
+        const memberName = (!isOutgoing && msg.member_name && !isCallSenderHeaderName(msg.member_name))
           ? String(msg.member_name).trim() || null
           : null;
         // H5 (2026-11-09): quote reply do background.js history sync extract
@@ -122,8 +128,22 @@ function createMessageIngestMethods(ConversationRepository) {
           observedTimestampSource = 'facebook_payload';
         }
         let content = msg.content ?? msg.text ?? msg.cleaned ?? null;
-        const mediaType = msg.media_type || (msg.media_url ? 'image' : 'text');
+        let mediaType = msg.media_type || (msg.media_url ? 'image' : 'text');
         const mediaUrl = msg.media_url || null;
+        if (senderIsCallHeader && !mediaUrl && (mediaType === 'text' || !mediaType)) {
+          mediaType = 'call';
+          const durMatch = String(content || '').match(/^\s*(\d{1,3})\s*(giây|phút|giờ|secs?|seconds?|mins?|minutes?|hrs?|hours?)\s*$/iu);
+          const baseCallLabel = normalizeCallRowContent(rawSenderHeaderCandidate);
+          if (durMatch && !/(?:nhỡ|bỏ\s*lỡ)/iu.test(baseCallLabel)) {
+            const u = durMatch[2].toLowerCase();
+            const vnUnit = /^s/.test(u) || u === 'giây' ? 'giây' : (/^m/.test(u) || u === 'phút' ? 'phút' : 'giờ');
+            content = `${baseCallLabel} • ${durMatch[1]} ${vnUnit}`;
+          } else {
+            content = baseCallLabel;
+          }
+        } else if (mediaType === 'call') {
+          content = normalizeCallRowContent(content);
+        }
         if (mediaType === 'video' && content) {
           if (/^\s*\d{1,2}(?::\d{2}){1,2}\s*\/\s*\d{1,2}(?::\d{2}){1,2}\s*$/i.test(content) ||
               /^\s*\d{1,2}:\d{2}\s*$/i.test(content) ||

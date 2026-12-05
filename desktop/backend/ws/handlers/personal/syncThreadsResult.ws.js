@@ -148,14 +148,22 @@ function createSyncThreadsResultWsHandler(ctx) {
                   SELECT last_message, is_unread, thread_url, contact_name
                   FROM threads WHERE id = ?
                 `).get(existingInternalThreadId);
-                let name = cleanContactName(t.name || t.contact_name, null);
-                const existing = db.prepare('SELECT contact_name FROM threads WHERE id = ?').get(existingInternalThreadId);
-                let existingName = existing?.contact_name;
+                let name = cleanContactName(t.name || t.contact_name, null, t.last_message);
+                const existing = db.prepare('SELECT contact_name, source_id, last_message FROM threads WHERE id = ?').get(existingInternalThreadId);
+                let existingName = existing?.contact_name
+                  ? cleanContactName(existing.contact_name, null, existing.last_message || t.last_message)
+                  : null;
                 if (isInvalidContactName(existingName)) existingName = null;
 
-                // Chống tráo đổi tên: nếu thread đã có tên hợp lệ và tên mới bị trùng với thread khác, giữ tên hiện tại
-                if (existingName && existingName !== 'Khách hàng') {
-                  const isDuplicated = db.prepare('SELECT id FROM threads WHERE account_id = ? AND id != ? AND contact_name = ?').get(account_id, existingInternalThreadId, name);
+                // Chống tráo đổi tên: chỉ kiểm tra trùng trong CÙNG nguồn inbox (source_id)
+                // để khách nhắn đồng thời Fanpage + Messenger cá nhân không bị khóa tên cũ lỗi.
+                if (existingName && existingName !== 'Khách hàng' && name && name !== existingName) {
+                  const isDuplicated = db.prepare(`
+                    SELECT id FROM threads
+                    WHERE account_id = ? AND id != ?
+                      AND COALESCE(source_id, '') = COALESCE(?, '')
+                      AND contact_name = ?
+                  `).get(account_id, existingInternalThreadId, existing?.source_id || null, name);
                   if (isDuplicated) {
                     name = existingName;
                   }

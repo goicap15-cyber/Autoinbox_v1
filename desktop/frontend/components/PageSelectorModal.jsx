@@ -59,6 +59,8 @@ export default function PageSelectorModal({ account, onClose, onSourcesChanged, 
   const [importText, setImportText] = useState('');
   const [importing, setImporting] = useState(false);
   const [importResults, setImportResults] = useState(null);
+  const [appsCollapsed, setAppsCollapsed] = useState(false);
+  const [tokenToolCollapsed, setTokenToolCollapsed] = useState(false);
 
   const jobRef = useRef(null);
   jobRef.current = job;
@@ -454,7 +456,7 @@ export default function PageSelectorModal({ account, onClose, onSourcesChanged, 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4 backdrop-blur-sm" onClick={handleBackdrop}>
       <div
-        className="w-full max-w-3xl bg-[var(--color-bg-panel,#0f1b2b)] border border-[var(--color-border,#284057)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh] animate-in fade-in zoom-in-95 duration-150"
+        className="w-full max-w-5xl h-[90vh] max-h-[860px] bg-[var(--color-bg-panel,#0f1b2b)] border border-[var(--color-border,#284057)] rounded-2xl shadow-2xl overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -536,28 +538,99 @@ export default function PageSelectorModal({ account, onClose, onSourcesChanged, 
             successMsg={successMsg}
           />
 
-          <PageListTable
-            allFilteredSelected={allFilteredSelected}
-            copiedPageId={copiedPageId}
-            filteredPages={filteredPages}
-            handleCopyPageToken={handleCopyPageToken}
-            handleToggleSelect={handleToggleSelect}
-            handleToggleSelectAll={handleToggleSelectAll}
-            loading={loading}
-            pages={pages}
-            searchQuery={searchQuery}
-            selectedIds={selectedIds}
-            tokenedCount={tokenedCount}
-          />
+        {/* Bố cục 2 cột rộng rãi: Cột trái (7/12) dành trọn 100% chiều cao cho Kho chứa Fanpage, Cột phải (5/12) chứa App đã tạo & Nhập token */}
+        <div className="flex-1 min-h-0 px-5 py-3 grid grid-cols-1 md:grid-cols-12 gap-4 overflow-hidden">
+          <div className="md:col-span-7 flex flex-col min-h-[280px] h-full bg-[var(--color-bg-surface,#132235)]/35 border border-[var(--color-border,#284057)] rounded-2xl overflow-hidden">
+            <PageListTable
+              allFilteredSelected={allFilteredSelected}
+              copiedPageId={copiedPageId}
+              filteredPages={filteredPages}
+              handleCopyPageToken={handleCopyPageToken}
+              handleToggleSelect={handleToggleSelect}
+              handleToggleSelectAll={handleToggleSelectAll}
+              loading={loading}
+              pages={pages}
+              searchQuery={searchQuery}
+              selectedIds={selectedIds}
+              tokenedCount={tokenedCount}
+            />
+          </div>
 
-          <PageTokenToolsPanel
-            handleImportTokens={handleImportTokens}
-            importResults={importResults}
-            importText={importText}
-            importing={importing}
-            setImportResults={setImportResults}
-            setImportText={setImportText}
-          />
+          <div className="md:col-span-5 flex flex-col gap-3 min-h-0 h-full overflow-y-auto pr-0.5">
+            {apps.length > 0 && (
+              <div className="p-3 bg-[var(--color-bg-surface,#132235)] border border-[var(--color-border,#284057)] rounded-2xl text-[11px] text-[var(--color-text-muted,#7f95aa)] flex flex-col min-h-0">
+                <div
+                  onClick={() => setAppsCollapsed((prev) => !prev)}
+                  className="flex items-center justify-between gap-2 cursor-pointer select-none"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Database size={14} className="shrink-0 text-[var(--color-accent,#0ea5e9)]" />
+                    <span className="font-bold text-[var(--color-text-primary,#f8fafc)] truncate">
+                      App đã tạo ({apps.length})
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="shrink-0 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[var(--color-bg-elevated,#172b42)] text-[var(--color-text-secondary,#cbd5e1)] hover:text-[var(--color-text-primary,#f8fafc)] border border-[var(--color-border,#284057)] transition-colors"
+                  >
+                    {appsCollapsed ? 'Mở rộng' : 'Thu gọn'}
+                  </button>
+                </div>
+                {!appsCollapsed && (
+                  <>
+                    <p className="text-[10px] text-[var(--color-text-muted,#7f95aa)] mt-1">
+                      App đầu là app đang dùng, viền xanh = app vừa dùng đồng bộ page
+                    </p>
+                    <div className="space-y-1.5 mt-2 max-h-48 overflow-y-auto pr-1">
+                      {apps.map((a, i) => (
+                        <div key={a.app_id || i}
+                          className={`flex items-center gap-2 min-w-0 rounded-xl p-2 border transition-all ${
+                            String(a.app_id) === pageSyncAppId
+                              ? 'border-emerald-400/60 bg-emerald-500/10'
+                              : 'border-[var(--color-border,#284057)]/60 bg-[var(--color-bg-elevated,#172b42)]/50'
+                          }`}>
+                          <span className="shrink-0 w-4 text-center font-mono text-[10px] opacity-70">{i + 1}</span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <strong className="text-[var(--color-text-primary,#f8fafc)] text-xs">{a.name || 'CRM'}</strong>
+                              {String(a.app_id) === pageSyncAppId && (
+                                <span className="text-[9px] px-1.5 py-0.5 rounded-full font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                                  Đang dùng đồng bộ
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10px] text-[var(--color-text-muted,#7f95aa)] truncate mt-0.5">
+                              ID: <span className="font-mono">{a.app_id}</span>
+                              {a.mode ? ` • ${a.mode}` : ''}
+                              {a.status === 'error' ? ' • Lỗi' : ''}
+                              {a.source === 'scan' ? ' • Quét từ FB' : ''}
+                            </div>
+                          </div>
+                          <button type="button" onClick={() => setAppToDelete(a)} disabled={jobRunning}
+                            className="shrink-0 p-1.5 rounded-lg text-red-400 hover:bg-red-500/10 border border-transparent hover:border-red-500/30 transition-colors disabled:opacity-40"
+                            title={`Xóa app "${a.name || a.app_id}" trên Facebook và dọn token page trong CRM`}>
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            <PageTokenToolsPanel
+              handleImportTokens={handleImportTokens}
+              importResults={importResults}
+              importText={importText}
+              importing={importing}
+              setImportResults={setImportResults}
+              setImportText={setImportText}
+              tokenToolCollapsed={tokenToolCollapsed}
+              setTokenToolCollapsed={setTokenToolCollapsed}
+            />
+          </div>
+        </div>
 
         {/* Footer */}
         <div className="px-5 py-3.5 border-t border-[var(--color-border,#284057)] bg-[var(--color-bg-surface,#132235)] flex items-center justify-between gap-3">

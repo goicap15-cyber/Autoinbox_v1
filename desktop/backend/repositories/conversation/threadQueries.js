@@ -5,6 +5,20 @@ const { normalizePreviewText } = require('../../utils/unreadGuard');
 const { shared } = require('./bubbleFamilyGuard');
 const { getDefaultDb } = shared;
 
+function isNonRequestFriendOrCallNotice(text) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!t) return false;
+  return /^(?:you(?:'re| are) now friends with|các bạn hiện là bạn bè|bạn và .+ đã trở thành bạn bè|.+ đã kết nối trên messenger|.+ connected on messenger)/iu.test(t)
+    || /^(?:you missed a (?:video |audio )?call|bạn đã bỏ lỡ cuộc gọi|cuộc gọi nhỡ|cuộc gọi (?:thoại|video)|audio call|video call)/iu.test(t)
+    || /^(?:Bạn|Tôi|You)\s*:/iu.test(t)
+    || /^(?:Bạn đã gửi|You (?:sent|shared))/iu.test(t);
+}
+
+function isEmptyUnavailablePreview(text) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  return /^(?:message unavailable|tin nhắn không khả dụng|this message is unavailable|end-to-end encrypted|được mã hóa đầu cuối)$/iu.test(t);
+}
+
 function createThreadQueryMethods(ConversationRepository) {
   return {
     upsertThread(threadData, database = getDefaultDb()) {
@@ -15,7 +29,9 @@ function createThreadQueryMethods(ConversationRepository) {
     if (isBlacklistedThreadId(preferredId) || isBlacklistedThreadId(external_thread_id)) {
       return null;
     }
-    const cleanIncomingName = isInvalidContactName(contact_name) ? null : cleanContactName(contact_name);
+    const cleanIncomingName = isInvalidContactName(contact_name)
+      ? cleanContactName(contact_name, null, last_message)
+      : cleanContactName(contact_name, null, last_message);
     const normalizedInboxFolder = ['INBOX', 'MESSAGE_REQUEST_SPAM', 'MESSAGE_REQUEST_POSSIBLE'].includes(String(inbox_folder || '').trim())
       ? String(inbox_folder).trim()
       : null;
@@ -75,9 +91,15 @@ function createThreadQueryMethods(ConversationRepository) {
     }
 
     const hasExplicitRequestUrl = /\/messages\/(?:(?:e2ee\/)?(?:requests|spam)|(?:requests|spam)\/e2ee)(?:\/|\?)/i.test(String(thread_url || ''));
+    const isFriendOrCall = isNonRequestFriendOrCallNotice(last_message);
+    const isUnavailable = isEmptyUnavailablePreview(last_message);
     let safeInboxFolder = normalizedInboxFolder;
-    if (['MESSAGE_REQUEST_SPAM', 'MESSAGE_REQUEST_POSSIBLE'].includes(safeInboxFolder) && !hasExplicitRequestUrl) {
-      safeInboxFolder = existing ? null : 'INBOX';
+    if (['MESSAGE_REQUEST_SPAM', 'MESSAGE_REQUEST_POSSIBLE'].includes(safeInboxFolder)) {
+      if (isFriendOrCall) {
+        safeInboxFolder = 'INBOX';
+      } else if (!hasExplicitRequestUrl || isUnavailable) {
+        safeInboxFolder = existing ? null : 'INBOX';
+      }
     }
 
     if (existing) {
@@ -86,15 +108,8 @@ function createThreadQueryMethods(ConversationRepository) {
       const existingUrl = String(existingRow?.thread_url || '');
       const existingHasNormalInboxUrl = /\/messages\/(?:e2ee\/)?t\//i.test(existingUrl)
         && !/\/messages\/(?:(?:e2ee\/)?(?:requests|spam)|(?:requests|spam)\/e2ee)(?:\/|\?)/i.test(existingUrl);
-      const hasExistingMessages = Boolean(
-        database.prepare('SELECT 1 FROM messages WHERE thread_id = ? LIMIT 1').get(existing.id)
-      );
-      // Hội thoại đã nằm ở INBOX (có URL hộp thư chính hoặc đã có tin nhắn trong DB)
-      // KHÔNG BAO GIỜ bị đẩy ngược sang Tin nhắn chờ.
-      const allowMoveToRequest = inboxFolderVerified === 1
-        && hasExplicitRequestUrl
-        && !existingHasNormalInboxUrl
-        && !hasExistingMessages;
+      // Hội thoại đã nằm ở INBOX KHÔNG BAO GIỜ bị đẩy ngược sang Tin nhắn chờ.
+      const allowMoveToRequest = false;
 
       const existingIsInvalid = isInvalidContactName(existing.contact_name);
       let targetName = existing.contact_name;
@@ -134,6 +149,21 @@ function createThreadQueryMethods(ConversationRepository) {
           safeInboxFolder,
           existing.id
       );
+      if (targetName && targetName !== 'Khách hàng') {
+        try {
+          database.prepare(`
+            UPDATE contacts
+            SET name = ?
+            WHERE thread_id = ?
+              AND (
+                name IS NULL
+                OR TRIM(name) = ''
+                OR LOWER(TRIM(name)) IN ('khách hàng', 'customer', 'người dùng facebook', 'facebook user')
+                OR name LIKE 'Khách hàng (%'
+              )
+          `).run(targetName, existing.id);
+        } catch (_) {}
+      }
       return this.getThread(existing.id, database);
     }
 
@@ -141,6 +171,21 @@ function createThreadQueryMethods(ConversationRepository) {
       INSERT INTO threads (id, external_thread_id, account_id, source_id, thread_url, contact_name, last_message, is_unread, inbox_folder)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(preferredId, external_thread_id, account_id, source_id || null, thread_url, cleanIncomingName || 'Khách hàng', last_message, is_unread === undefined ? 1 : (is_unread ? 1 : 0), safeInboxFolder || 'INBOX');
+    if (cleanIncomingName && cleanIncomingName !== 'Khách hàng') {
+      try {
+        database.prepare(`
+          UPDATE contacts
+          SET name = ?
+          WHERE thread_id = ?
+            AND (
+              name IS NULL
+              OR TRIM(name) = ''
+              OR LOWER(TRIM(name)) IN ('khách hàng', 'customer', 'người dùng facebook', 'facebook user')
+              OR name LIKE 'Khách hàng (%'
+            )
+        `).run(cleanIncomingName, preferredId);
+      } catch (_) {}
+    }
     return this.getThread(preferredId, database);
   },
 

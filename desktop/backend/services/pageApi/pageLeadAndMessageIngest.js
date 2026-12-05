@@ -114,12 +114,19 @@ function captureLeadInfoFromGraph(threadId, source, messageId, text, tsMs, datab
       messageTimestampMs: tsMs
     }, { database }));
     if (emails.length > 0) {
+      const tRow = database.prepare('SELECT contact_name FROM threads WHERE id = ?').get(threadId);
+      const fallbackContactName = (tRow?.contact_name && tRow.contact_name !== 'Khách hàng') ? tRow.contact_name : 'Khách hàng';
       database.prepare(`
         INSERT INTO contacts (thread_id, name, email)
         VALUES (?, ?, ?)
         ON CONFLICT(thread_id) DO UPDATE SET
-          email = COALESCE(NULLIF(excluded.email,''), contacts.email)
-      `).run(threadId, 'Khách hàng', emails[0] || null);
+          email = COALESCE(NULLIF(excluded.email,''), contacts.email),
+          name = CASE
+            WHEN contacts.name IS NULL OR TRIM(contacts.name) = '' OR contacts.name = 'Khách hàng' OR contacts.name LIKE 'Khách hàng (%'
+            THEN excluded.name
+            ELSE contacts.name
+          END
+      `).run(threadId, fallbackContactName, emails[0] || null);
     }
   } catch (err) {
     console.warn('[PageApi] Bắt sdt/email lỗi:', err.message);

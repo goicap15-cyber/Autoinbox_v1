@@ -737,5 +737,22 @@ module.exports = [
       addIfMissing('fb_2fa_secret_encrypted', 'fb_2fa_secret_encrypted TEXT DEFAULT NULL');
       console.log('[DB] Migration v20261204001: Added encrypted auto-relogin credential columns to accounts.');
     }
+  },
+  {
+    version: 20261205001,
+    name: 'seed_four_default_lead_tags',
+    up: (db) => {
+      const defaults = [
+        ['Tiềm năng', '#22C55E', '#FFFFFF'],
+        ['Quan tâm', '#F59E0B', '#FFFFFF'],
+        ['Cần tư vấn', '#3B82F6', '#FFFFFF'],
+        ['Đã chốt', '#8B5CF6', '#FFFFFF']
+      ];
+      const ins = db.prepare('INSERT OR IGNORE INTO lead_tags (name, color, text_color) VALUES (?, ?, ?)');
+      for (const [name, color, textColor] of defaults) {
+        ins.run(name, color, textColor);
+      }
+      console.log('[DB] Migration v20261205001: Ensured 4 default lead tags (Tiềm năng, Quan tâm, Cần tư vấn, Đã chốt).');
+    }
   }
 ];

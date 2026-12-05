@@ -3,6 +3,7 @@ const path = require('path');
 const WebSocket = require('ws');
 const { encryptToken } = require('../utils/tokenEncryption');
 const { isValidBase32Secret, normalizeBase32Secret } = require('../utils/totp');
+const SessionBundleImportService = require('../services/SessionBundleImportService');
 
 function createAccountsController(ctx) {
   const {
@@ -41,9 +42,90 @@ function createAccountsController(ctx) {
   const isFbAccountAdmin = (user) => enterpriseAccess.isCompanyAdmin(user)
     || (user?.role === 'ADMIN' && user?.username === 'admin');
 
+  const autoReconnectedUsers = new Set();
+
+  function triggerAutoReconnectForUser(user) {
+    const userKey = String(user?.id || user?.username || 'local');
+    if (autoReconnectedUsers.has(userKey)) return;
+    autoReconnectedUsers.add(userKey);
+
+    const accounts = enterpriseAccess.listAccounts(user) || [];
+    if (!accounts.length) return;
+
+    setTimeout(() => {
+      (async () => {
+        for (const acc of accounts) {
+          const statusUpper = String(acc?.status || '').toUpperCase();
+          if (!acc || !['ACTIVE', 'DISCONNECTED'].includes(statusUpper) || !acc.profile_dir) continue;
+          const accountId = String(acc.id);
+          if (extensionConnections.has(accountId) || processManager.getStatus(accountId) === 'RUNNING') continue;
+          const resolvedProfileDir = processManager.resolveAccountProfileDir(acc.profile_dir, accountId);
+          if (!processManager.hasValidFacebookProfile(resolvedProfileDir)) continue;
+
+          const requestedAt = Date.now();
+          try {
+            backgroundAfterConnectRequests.set(accountId, requestedAt);
+            const forceReload = !processManager.wasLaunchedByThisRun(accountId);
+            const started = await processManager.startAccountProcess(accountId, null, {
+              forceExtensionReload: forceReload,
+              startHidden: true,
+            });
+            if (!started) {
+              backgroundAfterConnectRequests.delete(accountId);
+              continue;
+            }
+            for (const delayMs of [3000, 10000, 30000]) {
+              await new Promise((resolve) => setTimeout(resolve, delayMs));
+              if (backgroundAfterConnectRequests.get(accountId) !== requestedAt) break;
+              if (!extensionConnections.has(accountId)) continue;
+              const hideResult = await processManager.hideAccountProcess(accountId);
+              if (hideResult?.success) {
+                backgroundAfterConnectRequests.delete(accountId);
+                io.emit('ACCOUNT_DISPLAY_CHANGED', {
+                  account_id: accountId,
+                  chrome_display_mode: 'BACKGROUND',
+                  is_chrome_running: true,
+                });
+                break;
+              }
+            }
+          } catch (err) {
+            backgroundAfterConnectRequests.delete(accountId);
+            console.warn(`[AUTO_RECONNECT] Lỗi tự kết nối account ${accountId}:`, err.message);
+          }
+          await new Promise((resolve) => setTimeout(resolve, 1200));
+        }
+      })();
+    }, 300);
+  }
+
+  async function importSession(req, res) {
+    if (!isFbAccountAdmin(req.user)) {
+      return res.status(403).json({ success: false, error: 'Chỉ Admin doanh nghiệp được nhập tài khoản bằng Mã Phiên / Cookie.' });
+    }
+    try {
+      const rawSession = String(req.body?.session || req.body?.cookie || '').trim();
+      const proxy = String(req.body?.proxy || '').trim();
+      const result = await SessionBundleImportService.importSessionBundle({
+        rawSession,
+        proxy,
+        ownerUserId: req.user.id,
+        processManager,
+        registerOwner: (pendingKey, userId) => pendingAccountOwners.set(pendingKey, userId),
+        releaseOwner: (pendingKey) => pendingAccountOwners.delete(pendingKey),
+      });
+      console.log(`[API] Nhập tài khoản bằng Mã Phiên thành công: uid=${result.uid} (cookies=${result.cookie_count}, proxy=${result.has_proxy})`);
+      res.json({ success: true, ...result });
+    } catch (err) {
+      console.warn('[API] Nhập tài khoản bằng Mã Phiên thất bại:', err?.message || err);
+      res.status(400).json({ success: false, error: err?.message || 'Không thể nhập tài khoản bằng Mã Phiên / Cookie.' });
+    }
+  }
+
   function listAccounts(req, res) {
     ensureAccountNamesAndCookiesHealed();
     const accounts = enterpriseAccess.listAccounts(req.user);
+    triggerAutoReconnectForUser(req.user);
     const result = accounts.map(acc => {
       const accIdStr = String(acc.id);
       const personalWs = extensionConnections.get(accIdStr) || extensionConnections.get(acc.id);
@@ -464,6 +546,7 @@ function createAccountsController(ctx) {
     getVietSeedingImportStatus,
     listVietSeedingAccounts,
     startVietSeedingImport,
+    importSession,
     deleteAccount,
   };
 }

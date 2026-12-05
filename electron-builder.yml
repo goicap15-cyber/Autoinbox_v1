@@ -21,8 +21,11 @@ files:
   - from: release/desktop/build/extension
     to: dist/extension
   - release/mobile/web-build/**/*
-  - from: desktop/chrome-bundling/resolveChromePath.js
-    to: chrome-bundling/resolveChromePath.js
+  - from: desktop/chrome-bundling
+    to: chrome-bundling
+    filter:
+      - "resolveChromePath.js"
+  - desktop/chrome-bundling/resolveChromePath.js
   - .env
   - desktop/electron/electron.js
   - desktop/electron/preload.js

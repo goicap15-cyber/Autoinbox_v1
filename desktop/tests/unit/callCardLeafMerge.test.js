@@ -138,3 +138,43 @@ test('F1: lá "Tue 3:08 PM" bị chặn tại cổng batch (không tạo row)', 
   assert.equal(db.prepare('SELECT COUNT(*) count FROM messages').get().count, 0);
   db.close();
 });
+
+test('2026-12-05: row tách sai sender_name="Audio call"/"Missed audio call" được gập thành media_type="call" chuẩn tiếng Việt', () => {
+  const db = createDb();
+  ConversationRepository.saveMessagesTransaction('t1', [
+    {
+      fb_message_id: 'mid.$cAAB_audio_call_1',
+      sender_name: 'Audio call',
+      member_name: 'Audio call',
+      content: '9 secs',
+      media_type: 'text',
+      timestamp_ms: CALL_TS,
+      timestamp_source: 'facebook_label',
+      is_outgoing: false,
+      direction_status: 'confirmed',
+      created_at: '2026-12-04T08:09:00.000Z'
+    },
+    {
+      fb_message_id: 'mid.$cAAB_missed_call_2',
+      sender_name: 'Missed audio call',
+      member_name: 'Missed audio call',
+      content: 'One rich content attachment attached',
+      media_type: 'text',
+      timestamp_ms: CALL_TS + 60000,
+      timestamp_source: 'facebook_label',
+      is_outgoing: false,
+      direction_status: 'confirmed',
+      created_at: '2026-12-04T08:10:00.000Z'
+    }
+  ], db);
+  const rows = db.prepare('SELECT content, media_type, sender_name, is_outgoing FROM messages ORDER BY id ASC').all();
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].media_type, 'call');
+  assert.equal(rows[0].content, 'Cuộc gọi • 9 giây');
+  assert.equal(rows[0].sender_name, null);
+  assert.equal(rows[1].media_type, 'call');
+  assert.equal(rows[1].content, 'Cuộc gọi nhỡ');
+  assert.equal(rows[1].sender_name, null);
+  assert.equal(rows[1].is_outgoing, 0);
+  db.close();
+});

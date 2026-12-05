@@ -7,7 +7,7 @@ const { execFileSync } = require('child_process');
 const JSZip = require('jszip');
 const { APP_DATA_ROOT } = require('../utils/appDataRoot');
 
-const DEFAULT_GITHUB_REPO = 'goicap15-cyber/Autoinbox_v1';
+const DEFAULT_GITHUB_REPO = 'itadsup1-boop/autoinbox';
 const DEFAULT_GITHUB_BRANCH = 'prod-owner-only';
 
 let cachedGitCredentialToken = null;
@@ -141,7 +141,7 @@ class AppUpdaterService {
       } catch (_) {}
     }
     const savedRepo = String(saved.repo || '').trim();
-    const effectiveRepo = (!savedRepo || savedRepo === 'itadsup1-boop/autoinbox')
+    const effectiveRepo = (!savedRepo || savedRepo === 'goicap15-cyber/Autoinbox_v1')
       ? String(process.env.CRM_UPDATE_GITHUB_REPO || DEFAULT_GITHUB_REPO).trim()
       : savedRepo;
     return {

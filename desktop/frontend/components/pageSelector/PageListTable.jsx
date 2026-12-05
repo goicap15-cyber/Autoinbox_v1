@@ -17,18 +17,21 @@ export default function PageListTable({
   return (
     <>
         {/* Danh sách page */}
-        <div className="px-5 py-2.5 bg-[var(--color-bg-panel,#0f1b2b)]/50 border-b border-[var(--color-border,#284057)] flex items-center justify-between text-xs text-[var(--color-text-muted,#7f95aa)] mt-2">
-          <button type="button" onClick={handleToggleSelectAll} disabled={filteredPages.length === 0}
-            className="flex items-center gap-2 hover:text-[var(--color-text-primary,#f8fafc)] transition-colors disabled:opacity-40">
-            <Check size={15} className={allFilteredSelected ? 'text-[var(--color-accent,#0ea5e9)]' : 'opacity-30'} />
-            <span className="font-semibold">{allFilteredSelected ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}</span>
-          </button>
-          <span className="font-mono">
+        <div className="px-4 py-2.5 bg-[var(--color-bg-surface,#132235)] border-b border-[var(--color-border,#284057)] flex items-center justify-between text-xs text-[var(--color-text-muted,#7f95aa)] shrink-0">
+          <div className="flex items-center gap-3">
+            <button type="button" onClick={handleToggleSelectAll} disabled={filteredPages.length === 0}
+              className="flex items-center gap-2 hover:text-[var(--color-text-primary,#f8fafc)] transition-colors disabled:opacity-40">
+              <Check size={15} className={allFilteredSelected ? 'text-[var(--color-accent,#0ea5e9)]' : 'opacity-30'} />
+              <span className="font-semibold text-[var(--color-text-primary,#f8fafc)]">{allFilteredSelected ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}</span>
+            </button>
+            <span className="text-[11px] text-[var(--color-text-muted,#7f95aa)]">• Kho chứa Fanpage ({pages.length})</span>
+          </div>
+          <span className="font-mono text-[11px] px-2 py-0.5 rounded-lg bg-[var(--color-bg-elevated,#172b42)] border border-[var(--color-border,#284057)]">
             <strong className="text-[var(--color-accent,#0ea5e9)] font-semibold">{tokenedCount}</strong>/{pages.length} trang có token
           </span>
         </div>
 
-        <div className="p-5 overflow-y-auto space-y-2 flex-1 max-h-[42vh]">
+        <div className="p-3 overflow-y-auto space-y-2.5 flex-1 min-h-0">
           {loading ? (
             <div className="py-12 text-center text-xs text-[var(--color-text-muted,#7f95aa)] flex flex-col items-center justify-center gap-3">
               <RefreshCw size={20} className="animate-spin text-[var(--color-accent,#0ea5e9)]" />
@@ -97,17 +100,22 @@ export default function PageListTable({
 
                 <div className="shrink-0">
                   {p.status === 'TOKEN_EXPIRED' ? (
-                    <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-red-500/10 text-red-400 border border-red-500/25 flex items-center gap-1">
+                    <span className="text-[10px] px-2.5 py-1 rounded-full font-medium bg-red-500/10 text-red-400 border border-red-500/25 flex items-center gap-1">
                       <span className="w-1.5 h-1.5 rounded-full bg-red-400" />
                       Hết hạn token
                     </span>
-                  ) : p.has_token ? (
-                    <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
+                  ) : p.has_token && p.is_connected !== false ? (
+                    <span className="text-[10px] px-2.5 py-1 rounded-full font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                       Đang hoạt động
                     </span>
+                  ) : p.has_token ? (
+                    <span className="text-[10px] px-2.5 py-1 rounded-full font-medium bg-rose-500/10 text-rose-400 border border-rose-500/20 flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
+                      Không hoạt động
+                    </span>
                   ) : (
-                    <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-slate-500/10 text-slate-400 border border-slate-500/20">
+                    <span className="text-[10px] px-2.5 py-1 rounded-full font-medium bg-slate-500/10 text-slate-400 border border-slate-500/20">
                       Chưa có token
                     </span>
                   )}

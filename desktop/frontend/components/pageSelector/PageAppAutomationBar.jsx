@@ -320,6 +320,15 @@ export default function PageAppAutomationBar({
             </div>
           </div>
         )}
+        {jobRunning && job.status === 'register_payment_wait' && (
+          <div className="mx-5 mt-3 p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-center gap-2">
+            <p className="text-xs text-amber-300 flex-1">{job.message || 'Đã mở form thêm thẻ trên Chrome — hoàn tất rồi bấm Hoàn tất.'}</p>
+            <button type="button" onClick={() => submitRegister('paymentDone', 'done')}
+              className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold rounded-xl shrink-0">Hoàn tất</button>
+            <button type="button" onClick={() => submitRegister('paymentDone', 'use_phone')}
+              className="px-3 py-1.5 bg-[var(--color-bg-surface,#132235)] border border-[var(--color-border,#284057)] text-xs font-medium text-[var(--color-text-secondary,#cbd5e1)] rounded-xl shrink-0">Dùng SĐT</button>
+          </div>
+        )}
         {jobRunning && job.status === 'register_ac_wait' && (
           <div className="mx-5 mt-3 p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-center gap-2">
             <p className="text-xs text-amber-300 flex-1">{job.message || 'Hãy thêm số điện thoại trong cửa sổ Accounts Center.'}</p>
@@ -347,45 +356,6 @@ export default function PageAppAutomationBar({
               className="shrink-0 p-1 rounded-lg text-emerald-400/70 hover:text-emerald-300 hover:bg-emerald-500/10 transition-colors">
               <X size={14} />
             </button>
-          </div>
-        )}
-
-        {/* Các app đã tạo — liệt kê ĐỦ, box có scroll riêng nên app dưới cùng luôn xem được */}
-        {apps.length > 0 && (
-          <div className="mx-5 mt-3 p-2.5 bg-[var(--color-bg-surface,#132235)] border border-[var(--color-border,#284057)] rounded-xl text-[11px] text-[var(--color-text-muted,#7f95aa)]">
-            <div className="flex items-center gap-2 mb-1.5">
-              <Database size={13} className="shrink-0 text-[var(--color-accent,#0ea5e9)]" />
-              <span className="font-semibold text-[var(--color-text-secondary,#cbd5e1)]">
-                App đã tạo ({apps.length}) — app đầu là app đang dùng, viền xanh = app vừa dùng đồng bộ page
-              </span>
-            </div>
-            <div className="space-y-1.5 max-h-32 overflow-y-auto pr-1">
-              {apps.map((a, i) => (
-                <div key={a.app_id || i}
-                  className={`flex items-center gap-2 min-w-0 rounded-lg px-1.5 -mx-1.5 transition-all ${
-                    String(a.app_id) === pageSyncAppId ? 'ring-1 ring-emerald-400/70 bg-emerald-500/10' : ''
-                  }`}>
-                  <span className="shrink-0 w-4 text-center font-mono text-[10px] opacity-70">{i + 1}</span>
-                  <span className="truncate flex-1 min-w-0">
-                    <strong className="text-[var(--color-text-primary,#f8fafc)]">{a.name || 'CRM'}</strong>
-                    {' '}• App ID <span className="font-mono">{a.app_id}</span>
-                    {a.mode ? ` • ${a.mode}` : ''}
-                    {a.status === 'error' ? ' • Lần tạo cuối lỗi' : ''}
-                    {a.source === 'scan' ? ' • Quét từ FB' : ''}
-                  </span>
-                  {String(a.app_id) === pageSyncAppId && (
-                    <span className="shrink-0 text-[9px] px-1.5 py-0.5 rounded-full font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                      Đang dùng đồng bộ
-                    </span>
-                  )}
-                  <button type="button" onClick={() => setAppToDelete(a)} disabled={jobRunning}
-                    className="shrink-0 p-1.5 rounded-lg text-red-400 hover:bg-red-500/10 border border-transparent hover:border-red-500/30 transition-colors disabled:opacity-40"
-                    title={`Xóa app "${a.name || a.app_id}" trên Facebook (Chrome tự động hóa) và dọn token page trong CRM`}>
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              ))}
-            </div>
           </div>
         )}
     </>

@@ -750,6 +750,10 @@ export function useCrmSocketEvents({
         ? { ...t, is_unread: next ? 1 : 0, unread_manual: payload?.unread_manual !== undefined ? Number(payload.unread_manual) : (next ? 0 : -1), unread_count: next ? (Number(t.unread_count) || 1) : 0, ...(nextActivity ? { last_activity: nextActivity, last_msg_ts: Math.max(Number(t.last_msg_ts) || 0, Date.parse(nextActivity) || 0) } : {}) }
         : t))));
     });
+    const handleLeadTagsUpdated = () => {
+      window.dispatchEvent(new CustomEvent('crm:lead-tags-updated'));
+    };
+    socket.on('LEAD_TAGS_UPDATED', handleLeadTagsUpdated);
     socket.on('THREAD_COMPLETED', () => loadThreadsRef.current());
     socket.on('INBOX_SOURCE_ADDED', () => { loadInboxSources(); loadThreadsRef.current(); });
     socket.on('INBOX_SOURCE_REMOVED', () => { loadInboxSources(); loadThreadsRef.current(); });
@@ -850,6 +854,7 @@ export function useCrmSocketEvents({
       socket.off('FACEBOOK_SYNC_STARTED');
       socket.off('AI_PAUSED');
       socket.off('THREAD_ASSIGNED');
+      socket.off('LEAD_TAGS_UPDATED', handleLeadTagsUpdated);
       socket.off('THREAD_COMPLETED');
       socket.off('THREADS_SYNCED');
       socket.off('INBOX_SOURCE_ADDED');

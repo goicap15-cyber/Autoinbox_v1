@@ -25,6 +25,20 @@ function createCrmResourcesController({
         return res.status(404).json({ error: 'Không tìm thấy hội thoại' });
       }
       const contact = db.prepare('SELECT * FROM contacts WHERE thread_id=?').get(req.params.thread_id) || {};
+      const threadRow = db.prepare('SELECT contact_name, avatar_url FROM threads WHERE id = ?').get(req.params.thread_id);
+      const isPlaceholder = (v) => {
+        const n = String(v || '').trim().toLocaleLowerCase('vi-VN');
+        return !n || n === 'khách hàng' || n.startsWith('khách hàng (') || n === 'customer' || n === 'người dùng facebook' || n === 'facebook user';
+      };
+      if (isPlaceholder(contact.name) && threadRow?.contact_name && !isPlaceholder(threadRow.contact_name)) {
+        contact.name = threadRow.contact_name;
+        if (contact.thread_id) {
+          db.prepare('UPDATE contacts SET name = ? WHERE thread_id = ?').run(threadRow.contact_name, req.params.thread_id);
+        }
+      }
+      if (!contact.avatar_url && threadRow?.avatar_url) {
+        contact.avatar_url = threadRow.avatar_url;
+      }
       const phoneView = PhoneCaptureService.getContactPhoneView(req.params.thread_id, db);
       return res.json({ ...contact, phone_candidates: phoneView.phone_candidates, phone_capture: phoneView.phone_capture });
     },
@@ -50,6 +64,7 @@ function createCrmResourcesController({
       io.emit('CONTACT_UPDATED', {
         thread_id: req.params.thread_id,
         phone: contact.phone,
+        tags: contact.tags,
         status_id: contact.status_id,
         status_name: contact.status_name || null,
         status_color: contact.status_color || null,
@@ -166,7 +181,11 @@ function createCrmResourcesController({
         const color = isHex(req.body?.color) ? req.body.color : '#6366F1';
         const textColor = isHex(req.body?.text_color) ? req.body.text_color : '#FFFFFF';
         if (!name) return res.status(400).json({ error: 'Tên nhãn không được để trống.' });
-        return res.json(LeadTagModel.upsertByName({ name, color, textColor }, db));
+        const saved = LeadTagModel.upsertByName({ name, color, textColor }, db);
+        if (io) {
+          io.emit('LEAD_TAGS_UPDATED', { tag: saved });
+        }
+        return res.json(saved);
       } catch (error) {
         return res.status(500).json({ error: 'Không thể lưu nhãn.' });
       }
@@ -179,6 +198,7 @@ function createCrmResourcesController({
           return res.status(404).json({ error: 'Nhãn không tồn tại.' });
         }
         if (io) {
+          io.emit('LEAD_TAGS_UPDATED', { deleted_id: Number(req.params.id), deleted_name: result.name });
           io.emit('THREAD_LIST_UPDATED', {
             reason: 'lead_tag_deleted',
             tag_name: result.name,

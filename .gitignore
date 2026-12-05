@@ -22,6 +22,7 @@ graphify-out/
 desktop/bin/chrome-win/*
 desktop/bin/chrome-mac/*
 desktop/bin/chrome-linux/*
+bin/*
 !desktop/bin/chrome-win/.gitkeep
 !desktop/bin/chrome-mac/.gitkeep
 !desktop/bin/chrome-linux/.gitkeep

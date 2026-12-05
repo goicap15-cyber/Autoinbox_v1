@@ -64,7 +64,14 @@ function update(threadId, payload = {}, database) {
        custom_fields, phone_source, phone_capture_id, phone_captured_at, profile_url)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(thread_id) DO UPDATE SET
-      name = COALESCE(excluded.name, contacts.name),
+      name = CASE
+        WHEN excluded.name IS NOT NULL
+          AND TRIM(excluded.name) != ''
+          AND LOWER(TRIM(excluded.name)) NOT IN ('khách hàng', 'customer', 'người dùng facebook', 'facebook user')
+          AND excluded.name NOT LIKE 'Khách hàng (%'
+        THEN excluded.name
+        ELSE COALESCE(contacts.name, excluded.name)
+      END,
       nickname = CASE WHEN ? THEN excluded.nickname ELSE contacts.nickname END,
       phone = COALESCE(excluded.phone, contacts.phone),
       email = COALESCE(excluded.email, contacts.email),

@@ -326,19 +326,34 @@ export default function App() {
       ? (currentInboxSource?.avatar_url || null)
       : (currentAccount?.avatar_url || currentInboxSource?.avatar_url || null)
   } : null;
+  const storedContact = activeThreadId ? (contacts[String(activeThreadId)] || {}) : {};
+  const isPlaceholderNameLocal = (val) => {
+    const norm = String(val || '').trim().toLocaleLowerCase('vi-VN');
+    return !norm || norm === 'khách hàng' || norm.startsWith('khách hàng (') || norm === 'customer' || norm === 'người dùng facebook' || norm === 'facebook user';
+  };
+  const resolvedActiveContactName = selectedThread ? (
+    !isPlaceholderNameLocal(selectedThread.contact_name)
+      ? selectedThread.contact_name
+      : (!isPlaceholderNameLocal(storedContact.name)
+        ? storedContact.name
+        : (!isPlaceholderNameLocal(selectedThread.name)
+          ? selectedThread.name
+          : (selectedThread.contact_name || storedContact.name || selectedThread.name || 'Khách hàng')))
+  ) : 'Khách hàng';
   const activeContact = activeThreadId && selectedThread ? {
     thread_id: String(activeThreadId),
     source_type: selectedThread.source_type || 'personal_messenger',
-    name: selectedThread.contact_name || selectedThread.name || 'Khách hàng',
-    nickname: selectedThread.nickname || null,
-    avatar_url: selectedThread.avatar_url,
+    ...storedContact,
+    name: resolvedActiveContactName,
+    contact_name: resolvedActiveContactName,
+    nickname: storedContact.nickname || selectedThread.nickname || null,
+    avatar_url: selectedThread.avatar_url || storedContact.avatar_url,
     status: selectedThread.status,
     account_id: selectedThread.account_id,
     account_name: currentAccount ? (currentAccount.name || currentAccount.id) : selectedThread.account_id,
     archived_at: selectedThread.archived_at,
     reminder_due_at: selectedThread.reminder_due_at,
     reminder_note: selectedThread.reminder_note,
-    ...(contacts[String(activeThreadId)] || {})
   } : null;
 
   // Vào hội thoại: tải list thành viên nhóm đã lưu + nhờ extension quét panel
@@ -555,6 +570,8 @@ export default function App() {
                 onSendMessage={handleSendMessage}
                 onStageAttachment={handleStageAttachment}
                 onDiscardAttachment={handleDiscardAttachment}
+                activeContact={activeContact}
+                onSaveContact={handleSaveContact}
                 capabilities={richCapabilities}
                 senderIdentity={currentSenderIdentity}
                 groupMembers={threadMembers.threadId === String(activeThreadId) ? threadMembers.list : []}

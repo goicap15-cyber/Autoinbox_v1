@@ -400,8 +400,8 @@ class ProcessManager {
     this.binChromePath = path.join(resolveBinRoot(), 'bin', 'chrome-win', 'chrome.exe');
   }
 
-  getCommonChromeArgs() {
-    return [
+  getCommonChromeArgs(profileDir = null) {
+    const args = [
       '--no-sandbox',
       '--disable-setuid-sandbox',
       '--hide-crash-restore-bubble',
@@ -420,6 +420,65 @@ class ProcessManager {
       '--disk-cache-size=104857600',
       '--autoplay-policy=no-user-gesture-required'
     ];
+    if (profileDir) {
+      try {
+        const { readProfileChromeEnv, parseProxySpec } = require('./SessionBundleImportService');
+        const env = readProfileChromeEnv(profileDir);
+        if (env) {
+          if (env.userAgent) args.push(`--user-agent=${env.userAgent}`);
+          if (env.language) args.push(`--lang=${env.language}`);
+          if (env.screen?.width && env.screen?.height) {
+            args.push(`--window-size=${Math.max(800, Number(env.screen.width))},${Math.max(600, Number(env.screen.height))}`);
+          }
+          const proxySpec = env.proxy ? parseProxySpec(env.proxy) : null;
+          if (proxySpec?.server) {
+            args.push(`--proxy-server=${proxySpec.server}`);
+          }
+        }
+      } catch (_) {}
+    }
+    return args;
+  }
+
+  async applyProfileChromeEnvToBrowser(browser, profileDir) {
+    if (!browser || !profileDir) return;
+    try {
+      const { readProfileChromeEnv, parseProxySpec } = require('./SessionBundleImportService');
+      const env = readProfileChromeEnv(profileDir);
+      if (!env) return;
+      const proxySpec = env.proxy ? parseProxySpec(env.proxy) : null;
+      const tz = String(env.timezone || '').trim();
+      if (!proxySpec?.username && !tz) return;
+
+      const applyToPage = async (p) => {
+        if (!p) return;
+        if (proxySpec?.username) {
+          await p.authenticate({
+            username: proxySpec.username,
+            password: proxySpec.password || '',
+          }).catch(() => {});
+        }
+        if (tz) {
+          try {
+            const cdp = await p.createCDPSession();
+            await cdp.send('Emulation.setTimezoneOverride', { timezoneId: tz }).catch(() => {});
+          } catch (_) {}
+        }
+      };
+
+      const pages = await browser.pages().catch(() => []);
+      for (const p of pages) {
+        await applyToPage(p);
+      }
+      browser.on('targetcreated', async (target) => {
+        try {
+          if (target.type() === 'page') {
+            const p = await target.page();
+            await applyToPage(p);
+          }
+        } catch (_) {}
+      });
+    } catch (_) {}
   }
 
   async cleanupFailedCandidateProfileLock(nativeProfileDir, exePath) {
@@ -585,7 +644,7 @@ class ProcessManager {
     return this.startNewAccountProcess(pendingKey);
   }
 
-  async launchBrowserWithExtension(absProfileDir, absExtPath) {
+  async launchBrowserWithExtension(absProfileDir, absExtPath, options = {}) {
     this.refreshResourcePaths();
     const nativeProfileDir = path.resolve(absProfileDir);
     const nativeExtPath = path.resolve(absExtPath || this.extensionPath);
@@ -605,7 +664,10 @@ class ProcessManager {
       throw new Error(msg);
     }
 
-    const baseArgs = this.getCommonChromeArgs();
+    const rawBaseArgs = this.getCommonChromeArgs(nativeProfileDir);
+    const baseArgs = options?.startHidden
+      ? [...rawBaseArgs.filter((a) => a !== '--start-maximized'), '--window-position=-32000,-32000', '--window-size=1280,800']
+      : rawBaseArgs;
     const bundledExe = resolveChromePath({
       repoRoot: resolveBinRoot(),
       legacyBinChromePath: this.binChromePath,
@@ -686,6 +748,7 @@ class ProcessManager {
           }
           await this.ensureCrmExtensionLoaded(browser, nativeExtPath);
         }
+        await this.applyProfileChromeEnvToBrowser(browser, nativeProfileDir);
         this.lastLaunchError = null;
         console.log(`[ProcessManager] Đã mở thành công qua ${cand.label}: ${cand.exe}`);
         return browser;
@@ -815,7 +878,7 @@ class ProcessManager {
 
     console.log(`[ProcessManager] Khởi chạy Chrome Stable + tự cài extension cho account ${accountId} (Profile: ${absProfileDir})...`);
     try {
-      const browser = await this.launchBrowserWithExtension(absProfileDir, absExtPath);
+      const browser = await this.launchBrowserWithExtension(absProfileDir, absExtPath, options);
       const child = browser.process();
       if (!child?.pid) throw new Error('Puppeteer không trả về PID Chrome');
 
@@ -833,12 +896,15 @@ class ProcessManager {
         profileDir: absProfileDir,
         pid: child.pid,
         status: 'RUNNING',
-        displayMode: 'VISIBLE',
+        displayMode: options?.startHidden ? 'BACKGROUND' : 'VISIBLE',
         // 2026-09-30: đánh dấu Chrome do chính server run này khởi tạo - lần
         // auto-reconnect (+4s) KHÔNG được force-kill nó (trước đây kill rồi
         // mở lại 13 tab => spike CPU/RAM gấp đôi lúc khởi động).
         launchedByThisRun: true
       });
+      if (options?.startHidden) {
+        this.hideAccountProcess(accountId).catch(() => {});
+      }
 
       const pages = await browser.pages();
       const page = pages[0] || await browser.newPage();
@@ -1053,7 +1119,7 @@ class ProcessManager {
   }
 
   // Khởi chạy Chrome Portable cho phiên thêm tài khoản mới (pending session)
-  async startNewAccountProcess(pendingKey) {
+  async startNewAccountProcess(pendingKey, options = {}) {
     this.lastLaunchError = null;
     this.refreshResourcePaths();
     const setupUrl = `https://www.facebook.com/messages/?crm_pending_key=${encodeURIComponent(pendingKey)}`;
@@ -1107,7 +1173,7 @@ class ProcessManager {
 
     console.log(`[ProcessManager] Khởi chạy Chrome Stable + tự cài extension cho phiên [${pendingKey}]: ${chromeExecutable}`);
     try {
-      const browser = await this.launchBrowserWithExtension(absProfileDir, absExtPath);
+      const browser = await this.launchBrowserWithExtension(absProfileDir, absExtPath, options);
       const child = browser.process();
       if (!child?.pid) throw new Error('Puppeteer không trả về PID Chrome');
 

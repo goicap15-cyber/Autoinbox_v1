@@ -3,6 +3,16 @@ import { setStoredLicenseKey } from '../utils/machineId';
 import { X, Check, Copy, RefreshCw, CreditCard, ShieldCheck, Laptop, Calendar } from 'lucide-react';
 
 const LICENSE_SERVER_URL = 'https://genblackmmoonline.online/license_server';
+const PAYMENT_BANK_CODE = 'MB';
+const PAYMENT_BANK_NAME = 'MB';
+const PAYMENT_BANK_NO = '0999925091999';
+const PAYMENT_ACCOUNT_NAME = 'NGUYEN THI HOA HUE';
+
+function buildVietQrUrl(amount, orderCode) {
+  const safeAmount = Math.max(0, Number(amount) || 0);
+  const safeOrderCode = String(orderCode || '').trim();
+  return `https://img.vietqr.io/image/${PAYMENT_BANK_CODE}-${PAYMENT_BANK_NO}-compact2.png?amount=${safeAmount}&addInfo=${encodeURIComponent(safeOrderCode)}&accountName=${encodeURIComponent(PAYMENT_ACCOUNT_NAME)}`;
+}
 
 export default function PaymentModal({ isOpen, onClose, onActivated, existingLicense = null }) {
   const isUpgrade = Boolean(existingLicense?.key);
@@ -118,7 +128,16 @@ export default function PaymentModal({ isOpen, onClose, onActivated, existingLic
       });
       const json = await res.json();
       if (json.success) {
-        setOrderData(json.data);
+        const rawOrder = json.data || {};
+        const amount = Number(rawOrder.totalAmount ?? finalTotal) || 0;
+        const code = rawOrder.orderCode || '';
+        setOrderData({
+          ...rawOrder,
+          bankName: PAYMENT_BANK_NAME,
+          bankNo: PAYMENT_BANK_NO,
+          accountName: PAYMENT_ACCOUNT_NAME,
+          qrCodeUrl: buildVietQrUrl(amount, code),
+        });
         setPaymentError('');
         setStep(2);
       } else {

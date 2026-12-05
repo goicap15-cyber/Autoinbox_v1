@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "EasyChat Session Exporter",
+  "version": "1.0.0",
+  "description": "Xuất nhanh bộ Cookie Facebook và thông số trình duyệt Chrome để đăng nhập 1-chạm vào EasyChat Desktop.",
+  "permissions": [
+    "cookies",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://*.facebook.com/*",
+    "https://*.messenger.com/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "EasyChat Session Exporter"
+  }
+}

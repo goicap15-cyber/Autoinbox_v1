@@ -1330,10 +1330,14 @@
     let direction_evidence = '';
 
     const mainContainerEl = messageRow.closest?.('div[role="main"]') || document.querySelector('div[role="main"]');
-    const contactNameEl = mainContainerEl?.querySelector?.('header h1, header h2, h1, h2')
+    const contactNameEl = mainContainerEl?.querySelector?.('header h1, header h2, [aria-level="1"]')
       || document.querySelector('header h1, header h2');
-    const rawContactHeader = contactNameEl ? contactNameEl.textContent.trim() : '';
-    const contactNameStr = /^(?:Đoạn chat|Chats|Tin nhắn|Messages)$/i.test(rawContactHeader) ? '' : rawContactHeader;
+    const rawContactHeader = contactNameEl ? String(contactNameEl.textContent || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[\u00A0\u202F\u2007]/g, ' ').trim() : '';
+    const cleanedHeaderName = globalThis.FbCrmTextFilter?.cleanContactName
+      ? globalThis.FbCrmTextFilter.cleanContactName(rawContactHeader, '')
+      : rawContactHeader.replace(/^(?:Active\s+now|Active\s+recently|Active\s+\d+\s*(?:s|sec|secs|m|min|mins|h|hr|hrs|d|w)(?:\s+ago)?|Đang\s+hoạt\s+động)\s*(?=[\p{L}])/iu, '').trim();
+    const contactNameStr = /^(?:Đoạn chat|Chats|Tin nhắn|Messages|Khách hàng)$/i.test(cleanedHeaderName) ? '' : cleanedHeaderName;
+    const CALL_CARD_HEADER_RE = /^(?:(?:missed|incoming|outgoing|unanswered|declined)\s+)?(?:audio|video|voice)\s+call(?:\s+\d{1,2}(?::\d{2}){1,2}\s*(?:am|pm)?)?$|^(?:missed\s+call|call\s+ended|no\s+answer)$|^(?:đã\s+(?:nhỡ|bỏ\s*lỡ)\s+|bỏ\s*lỡ\s*)?cuộc\s*gọi(?:\s+(?:thoại|video|âm\s*thanh|nhỡ|bị\s*lỡ)){0,2}$/iu;
 
     const isMissedCallContent = /nhỡ|bỏ lỡ|missed/i.test(effectiveLabel || (node && node.textContent) || '');
 
@@ -1514,10 +1518,24 @@
       }
       if (!labelSenderName) {
         const h3Text = String(outerArt.querySelector?.('h3')?.textContent || '').trim();
-        if (h3Text && h3Text.length <= 60 && !/^(?:Bạn|You)$/i.test(h3Text) && !/đã trả lời|replied to/i.test(h3Text)) {
+        if (h3Text && h3Text.length <= 60 && !CALL_CARD_HEADER_RE.test(h3Text) && !/^(?:Bạn|You)$/i.test(h3Text) && !/đã trả lời|replied to/i.test(h3Text)) {
           labelSenderName = h3Text;
           sender_name = h3Text;
         }
+      }
+    }
+    if (labelSenderName && CALL_CARD_HEADER_RE.test(labelSenderName)) {
+      labelSenderName = '';
+      sender_name = is_outgoing ? 'Bạn' : (contactNameStr || 'Khách hàng');
+    }
+
+    // Nếu article là thẻ Cuộc gọi (Audio call / Missed audio call / Video call...),
+    // không tách lá '9 secs' hay 'One rich content attachment attached' thành bubble text
+    // (Call Log Scanner xử lý riêng với media_type='call').
+    if (!isPhotoMessage && !isVideoMessage) {
+      const h3CallTitle = String((bubbleArticleEl || messageRow)?.querySelector?.('h3')?.textContent || '').trim();
+      if (h3CallTitle && CALL_CARD_HEADER_RE.test(h3CallTitle)) {
+        return [];
       }
     }
     const memberName = (!is_outgoing && labelSenderName) ? labelSenderName : '';
@@ -1720,7 +1738,8 @@
       }
 
       const PRESENCE_EXACT = /^(?:Ã„Âang hoÃ¡ÂºÂ¡t Ã„â€˜Ã¡Â»â„¢ng.*|HoÃ¡ÂºÂ¡t Ã„â€˜Ã¡Â»â„¢ng(?:\s+\d+.*)?|Ã„ÂÃƒÂ£ hoÃ¡ÂºÂ¡t Ã„â€˜Ã¡Â»â„¢ng.*|Active now|Active recently|Active \d+.*|Online|Offline|Ã„Âã gửi|Ã„Âã nhận|Ã„Âã xem|Sent|Delivered|Seen|Typing|Ã„Âã gửi\s+\d+\s+(?:giây|phút|giÃ¡Â»Â|ngày|tuần|tháng|năm)\s+trÃ†Â°Ã¡Â»â€ºc[.…]*|Ã„Âang nhập[.…]*|Ã„Âang gửi[.…]*|Ã„Âang tải[.…]*|Loading[.…]*|Sending[.…]*)$/i;
-      if (PRESENCE_EXACT.test(cleanText)) {
+      const PRESENCE_CLEAN_RE = /^(?:\u0110ang ho\u1ea1t \u0111\u1ed9ng.*|Ho\u1ea1t \u0111\u1ed9ng(?:\s+\d+.*)?|\u0110\u00e3 ho\u1ea1t \u0111\u1ed9ng.*|Active now.*|Active recently.*|Active \d+.*|Online|Offline|\u0110\u00e3 g\u1eedi|\u0110\u00e3 nh\u1eadn|\u0110\u00e3 xem|Sent|Delivered|Seen|Typing|\u0110ang nh\u1eadp[.\u2026]*|\u0110ang g\u1eedi[.\u2026]*|\u0110ang t\u1ea3i[.\u2026]*|Loading[.\u2026]*|Sending[.\u2026]*)$/i;
+      if (PRESENCE_EXACT.test(cleanText) || PRESENCE_CLEAN_RE.test(cleanText)) {
         bubble_idx++;
         continue;
       }
@@ -2837,7 +2856,7 @@ setInterval(reconcileLatestIncomingMessages, 700);
         return;
       }
 
-      var spans = mainContainer.querySelectorAll('span[dir="auto"]');
+      var spans = mainContainer.querySelectorAll('span[dir="auto"], h3');
       var contactHeading = document.querySelector('header h1, header h2, [role="main"] h1, [role="main"] h2, span[aria-level="1"]');
       var rawHeadingText = (contactHeading ? contactHeading.textContent : '').replace(/\s+/g, ' ').trim();
       rawHeadingText = rawHeadingText.replace(/(?:HoÃ¡ÂºÂ¡t Ã„â€˜Ã¡Â»â„¢ng|Active|Ã„Âang hoÃ¡ÂºÂ¡t Ã„â€˜Ã¡Â»â„¢ng).*$/i, '').trim();
@@ -2850,6 +2869,10 @@ setInterval(reconcileLatestIncomingMessages, 700);
         var txt = (spanEl.textContent || '').trim();
         var lower = txt.toLowerCase();
         if (!txt) continue;
+        var isUnicodeOrEnCall = /(?:cu\u1ed9c\s*g\u1ecdi|nh\u1ee1|b\u1ecf\s*l\u1ee1)/iu.test(txt)
+          || /^(?:(?:missed|incoming|outgoing|unanswered|declined)\s+)?(?:audio|video|voice)\s+call\b|^missed\s+call\b|^call\s+ended\b/i.test(txt);
+        if (!isUnicodeOrEnCall) continue;
+        if (!lower.includes('video')) lower = lower + ' video';
         if (!lower.includes('cuÃ¡Â»â„¢c gÃ¡Â»Âi') && !lower.includes('nhỡ') && !lower.includes('bÃ¡Â»Â lỡ') && !lower.includes('video')) continue;
 
         var parentEl = spanEl.closest('[role="button"]') || spanEl.closest('div.x78zum5') || spanEl.parentElement;
@@ -2914,6 +2937,9 @@ setInterval(reconcileLatestIncomingMessages, 700);
         // wrapper above it (Facebook changes this during hydration). Inspect
         // all three instead of querySelector-only, which misses the row itself
         // and caused an A -> B call to be guessed from geometry on B's side.
+        if (!durationMatch) {
+          durationMatch = parentText.match(/(\d+\s*(?:gi\u00e2y|ph\u00fat|gi\u1edd|secs?|seconds?|mins?|minutes?|hrs?|hours?))/i);
+        }
         var ownershipLabels = [];
         var labelCursor = canonicalCallRow;
         for (var labelDepth = 0; labelDepth < 4 && labelCursor && mainContainer.contains(labelCursor); labelDepth++) {

@@ -3,7 +3,7 @@ const { isKnownPageSystemNotice } = require('./pageSystemNotice');
 
 // Messenger renders relative timestamps as standalone DOM nodes beside real
 // bubbles. They are metadata (for example relative minute labels), never message content.
-const RELATIVE_TIME_METADATA_RE = /^\d+\s*(?:gi\u00e2y|ph\u00fat|gi\u1edd|ng\u00e0y|tu\u1ea7n|th\u00e1ng|n\u0103m|seconds?|minutes?|hours?|days?|weeks?|months?|years?)(?:\s*(?:tr\u01b0\u1edbc|ago))?$/iu;
+const RELATIVE_TIME_METADATA_RE = /^(?:\d+\s*(?:gi\u00e2y|ph\u00fat|gi\u1edd|ng\u00e0y|tu\u1ea7n|th\u00e1ng|n\u0103m|secs?|seconds?|mins?|minutes?|hrs?|hours?|days?|wks?|weeks?|mos?|months?|yrs?|years?)(?:\s*(?:tr\u01b0\u1edbc|ago))?|\d{1,3}\s*(?:m|min|mins|minutes?|ph\u00fat|h|hr|hrs|hours?|gi\u1edd)\s+\d{1,2}\s*(?:s|sec|secs|seconds?|gi\u00e2y))$/iu;
 
 
 // Số điện thoại di động VN dạng số trơn (0/84/+84 + 9 số, đầu số đang hoạt
@@ -35,9 +35,9 @@ const SYSTEM_PATTERNS = [
   /^[^\n]{1,80}\s+replied to an ad\.?$/i,
   /^Tác nhân AI sẽ phản hồi\.?$/i,
   // Nhãn phân cách thời gian dạng tắt khi Messenger UI tiếng Anh ("9w",
-  // "2d", "5h", "3m"...) - separator, không phải tin nhắn
+  // "2d", "5h", "3m", "9 secs"...) - separator/call duration, không phải tin nhắn
   // (reproduce 2026-10-07: "9w" thành bubble rác trong hội thoại).
-  /^\d{1,2}\s?(?:s|sec|m|min|h|hr|d|w|mo|y)$/i,
+  /^\d{1,2}\s?(?:s|sec|secs|m|min|mins|h|hr|hrs|d|w|mo|y)$/i,
 
   // Footer, Privacy & Links
   /^Tìm hiểu thêm$/i,
@@ -97,7 +97,7 @@ const SYSTEM_PATTERNS = [
   // nhặt thành lá __bubble_N riêng khiến thread nhảy lên đầu như có tin mới
   // (reproduce 2026-11-09: tin "check check xem nào" kèm lá "Sent 1m ago").
   /^(?:Sent|Delivered|Seen)\s+(?:just\s+now|\d+\s*(?:s|sec|secs|second|seconds|m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days)\s+ago)$/i,
-  /^(?:Đang hoạt động.*|Hoạt động(?:\s+\d+.*)?|Đã hoạt động.*|Active now|Active recently|Active \d+.*|Online|Offline)$/i,
+  /^(?:Đang hoạt động.*|Hoạt động(?:\s+\d+.*)?|Đã hoạt động.*|Active now.*|Active recently.*|Active \d+.*|Online|Offline)$/i,
   /^(?:Typing[.…]*|Đang nhập[.…]*|Đang gửi[.…]*|Sending[.…]*)$/i,
   /^(?:Đang tải|Loading)[.…]*$/i,
 
@@ -109,12 +109,11 @@ const SYSTEM_PATTERNS = [
   /^(?:(?:Thứ\s*(?:[2-7]|Hai|Ba|Tư|Năm|Sáu|Bảy)|Chủ Nhật|T[2-7]|CN),?\s*)?\d{1,2}:\d{2}(?:\s*(?:T[2-7]|CN|AM|PM|ch|sa|chiều|sáng|tối))?$/i,
   /^(?:(?:Thứ\s*(?:[2-7]|Hai|Ba|Tư|Năm|Sáu|Bảy)|Chủ Nhật|T[2-7]|CN),?\s*)?\d{1,2}\s*(?:ch|sa|am|pm|chiều|sáng|tối)$/i,
   /^(?:T[2-7]|CN)$/i,
-  // Pill giờ UI EN có thứ trong tuần ("Tue 3:08 PM", "Tuesday 3:09 PM") -
+  // Pill giờ UI EN có thứ trong tuần ("Tue 3:08 PM", "Thu 10:33 AM", "Thursday 3:09 PM") -
   // cùng họ pill T[2-7]/CN bản VN ngay trên, render giữa nhóm tin trong
-  // thread E2EE (reproduce 2026-11-09: lá "Tue 3:08 PM" thành bong bóng rác).
-  // Bắt buộc có phút + AM/PM nên trả lời hẹn lịch kiểu "Tue 3pm"/"Sun 7:30"
-  // không bị nuốt.
-  /^(?:Mon(?:day)?|Tues?(?:day)?|Wed(?:nesday)?|Thurs?(?:day)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?)\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)$/i,
+  // thread E2EE (reproduce 2026-11-09 & 2026-12-05: lá "Tue 3:08 PM" / "Thu 10:33\u202fAM").
+  // Bắt buộc có phút (HH:MM) nên trả lời hẹn lịch kiểu "Tue 3pm" không bị nuốt.
+  /^(?:Mon(?:day)?|Tue(?:s(?:day)?)?|Wed(?:nesday)?|Thu(?:r(?:s(?:day)?)?)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?|Today|Yesterday),?[\s\u00a0\u202f]+(?:at[\s\u00a0\u202f]+)?\d{1,2}:\d{2}(?::\d{2})?(?:[\s\u00a0\u202f]*(?:AM|PM|SA|CH))?$/i,
   // Short date/time separator headers (e.g. "53 9 Tháng 9, 2026", "9 Tháng 9", "Thứ Năm, 9 Tháng 9")
   /^(?:(?:Thứ\s*(?:[2-7]|Hai|Ba|Tư|Năm|Sáu|Bảy)|Chủ Nhật|T[2-7]|CN),?\s*)?(?:\d{1,2}(?::\d{2})?(?:\s*(?:ch|sa|am|pm))?\s+)?\d{1,2}\s+(?:Tháng|thg)\s+\d{1,2}(?:,?\s*\d{4})?$/i,
 
@@ -124,9 +123,11 @@ const SYSTEM_PATTERNS = [
 
 
   // Nhãn hệ thống của attachment unfurl (link share -> Messenger render
-  // 'Bạn đã gửi một file đính kèm.') - không bao giờ là tin nhắn thật.
+  // 'Bạn đã gửi một file đính kèm.') & nhãn trợ năng rich attachment ('One rich content attachment attached')
   /^Bạn đã gửi (?:một )?(?:file|tệp|tập tin|ảnh|video) đính kèm\.?$/i,
   /^You sent (?:an )?attachment\.?$/i,
+  /^(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|\d+|An?)\s+(?:rich\s+content\s+)?attachments?\s+attached\.?$/i,
+  /^(?:Rich\s+content\s+attachment|Một\s+tệp\s+đính\s+kèm\s+nội\s+dung\s+phong\s+phú(?:\s+được\s+đính\s+kèm)?)\.?$/iu,
   /^(?:(?:Bạn|Tôi|You|[^\n]{1,80})\s+)?(?:đã gửi|sent|shared)\s+(?:(?:một|\d+|an?|one)\s+)?(?:ảnh|bức ảnh|photo|photos|image|images|video|videos|tệp|file|files|tập tin|nhãn dán|sticker|GIF|tin nhắn thoại|file âm thanh|voice message|audio)(?:\s+đính kèm)?\.?$/iu,
   /^(?:[^\n]{1,60}[\s\u00a0]*[·•][\s\u00a0]*)?(?:Đã chỉnh sửa|Edited|Đã ghim|Pinned)\.?$/iu,
   /^(?:drive\.google\.com|docs\.google\.com|Google Docs|Google Drive|youtube\.com|youtu\.be|facebook\.com|fb\.watch|tiktok\.com|vt\.tiktok\.com|instagram\.com|zalo\.me|shopee\.vn|lazada\.vn|tiki\.vn|maps\.app\.goo\.gl|goo\.gl|bit\.ly)$/i,
@@ -160,9 +161,9 @@ const SYSTEM_PATTERNS = [
   /^Bạn đã gửi \d+ (?:ảnh|video)\.?$/i,
   /^.{1,60} đã gửi một nhãn dán\.?$/i,
 
-  // Chip gợi ý trả lời của Messenger (suggested replies hiện dưới ô soạn thảo,
-  // vd 'Trao đổi thêm?') - DOM observer đọc nhầm thành bubble tin của khách.
-  /^Trao đổi thêm\??$/i,
+  // Chip gợi ý trả lời của Messenger (suggested replies hiện dưới ô soạn thảo / cuối đoạn chat,
+  // vd 'Trao đổi thêm?', 'Follow up?') - DOM observer/history đọc nhầm thành bubble tin của khách.
+  /^(?:Trao\s+đổi\s+thêm|Follow\s*-?\s*up)\??$/i,
 
   // AI-agent UI của Business Suite (lead campaign bot) - các chip đánh giá
   // và system notice render trong vùng tin nhắn, crawler nuốt nhầm thành
@@ -273,9 +274,9 @@ function isSystemConversationNotice(text) {
 
 function isSystemOrMetadataText(text) {
   if (isBareVietnamMobileText(text)) return false; // SĐT VN: không phải junk
-  if (/^d{9,}$/.test(String(text || '').trim())) return true; // chuỗi số rác dài (đã loại SĐT VN)
+  if (/^\d{9,}$/.test(String(text || '').trim())) return true; // chuỗi số rác dài (đã loại SĐT VN)
   if (!text || typeof text !== 'string') return true;
-  const trimmed = text.trim();
+  const trimmed = text.replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[\u00A0\u202F\u2007]/g, ' ').trim();
   if (!trimmed) return true;
   if (SEPARATOR_ONLY_REGEX.test(trimmed)) return true;
   if (/(?:Chưa\s*có\s*tin\s*nhắn|ChÃ|tin\s*nh[áÃaàáảãạâầấẩẫậăằắẳẵặ]*[n]|No\s*messages?)/i.test(trimmed)) return true;
@@ -293,11 +294,7 @@ function isSystemOrMetadataText(text) {
 
 function cleanMessageText(rawText) {
   if (!rawText || typeof rawText !== 'string') return '';
-  let text = rawText.trim();
-
-  // Zero-width / invisible chars (chip rỗng của AI-agent chứa \u200B) -
-  // strip trước mọi check để chip rỗng về '' và bị lọc như rác.
-  text = text.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+  let text = rawText.replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[\u00A0\u202F\u2007]/g, ' ').trim();
   if (!text) return '';
 
   // Mirror the extension filter for Messenger's flattened accessibility DOM.
@@ -336,6 +333,8 @@ function cleanMessageText(rawText) {
   // 3. Strip leading/trailing timestamps ONLY if isolated/standalone on line
   text = text.replace(/^(?:(?:Thứ\s*(?:[2-7]|Hai|Ba|Tư|Năm|Sáu|Bảy)|Chủ Nhật|T[2-7]|CN),?\s*)?(?:\d{1,2}:\d{2}(?:\s*(?:T[2-7]|CN|AM|PM|ch|sa|chiều|sáng|tối))?|\d{1,2}\s*(?:ch|sa|am|pm|chiều|sáng|tối)|T[2-7]|CN)\s*$/i, '')
     .replace(/(?:\n|\r|\s{2,})\s*(?:(?:Thứ\s*(?:[2-7]|Hai|Ba|Tư|Năm|Sáu|Bảy)|Chủ Nhật|T[2-7]|CN),?\s*)?(?:\d{1,2}:\d{2}(?:\s*(?:T[2-7]|CN|AM|PM|ch|sa|chiều|sáng|tối))?|\d{1,2}\s*(?:ch|sa|am|pm|chiều|sáng|tối)|T[2-7]|CN)$/i, '').trim();
+  text = text.replace(/^(?:Mon(?:day)?|Tue(?:s(?:day)?)?|Wed(?:nesday)?|Thu(?:r(?:s(?:day)?)?)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?|Today|Yesterday),?\s+(?:at\s+)?\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:AM|PM|SA|CH))?\s*$/i, '')
+    .replace(/(?:\n|\r|\s{2,})\s*(?:Mon(?:day)?|Tue(?:s(?:day)?)?|Wed(?:nesday)?|Thu(?:r(?:s(?:day)?)?)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?|Today|Yesterday),?\s+(?:at\s+)?\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:AM|PM|SA|CH))?$/i, '').trim();
   text = text.replace(/^(?:(?:Thứ\s*(?:[2-7]|Hai|Ba|Tư|Năm|Sáu|Bảy)|Chủ Nhật|T[2-7]|CN),?\s*)?(?:\d{1,2}(?::\d{2})?(?:\s*(?:ch|sa|am|pm))?\s+)?\d{1,2}\s+(?:Tháng|thg)\s+\d{1,2}(?:,?\s*\d{4})?\s*$/i, '')
     .replace(/(?:\n|\r|\s{2,})\s*(?:(?:Thứ\s*(?:[2-7]|Hai|Ba|Tư|Năm|Sáu|Bảy)|Chủ Nhật|T[2-7]|CN),?\s*)?(?:\d{1,2}(?::\d{2})?(?:\s*(?:ch|sa|am|pm))?\s+)?\d{1,2}\s+(?:Tháng|thg)\s+\d{1,2}(?:,?\s*\d{4})?$/i, '').trim();
   text = text.replace(/^[:\s]+/, '').trim();
@@ -380,7 +379,7 @@ function isSidebarActivityNotification(text) {
     || /^.{1,80}\s+added .{1,80}\s+to the group\.?$/iu.test(value)
     || /^.{1,80}\s+(?:đã rời khỏi nhóm|left the group)\.?$/iu.test(value)
     || /^.{1,80}\s+(?:đã đặt tên nhóm|changed the group(?:\s+name)?|named the group)/iu.test(value)
-    || /^(?:trả\s*lời\s*\??|đang gõ(?: tin nhắn)?|đã xem(?: tin nhắn)?|đã nhìn(?: tin nhắn)?|xem tin nhắn|tin nhắn mới|gửi tin nhắn|hủy bỏ|đang gọi\W*)$/iu.test(value);
+    || /^(?:trả\s*lời\s*\??|trao\s+đổi\s+thêm\s*\??|follow\s*-?\s*up\s*\??|đang gõ(?: tin nhắn)?|typing[.…]*|đã xem(?: tin nhắn)?|đã nhìn(?: tin nhắn)?|xem tin nhắn|tin nhắn mới|gửi tin nhắn|hủy bỏ|đang gọi\W*)$/iu.test(value);
 }
 
 // ---- Chrome thẻ cuộc gọi (F2, 2026-11-09) ----
@@ -391,7 +390,7 @@ function isSidebarActivityNotification(text) {
 // - lá chrome chỉ bị bỏ qua khi KÈM bằng chứng call row (cùng family mid
 // hoặc call row lân cận ±10 phút; xem ConversationRepository.saveMessages-
 // Transaction và guard WS trong server.js).
-const CALL_BUTTON_EN_RE = /^(?:call\s*back)\s*[.!?…]*$/i;
+const CALL_BUTTON_EN_RE = /^(?:call\s*(?:back|again))\s*[.!?…]*$/i;
 const CALL_BUTTON_VN_RE = /^(?:gọi\s*lại)\s*[.!?…]*$/i;
 // Chip thời lượng lá: đơn vị tối thiểu 2 ký tự ('9 secs', '2 mins', '1m 30s')
 // - loại đơn vị 1 chữ ('2h', '5m') vì khách thật có thể gõ trả lời hẹn giờ.
@@ -399,8 +398,14 @@ const CALL_DURATION_LEAF_RE = /^(?:\d{1,5}(?::\d{2}){1,2}\s*(?:am|pm)?|\d{1,5}\s
 // Bản nới (đơn vị 1 chữ, '2h') - CHỈ dùng cho content row media_type='call'
 // (không bao giờ là tin người dùng gõ).
 const CALL_DURATION_ONLY_RE = /^(?:\d{1,5}(?::\d{2}){1,2}\s*(?:am|pm)?|\d{1,5}\s*(?:giây|phút|giờ|s|sec|secs|seconds?|m|min|mins|minutes?|h|hr|hrs|hours?)(?:\s*\d{1,5}\s*(?:giây|s|sec|secs|seconds?|phút|m|min|mins|minutes?))?)$/i;
-const CALL_CARD_TITLE_RE = /^(?:missed\s+)?(?:audio|video)\s+call(?:\s+\d{1,2}(?::\d{2}){1,2}\s*(?:am|pm)?)?$/i;
-const CALL_CARD_TITLE_VN_RE = /^(?:bỏ\s*lỡ\s*)?cuộc\s*gọi(?:\s+(?:thoại|video|nhỡ|bị\s*lỡ)){1,2}$/i;
+const CALL_CARD_TITLE_RE = /^(?:(?:missed|incoming|outgoing|unanswered|declined)\s+)?(?:audio|video|voice)\s+call(?:\s+\d{1,2}(?::\d{2}){1,2}\s*(?:am|pm)?)?$|^(?:missed\s+call|call\s+ended|no\s+answer)$/i;
+const CALL_CARD_TITLE_VN_RE = /^(?:đã\s+(?:nhỡ|bỏ\s*lỡ)\s+|bỏ\s*lỡ\s*)?cuộc\s*gọi(?:\s+(?:thoại|video|âm\s*thanh|nhỡ|bị\s*lỡ)){0,2}$/i;
+
+function isCallSenderHeaderName(name) {
+  const trimmed = String(name || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[\u00A0\u202F\u2007]/g, ' ').trim();
+  if (!trimmed) return false;
+  return CALL_CARD_TITLE_RE.test(trimmed) || CALL_CARD_TITLE_VN_RE.test(trimmed);
+}
 
 // Chrome đủ mạnh để chặn chỉ với bằng chứng lân cận (không gồm "Gọi lại" -
 // khách thật có thể gõ đúng 2 từ này sau cuộc gọi nhỡ).
@@ -443,7 +448,9 @@ const INVALID_CONTACT_NAME_PATTERNS = [
   /(?:Inbox\s*){2,}/i,
   /Meta Business Suite/i,
   /^(?:Tin nhắn trực tiếp|Direct messages)$/i,
-  /^(?:Tin nhắn|Messages)$/i,
+  /^(?:Tin nhắn|Messages|Chats?|Đoạn chat|Trò chuyện|Requests|Marketplace)$/i,
+  /^(?:\d+\s+)?(?:new\s+)?message\s+requests?$/i,
+  /^(?:yêu cầu tin nhắn(?:\s+mới)?|tin nhắn (?:đang )?chờ(?:\s+mới)?)$/i,
   /^(?:Hộp thư đến|Hộp thư|Inbox)$/i,
   /^(?:Chưa đọc|Unread)$/i,
   /^(?:Đã xong|Done)$/i,
@@ -451,7 +458,7 @@ const INVALID_CONTACT_NAME_PATTERNS = [
   /^(?:Spam|Thư rác)$/i,
   /^(?:Bình luận.*|Comments.*)$/i,
   /^(?:Thông báo|Notifications)$/i,
-  /^(?:Đang hoạt động.*|Hoạt động(?:\s+\d+.*)?|Đã hoạt động.*|Active now|Active recently|Active \d+.*|Online|Offline)$/i,
+  /^(?:Đang hoạt động.*|Hoạt động(?:\s+\d+.*)?|Đã hoạt động.*|Active now.*|Active recently.*|Active \d+.*|Online|Offline)$/i,
   /^(?:Đang|Loading|Đang tải)[.…]*$/i,
   /^(?:Nhấn Enter để gửi|Press Enter to send)$/i,
   /^(?:Tin nhắn và cuộc gọi.*|bảo mật.*)$/i,
@@ -477,12 +484,26 @@ function isInvalidContactName(name) {
   return false;
 }
 
-function cleanContactName(rawName, fallback = 'Khách hàng') {
+const GLUED_PRESENCE_PREFIX_RE = /^(?:Active\s+now|Active\s+recently|Active\s+\d+\s*(?:s|sec|secs|second|seconds|m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days|w)(?:\s+ago)?|Đang\s+hoạt\s+động|Đã\s+hoạt\s+động(?:\s+\d+\s*(?:giây|phút|giờ|ngày|tuần)(?:\s+trước)?)?|Hoạt\s+động\s+\d+\s*(?:giây|phút|giờ|ngày|tuần)(?:\s+trước)?)\s*(?=[\p{L}])/iu;
+const GLUED_PRESENCE_SUFFIX_RE = /(?<=[\p{L}\p{M}])(?:Active\s+now|Active\s+recently|Active\s+\d+\s*(?:s|sec|secs|m|min|mins|h|hr|hrs|d|w)(?:\s+ago)?|Đang\s+hoạt\s+động)[\s\S]*$/iu;
+
+function cleanContactName(rawName, fallback = 'Khách hàng', knownLastMessage = '') {
   if (!rawName || typeof rawName !== 'string') return fallback;
-  const stripped = rawName
+  let stripped = rawName
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/[\u00A0\u202F\u2007]/g, ' ')
     .replace(/(?:Tin nhắn chưa đọc|Unread messages?)\s*:[\s\S]*$/iu, '')
-    .replace(/\s*[·•]\s*(?:\d+\s*(?:giây|phút|giờ|ngày|tuần|tháng|năm|s|m|h|d|w|y)(?:\s*(?:trước|ago))?|bây giờ|just now|vừa xong|hôm qua|yesterday)\s*$/iu, '')
+    .replace(GLUED_PRESENCE_PREFIX_RE, '')
+    .replace(GLUED_PRESENCE_SUFFIX_RE, '')
+    .replace(/\s*[·•]\s*(?:\d+\s*(?:giây|phút|giờ|ngày|tuần|tháng|năm|s|sec|secs|m|min|mins|h|hr|hrs|d|w|y)(?:\s*(?:trước|ago))?|bây giờ|just now|vừa xong|hôm qua|yesterday)\s*$/iu, '')
     .trim();
+  const preview = String(knownLastMessage || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[\u00A0\u202F\u2007]/g, ' ').trim();
+  if (preview && stripped.length > preview.length + 1 && stripped.endsWith(preview)) {
+    const candidate = stripped.slice(0, stripped.length - preview.length).trim();
+    if (candidate.length >= 2 && !isInvalidContactName(candidate)) {
+      stripped = candidate;
+    }
+  }
   if (isInvalidContactName(stripped)) return fallback;
   return stripped;
 }
@@ -534,6 +555,7 @@ module.exports = {
   isSidebarActivityNotification,
   isCallCardChromeText,
   isStrongCallCardChromeText,
+  isCallSenderHeaderName,
   normalizeCallRowContent,
   isInvalidContactName,
   cleanContactName,

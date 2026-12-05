@@ -154,7 +154,10 @@ async function createWindow() {
     await waitForBackend('http://127.0.0.1:5050/api/health', instanceToken);
     appendDesktopLog('[startup] Backend ready; loading CRM UI.');
     await mainWindow.loadURL('http://127.0.0.1:5050?desktop=1');
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.show();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.show();
+      mainWindow.focus();
+    }
   } catch (err) {
     const message = err?.stack || err?.message || String(err);
     appendDesktopLog(`[startup] Failed: ${message}`);

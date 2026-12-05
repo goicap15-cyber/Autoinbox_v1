@@ -36,6 +36,56 @@ export default function AccountManagerModal({ onClose, onSourcesChanged, onFaceb
   const [vsListBusy, setVsListBusy] = useState(false);
   const [vsSelected, setVsSelected] = useState(() => new Set());
   const [vsDeadSkipped, setVsDeadSkipped] = useState(0);
+  const [sessionOpen, setSessionOpen] = useState(false);
+  const [sessionText, setSessionText] = useState('');
+  const [sessionProxy, setSessionProxy] = useState('');
+  const [sessionBusy, setSessionBusy] = useState(false);
+  const [sessionError, setSessionError] = useState('');
+  const [sessionSuccess, setSessionSuccess] = useState('');
+
+  const handleImportSessionBundle = async () => {
+    if (!sessionText.trim() || sessionBusy) return;
+    setSessionBusy(true);
+    setSessionError('');
+    setSessionSuccess('');
+    try {
+      const res = await fetch('/api/accounts/import-session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session: sessionText.trim(), proxy: sessionProxy.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || `Nhập phiên thất bại (HTTP ${res.status})`);
+      }
+      setSessionText('');
+      setSessionProxy('');
+      setSessionSuccess(
+        `Đã đăng nhập thành công: ${data.name || data.uid} (${data.cookie_count || 0} cookie${data.has_proxy ? ' · đã gắn Proxy' : ''}).`
+      );
+      await loadAccounts();
+      await loadInboxSources();
+      if (onSourcesChangedRef.current) onSourcesChangedRef.current();
+    } catch (err) {
+      setSessionError(err?.message || 'Không thể nhập bằng Mã Phiên / Cookie.');
+    } finally {
+      setSessionBusy(false);
+    }
+  };
+
+  const handleSessionFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const txt = await file.text();
+      setSessionText(txt.trim());
+      setSessionError('');
+    } catch (_) {
+      setSessionError('Không đọc được file phiên (.json).');
+    } finally {
+      e.target.value = '';
+    }
+  };
 
   // App re-render mỗi giây (đồng hồ + reconcile 1s) làm prop arrow-inline đổi
   // identity liên tục — nếu đưa thẳng vào deps của effect có setInterval thì
@@ -540,6 +590,89 @@ export default function AccountManagerModal({ onClose, onSourcesChanged, onFaceb
               </button>
             </div>
           )}
+
+            {isCompanyAdmin && (
+              <div className="border-t border-slate-800 pt-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSessionOpen((v) => !v)}
+                    className="text-xs font-semibold text-slate-100 uppercase tracking-wider flex items-center gap-1.5 hover:text-sky-300 transition-colors cursor-pointer"
+                  >
+                    <Monitor size={14} className="text-sky-400" />
+                    <span>Đăng nhập nhanh bằng Mã Phiên Chrome / Cookie</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSessionOpen((v) => !v)}
+                    className="text-[11px] text-sky-400 hover:underline cursor-pointer"
+                  >
+                    {sessionOpen ? 'Thu gọn' : 'Mở ô dán'}
+                  </button>
+                </div>
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  Cài tiện ích <span className="text-slate-300 font-medium">tools/easychat-session-exporter</span> lên Chrome thường → bấm <span className="text-slate-300 font-medium">Sao chép Mã Phiên</span> rồi dán vào đây. Tự khớp User-Agent, múi giờ, ngôn ngữ và vào thẳng Facebook không cần gõ mật khẩu.
+                </p>
+
+                {sessionOpen && (
+                  <div className="space-y-2.5 rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+                    <textarea
+                      rows={3}
+                      value={sessionText}
+                      onChange={(e) => setSessionText(e.target.value)}
+                      disabled={sessionBusy}
+                      placeholder="Dán mã EASYCHAT_SESSION_V1:... hoặc chuỗi Cookie (c_user=...; xs=...) hoặc JSON..."
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950/80 px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:border-sky-500 focus:outline-none font-mono"
+                    />
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        value={sessionProxy}
+                        onChange={(e) => setSessionProxy(e.target.value)}
+                        disabled={sessionBusy}
+                        placeholder="Proxy riêng (tùy chọn): host:port hoặc host:port:user:pass"
+                        className="flex-1 rounded-lg border border-slate-700 bg-slate-950/80 px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:border-sky-500 focus:outline-none font-mono"
+                      />
+                      <label className="inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-medium text-slate-200 cursor-pointer shrink-0 transition-colors">
+                        <span>Chọn file .json</span>
+                        <input type="file" accept=".json,.txt" onChange={handleSessionFileUpload} className="hidden" disabled={sessionBusy} />
+                      </label>
+                    </div>
+
+                    {sessionError && (
+                      <div className="rounded-lg border border-red-500/30 bg-red-950/40 px-3 py-2 text-xs text-red-300">
+                        {sessionError}
+                      </div>
+                    )}
+                    {sessionSuccess && (
+                      <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-300 flex items-center gap-1.5">
+                        <CheckCircle2 size={14} className="shrink-0" />
+                        <span>{sessionSuccess}</span>
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={handleImportSessionBundle}
+                      disabled={sessionBusy || !sessionText.trim()}
+                      className="w-full py-2.5 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    >
+                      {sessionBusy ? (
+                        <>
+                          <RefreshCw size={14} className="animate-spin" />
+                          <span>Đang mở Chrome &amp; đăng nhập bằng Cookie...</span>
+                        </>
+                      ) : (
+                        <>
+                          <PlusCircle size={14} />
+                          <span>Đăng nhập bằng Mã Phiên / Cookie</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             <VietSeedingImportPanel
               accounts={accounts}

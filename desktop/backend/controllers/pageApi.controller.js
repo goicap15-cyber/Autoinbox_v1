@@ -44,11 +44,41 @@ function createPageApiController(ctx) {
     res.json({ success: true, bridge_url: pageApiService.getGlobalConfig().bridge_url });
   }
 
-  function listAccountPages(req, res) {
+  async function listAccountPages(req, res) {
     if (!enterpriseAccess.canAccessAccount(req.user, req.params.id)) {
       return res.status(404).json({ success: false, error: 'Không tìm thấy tài khoản Facebook' });
     }
     const accountId = String(req.params.id);
+    const initialRows = db.prepare(`
+      SELECT id, external_id, access_token_encrypted
+      FROM inbox_sources WHERE source_type = 'page_messenger' AND owner_account_id = ? AND access_token_encrypted IS NOT NULL
+    `).all(accountId);
+    if (initialRows.length > 0) {
+      await Promise.all(initialRows.map(async (r) => {
+        const token = InboxSourceService.getDecryptedToken(r.id);
+        if (!token) {
+          db.prepare("UPDATE inbox_sources SET status = 'INACTIVE' WHERE id = ?").run(r.id);
+          return;
+        }
+        try {
+          const url = new URL(`${PAGE_TOKEN_GRAPH_BASE}/${r.external_id}/conversations`);
+          url.searchParams.set('limit', '1');
+          url.searchParams.set('fields', 'id');
+          url.searchParams.set('access_token', token);
+          const resp = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(4000) });
+          const data = await resp.json().catch(() => ({}));
+          if (data?.error) {
+            const code = Number(data.error.code);
+            const sub = Number(data.error.error_subcode);
+            if (!(code === 10 && sub === 2018001) && ([190, 102, 200, 10, 230].includes(code) || data.error.type === 'OAuthException')) {
+              db.prepare("UPDATE inbox_sources SET status = 'INACTIVE' WHERE id = ?").run(r.id);
+            }
+          } else {
+            db.prepare("UPDATE inbox_sources SET status = 'ACTIVE' WHERE id = ?").run(r.id);
+          }
+        } catch (_) {}
+      })).catch(() => {});
+    }
     const rows = db.prepare(`
       SELECT id, external_id, display_name, avatar_url, status, access_token_encrypted, created_at
       FROM inbox_sources WHERE source_type = 'page_messenger' AND owner_account_id = ?

@@ -98,6 +98,7 @@ const pageApiService = require('./services/PageApiService');
 const setupAutomation = require('./services/AppSetupAutomation');
 const licenseChecker = require('./services/LicenseChecker');
 const AppUpdaterService = require('./services/AppUpdaterService');
+const desktopMobileSync = require('./services/DesktopMobileSyncService');
 
 const {
   createPublicOrAuthenticatedApiMiddleware,
@@ -277,6 +278,46 @@ registerPreAuthRoutes(app, {
   runtimeVersion: SERVER_RUNTIME_VERSION,
 });
 
+app.all('/api/desktop-sync/export', async (req, res) => {
+  try {
+    const reqUser = String(req.body?.username || req.query?.username || authService.getRequestUser(req)?.username || '').trim().toLowerCase();
+    const reqKey = String(req.body?.licenseKey || req.query?.licenseKey || req.body?.key || req.query?.key || '').trim();
+    const identity = desktopMobileSync.getActiveDesktopIdentity(db);
+    if (reqUser && identity.username && reqUser !== identity.username && identity.username !== 'admin') {
+      return res.status(403).json({
+        success: false,
+        message: `App Desktop đang đăng nhập tài khoản khác (${identity.username}). Hãy đăng nhập cùng tài khoản ${reqUser}.`,
+      });
+    }
+    if (reqKey && identity.licenseKey && reqKey !== identity.licenseKey) {
+      return res.status(403).json({
+        success: false,
+        message: 'Mã License Key trên App Mobile không khớp với mã Key trên App Desktop.',
+      });
+    }
+    const snapshot = desktopMobileSync.buildDesktopSyncSnapshot(db, {
+      username: reqUser || identity.username,
+      licenseKey: reqKey || identity.licenseKey,
+    });
+    res.json({ success: true, exported_at: snapshot.exported_at, snapshot });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.post('/api/desktop-sync/push-now', async (req, res) => {
+  try {
+    const sessionUser = authService.getRequestUser(req);
+    const result = await desktopMobileSync.pushDesktopSnapshotToCloud(db, {
+      username: req.body?.username || sessionUser?.username,
+      licenseKey: req.body?.licenseKey || licenseChecker.getSavedKey(),
+    });
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 app.use('/api', createPublicOrAuthenticatedApiMiddleware(authService));
 
 registerPreLicenseRoutes(app, ctx);
@@ -300,8 +341,6 @@ configureSyncSchedulers(ctx);
 const PORT = process.env.PORT || 5050;
 
 function startServer() {
-  cleanupOrphanAccountsAndProfiles(ctx);
-
   const listenPromise = new Promise((resolve, reject) => {
     const onError = (error) => {
       server.off('listening', onListening);
@@ -312,15 +351,21 @@ function startServer() {
       console.log(`[Server] http://localhost:${PORT}`);
       console.log(`[Server] WebSocket ws://localhost:${PORT}`);
       resolve({ port: Number(PORT), pid: process.pid });
+
+      // Chạy dọn dữ liệu & khởi động worker ngay nhịp kế tiếp sau khi mở cổng 5050
+      // để cửa sổ EasyChat hiện lên tức thì (<1-2s) thay vì treo ngầm 15-25s ở Task Manager.
+      setTimeout(() => {
+        try { cleanupOrphanAccountsAndProfiles(ctx); } catch (e) { console.warn('[Startup] cleanupOrphan error:', e?.message); }
+        try { healUnreadAndActivityTimestamps(ctx); } catch (e) { console.warn('[Startup] healUnread error:', e?.message); }
+        try { runStartupDataCleanup(ctx); } catch (e) { console.warn('[Startup] dataCleanup error:', e?.message); }
+        try { startBackgroundWorkers(ctx); } catch (e) { console.warn('[Startup] workers error:', e?.message); }
+        try { desktopMobileSync.startDesktopCloudSyncDaemon(db); } catch (_) {}
+      }, 150);
     };
     server.once('error', onError);
     server.once('listening', onListening);
     server.listen(PORT, '0.0.0.0');
   });
-
-  healUnreadAndActivityTimestamps(ctx);
-  runStartupDataCleanup(ctx);
-  startBackgroundWorkers(ctx);
 
   return listenPromise;
 }

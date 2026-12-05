@@ -2,7 +2,14 @@
 
 export function isPlaceholderContactName(value) {
   const normalized = String(value || '').trim().toLocaleLowerCase('vi-VN');
-  return !normalized || normalized === 'khách hàng' || normalized === 'customer';
+  return (
+    !normalized
+    || normalized === 'khách hàng'
+    || normalized.startsWith('khách hàng (')
+    || normalized === 'customer'
+    || normalized === 'người dùng facebook'
+    || normalized === 'facebook user'
+  );
 }
 
 export function getVerifiedContactName(contact) {

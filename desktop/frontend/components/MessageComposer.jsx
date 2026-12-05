@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Send, Image, Paperclip, Smile, FileText, Loader2, AlertCircle, WifiOff, ThumbsUp, Plus, Trash2, RefreshCw, Users } from 'lucide-react';
 import EmojiPickerPopover from './EmojiPickerPopover.jsx';
 import AttachmentStagingBar from './composer/AttachmentStagingBar.jsx';
+import ComposerQuickTagBar from './composer/ComposerQuickTagBar.jsx';
 import QuickTemplatesPopover from './composer/QuickTemplatesPopover.jsx';
 import MentionSuggestionsPopover from './composer/MentionSuggestionsPopover.jsx';
 
@@ -37,6 +38,8 @@ export default function MessageComposer({
   onSendMessage,
   onStageAttachment,
   onDiscardAttachment,
+  activeContact = null,
+  onSaveContact = null,
   capabilities = null,
   senderIdentity = null,
   groupMembers = [],
@@ -538,6 +541,11 @@ export default function MessageComposer({
       ref={composerRef}
       className="chat-composer relative px-4 pt-2.5 pb-2.5 bg-[var(--color-bg-panel)] border-t border-[var(--color-border)] select-none shrink-0 w-full sticky bottom-0"
     >
+      <ComposerQuickTagBar
+        activeContact={activeContact}
+        onSaveContact={onSaveContact}
+      />
+
       <AttachmentStagingBar
         attachment={attachment}
         capabilities={capabilities}

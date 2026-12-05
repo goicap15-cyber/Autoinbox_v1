@@ -7506,7 +7506,7 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
                     /^(?:Có thể bạn biết|Bạn có thể biết|Những người bạn có thể biết|You may know|People you may know|Spam|Thư rác)$/i.test(String(tab.textContent || '').replace(/\s+/g, ' ').trim())
                   );
                   const isDirectRequestSurface = /^\/messages\/(?:requests(?:\/spam)?|spam)$/.test(path);
-                  return isDirectRequestSurface && (hasRequestTabs || document.readyState === 'complete');
+                  return isDirectRequestSurface && hasRequestTabs;
                 }
               }).then((rows) => rows?.[0]?.result === true).catch(() => false);
               if (requestSurfaceReady) break;
@@ -7560,28 +7560,46 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
             });
             if (!results) break;
             const primaryVisible = results?.[0]?.result || [];
-            let visible = primaryVisible;
+            const isExplicitRequestUrl = (urlStr) =>
+              /\/messages\/(?:(?:e2ee\/)?(?:requests|spam)|(?:requests|spam)\/e2ee)(?:\/|\?)/i.test(String(urlStr || ''));
+            let visible = target.requestSection
+              ? primaryVisible
+              : primaryVisible.filter((thread) => !isExplicitRequestUrl(thread?.thread_url));
             if (target.requestSection) {
               const fallbackResults = await chrome.scripting.executeScript({
                 target: { tabId: target.tab.id },
                 func: scrapeMessageRequestsSidebar
               }).catch(() => []);
-              const isExplicitRequestUrl = (urlStr) =>
-                /\/messages\/(?:(?:e2ee\/)?(?:requests|spam)|(?:requests|spam)\/e2ee)(?:\/|\?)/i.test(String(urlStr || ''));
               const isOutgoingPreview = (text) =>
                 /^(?:Bạn|Tôi|You)\s*:/iu.test(String(text || '').trim())
-                || /^(?:Bạn đã gửi|You sent)/iu.test(String(text || '').trim());
+                || /^(?:Bạn đã gửi|You (?:sent|shared))/iu.test(String(text || '').trim());
+              const isNonRequestSystemPreview = (text) => {
+                const t = String(text || '').replace(/\s+/g, ' ').trim();
+                if (!t) return false;
+                return /^(?:you(?:'re| are) now friends with|các bạn hiện là bạn bè|bạn và .+ đã trở thành bạn bè|.+ đã kết nối trên messenger|.+ connected on messenger)/iu.test(t)
+                  || /^(?:you missed a (?:video |audio )?call|bạn đã bỏ lỡ cuộc gọi|cuộc gọi nhỡ|cuộc gọi (?:thoại|video)|audio call|video call)/iu.test(t)
+                  || /^(?:message unavailable|tin nhắn không khả dụng|this message is unavailable|end-to-end encrypted|được mã hóa đầu cuối)$/iu.test(t);
+              };
+              const isBogusRequestName = (nameStr) => {
+                const n = String(nameStr || '').replace(/\s+/g, ' ').trim();
+                return !n
+                  || /^(?:Facebook user|Người dùng Facebook)$/i.test(n)
+                  || /^(?:\d+\s+)?(?:new\s+)?message\s+requests?$/iu.test(n)
+                  || /^(?:yêu cầu tin nhắn(?:\s+mới)?|tin nhắn (?:đang )?chờ(?:\s+mới)?|chats?|đoạn chat)$/iu.test(n);
+              };
               const scopedFallback = (fallbackResults?.[0]?.result || []).filter((thread) =>
                 isExplicitRequestUrl(thread?.thread_url)
                 && !isOutgoingPreview(thread?.last_message)
-                && !/^(?:Facebook user|Người dùng Facebook)$/i.test(String(thread?.name || '').trim())
+                && !isNonRequestSystemPreview(thread?.last_message)
+                && !isBogusRequestName(thread?.name)
               );
               const scopedRequestIds = new Set(scopedFallback.map((thread) => String(thread?.thread_id || '')).filter(Boolean));
               const verifiedPrimary = primaryVisible.filter((thread) =>
                 (scopedRequestIds.has(String(thread?.thread_id || '')) || isExplicitRequestUrl(thread?.thread_url))
                 && isExplicitRequestUrl(thread?.thread_url)
                 && !isOutgoingPreview(thread?.last_message)
-                && !/^(?:Facebook user|Người dùng Facebook)$/i.test(String(thread?.name || '').trim())
+                && !isNonRequestSystemPreview(thread?.last_message)
+                && !isBogusRequestName(thread?.name)
               );
               const combined = new Map();
               for (const thread of [...scopedFallback, ...verifiedPrimary]) {
@@ -7847,7 +7865,7 @@ function scrapeBusinessSuiteSidebar() {
     if (!t || typeof t !== 'string') return true;
     const str = t.trim();
     if (str.length < 2) return true;
-    const pat = /^(?:Tất cả tin nhắn|Tất cả|All messages|All|Tin nhắn trực tiếp|Direct messages|Hộp thư đến|Hộp thư|Inbox|Chưa đọc|Unread|Đã xong|Done|Gắn dấu sao|Đã gắn dấu sao|Starred|Spam|Thư rác|Bình luận.*|Comments.*|Thông báo|Notifications|Đang hoạt động.*|Hoạt động.*|Active now|Active recently|Online|Offline|Đang|Facebook|Messenger|Meta)$/i;
+    const pat = /^(?:Tất cả tin nhắn|Tất cả|All messages|All|Tin nhắn trực tiếp|Direct messages|Tin nhắn|Messages|Chats?|Đoạn chat|Trò chuyện|Requests|Tin nhắn chờ|Tin nhắn đang chờ|Yêu cầu tin nhắn|(?:\d+\s+)?(?:new\s+)?message\s+requests?|Marketplace|Hộp thư đến|Hộp thư|Inbox|Chưa đọc|Unread|Đã xong|Done|Gắn dấu sao|Đã gắn dấu sao|Starred|Spam|Thư rác|Bình luận.*|Comments.*|Thông báo|Notifications|Đang hoạt động.*|Hoạt động.*|Active now|Active recently|Online|Offline|Đang|Facebook|Messenger|Meta)$/i;
     return pat.test(str);
   };
 
@@ -8135,7 +8153,7 @@ function scrapeFacebookSidebar() {
     if (!t || typeof t !== 'string') return true;
     const str = t.trim();
     if (str.length < 2) return true;
-    const pat = /^(?:Tất cả tin nhắn|Tất cả|All messages|All|Tin nhắn trực tiếp|Direct messages|Hộp thư đến|Hộp thư|Inbox|Chưa đọc|Unread|Đã xong|Done|Gắn dấu sao|Đã gắn dấu sao|Starred|Spam|Thư rác|Bình luận.*|Comments.*|Thông báo|Notifications|Đang hoạt động.*|Hoạt động.*|Active now|Active recently|Online|Offline|Đang|Facebook|Messenger|Meta)$/i;
+    const pat = /^(?:Tất cả tin nhắn|Tất cả|All messages|All|Tin nhắn trực tiếp|Direct messages|Tin nhắn|Messages|Chats?|Đoạn chat|Trò chuyện|Requests|Tin nhắn chờ|Tin nhắn đang chờ|Yêu cầu tin nhắn|(?:\d+\s+)?(?:new\s+)?message\s+requests?|Marketplace|Hộp thư đến|Hộp thư|Inbox|Chưa đọc|Unread|Đã xong|Done|Gắn dấu sao|Đã gắn dấu sao|Starred|Spam|Thư rác|Bình luận.*|Comments.*|Thông báo|Notifications|Đang hoạt động.*|Hoạt động.*|Active now|Active recently|Online|Offline|Đang|Facebook|Messenger|Meta)$/i;
     return pat.test(str);
   };
 
@@ -8161,26 +8179,58 @@ function scrapeFacebookSidebar() {
       if (!String(rowContainer.innerText || rowContainer.textContent || '').trim()) continue;
       seen.add(thread_id);
 
-      // 2. Trích xuất Tên (Name) thông minh
-      const nameEl = rowContainer.querySelector('h2') ||
-        rowContainer.querySelector('[dir="auto"]') ||
-        link.querySelector('[dir="auto"]') ||
-        rowContainer.querySelector('span[style*="font-weight"]') ||
-        rowContainer.querySelector('span');
+      // 2. Trích xuất Tên (Name) thông minh — ưu tiên phần tử lá riêng biệt thay vì
+      // rowContainer.innerText (khi cửa sổ Chrome chạy ẩn/thu nhỏ, innerText mất ký tự
+      // xuống dòng và dán liền "Active now" + "Nguyễn Bảo Long" + "test 2").
+      const PRESENCE_EXACT = /^(?:Đang|Đang hoạt động.*|Hoạt động(?:\s+\d+.*)?|Đã hoạt động.*|Active now|Active recently|Active \d+.*|Online|Offline)$/i;
+      const GLUED_PRESENCE_PREFIX = /^(?:Active\s+now|Active\s+recently|Active\s+\d+\s*(?:s|sec|secs|second|seconds|m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days|w)(?:\s+ago)?|Đang\s+hoạt\s+động|Đã\s+hoạt\s+động(?:\s+\d+\s*(?:giây|phút|giờ|ngày|tuần)(?:\s+trước)?)?|Hoạt\s+động\s+\d+\s*(?:giây|phút|giờ|ngày|tuần)(?:\s+trước)?)\s*(?=[\p{L}])/iu;
+      const SIDEBAR_SNIPPET_JUNK_RE = /^(?:trả\s*lời\s*\??|trao\s+đổi\s+thêm\s*\??|follow\s*-?\s*up\s*\??|(?:one|an?|\d+)\s+(?:rich\s+content\s+)?attachments?\s+attached\.?|đang gõ(?: tin nhắn)?|typing[.…]*|đã xem(?: tin nhắn)?|đã nhìn(?: tin nhắn)?|xem tin nhắn|tin nhắn mới|gửi tin nhắn|hủy bỏ|đang gọi\W*|tin nhắn chưa đọc\s*:?|unread messages?\s*:?)$/iu;
+      const SIDEBAR_TIME_LINE_RE = /^(?:bây giờ|just now|vừa xong|vài giây|a few seconds ago|hôm qua|yesterday|thứ\s+[a-zà-ỹ]+|chủ\s+nhật|(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)(?:,?\s+\d{1,2}:\d{2}(?:\s*(?:am|pm|sa|ch))?)?|\d{1,2}:\d{2}(?:\s*(?:am|pm|sa|ch))?|\d+\s*(?:giây|phút|giờ|ngày|tuần|tháng|năm|s|sec|secs|m|min|mins|h|hr|hrs|d|w|y|wk|yr)(?:\s*(?:trước|ago))?)$/iu;
 
-      let rawName = String(rowContainer.innerText || nameEl?.innerText || nameEl?.textContent || '')
+      const sanitizeCandidateName = (val) => String(val || '')
+        .replace(/[\u200B-\u200D\uFEFF]/g, '')
+        .replace(/[\u00A0\u202F\u2007]/g, ' ')
         .replace(/(?:Tin nhắn chưa đọc|Unread messages?)\s*:[\s\S]*$/iu, '')
         .split(/\n+/)[0]
+        .replace(GLUED_PRESENCE_PREFIX, '')
+        .replace(/(?:Tin nhắn và cuộc gọi|Em chào chị|Bạn và|Các bạn|được bảo mật|hoạt động|vừa xong).*$/i, '')
+        .replace(/\s*[·•]?\s*\d+\s*(?:ngày|giờ|phút|năm|s|sec|secs|m|min|mins|h|hr|hrs|d|y)(?:\s*(?:trước|ago))?.*$/i, '')
         .trim();
-      rawName = rawName.replace(/(?:Tin nhắn và cuộc gọi|Em chào chị|Bạn và|Các bạn|được bảo mật|hoạt động|vừa xong).*$/i, '').trim();
-      rawName = rawName.replace(/\s*[·•]?\s*\d+\s*(?:ngày|giờ|phút|năm|s|m|h|d|y).*$/i, '').trim();
 
-      const PRESENCE_EXACT = /^(?:Đang|Đang hoạt động.*|Hoạt động(?:\s+\d+.*)?|Đã hoạt động.*|Active now|Active recently|Active \d+.*|Online|Offline)$/i;
-      let name = rawName.substring(0, 60).trim();
-      if (PRESENCE_EXACT.test(name) || name === 'Đang' || isSystemText(name)) {
+      const isValidCandidateName = (cand) => Boolean(
+        cand
+        && cand.length >= 2
+        && cand.length <= 60
+        && cand !== 'Đang'
+        && !PRESENCE_EXACT.test(cand)
+        && !SIDEBAR_SNIPPET_JUNK_LOCAL_CHECK(cand)
+        && !isSystemText(cand)
+        && !/^(?:Bạn|Tôi|You)\s*:/iu.test(cand)
+      );
+      function SIDEBAR_SNIPPET_JUNK_LOCAL_CHECK(cand) {
+        return SIDEBAR_SNIPPET_JUNK_RE.test(cand) || SIDEBAR_TIME_LINE_RE.test(cand);
+      }
+
+      let name = '';
+      const headingEls = rowContainer.querySelectorAll('h2, h3, [role="heading"]');
+      for (const hEl of headingEls) {
+        const cand = sanitizeCandidateName(hEl.textContent || hEl.innerText || '');
+        if (isValidCandidateName(cand)) { name = cand; break; }
+      }
+      if (!name) {
+        const leafNameEls = rowContainer.querySelectorAll('[dir="auto"], span[style*="font-weight"], span');
+        for (const lEl of leafNameEls) {
+          if (lEl.querySelector('span, div[dir="auto"]')) continue;
+          const cand = sanitizeCandidateName(lEl.textContent || '');
+          if (isValidCandidateName(cand)) { name = cand; break; }
+        }
+      }
+      if (!name) {
         const lines = String(rowContainer.innerText || '').split(/\n+/);
-        name = lines.find(l => l.trim() && !PRESENCE_EXACT.test(l.trim()) && !isSystemText(l.trim()) && l.trim() !== 'Đang' && l.length > 2) || '';
-        name = name.substring(0, 60);
+        for (const l of lines) {
+          const cand = sanitizeCandidateName(l);
+          if (isValidCandidateName(cand)) { name = cand; break; }
+        }
       }
       if (!name || isSystemText(name)) {
         name = ('Khách hàng (' + thread_id.substring(0, 8) + ')');
@@ -8221,12 +8271,12 @@ function scrapeFacebookSidebar() {
         }
       }
       // 4. Lấy đoạn tin nhắn cuối & thời gian relative
-      const SIDEBAR_SNIPPET_JUNK_RE = /^(?:trả\s*lời\s*\??|đang gõ(?: tin nhắn)?|đã xem(?: tin nhắn)?|đã nhìn(?: tin nhắn)?|xem tin nhắn|tin nhắn mới|gửi tin nhắn|hủy bỏ|đang gọi\W*|tin nhắn chưa đọc\s*:?|unread messages?\s*:?)$/iu;
-      const SIDEBAR_TIME_LINE_RE = /^(?:bây giờ|just now|vừa xong|vài giây|a few seconds ago|hôm qua|yesterday|thứ\s+[a-zà-ỹ]+|chủ\s+nhật|mon|tue|wed|thu|fri|sat|sun|\d{1,2}:\d{2}|\d+\s*(?:giây|phút|giờ|ngày|tuần|tháng|năm|s|m|h|d|w|y|min|mins|hr|hrs|wk|yr)(?:\s*(?:trước|ago))?)$/iu;
       const stripRowDecorations = (val) => String(val || '')
+        .replace(/[\u200B-\u200D\uFEFF]/g, '')
+        .replace(/[\u00A0\u202F\u2007]/g, ' ')
         .replace(/^(?:Tin nhắn chưa đọc|Unread messages?)\s*:\s*/iu, '')
-        .replace(/\s*[·•]\s*(?:trả\s*lời\s*\??)\s*$/iu, '')
-        .replace(/\s*[·•]\s*(?:bây giờ|just now|vừa xong|vài giây|a few seconds ago|hôm qua|yesterday|thứ\s+[a-zà-ỹ]+|chủ\s+nhật|mon|tue|wed|thu|fri|sat|sun|\d{1,2}:\d{2}|\d+\s*(?:giây|phút|giờ|ngày|tuần|tháng|năm|s|m|h|d|w|y|min|mins|hr|hrs|wk|yr)(?:\s*(?:trước|ago))?)(?:\s*[·•]?\s*trả\s*lời\s*\??)?\s*$/iu, '')
+        .replace(/\s*[·•]\s*(?:trả\s*lời\s*\??|trao\s+đổi\s+thêm\s*\??|follow\s*-?\s*up\s*\??)\s*$/iu, '')
+        .replace(/\s*[·•]\s*(?:bây giờ|just now|vừa xong|vài giây|a few seconds ago|hôm qua|yesterday|thứ\s+[a-zà-ỹ]+|chủ\s+nhật|mon|tue|wed|thu|fri|sat|sun|\d{1,2}:\d{2}|\d+\s*(?:giây|phút|giờ|ngày|tuần|tháng|năm|s|sec|secs|m|min|mins|h|hr|hrs|d|w|y|wk|yr)(?:\s*(?:trước|ago))?)(?:\s*[·•]?\s*(?:trả\s*lời\s*\??|trao\s+đổi\s+thêm\s*\??|follow\s*-?\s*up\s*\??))?\s*$/iu, '')
         .replace(/^[\s\u00b7\u2022.\-|•·]+|[\s\u00b7\u2022.\-|•·]+$/g, '')
         .replace(/\s+/g, ' ')
         .trim();
@@ -8277,6 +8327,10 @@ function scrapeFacebookSidebar() {
         /(?:giơ ngón tay cái|thumbs?\s*up|\blike\b|thích|👍)/i.test(String(el.textContent || el.getAttribute?.('alt') || el.getAttribute?.('aria-label') || el.getAttribute?.('title') || '').trim())
       );
       if (sidebarLike) last_message = '👍';
+      if (name && last_message && last_message !== '👍' && name.length > last_message.length + 1 && name.endsWith(last_message)) {
+        const trimmedName = name.slice(0, name.length - last_message.length).trim();
+        if (isValidCandidateName(trimmedName)) name = trimmedName;
+      }
       // Hidden/background Messenger tabs may mark the open conversation read
       // before CRM sees it. Direction is therefore more reliable than unread:
       // Facebook prefixes our own sidebar previews with Bạn:/You:.
@@ -8370,14 +8424,19 @@ function scrapeMessageRequestsSidebar() {
       if (threadId) { anchor = candidate; break; }
     }
     if (!threadId || seen.has(String(threadId))) continue;
-    const row = control.closest('[role="row"], [role="listitem"], [role="button"]') || control;
+    const row = anchor.closest('[role="row"], [role="listitem"]') || anchor;
     const rect = row.getBoundingClientRect();
-    const lines = String(row.innerText || row.textContent || '').split(/\n+/)
-      .map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    const leafTexts = [...row.querySelectorAll('h2, h3, [role="heading"], [dir="auto"], span')]
+      .filter((el) => !el.querySelector('span, div[dir="auto"]'))
+      .map((el) => String(el.textContent || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[\u00A0\u202F\u2007\s]+/g, ' ').trim())
+      .filter(Boolean);
+    const lines = (leafTexts.length > 0 ? leafTexts : String(row.innerText || row.textContent || '').split(/\n+/))
+      .map((line) => line.replace(/^(?:Active\s+now|Active\s+recently|Active\s+\d+\s*(?:s|sec|secs|m|min|mins|h|hr|hrs|d|w)(?:\s+ago)?|Đang\s+hoạt\s+động)\s*(?=[\p{L}])/iu, '').replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
     if (rect.width <= 0 || rect.height <= 0 || lines.length === 0) continue;
     const image = row.querySelector('img[src], image[href]');
     if (!image && lines.length < 2) continue;
-    const systemLine = /^(?:Có thể bạn biết|You may know|Spam|Thư rác|Xem thêm|See more)$/i;
+    const systemLine = /^(?:Có thể bạn biết|Bạn có thể biết|Những người bạn có thể biết|You may know|People you may know|Spam|Thư rác|Xem thêm|See more|(?:\d+\s+)?(?:new\s+)?message\s+requests?|yêu cầu tin nhắn(?:\s+mới)?|tin nhắn (?:đang )?chờ(?:\s+mới)?|chats?|đoạn chat|trò chuyện|unread|chưa đọc|active now|active recently|active \d+.*|đang hoạt động.*|hoạt động.*|follow\s*-?\s*up\??|trao đổi thêm\??)$/iu;
     const name = lines.find((line) => !systemLine.test(line) && line.length >= 2 && line.length <= 80)
       || `Khách hàng (${String(threadId).slice(0, 8)})`;
     const lastMessage = [...lines].reverse().find((line) => line !== name && !systemLine.test(line) && line.length < 200) || '';
@@ -9709,7 +9768,11 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
               }
               if (!groupSender) {
                 const h3Text = String(articleRow.querySelector('h3')?.textContent || '').trim();
-                if (h3Text && h3Text.length <= 60 && !/^(?:Bạn|You)$/i.test(h3Text) && !/đã trả lời|replied to/i.test(h3Text)) groupSender = h3Text;
+                const isCallTitleH3 = /^(?:(?:missed|incoming|outgoing|unanswered|declined)\s+)?(?:audio|video|voice)\s+call(?:\s+\d{1,2}(?::\d{2}){1,2}\s*(?:am|pm)?)?$|^(?:missed\s+call|call\s+ended|no\s+answer)$|^(?:đã\s+(?:nhỡ|bỏ\s*lỡ)\s+|bỏ\s*lỡ\s*)?cuộc\s*gọi(?:\s+(?:thoại|video|âm\s*thanh|nhỡ|bị\s*lỡ)){0,2}$/iu.test(h3Text);
+                if (h3Text && h3Text.length <= 60 && !isCallTitleH3 && !/^(?:Bạn|You)$/i.test(h3Text) && !/đã trả lời|replied to/i.test(h3Text)) groupSender = h3Text;
+              }
+              if (groupSender && /^(?:(?:missed|incoming|outgoing|unanswered|declined)\s+)?(?:audio|video|voice)\s+call|^(?:missed\s+call|call\s+ended|no\s+answer)$|^(?:đã\s+(?:nhỡ|bỏ\s*lỡ)\s+|bỏ\s*lỡ\s*)?cuộc\s*gọi/iu.test(groupSender)) {
+                groupSender = '';
               }
               if (groupSender) unit.setAttribute('data-crm-group-sender', groupSender);
               for (const avImg of articleRow.querySelectorAll('img[src]')) {
@@ -9982,12 +10045,38 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
         }
 
         // Inline text filter helpers
+        const CALL_CARD_TITLE_HIST_RE = /^(?:(?:missed|incoming|outgoing|unanswered|declined)\s+)?(?:audio|video|voice)\s+call(?:\s+\d{1,2}(?::\d{2}){1,2}\s*(?:am|pm)?)?$|^(?:missed\s+call|call\s+ended|no\s+answer)$|^(?:đã\s+(?:nhỡ|bỏ\s*lỡ)\s+|bỏ\s*lỡ\s*)?cuộc\s*gọi(?:\s+(?:thoại|video|âm\s*thanh|nhỡ|bị\s*lỡ)){0,2}$/iu;
+        function formatHistoryCallCardLabel(rawTitle, fullRowText) {
+          const t = String(rawTitle || '').trim();
+          const missed = /(?:missed|nhỡ|bỏ\s*lỡ|no\s+answer|unanswered|declined)/iu.test(t);
+          const video = /video/iu.test(t);
+          let base = missed
+            ? (video ? 'Cuộc gọi video nhỡ' : 'Cuộc gọi nhỡ')
+            : (video ? 'Cuộc gọi video' : 'Cuộc gọi thoại');
+          if (!missed) {
+            const durM = String(fullRowText || '').match(/\b(\d{1,3})\s*(giây|phút|giờ|secs?|seconds?|mins?|minutes?|hrs?|hours?)\b/iu);
+            if (durM) {
+              const u = durM[2].toLowerCase();
+              const vnUnit = /^s/.test(u) || u === 'giây' ? 'giây' : (/^m/.test(u) || u === 'phút' ? 'phút' : 'giờ');
+              base += ` • ${durM[1]} ${vnUnit}`;
+            }
+          }
+          return base;
+        }
         const SYSTEM_PATTERNS = [
           /Tin nh\u1eafn v\u00e0 cu\u1ed9c g\u1ecdi .*b\u1ea3o m\u1eadt/i,
-          /^\d+\s*(?:gi\u00e2y|ph\u00fat|gi\u1edd|ng\u00e0y|tu\u1ea7n|th\u00e1ng|n\u0103m|seconds?|minutes?|hours?|days?|weeks?|months?|years?)(?:\s*(?:tr\u01b0\u1edbc|ago))?$/iu,
+          /^(?:\d+\s*(?:gi\u00e2y|ph\u00fat|gi\u1edd|ng\u00e0y|tu\u1ea7n|th\u00e1ng|n\u0103m|secs?|seconds?|mins?|minutes?|hrs?|hours?|days?|wks?|weeks?|mos?|months?|yrs?|years?)(?:\s*(?:tr\u01b0\u1edbc|ago))?|\d{1,3}\s*(?:m|min|mins|minutes?|ph\u00fat|h|hr|hrs|hours?|gi\u1edd)\s+\d{1,2}\s*(?:s|sec|secs|seconds?|gi\u00e2y))$/iu,
+          /^\d{1,2}\s?(?:s|sec|secs|m|min|mins|h|hr|hrs|d|w|mo|y)$/i,
           /^(?:\u0110\u00e3 g\u1eedi|\u0110\u00e3 nh\u1eadn|\u0110\u00e3 xem|Sent|Delivered|Seen)$/i,
+          /^(?:Sent|Delivered|Seen)\s+(?:just\s+now|\d+\s*(?:s|sec|secs|second|seconds|m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days)\s+ago)$/i,
           /^(?:\u0110ang ho\u1ea1t \u0111\u1ed9ng|Ho\u1ea1t \u0111\u1ed9ng|\u0110\u00e3 ho\u1ea1t \u0111\u1ed9ng).*$/i,
           /^(?:\u0110ang nh\u1eadp|\u0110ang g\u1eedi|\u0110ang t\u1ea3i|Typing|Sending|Loading)[.\u2026]*$/i,
+          /^Messages and calls are secured with end-to-end encryption\.?$/i,
+          /^Messages and calls are end-to-end encrypted\.?$/i,
+          /^Enter,\s*Message sent\b/i,
+          /^(?:Trao\s+đổi\s+thêm|Follow\s*-?\s*up)\??$/i,
+          /^(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|\d+|An?)\s+(?:rich\s+content\s+)?attachments?\s+attached\.?$/i,
+          /^(?:Rich\s+content\s+attachment|Một\s+tệp\s+đính\s+kèm\s+nội\s+dung\s+phong\s+phú(?:\s+được\s+đính\s+kèm)?)\.?$/iu,
           /Tin nhắn và cuộc gọi (?:đang )?được bảo mật/i,
           /bảo mật bằng tính năng mã hóa/i,
           /bảo mật đầu cuối/i,
@@ -10036,8 +10125,9 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           /^(?:Đang tải|Loading)[.…]*$/i,
           /^(?:Tin nhắn do|Message sent by) .+?(?:gửi lúc|at) .+?:\s*.*$/i,
           /^Nhấn Enter để gửi$/i,
-          /^\d{1,2}:\d{2}(?:\s*(?:T[2-7]|CN|AM|PM))?$/i,
+          /^\d{1,2}:\d{2}(?:\s*(?:T[2-7]|CN|AM|PM|SA|CH))?$/i,
           /^(?:T[2-7]|CN)$/i,
+          /^(?:Mon(?:day)?|Tue(?:s(?:day)?)?|Wed(?:nesday)?|Thu(?:r(?:s(?:day)?)?)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?|Today|Yesterday),?\s+(?:at\s+)?\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:AM|PM|SA|CH))?$/i,
           /^\d{1,2}:\d{2}\s+\d{1,2}\s+Tháng\s+\d{1,2},?\s+\d{4}$/i,
           /^\d{1,2}\s+Tháng\s+\d{1,2}(?:,?\s*\d{4})?$/i,
           /^(?:Thứ (?:Hai|Ba|Tư|Năm|Sáu|Bảy)|Chủ Nhật|Hôm nay|Hôm qua|Today|Yesterday)$/i,
@@ -10051,8 +10141,9 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
         ];
 
         function isSystemText(txt) {
-          if (!txt || !txt.trim()) return true;
-          const t = txt.trim();
+          if (!txt) return true;
+          const t = String(txt).replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[\u00A0\u202F\u2007]/g, ' ').trim();
+          if (!t) return true;
           for (const pat of SYSTEM_PATTERNS) {
             if (pat.test(t)) return true;
           }
@@ -10061,7 +10152,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
 
         function cleanText(raw) {
           if (!raw) return '';
-          let t = raw.trim();
+          let t = String(raw).replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[\u00A0\u202F\u2007]/g, ' ').trim();
           if (!t) return '';
           t = t.replace(/^(?:Nhập,\s*)?Tin nhắn do [\s\S]+? gửi lúc [^\n]*?(?:ch:|\b\d{1,2}:\d{2}(?:\s*(?:ch|sa|am|pm|sáng|chiều|tối))?(?:[:\s]+|$))\s*/i, '').trim();
           t = t.replace(/^(?:Nhập,\s*)?Message sent by [\s\S]+? at [^\n]*?(?:\b\d{1,2}:\d{2}(?:\s*(?:[ap]m))?(?:[:\s]+|$)|:\s+)\s*/i, '').trim();
@@ -10074,7 +10165,8 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             if (payload && !/[A-Za-zÀ-ỹ0-9]/.test(payload)) t = payload;
           }
           t = t.replace(/(?:\n|\r|\s{2,})(?:Đã gửi|Đã nhận|Đã xem|Sent|Delivered|Seen|Nhấn Enter để gửi)\s*$/i, '').trim();
-          t = t.replace(/^\d{1,2}:\d{2}\s*(?:T[2-7]|CN|AM|PM)?\s*$/i, '').replace(/(?:\n|\r)\s*\d{1,2}:\d{2}\s*(?:T[2-7]|CN|AM|PM)?$/i, '').trim();
+          t = t.replace(/^\d{1,2}:\d{2}\s*(?:T[2-7]|CN|AM|PM|SA|CH)?\s*$/i, '').replace(/(?:\n|\r)\s*\d{1,2}:\d{2}\s*(?:T[2-7]|CN|AM|PM|SA|CH)?$/i, '').trim();
+          t = t.replace(/^(?:Mon(?:day)?|Tue(?:s(?:day)?)?|Wed(?:nesday)?|Thu(?:r(?:s(?:day)?)?)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?|Today|Yesterday),?\s+(?:at\s+)?\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:AM|PM|SA|CH))?\s*$/i, '').trim();
           t = t.replace(/^[:\s]+/, '').trim();
           if (!t || isSystemText(t)) return '';
           return t;
@@ -10524,6 +10616,67 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             tsMs = lastFallbackTime || 0;
           }
 
+          // Nhận diện thẻ Cuộc gọi (Audio call / Missed audio call / Video call / Cuộc gọi...)
+          // để phát đúng 1 row media_type='call' thay vì để lọt lá '9 secs' hoặc
+          // 'One rich content attachment attached' kèm sender_name='Audio call'.
+          if (!mediaUrl && !isVideoMessage && photoElements.length === 0) {
+            const callTitleCandidates = [
+              ...Array.from(row.querySelectorAll('h3, h4, [role="heading"]')).map((el) => String(el.textContent || '').trim()),
+              ...leafBubbles.map((el) => String(el.textContent || '').trim()),
+            ].filter(Boolean);
+            const matchedCallTitle = callTitleCandidates.find((cand) => CALL_CARD_TITLE_HIST_RE.test(cand));
+            if (matchedCallTitle) {
+              const callNativeId = nativeIdEl?.getAttribute('data-message-id')
+                || nativeIdEl?.getAttribute('data-id')
+                || nativeIdEl?.getAttribute('id')
+                || row.getAttribute('data-message-id')
+                || row.getAttribute('data-id')
+                || null;
+              const isMissedCallCard = /(?:missed|nhỡ|bỏ\s*lỡ|no\s+answer|unanswered|declined)/iu.test(matchedCallTitle);
+              const dirBoxCall = messageLog || historyDirectionContainer;
+              const dirRectCall = dirBoxCall?.getBoundingClientRect?.() || { left: 0, right: 0, width: 0 };
+              const hasLeftAvCall = row.getAttribute('data-crm-left-avatar') === '1'
+                || nativeIdEl?.getAttribute('data-crm-left-avatar') === '1'
+                || (dirRectCall.width > 0 && Array.from(row.querySelectorAll('img[src]')).some((img) => {
+                  if (img.closest(COMPOSER_EXCLUDE)) return false;
+                  const r = img.getBoundingClientRect();
+                  if (!r || r.width < 18 || r.width > 64 || r.height < 18 || r.height > 64) return false;
+                  return (r.left - dirRectCall.left) <= 96 && (r.left - dirRectCall.left) < (dirRectCall.right - r.right);
+                }));
+              const labelSaysOutCall = /do B\u1ea1n g\u1eedi|sent by you|You sent|Message sent[^:]*by You/i.test(effectiveLabel);
+              const callOutgoing = isMissedCallCard ? false : (hasLeftAvCall ? false : (labelSaysOutCall ? true : !hasLeftAvCall));
+              const callDisplayLabel = formatHistoryCallCardLabel(matchedCallTitle, row.textContent || '');
+              const callStableId = callNativeId || `dom_${targetThreadId}_call_${stringHash(`${callDisplayLabel}:${effectiveLabel}:${idx}`)}`;
+              if (!messages.some((m) => m.fb_message_id === callStableId)) {
+                const callFinalTs = (extractMidTimestampMs(callNativeId) || tsMs) ? (extractMidTimestampMs(callNativeId) || tsMs) + dom_order : 0;
+                messages.push({
+                  fb_message_id: callStableId,
+                  thread_id: targetThreadId,
+                  sender_id: callOutgoing ? 'current_user' : null,
+                  sender_name: callOutgoing ? 'Bạn' : (contactName || 'Khách hàng'),
+                  member_name: null,
+                  member_avatar: null,
+                  content: callDisplayLabel,
+                  media_type: 'call',
+                  media_url: null,
+                  is_outgoing: callOutgoing ? 1 : 0,
+                  direction_evidence: hasLeftAvCall ? 'avatar' : 'call_card',
+                  sender_role: callOutgoing ? 'operator' : 'customer',
+                  source: 'dom_history_sync',
+                  timestamp_ms: callFinalTs,
+                  timestamp_source: extractMidTimestampMs(callNativeId) ? 'facebook_payload' : tsSource,
+                  dom_order,
+                  sequence_order: dom_order,
+                  _clock_minutes: clockMinutes,
+                  _timestamp_has_explicit_date: Boolean(extractMidTimestampMs(callNativeId)) || timestampHasExplicitDate,
+                  created_at: new Date(callFinalTs || Date.now()).toISOString()
+                });
+                dom_order++;
+              }
+              return;
+            }
+          }
+
           let rowMediaMessage = null;
           if (mediaUrl || isVideoMessage || photoElements.length > 0) {
             // Alignment from the REAL media element wins: aria-labels can be
@@ -10828,6 +10981,10 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                 }
               }
             }
+            if (labelSenderName && CALL_CARD_TITLE_HIST_RE.test(labelSenderName)) {
+              labelSenderName = '';
+              senderName = isOutgoing ? 'Bạn' : (contactName || 'Khách hàng');
+            }
             if (!isOutgoing && labelSenderName) senderName = labelSenderName;
 
             let textContent = rawBubbleText;
@@ -10974,6 +11131,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             const ariaContent = String(rowArticleSender[2] || '').replace(/\s+/g, ' ').trim();
             const ariaName = rowArticleSender[1].replace(/\s+/g, ' ').trim();
             if (ariaContent && ariaContent.length <= 1000
+              && !CALL_CARD_TITLE_HIST_RE.test(ariaName)
               && ariaContent.toLowerCase() !== ariaName.toLowerCase()
               && !isSystemText(ariaContent)) {
               if (rowMediaMessage && !String(rowMediaMessage.content || '').trim()) {

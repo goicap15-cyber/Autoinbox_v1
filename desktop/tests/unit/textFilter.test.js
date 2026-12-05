@@ -133,3 +133,29 @@ test('AI-agent junk: chip đánh giá + notice tiếp quản + zero-width bị l
   assert.equal(f.cleanMessageText('Bao tiền 1 bo'), 'Bao tiền 1 bo');
   assert.equal(f.cleanMessageText('0398672871 sdt zalo'), '0398672871 sdt zalo');
 });
+
+test('2026-12-05: filters English UI noise (Follow up?, Thu 10:33\\u202fAM, 9 secs, rich attachment) and heals glued Active now contact names', () => {
+  const serverFilter = require('../../backend/utils/textFilter');
+  const extFilter = globalThis.FbCrmTextFilter;
+
+  for (const f of [serverFilter, extFilter]) {
+    assert.equal(f.cleanMessageText('Follow up?'), '');
+    assert.equal(f.cleanMessageText('Follow up'), '');
+    assert.equal(f.cleanMessageText('Thu 10:33\u202fAM'), '');
+    assert.equal(f.cleanMessageText('Thu 10:33 AM'), '');
+    assert.equal(f.cleanMessageText('Thursday 10:33 AM'), '');
+    assert.equal(f.cleanMessageText('9 secs'), '');
+    assert.equal(f.cleanMessageText('1 min 9 secs'), '');
+    assert.equal(f.cleanMessageText('One rich content attachment attached'), '');
+    assert.equal(f.cleanMessageText('2 attachments attached'), '');
+
+    assert.equal(f.isInvalidContactName('Active nowNguyễn Bảo Longtest 2'), true);
+    assert.equal(f.cleanContactName('Active nowNguyễn Bảo Longtest 2', 'Khách hàng', 'test 2'), 'Nguyễn Bảo Long');
+    assert.equal(f.cleanContactName('Đang hoạt độngLê Văn KhangAlo shop', 'Khách hàng', 'Alo shop'), 'Lê Văn Khang');
+    assert.equal(f.cleanContactName('Active now', 'Khách hàng'), 'Khách hàng');
+
+    assert.equal(f.isCallSenderHeaderName('Audio call'), true);
+    assert.equal(f.isCallSenderHeaderName('Missed audio call'), true);
+    assert.equal(f.isCallSenderHeaderName('Nguyễn Bảo Long'), false);
+  }
+});

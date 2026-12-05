@@ -23,12 +23,15 @@ function ConversationItem({ thread, isSelected, onSelect, accounts = [], inboxSo
   const account = accounts.find((item) => String(item.id) === String(thread.account_id));
   const source = inboxSources.find((item) => String(item.id) === String(thread.source_id));
   const isOnline = account ? account.is_extension_connected !== false : true;
-  const unreadCount = Number(thread.unread_count || (thread.is_unread ? 1 : 0));
+  const isManuallyRead = Number(thread.unread_manual) === -1;
+  const unreadCount = isManuallyRead || !Number(thread.is_unread)
+    ? 0
+    : Number(thread.unread_count || 1);
   // Cờ is_unread là ảnh chấm xanh FB — FB không tự tắt khi CRM trả lời bằng
   // API nên sync cứ hâm lại trên hội thoại cũ (14/10). Badge/dot/bold chỉ
   // tính với hội thoại hoạt động HÔM NAY; trạng thái đánh tay (isThreadUnreadRow)
   // giữ nguyên không gate (2026-10-21).
-  const unreadVisible = unreadCount > 0 && (isThreadActiveToday(thread) || Number(thread.unread_manual) === 1);
+  const unreadVisible = !isManuallyRead && unreadCount > 0 && (isThreadActiveToday(thread) || Number(thread.unread_manual) === 1);
   const isThreadUnreadRow = unreadVisible;
   const isPinned = Number(thread.pinned) === 1;
   const [ctxMenu, setCtxMenu] = useState(null);
