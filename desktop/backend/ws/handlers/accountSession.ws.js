@@ -1,7 +1,100 @@
 const fs = require('fs');
 const path = require('path');
+const https = require('https');
 const WebSocket = require('ws');
 const { appendComposerDebugLog } = require('../../runtime/runtimeContext');
+
+function fetchUrlBufferWithCookies(targetUrl, cookieHeader, maxRedirects = 5) {
+  return new Promise((resolve, reject) => {
+    if (maxRedirects <= 0) return reject(new Error('Too many redirects'));
+    const req = https.get(targetUrl, {
+      timeout: 12000,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml,image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+        'Accept-Language': 'vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7',
+        'Sec-Fetch-Dest': 'document',
+        'Sec-Fetch-Mode': 'navigate',
+        'Sec-Fetch-Site': 'same-origin',
+        ...(cookieHeader ? { Cookie: cookieHeader } : {}),
+      }
+    }, (res) => {
+      if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
+        res.resume();
+        const nextUrl = new URL(res.headers.location, targetUrl).toString();
+        return fetchUrlBufferWithCookies(nextUrl, cookieHeader, maxRedirects - 1).then(resolve).catch(reject);
+      }
+      if (res.statusCode !== 200) {
+        res.resume();
+        return reject(new Error(`HTTP ${res.statusCode}`));
+      }
+      const chunks = [];
+      let total = 0;
+      res.on('data', (c) => {
+        total += c.length;
+        if (total <= 6 * 1024 * 1024) chunks.push(c);
+      });
+      res.on('end', () => resolve({ buffer: Buffer.concat(chunks), contentType: res.headers['content-type'] || '' }));
+      res.on('error', reject);
+    });
+    req.on('error', reject);
+    req.on('timeout', () => { req.destroy(); reject(new Error('timeout')); });
+  });
+}
+
+function parseFbOperatorProfileFromHtml(html, accountId) {
+  const safeId = String(accountId || '').replace(/[^0-9]/g, '');
+  if (!html || !safeId) return { name: '', avatar: '' };
+  const decJson = (v) => {
+    if (!v) return '';
+    try { return JSON.parse(`"${v}"`); } catch (_) { return String(v || ''); }
+  };
+  const decHtml = (v) => String(v || '')
+    .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&#x2?7;/g, "'")
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, num) => String.fromCodePoint(parseInt(num, 10)));
+  const badRe = /^(?:facebook|messenger|meta|meta business suite|trang cá nhân|profile|người dùng facebook|khách hàng|log in|đăng nhập|kjgvkj)$/i;
+  let name = '';
+  let avatar = '';
+  const namePats = [
+    new RegExp(`"CurrentUserInitialData",[\\s\\S]{0,120}?\\{[^{}]*?"ACCOUNT_ID":"${safeId}"[^{}]{0,600}?"NAME":"((?:\\\\.|[^"\\\\])*)"`),
+    new RegExp(`"CurrentUserInitialData",[\\s\\S]{0,120}?\\{[^{}]*?"NAME":"((?:\\\\.|[^"\\\\])*)"[^{}]{0,600}?"ACCOUNT_ID":"${safeId}"`),
+    new RegExp(`"ACCOUNT_ID":"${safeId}"[^{}\\]\\[]{0,400}?"NAME":"((?:\\\\.|[^"\\\\])*)"`),
+    new RegExp(`"__typename":"User"[^{}]{0,180}?"id":"${safeId}"[^{}]{0,260}?"name":"((?:\\\\.|[^"\\\\])*)"`),
+    new RegExp(`"id":"${safeId}"[^{}]{0,180}?"__typename":"User"[^{}]{0,260}?"name":"((?:\\\\.|[^"\\\\])*)"`),
+    new RegExp(`"userID":"${safeId}"[^{}]{0,300}?"name":"((?:\\\\.|[^"\\\\])*)"`)
+  ];
+  for (const p of namePats) {
+    const m = html.match(p);
+    const c = decJson(m?.[1] || '').trim();
+    if (c && c.length <= 100 && !badRe.test(c)) { name = c; break; }
+  }
+  if (!name) {
+    const ogM = html.match(/<meta\s+property="og:title"\s+content="([^"]*)"/i) || html.match(/<meta\s+content="([^"]*)"\s+property="og:title"/i);
+    const titleM = !ogM ? html.match(/<title[^>]*>([^<]+)<\/title>/i) : null;
+    const c = ogM ? decHtml(ogM[1]).trim() : (titleM ? decHtml(titleM[1]).replace(/\s*[|\-–]\s*Facebook\s*$/i, '').replace(/^\(\d+\)\s*/, '').trim() : '');
+    if (c && c.length <= 100 && !badRe.test(c)) name = c;
+  }
+  const avPats = [
+    new RegExp(`"id":"${safeId}"[^{}]{0,700}?"profilePicLarge":\\{"uri":"((?:\\\\.|[^"\\\\])*)"`),
+    new RegExp(`"id":"${safeId}"[^{}]{0,700}?"profile_picture":\\{"uri":"((?:\\\\.|[^"\\\\])*)"`),
+    new RegExp(`"id":"${safeId}"[^{}]{0,700}?"profilePicture":\\{"uri":"((?:\\\\.|[^"\\\\])*)"`),
+    new RegExp(`"ACCOUNT_ID":"${safeId}"[^{}\\]\\[]{0,800}?"PROFILE_PICTURE_URI":"((?:\\\\.|[^"\\\\])*)"`),
+    new RegExp(`"PROFILE_PICTURE_URI":"((?:\\\\.|[^"\\\\])*)"[^{}\\]\\[]{0,500}?"ACCOUNT_ID":"${safeId}"`),
+    new RegExp(`"USER_ID":"${safeId}"[^{}\\]\\[]{0,800}?"PROFILE_PICTURE_URI":"((?:\\\\.|[^"\\\\])*)"`)
+  ];
+  for (const p of avPats) {
+    const m = html.match(p);
+    const c = decJson(m?.[1] || '').trim();
+    if (/^https?:\/\//i.test(c) && c.length <= 4096) { avatar = c; break; }
+  }
+  if (!avatar) {
+    const ogImg = html.match(/<meta\s+property="og:image"\s+content="([^"]*)"/i) || html.match(/<meta\s+content="([^"]*)"\s+property="og:image"/i);
+    const c = ogImg ? decHtml(ogImg[1]).trim() : '';
+    if (/^https?:\/\//i.test(c) && !/fb_icon|rsrc\.php/i.test(c)) avatar = c;
+  }
+  return { name, avatar };
+}
 
 function createAccountSessionWsHandler(ctx) {
   const {
@@ -37,6 +130,84 @@ function createAccountSessionWsHandler(ctx) {
     saveAccountCookies,
     scheduleNewAccountBootstrapSync,
   } = accountProfileHelpers;
+  const ownProfileFetchLastRequestedAt = new Map();
+
+  async function resolveOwnProfileViaExtensionCookies(accountId, wsClient) {
+    const accId = String(accountId || '').trim();
+    if (!accId || !wsClient || wsClient.readyState !== WebSocket.OPEN) return;
+    try {
+      const cur = db.prepare('SELECT name, avatar_url FROM accounts WHERE id = ?').get(accId);
+      const needsName = !cur?.name || /^FB Account \(/i.test(cur.name) || cur.name === 'Kjgvkj';
+      const needsAvatar = !cur?.avatar_url;
+      if (!needsName && !needsAvatar) return;
+
+      const reqId = `ownprof_${accId}_${Date.now()}`;
+      const cookies = await new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          pendingCookieRequests.delete(reqId);
+          resolve([]);
+        }, 8000);
+        pendingCookieRequests.set(reqId, { resolve, timer });
+        try {
+          wsClient.send(JSON.stringify({ type: 'GET_FB_COOKIES', data: { request_id: reqId } }));
+        } catch (_) {
+          clearTimeout(timer);
+          pendingCookieRequests.delete(reqId);
+          resolve([]);
+        }
+      });
+      if (!Array.isArray(cookies) || cookies.length === 0) return;
+      const fbCookies = cookies.filter((c) => c && c.name && c.value && /facebook\.com$/i.test(String(c.domain || '').replace(/^\./, '')));
+      if (!fbCookies.some((c) => c.name === 'c_user')) return;
+      const cookieHeader = fbCookies.map((c) => `${c.name}=${c.value}`).join('; ');
+
+      let resolvedName = '';
+      let resolvedAvatarUrl = '';
+      for (const probeUrl of [
+        `https://www.facebook.com/profile.php?id=${encodeURIComponent(accId)}`,
+        'https://www.facebook.com/messages/'
+      ]) {
+        try {
+          const { buffer } = await fetchUrlBufferWithCookies(probeUrl, cookieHeader);
+          const parsed = parseFbOperatorProfileFromHtml(buffer.toString('utf8'), accId);
+          if (!resolvedName && parsed.name) resolvedName = parsed.name;
+          if (!resolvedAvatarUrl && parsed.avatar) resolvedAvatarUrl = parsed.avatar;
+          if (resolvedName && resolvedAvatarUrl) break;
+        } catch (_) {}
+      }
+
+      const freshRow = db.prepare('SELECT name, avatar_url FROM accounts WHERE id = ?').get(accId);
+      const stillNeedsName = !freshRow?.name || /^FB Account \(/i.test(freshRow.name) || freshRow.name === 'Kjgvkj';
+      let finalName = (!stillNeedsName ? freshRow.name : null) || resolvedName || freshRow?.name || `FB Account (${accId})`;
+      let finalAvatarUrl = freshRow?.avatar_url || null;
+
+      if (!finalAvatarUrl && resolvedAvatarUrl) {
+        let avatarDataInput = resolvedAvatarUrl;
+        try {
+          const imgRes = await fetchUrlBufferWithCookies(resolvedAvatarUrl, cookieHeader);
+          const ct = String(imgRes.contentType || 'image/jpeg').split(';')[0].trim();
+          if (/^image\//i.test(ct) && imgRes.buffer.length > 300) {
+            avatarDataInput = `data:${ct};base64,${imgRes.buffer.toString('base64')}`;
+          }
+        } catch (_) {}
+        const savedFile = await saveAvatarFromBase64OrUrl(avatarDataInput, `account_${accId}`);
+        if (savedFile) finalAvatarUrl = `/api/avatars/${savedFile}`;
+      }
+
+      if (finalName !== freshRow?.name || finalAvatarUrl !== freshRow?.avatar_url) {
+        db.prepare('UPDATE accounts SET name = ?, avatar_url = COALESCE(?, avatar_url) WHERE id = ?')
+          .run(finalName, finalAvatarUrl, accId);
+        db.prepare("UPDATE inbox_sources SET display_name = COALESCE(NULLIF(?, ''), display_name), avatar_url = COALESCE(?, avatar_url) WHERE id = ?")
+          .run(finalName, finalAvatarUrl, 'src_personal_' + accId);
+        io.emit('ACCOUNT_STATUS_CHANGED', { account_id: accId, status: 'ACTIVE', avatar_url: finalAvatarUrl, name: finalName });
+        io.emit('INBOX_SOURCE_UPDATED', { id: 'src_personal_' + accId, source_type: 'personal_messenger', display_name: finalName, avatar_url: finalAvatarUrl });
+        console.log(`[WS] ✅ Server tự khôi phục profile tài khoản FB ${accId}: name="${finalName}", has_avatar=${Boolean(finalAvatarUrl)}`);
+      }
+    } catch (err) {
+      console.warn(`[WS] Server own-profile cookie fallback warning (${accId}):`, err.message);
+    }
+  }
+
   return async function handle(msg, ws) {
     switch (msg.type) {
         case 'HEARTBEAT':
@@ -224,17 +395,27 @@ function createAccountSessionWsHandler(ctx) {
             && !/^FB Account \(/i.test(existingAccRow.name)
             && existingAccRow.name !== 'Kjgvkj'
           );
-          const isKnownPageOrContactName = Boolean(
-            name && (
-              db.prepare("SELECT 1 FROM inbox_sources WHERE source_type = 'page_messenger' AND LOWER(display_name) = LOWER(?) LIMIT 1").get(String(name).trim())
-              || db.prepare("SELECT 1 FROM threads WHERE account_id = ? AND external_thread_id != ? AND LOWER(contact_name) = LOWER(?) LIMIT 1").get(String(account_id), String(account_id), String(name).trim())
-            )
+          const trimmedIncomingName = typeof name === 'string' ? name.trim() : '';
+          const isGenericPlaceholderName = !trimmedIncomingName
+            || /^FB Account \(/i.test(trimmedIncomingName)
+            || /^(?:facebook|messenger|meta|meta business suite|trang cá nhân|profile|người dùng facebook|khách hàng|log in|đăng nhập|kjgvkj)$/i.test(trimmedIncomingName);
+          const isSwitchedPageDisplayName = Boolean(
+            trimmedIncomingName
+            && msg.data?.is_operator_profile !== true
+            && db.prepare("SELECT 1 FROM inbox_sources WHERE source_type = 'page_messenger' AND LOWER(display_name) = LOWER(?) LIMIT 1").get(trimmedIncomingName)
           );
-          const allowProfileOverwrite = !existingHasRealName || (msg.data?.is_operator_profile === true && !isKnownPageOrContactName);
-          const safeIncomingName = (!isKnownPageOrContactName && allowProfileOverwrite && name) ? String(name).trim() : null;
+          const isDisqualifiedName = isGenericPlaceholderName || isSwitchedPageDisplayName;
+          const allowNameOverwrite = !existingHasRealName || msg.data?.is_operator_profile === true;
+          const safeIncomingName = (!isDisqualifiedName && allowNameOverwrite) ? trimmedIncomingName : null;
           const accName = safeIncomingName || (existingHasRealName ? existingAccRow.name : `FB Account (${account_id})`);
           let accountAvatarFilename = existingAccRow?.avatar_url || null;
-          if (allowProfileOverwrite && !isKnownPageOrContactName && typeof avatar_url === 'string' && avatar_url.startsWith('http')) {
+          const allowAvatarOverwrite = !accountAvatarFilename || msg.data?.is_operator_profile === true || !existingHasRealName;
+          if (
+            allowAvatarOverwrite
+            && !isSwitchedPageDisplayName
+            && typeof avatar_url === 'string'
+            && (avatar_url.startsWith('http') || avatar_url.startsWith('data:image/'))
+          ) {
             const cachedAccountAvatar = await saveAvatarFromBase64OrUrl(avatar_url, `account_${account_id}`);
             if (cachedAccountAvatar) accountAvatarFilename = `/api/avatars/${cachedAccountAvatar}`;
           }
@@ -290,7 +471,8 @@ function createAccountSessionWsHandler(ctx) {
               .run(accName, accountAvatarFilename, 'src_personal_' + account_id);
           } catch (_) {}
           io.emit('ACCOUNT_STATUS_CHANGED', { account_id, status: 'ACTIVE', avatar_url: accountAvatarFilename, pending_key: pending_key || readdPendingKey || null, name: accName });
-          io.emit('INBOX_SOURCE_ADDED', { id: 'src_personal_' + account_id, source_type: 'personal_messenger', display_name: accName });
+          io.emit('INBOX_SOURCE_ADDED', { id: 'src_personal_' + account_id, source_type: 'personal_messenger', display_name: accName, avatar_url: accountAvatarFilename });
+          io.emit('INBOX_SOURCE_UPDATED', { id: 'src_personal_' + account_id, source_type: 'personal_messenger', display_name: accName, avatar_url: accountAvatarFilename });
           io.emit('EXTENSION_CONNECTION_CHANGED', { account_id, is_connected: true });
 
           const backgroundRequestedAt = backgroundAfterConnectRequests.get(String(account_id));
@@ -327,6 +509,19 @@ function createAccountSessionWsHandler(ctx) {
               type: 'REGISTER_ACCOUNT_ACK',
               data: { account_id, status: 'SUCCESS', pending_key: effectivePendingKey }
             }));
+            if (/^FB Account \(/i.test(String(accName || '')) || !accountAvatarFilename) {
+              const nowOwnTs = Date.now();
+              if (nowOwnTs - (ownProfileFetchLastRequestedAt.get(String(account_id)) || 0) > 45000) {
+                ownProfileFetchLastRequestedAt.set(String(account_id), nowOwnTs);
+                ws.send(JSON.stringify({
+                  type: 'FETCH_OWN_PROFILE',
+                  data: { account_id: String(account_id) }
+                }));
+                setTimeout(() => {
+                  resolveOwnProfileViaExtensionCookies(account_id, ws).catch(() => {});
+                }, 2500);
+              }
+            }
             const bootstrapState = newAccountBootstrapSyncs.get(String(account_id));
             if (effectivePendingKey) {
               scheduleNewAccountBootstrapSync(account_id);

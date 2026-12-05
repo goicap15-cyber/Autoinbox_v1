@@ -534,13 +534,16 @@
   function extractCurrentFacebookAccountName(userId, scripts) {
     const safeUserId = String(userId || '').replace(/[^0-9]/g, '');
     if (!safeUserId) return '';
-    // Chỉ đọc tên trong đúng object CurrentUserInitialData / cùng 1 JSON object phẳng (không vượt qua dấu { hoặc })
-    // để tránh bắt nhầm tên Fanpage / tên đoạn chat (ví dụ Kjgvkj) nằm ở phần sau của thẻ <script>.
+    const badNameRe = /^(?:facebook|messenger|meta|meta business suite|trang cá nhân|profile|người dùng facebook|log in|đăng nhập)$/i;
+    // Chỉ đọc tên gắn trực tiếp với đúng ACCOUNT_ID / User node của c_user
+    // để tránh bắt nhầm tên Fanpage khi tab chuyển sang profile Page.
     const patterns = [
       new RegExp(`"CurrentUserInitialData",[\\s\\S]{0,120}?\\{[^{}]*?"ACCOUNT_ID":"${safeUserId}"[^{}]{0,600}?"NAME":"((?:\\\\.|[^"\\\\])*)"`),
-      new RegExp(`"CurrentUserInitialData",[\\s\\S]{0,120}?\\{[^{}]*?"USER_ID":"${safeUserId}"[^{}]{0,600}?"NAME":"((?:\\\\.|[^"\\\\])*)"`),
+      new RegExp(`"CurrentUserInitialData",[\\s\\S]{0,120}?\\{[^{}]*?"NAME":"((?:\\\\.|[^"\\\\])*)"[^{}]{0,600}?"ACCOUNT_ID":"${safeUserId}"`),
       new RegExp(`"ACCOUNT_ID":"${safeUserId}"[^{}\\]\\[]{0,400}?"NAME":"((?:\\\\.|[^"\\\\])*)"`),
-      new RegExp(`"NAME":"((?:\\\\.|[^"\\\\])*)"[^{}\\]\\[]{0,300}?"ACCOUNT_ID":"${safeUserId}"`)
+      new RegExp(`"NAME":"((?:\\\\.|[^"\\\\])*)"[^{}\\]\\[]{0,300}?"ACCOUNT_ID":"${safeUserId}"`),
+      new RegExp(`"__typename":"User"[^{}]{0,160}?"id":"${safeUserId}"[^{}]{0,260}?"name":"((?:\\\\.|[^"\\\\])*)"`),
+      new RegExp(`"id":"${safeUserId}"[^{}]{0,160}?"__typename":"User"[^{}]{0,260}?"name":"((?:\\\\.|[^"\\\\])*)"`)
     ];
     for (const script of scripts || []) {
       const source = script.textContent || '';
@@ -548,7 +551,7 @@
       for (const pattern of patterns) {
         const match = source.match(pattern);
         const candidate = decodeFacebookString(match?.[1] || '').trim();
-        if (candidate && candidate.length <= 100 && !/^(facebook|messenger)$/i.test(candidate)) return candidate;
+        if (candidate && candidate.length <= 100 && !badNameRe.test(candidate)) return candidate;
       }
     }
     return '';
@@ -558,8 +561,12 @@
     if (!safeUserId) return '';
     const patterns = [
       new RegExp(`"ACCOUNT_ID":"${safeUserId}"[^{}\\]\\[]{0,800}?"PROFILE_PICTURE_URI":"((?:\\\\.|[^"\\\\])*)"`),
+      new RegExp(`"PROFILE_PICTURE_URI":"((?:\\\\.|[^"\\\\])*)"[^{}\\]\\[]{0,500}?"ACCOUNT_ID":"${safeUserId}"`),
       new RegExp(`"USER_ID":"${safeUserId}"[^{}\\]\\[]{0,800}?"PROFILE_PICTURE_URI":"((?:\\\\.|[^"\\\\])*)"`),
-      new RegExp(`"PROFILE_PICTURE_URI":"((?:\\\\.|[^"\\\\])*)"[^{}\\]\\[]{0,500}?"ACCOUNT_ID":"${safeUserId}"`)
+      new RegExp(`"id":"${safeUserId}"[^{}]{0,700}?"profilePicLarge":\\{"uri":"((?:\\\\.|[^"\\\\])*)"`),
+      new RegExp(`"id":"${safeUserId}"[^{}]{0,700}?"profile_picture":\\{"uri":"((?:\\\\.|[^"\\\\])*)"`),
+      new RegExp(`"id":"${safeUserId}"[^{}]{0,700}?"profilePicture":\\{"uri":"((?:\\\\.|[^"\\\\])*)"`),
+      new RegExp(`"profile_picture":\\{"uri":"((?:\\\\.|[^"\\\\])*)"\\}[^{}]{0,400}?"id":"${safeUserId}"`)
     ];
     for (const script of scripts || []) {
       const source = script.textContent || '';
@@ -570,6 +577,15 @@
         if (/^https?:\/\//i.test(candidate) && candidate.length <= 4096) return candidate;
       }
     }
+    try {
+      const navAvatarEl = document.querySelector(
+        '[aria-label="Trang cá nhân"] image, [aria-label="Your profile"] image, [aria-label*="Trang cá nhân của bạn"] image, [aria-label="Tài khoản"] image, [aria-label="Account"] image, [aria-label*="Tài khoản"] svg image, [aria-label*="Account"] svg image, [aria-label="Trang cá nhân"] img, [aria-label="Your profile"] img'
+      );
+      if (navAvatarEl) {
+        const href = (navAvatarEl.getAttribute('xlink:href') || navAvatarEl.getAttribute('href') || navAvatarEl.src || '').trim();
+        if (/^https?:\/\//i.test(href) && /scontent|fbcdn/i.test(href)) return href;
+      }
+    } catch (_) {}
     return '';
   }
   // Every facebook.com tab re-runs extraction every 3s. Reporting identical

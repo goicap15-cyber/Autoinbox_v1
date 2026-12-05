@@ -269,6 +269,48 @@ function runStartupDataCleanup(ctx) {
         }
       }
     } catch (_) {}
+    try {
+      const e2eeAndByFragRe = /^(?:Enter,\s*|Nhập,\s*)?(?:Messages?\s+(?:not\s+restored|are\s+missing|is\s+missing|unavailable|cannot\s+be\s+displayed)|This\s+message\s+(?:was\s+not\s+restored|is\s+unavailable)|Couldn['’]t\s+restore\s+messages?|Unable\s+to\s+restore\s+messages?|Missing\s+messages?|Missing\s+chat\s+history|Some\s+messages\s+are\s+missing)\.?$|^(?:Enter,\s*|Nhập,\s*)?\d{1,2}(?::\d{2})?\s*(?:AM|PM|SA|CH|SÁNG|CHIỀU|TỐI)\s+by\s*:?$|^(?:Enter,\s*|Nhập,\s*)?\d{1,2}:\d{2}\s+by\s*:?$/iu;
+      const candidateJunkMsgs = db.prepare(`
+        SELECT id, thread_id, content FROM messages
+        WHERE (media_url IS NULL OR TRIM(media_url) = '')
+          AND (media_type IS NULL OR media_type = 'text')
+          AND content IS NOT NULL
+      `).all();
+      const touchedThreads = new Set();
+      const delMsgStmt = db.prepare('DELETE FROM messages WHERE id = ?');
+      for (const mRow of candidateJunkMsgs) {
+        const cleaned = String(mRow.content || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[\u00A0\u202F\u2007]/g, ' ').trim();
+        if (e2eeAndByFragRe.test(cleaned)) {
+          delMsgStmt.run(mRow.id);
+          if (mRow.thread_id) touchedThreads.add(mRow.thread_id);
+        }
+      }
+      if (touchedThreads.size > 0) {
+        const syncThreadPreviewStmt = db.prepare(`
+          UPDATE threads
+          SET last_message = COALESCE(
+            (
+              SELECT CASE
+                WHEN m.content IS NOT NULL AND TRIM(m.content) != '' THEN SUBSTR(TRIM(m.content), 1, 200)
+                WHEN m.media_type IS NOT NULL AND m.media_type != 'text' THEN '[Đính kèm]'
+                ELSE NULL
+              END
+              FROM messages m
+              WHERE m.thread_id = threads.id
+                AND (m.fb_message_id IS NULL OR m.fb_message_id NOT LIKE 'sidebar_preview_%')
+              ORDER BY COALESCE(m.timestamp_ms, 0) DESC, m.id DESC
+              LIMIT 1
+            ),
+            'Chưa có tin nhắn'
+          )
+          WHERE id = ?
+        `);
+        for (const tid of touchedThreads) {
+          syncThreadPreviewStmt.run(tid);
+        }
+      }
+    } catch (_) {}
   } catch (preHealErr) {
     console.warn('[DB PreHeal] Warning:', preHealErr.message);
   }

@@ -53,6 +53,9 @@ function isBareVietnamMobileText(text) {
     /^Thiếu lịch sử chat/i,
     /^Thiếu tin nhắn\.?$/i,
     /^Không khôi phục được tin nhắn\.?$/i,
+    /^(?:Enter,\s*|Nhập,\s*)?Messages?\s+(?:not\s+restored|are\s+missing|is\s+missing|unavailable|cannot\s+be\s+displayed)\.?$/iu,
+    /^(?:Enter,\s*|Nhập,\s*)?(?:This\s+message\s+(?:was\s+not\s+restored|is\s+unavailable|cannot\s+be\s+displayed)|Couldn['’]t\s+restore\s+messages?|Unable\s+to\s+restore\s+messages?|Missing\s+messages?|Missing\s+chat\s+history|Some\s+messages\s+are\s+missing|Waiting\s+for\s+this\s+message(?:\.\s*This\s+may\s+take\s+a\s+while)?)\.?$/iu,
+    /^Learn\s+more\.?$/i,
     /^Bạn đã tạo nhóm này/i,
     /^Chỉ những người tham gia/i,
     /^Bản quyền Meta/i,
@@ -204,11 +207,13 @@ function isBareVietnamMobileText(text) {
   // viết hoa đầu từ để không nuốt tin thật kiểu "gặp 3 PM by zoom". \s đã
   // bao gồm U+202F narrow space mà FB dùng giữa phút và AM/PM.
   const FB_SENDER_LABEL_FRAGMENT_PATTERNS = [
-    /(?:^|\s)\d{0,2}:\d{2}\s?(?:AM|PM|SA|CH|SÁNG|CHIỀU|TỐI)?\s+by\s+(?:[A-ZÀ-Ỹ][^\s]*\s?){1,5}$/i,
-    /^\d{1,2}\s?(?:AM|PM|SA|CH)\s+by\s+(?:[A-ZÀ-Ỹ][^\s]*\s?){1,5}$/i,
+    /(?:^|\s)\d{0,2}:\d{2}\s?(?:[AaPp][Mm]|[Ss][Aa]|[Cc][Hh]|[Ss][Áá][Nn][Gg]|[Cc][Hh][Ii][Ềề][Uu]|[Tt][Ốố][Ii])?\s+[Bb][Yy]\s+\p{Lu}[\p{L}\p{M}.'\-]*(?:\s+[\p{L}\p{M}.'\-]+){0,4}$/u,
+    /^\d{1,2}\s?(?:[AaPp][Mm]|[Ss][Aa]|[Cc][Hh])\s+[Bb][Yy]\s+\p{Lu}[\p{L}\p{M}.'\-]*(?:\s+[\p{L}\p{M}.'\-]+){0,4}$/u,
+    /^(?:[Ee]nter,\s*|[Nn]hập,\s*)?\d{1,2}(?::\d{2})?\s*(?:[AaPp][Mm]|[Ss][Aa]|[Cc][Hh]|[Ss][Áá][Nn][Gg]|[Cc][Hh][Ii][Ềề][Uu]|[Tt][Ốố][Ii])\s+[Bb][Yy](?:\s*:?|\s+\p{Lu}[\p{L}\p{M}.'\-]*(?:\s+[\p{L}\p{M}.'\-]+){0,4})?$/u,
+    /^(?:[Ee]nter,\s*|[Nn]hập,\s*)?\d{1,2}:\d{2}\s+[Bb][Yy](?:\s*:?|\s+\p{Lu}[\p{L}\p{M}.'\-]*(?:\s+[\p{L}\p{M}.'\-]+){0,4})?$/u,
     // Nhãn trợ năng nguyên vẹn làm cả bubble: "Message sent October 16,
     // 2026, 9:58 AM by Khang" (có/không ngày), "Tin nhắn do X gửi lúc 9:58".
-    /^message sent\b[^\n]*\b\d{1,2}:\d{2}\b[^\n]*\bby\s+[A-ZÀ-Ỹ][^\n]*$/i,
+    /^(?:Enter,\s*)?message sent\b[^\n]*\b\d{1,2}(?::\d{2})?\b[^\n]*\bby(?:\s*:?$|\s+[A-ZÀ-Ỹ][^\n]*$)/i,
     /^tin nhắn do [^\n]+? gửi lúc\s*\d{1,2}:\d{2}/i
   ];
 

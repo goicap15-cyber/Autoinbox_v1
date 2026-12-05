@@ -157,5 +157,31 @@ test('2026-12-05: filters English UI noise (Follow up?, Thu 10:33\\u202fAM, 9 se
     assert.equal(f.isCallSenderHeaderName('Audio call'), true);
     assert.equal(f.isCallSenderHeaderName('Missed audio call'), true);
     assert.equal(f.isCallSenderHeaderName('Nguyễn Bảo Long'), false);
+
+    // E2EE missing / unrestored notices & truncated sender-time fragments ("55 PM by", "02 PM by")
+    for (const e2eeJunk of [
+      'Message not restored',
+      'Messages not restored',
+      'Enter, Messages are missing.',
+      'Messages are missing.',
+      'Missing messages',
+      'Missing chat history',
+      '55 PM by',
+      '02 PM by',
+      '2:55 PM by',
+      '55\u202fPM by',
+      '14:55 by',
+      '55 PM by Công',
+    ]) {
+      assert.equal(f.isSystemOrMetadataText(e2eeJunk), true, `phải nhận diện rác: ${e2eeJunk}`);
+      assert.equal(f.cleanMessageText(e2eeJunk), '', `phải lọc rỗng: ${e2eeJunk}`);
+    }
+
+    // Tin nhắn thật ngắn hoặc có chữ "by" đời thường không được bị nuốt
+    assert.equal(f.cleanMessageText('Chưa'), 'Chưa');
+    assert.equal(f.cleanMessageText('K'), 'K');
+    assert.equal(f.cleanMessageText('Ok'), 'Ok');
+    assert.equal(f.cleanMessageText('2 by 4'), '2 by 4');
+    assert.equal(f.cleanMessageText('3 PM by zoom'), '3 PM by zoom');
   }
 });

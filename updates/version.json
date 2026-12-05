@@ -1,8 +1,8 @@
 {
-  "version": "1.0.42",
-  "releasedAt": "2026-12-05T03:19:10.308Z",
-  "notes": "\\ Cập nhật v1.0.42: Gắn nhãn nhanh trên khung chat khôi phục icon Telegram sóng lan tỏa sửa triệt để lọc UI tiếng Anh Messenger gộp thẻ cuộc gọi và chuẩn hóa tên khách hàng.\\",
+  "version": "1.0.43",
+  "releasedAt": "2026-12-05T03:58:54.083Z",
+  "notes": "Loc triet de text rac E2EE (Message not restored, Messages are missing, 55 PM by) va tu khoi phuc ten that + avatar tai khoan Facebook",
   "requiresRestart": true,
-  "sizeBytes": 2433308,
-  "sha256": "085e4a324350aba3ee49fc4ccc69568d2b4660fb1498aa15c2c31eff86621660"
+  "sizeBytes": 2439990,
+  "sha256": "91659f6c6b8aca7f87a10581e30acf469c031e23898672bb46d0c1fdc80e8d48"
 }

@@ -968,6 +968,7 @@ const ownProfileFetchedFor = new Set();
 // Đặt true khi profile đã lấy được nhưng backend chưa sẵn sàng nhận (race với
 // REGISTER_ACCOUNT đầu tiên) - vòng cookie-check 2s sẽ gửi lại khi đủ điều kiện.
 let ownProfileSendPending = false;
+let account_avatar_data_uri = '';
 function decodeFbHtmlEntities(value) {
   return String(value || '')
     .replace(/&amp;/g, '&')
@@ -977,60 +978,286 @@ function decodeFbHtmlEntities(value) {
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>');
 }
-// fetch() trong service worker chi nhan duoc HTML shell truoc hydration
-// (khong co ten/avatar - reproduced 2026-09-18). Chien luoc moi: mo tab den
-// trang profile cua chinh operator (co marker crm_own_profile=1), CONTENT
-// SCRIPT trong tab (song doc lap voi service worker - khong bao gio bi
-// "ngu" nhu MV3 SW) doc ten + avatar sau khi Facebook hydrate xong roi gui
-// lai qua chrome.runtime.sendMessage. Message tu dong danh thuc SW neu no
-// dang ngu -> khong con race mat ket qua. Tab duoc dong trong handler.
+function decodeFbJsonEscaped(value) {
+  if (!value) return '';
+  try { return JSON.parse(`"${value}"`); } catch (_) { return decodeFbHtmlEntities(value); }
+}
+async function resolveBestAccountAvatarPayload(rawUrl) {
+  const url = String(rawUrl || '').trim();
+  if (!url) return null;
+  if (url.startsWith('data:image/')) return url;
+  if (!/^https?:\/\//i.test(url)) return null;
+  if (account_avatar_data_uri && url === account_avatar_url) return account_avatar_data_uri;
+  try {
+    const res = await fetch(url, { credentials: 'include' });
+    if (res.ok) {
+      const contentType = (res.headers.get('content-type') || 'image/jpeg').split(';')[0].trim();
+      if (/^image\//i.test(contentType)) {
+        const buf = await res.arrayBuffer();
+        if (buf.byteLength > 300 && buf.byteLength <= 512 * 1024) {
+          const bytes = new Uint8Array(buf);
+          let binary = '';
+          const chunk = 0x8000;
+          for (let i = 0; i < bytes.length; i += chunk) {
+            binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+          }
+          const dataUri = `data:${contentType};base64,${btoa(binary)}`;
+          if (url === account_avatar_url) account_avatar_data_uri = dataUri;
+          return dataUri;
+        }
+      }
+    }
+  } catch (_) {}
+  return url;
+}
+function extractOwnProfileFromHtmlText(html, accountId) {
+  const safeId = String(accountId || '').replace(/[^0-9]/g, '');
+  if (!html || !safeId) return { name: '', avatar: '' };
+  const genericNameRe = /^(?:facebook|messenger|meta|meta business suite|trang cá nhân|profile|người dùng facebook|log in|đăng nhập)\s*(?:\|.*)?$/i;
+  let foundName = '';
+  let foundAvatar = '';
+
+  const jsonNamePatterns = [
+    new RegExp(`"CurrentUserInitialData",[\\s\\S]{0,120}?\\{[^{}]*?"ACCOUNT_ID":"${safeId}"[^{}]{0,600}?"NAME":"((?:\\\\.|[^"\\\\])*)"`),
+    new RegExp(`"CurrentUserInitialData",[\\s\\S]{0,120}?\\{[^{}]*?"NAME":"((?:\\\\.|[^"\\\\])*)"[^{}]{0,600}?"ACCOUNT_ID":"${safeId}"`),
+    new RegExp(`"ACCOUNT_ID":"${safeId}"[^{}\\]\\[]{0,400}?"NAME":"((?:\\\\.|[^"\\\\])*)"`),
+    new RegExp(`"__typename":"User"[^{}]{0,180}?"id":"${safeId}"[^{}]{0,260}?"name":"((?:\\\\.|[^"\\\\])*)"`),
+    new RegExp(`"id":"${safeId}"[^{}]{0,180}?"__typename":"User"[^{}]{0,260}?"name":"((?:\\\\.|[^"\\\\])*)"`),
+    new RegExp(`"userID":"${safeId}"[^{}]{0,300}?"name":"((?:\\\\.|[^"\\\\])*)"`)
+  ];
+  for (const pat of jsonNamePatterns) {
+    const m = html.match(pat);
+    const cand = decodeFbJsonEscaped(m?.[1] || '').trim();
+    if (cand && cand.length <= 100 && !genericNameRe.test(cand)) {
+      foundName = cand;
+      break;
+    }
+  }
+  if (!foundName) {
+    const ogName = html.match(/<meta\s+property="og:title"\s+content="([^"]*)"/i)
+      || html.match(/<meta\s+content="([^"]*)"\s+property="og:title"/i);
+    const titleTag = !ogName ? html.match(/<title[^>]*>([^<]+)<\/title>/i) : null;
+    const cand = ogName
+      ? decodeFbHtmlEntities(ogName[1]).trim()
+      : (titleTag ? decodeFbHtmlEntities(titleTag[1]).replace(/\s*[|\-–]\s*Facebook\s*$/i, '').replace(/^\(\d+\)\s*/, '').trim() : '');
+    if (cand && cand.length <= 100 && !genericNameRe.test(cand)) foundName = cand;
+  }
+
+  const jsonAvatarPatterns = [
+    new RegExp(`"id":"${safeId}"[^{}]{0,700}?"profilePicLarge":\\{"uri":"((?:\\\\.|[^"\\\\])*)"`),
+    new RegExp(`"id":"${safeId}"[^{}]{0,700}?"profile_picture":\\{"uri":"((?:\\\\.|[^"\\\\])*)"`),
+    new RegExp(`"id":"${safeId}"[^{}]{0,700}?"profilePicture":\\{"uri":"((?:\\\\.|[^"\\\\])*)"`),
+    new RegExp(`"ACCOUNT_ID":"${safeId}"[^{}\\]\\[]{0,800}?"PROFILE_PICTURE_URI":"((?:\\\\.|[^"\\\\])*)"`),
+    new RegExp(`"PROFILE_PICTURE_URI":"((?:\\\\.|[^"\\\\])*)"[^{}\\]\\[]{0,500}?"ACCOUNT_ID":"${safeId}"`),
+    new RegExp(`"USER_ID":"${safeId}"[^{}\\]\\[]{0,800}?"PROFILE_PICTURE_URI":"((?:\\\\.|[^"\\\\])*)"`)
+  ];
+  for (const pat of jsonAvatarPatterns) {
+    const m = html.match(pat);
+    const cand = decodeFbJsonEscaped(m?.[1] || '').trim();
+    if (/^https?:\/\//i.test(cand) && cand.length <= 4096) {
+      foundAvatar = cand;
+      break;
+    }
+  }
+  if (!foundAvatar) {
+    const ogImg = html.match(/<meta\s+property="og:image"\s+content="([^"]*)"/i)
+      || html.match(/<meta\s+content="([^"]*)"\s+property="og:image"/i);
+    const cand = ogImg ? decodeFbHtmlEntities(ogImg[1]).trim() : '';
+    if (/^https?:\/\//i.test(cand) && !/fb_icon|rsrc\.php/i.test(cand)) foundAvatar = cand;
+  }
+  return { name: foundName, avatar: foundAvatar };
+}
+async function extractOwnProfileFromLiveTabs(accountId) {
+  const safeId = String(accountId || '').replace(/[^0-9]/g, '');
+  if (!safeId || !chrome?.scripting?.executeScript) return { name: '', avatar: '' };
+  try {
+    const tabs = await chrome.tabs.query({ url: ['*://www.facebook.com/*', '*://web.facebook.com/*'] });
+    for (const tab of tabs || []) {
+      if (tab.id == null || /\/login|\/checkpoint/i.test(tab.url || '')) continue;
+      try {
+        const injected = await chrome.scripting.executeScript({
+          target: { tabId: tab.id },
+          args: [safeId],
+          func: (uid) => {
+            const dec = (v) => { try { return JSON.parse(`"${v}"`); } catch (_) { return String(v || ''); } };
+            const badRe = /^(?:facebook|messenger|meta|meta business suite|trang cá nhân|profile|người dùng facebook|log in|đăng nhập)$/i;
+            let name = '';
+            let avatar = '';
+            const namePats = [
+              new RegExp(`"CurrentUserInitialData",[\\s\\S]{0,120}?\\{[^{}]*?"ACCOUNT_ID":"${uid}"[^{}]{0,600}?"NAME":"((?:\\\\.|[^"\\\\])*)"`),
+              new RegExp(`"CurrentUserInitialData",[\\s\\S]{0,120}?\\{[^{}]*?"NAME":"((?:\\\\.|[^"\\\\])*)"[^{}]{0,600}?"ACCOUNT_ID":"${uid}"`),
+              new RegExp(`"ACCOUNT_ID":"${uid}"[^{}\\]\\[]{0,400}?"NAME":"((?:\\\\.|[^"\\\\])*)"`),
+              new RegExp(`"__typename":"User"[^{}]{0,180}?"id":"${uid}"[^{}]{0,260}?"name":"((?:\\\\.|[^"\\\\])*)"`),
+              new RegExp(`"id":"${uid}"[^{}]{0,180}?"__typename":"User"[^{}]{0,260}?"name":"((?:\\\\.|[^"\\\\])*)"`)
+            ];
+            const avPats = [
+              new RegExp(`"id":"${uid}"[^{}]{0,700}?"profilePicLarge":\\{"uri":"((?:\\\\.|[^"\\\\])*)"`),
+              new RegExp(`"id":"${uid}"[^{}]{0,700}?"profile_picture":\\{"uri":"((?:\\\\.|[^"\\\\])*)"`),
+              new RegExp(`"id":"${uid}"[^{}]{0,700}?"profilePicture":\\{"uri":"((?:\\\\.|[^"\\\\])*)"`),
+              new RegExp(`"ACCOUNT_ID":"${uid}"[^{}\\]\\[]{0,800}?"PROFILE_PICTURE_URI":"((?:\\\\.|[^"\\\\])*)"`),
+              new RegExp(`"USER_ID":"${uid}"[^{}\\]\\[]{0,800}?"PROFILE_PICTURE_URI":"((?:\\\\.|[^"\\\\])*)"`)
+            ];
+            for (const s of document.querySelectorAll('script')) {
+              const txt = s.textContent || '';
+              if (!txt.includes(uid)) continue;
+              if (!name) {
+                for (const p of namePats) {
+                  const m = txt.match(p);
+                  const c = dec(m?.[1] || '').trim();
+                  if (c && c.length <= 100 && !badRe.test(c)) { name = c; break; }
+                }
+              }
+              if (!avatar) {
+                for (const p of avPats) {
+                  const m = txt.match(p);
+                  const c = dec(m?.[1] || '').trim();
+                  if (/^https?:\/\//i.test(c) && c.length <= 4096) { avatar = c; break; }
+                }
+              }
+              if (name && avatar) break;
+            }
+            if (!avatar) {
+              const el = document.querySelector('[aria-label="Trang cá nhân"] image, [aria-label="Your profile"] image, [aria-label*="Trang cá nhân của bạn"] image, [aria-label="Tài khoản"] image, [aria-label="Account"] image, [aria-label*="Tài khoản"] svg image, [aria-label*="Account"] svg image');
+              if (el) {
+                const href = (el.getAttribute('xlink:href') || el.getAttribute('href') || '').trim();
+                if (/^https?:\/\//i.test(href) && /scontent|fbcdn/i.test(href)) avatar = href;
+              }
+            }
+            return { name, avatar };
+          }
+        });
+        const res = injected?.[0]?.result;
+        if (res && (res.name || res.avatar)) return res;
+      } catch (_) {}
+    }
+  } catch (_) {}
+  return { name: '', avatar: '' };
+}
 async function fetchOwnProfileViaTab(accountId) {
   try {
+    const safeId = String(accountId || '').replace(/[^0-9]/g, '');
+    if (!safeId) return null;
     await closeOrphanMarkerTabs();
-    const created = await openMarkerTabInMessengerWindow('https://www.facebook.com/profile.php?id=' + encodeURIComponent(String(accountId)) + '&crm_own_profile=1');
-    if (created?.id != null) trackMarkerTab(created.id, String(accountId));
+    const created = await openMarkerTabInMessengerWindow('https://www.facebook.com/profile.php?id=' + encodeURIComponent(safeId) + '&crm_own_profile=1');
+    if (created?.id == null) return null;
+    trackMarkerTab(created.id, safeId);
+    // Facebook redirect profile.php?id=X&crm_own_profile=1 sang vanity URL sẽ làm mất
+    // query param crm_own_profile=1 -> chủ động đọc trực tiếp theo tab.id bằng executeScript!
+    return await new Promise((resolve) => {
+      let settled = false;
+      const finish = (val) => {
+        if (settled) return;
+        settled = true;
+        try { chrome.tabs.onUpdated.removeListener(onUpdated); } catch (_) {}
+        clearTimeout(timer);
+        untrackMarkerTab(created.id);
+        try { chrome.tabs.remove(created.id).catch(() => {}); } catch (_) {}
+        resolve(val);
+      };
+      const timer = setTimeout(() => finish(null), 14000);
+      const tryExtractFromCreatedTab = async () => {
+        try {
+          const injected = await chrome.scripting.executeScript({
+            target: { tabId: created.id },
+            args: [safeId],
+            func: (uid) => {
+              const badRe = /^(?:facebook|messenger|meta|meta business suite|trang cá nhân|profile|người dùng facebook|log in|đăng nhập)$/i;
+              const ogEl = document.querySelector('meta[property="og:title"]');
+              const h1Text = ((document.querySelector('h1') || {}).textContent || '').trim();
+              const titleText = (document.title || '').replace(/\s*[|\-–]\s*Facebook\s*$/i, '').replace(/^\(\d+\)\s*/, '').trim();
+              let name = ((ogEl && ogEl.content) || '').trim() || h1Text || titleText;
+              if (badRe.test(name)) name = '';
+              let avatar = '';
+              const svgImgs = [...document.querySelectorAll('svg image, img[src*="scontent"]')];
+              for (const el of svgImgs) {
+                const href = (el.getAttribute('xlink:href') || el.getAttribute('href') || el.src || '').trim();
+                if (/^https?:\/\//i.test(href) && /scontent|fbcdn/i.test(href)) {
+                  const r = el.getBoundingClientRect ? el.getBoundingClientRect() : { width: 80, height: 80 };
+                  if (!r.width || r.width >= 60) { avatar = href; break; }
+                  if (!avatar) avatar = href;
+                }
+              }
+              return { name: name || '', avatar: avatar || '' };
+            }
+          });
+          const r = injected?.[0]?.result;
+          if (r && (r.name || r.avatar)) finish(r);
+        } catch (_) {}
+      };
+      const onUpdated = (tabId, changeInfo) => {
+        if (tabId === created.id && changeInfo.status === 'complete') {
+          setTimeout(tryExtractFromCreatedTab, 1200);
+          setTimeout(tryExtractFromCreatedTab, 3500);
+        }
+      };
+      try { chrome.tabs.onUpdated.addListener(onUpdated); } catch (_) {}
+      setTimeout(tryExtractFromCreatedTab, 2500);
+    });
   } catch (_) {}
   return null;
 }
 
-async function fetchAndApplyOwnFbProfile(accountId) {
+async function fetchAndApplyOwnFbProfile(accountId, opts = {}) {
   const key = String(accountId || '');
-  if (!key || ownProfileFetchedFor.has(key)) return;
+  if (!key) return;
+  if (!opts.forceSend && ownProfileFetchedFor.has(key) && account_name && account_avatar_url) return;
   ownProfileFetchedFor.add(key);
   try {
-    const res = await fetch('https://www.facebook.com/profile.php?id=' + encodeURIComponent(key), { credentials: 'include' });
-    if (!res.ok) {
-      ownProfileFetchedFor.delete(key);
-      return;
+    // Chiến lược 1: Đọc trực tiếp từ tab Messenger/Facebook đang mở sẵn (nhanh <50ms, chạy tốt cả khi ẩn Chrome)
+    if (!account_name || !account_avatar_url) {
+      const fromLive = await extractOwnProfileFromLiveTabs(key);
+      if (fromLive.name && fromLive.name !== account_name) account_name = fromLive.name;
+      if (fromLive.avatar && /^https?:\/\//i.test(fromLive.avatar) && fromLive.avatar !== account_avatar_url) {
+        account_avatar_url = fromLive.avatar;
+        account_avatar_data_uri = '';
+      }
     }
-    const html = await res.text();
-    const nameMatch = html.match(/<meta\s+property="og:title"\s+content="([^"]*)"/i)
-      || html.match(/<meta\s+content="([^"]*)"\s+property="og:title"/i);
-    const imgMatch = html.match(/<meta\s+property="og:image"\s+content="([^"]*)"/i)
-      || html.match(/<meta\s+content="([^"]*)"\s+property="og:image"/i);
-    const titleFallback = !nameMatch ? html.match(/<title[^>]*>([^<]+)<\/title>/i) : null;
-    let fetchedName = nameMatch ? decodeFbHtmlEntities(nameMatch[1]).trim() : (titleFallback ? decodeFbHtmlEntities(titleFallback[1]).replace(/\s*[|\-–]\s*Facebook\s*$/i, '').trim() : '');
-    const fetchedAvatar = imgMatch ? decodeFbHtmlEntities(imgMatch[1]).trim() : '';
-    const genericProfileMissedHtml = !fetchedName && !fetchedAvatar;
-    const genericName = /^(?:facebook|messenger|trang cá nhân|profile|người dùng facebook)\s*(?:\|.*)?$/i;
-    if (fetchedName && genericName.test(fetchedName)) fetchedName = '';
-    if (fetchedName && fetchedName !== account_name) account_name = fetchedName;
-    if (fetchedAvatar && /^https?:\/\//.test(fetchedAvatar) && fetchedAvatar !== account_avatar_url) account_avatar_url = fetchedAvatar;
-    if (genericProfileMissedHtml) {
-      // HTML shell khong co og-tag: lay qua tab that (DOM sau hydration).
+    // Chiến lược 2: Fetch HTML trang profile (kèm cookie) và bóc cả JSON Comet lẫn thẻ og:title / og:image
+    if (!account_name || !account_avatar_url) {
+      try {
+        const res = await fetch('https://www.facebook.com/profile.php?id=' + encodeURIComponent(key), {
+          credentials: 'include',
+          headers: { Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' }
+        });
+        if (res.ok) {
+          const html = await res.text();
+          const parsed = extractOwnProfileFromHtmlText(html, key);
+          if (parsed.name && parsed.name !== account_name) account_name = parsed.name;
+          if (parsed.avatar && /^https?:\/\//i.test(parsed.avatar) && parsed.avatar !== account_avatar_url) {
+            account_avatar_url = parsed.avatar;
+            account_avatar_data_uri = '';
+          }
+        }
+      } catch (_) {}
+    }
+    // Chiến lược 3: Mở tab nền và đọc bằng scripting.executeScript theo tabId (không sợ mất query param khi redirect vanity URL)
+    if (!account_name || !account_avatar_url) {
       const viaTab = await fetchOwnProfileViaTab(key);
       if (viaTab) {
         if (viaTab.name && viaTab.name !== account_name) account_name = viaTab.name;
-        if (viaTab.avatar && /^https?:\/\//.test(viaTab.avatar) && viaTab.avatar !== account_avatar_url) account_avatar_url = viaTab.avatar;
+        if (viaTab.avatar && /^https?:\/\//i.test(viaTab.avatar) && viaTab.avatar !== account_avatar_url) {
+          account_avatar_url = viaTab.avatar;
+          account_avatar_data_uri = '';
+        }
       }
     }
+    if (!account_name || !account_avatar_url) {
+      ownProfileFetchedFor.delete(key);
+    }
     if (account_name || account_avatar_url) {
+      const bestAvatarPayload = account_avatar_url ? await resolveBestAccountAvatarPayload(account_avatar_url) : null;
       if (ws && ws.readyState === WebSocket.OPEN && backendAccountRegistered) {
-        console.log('[FB Engine] 🙋 Gửi REGISTER_ACCOUNT kèm profile operator:', { name: account_name, has_avatar: Boolean(account_avatar_url) });
-        sendToBackend('REGISTER_ACCOUNT', { account_id: key, fb_dtsg: fb_dtsg || '', pending_key: null, name: account_name || null, avatar_url: account_avatar_url || null, is_operator_profile: true });
+        console.log('[FB Engine] 🙋 Gửi REGISTER_ACCOUNT kèm profile operator:', { name: account_name, has_avatar: Boolean(bestAvatarPayload) });
+        sendToBackend('REGISTER_ACCOUNT', {
+          account_id: key,
+          fb_dtsg: fb_dtsg || '',
+          pending_key: null,
+          name: account_name || null,
+          avatar_url: bestAvatarPayload || account_avatar_url || null,
+          is_operator_profile: true
+        });
         ownProfileSendPending = false;
       } else {
-        // Backend chưa nhận đăng ký lần đầu - vòng cookie-check sẽ gửi lại.
         ownProfileSendPending = true;
       }
     }
@@ -1263,8 +1490,9 @@ async function checkFacebookCookiesAndRegister() {
         flushPendingPageProfiles();
         if (ownProfileSendPending && backendAccountRegistered && ws && ws.readyState === WebSocket.OPEN) {
           ownProfileSendPending = false;
+          const bestDelayedAvatar = account_avatar_url ? await resolveBestAccountAvatarPayload(account_avatar_url) : null;
           console.log('[FB Engine] 🙋 Gửi lại REGISTER_ACCOUNT kèm profile operator (delayed):', { name: account_name });
-          sendToBackend('REGISTER_ACCOUNT', { account_id: user_id, fb_dtsg: fb_dtsg || '', pending_key: null, name: account_name || null, avatar_url: account_avatar_url || null, is_operator_profile: true });
+          sendToBackend('REGISTER_ACCOUNT', { account_id: user_id, fb_dtsg: fb_dtsg || '', pending_key: null, name: account_name || null, avatar_url: bestDelayedAvatar || account_avatar_url || null, is_operator_profile: true });
         }
         if (!hadUser || userChanged || !backendAccountRegistered) {
           if (ws && ws.readyState === WebSocket.OPEN) {
@@ -1619,6 +1847,16 @@ function connectWebSocket() {
           } catch (_) {}
           break;
         }
+        case 'FETCH_OWN_PROFILE': {
+          try {
+            const reqAccId = String(message.data?.account_id || user_id || '').trim();
+            if (reqAccId && /^\d+$/.test(reqAccId)) {
+              ownProfileFetchedFor.delete(reqAccId);
+              fetchAndApplyOwnFbProfile(reqAccId, { forceSend: true }).catch(() => {});
+            }
+          } catch (_) {}
+          break;
+        }
         case 'REGISTER_ACCOUNT_ACK': {
           const ackAccountId = String(message.data?.account_id || '');
           if (user_id && ackAccountId && ackAccountId !== String(user_id)) {
@@ -1629,6 +1867,21 @@ function connectWebSocket() {
           }
           backendAccountRegistered = true;
           console.log('[FB Engine] ✅ Backend ACK đăng ký tài khoản thành công:', message.data);
+          if (user_id && (!account_name || !account_avatar_url)) {
+            fetchAndApplyOwnFbProfile(user_id, { forceSend: true }).catch(() => {});
+          } else if (user_id && ownProfileSendPending) {
+            ownProfileSendPending = false;
+            resolveBestAccountAvatarPayload(account_avatar_url).then((bestAv) => {
+              sendToBackend('REGISTER_ACCOUNT', {
+                account_id: user_id,
+                fb_dtsg: fb_dtsg || '',
+                pending_key: null,
+                name: account_name || null,
+                avatar_url: bestAv || account_avatar_url || null,
+                is_operator_profile: true
+              });
+            }).catch(() => {});
+          }
           // Dọn tab Business Suite còn sót: đường Page DOM đã ngừng (Page chạy
           // qua Messenger Platform API) — tab cũ không tự biến mất khi Chrome
           // reuse qua nhiều phiên app (báo lỗi 2026-10-06: 2 tab biz kẹt mãi).
@@ -2266,26 +2519,38 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     const hadUser = Boolean(user_id && fb_dtsg);
     const userChanged = newUserId !== user_id;
+    const gainedInitialProfile = Boolean(
+      (!account_name && incomingAccountName)
+      || (!account_avatar_url && incomingAccountAvatarUrl)
+    );
     fb_dtsg = newDtsg;
     user_id = newUserId;
     if (incomingAccountName) account_name = incomingAccountName;
-    if (incomingAccountAvatarUrl) account_avatar_url = incomingAccountAvatarUrl;
+    if (incomingAccountAvatarUrl) {
+      if (incomingAccountAvatarUrl !== account_avatar_url) account_avatar_data_uri = '';
+      account_avatar_url = incomingAccountAvatarUrl;
+    }
 
     console.log('[FB Engine] ✅ Đã lấy tokens cho user:', user_id, '| pending_key:', pending_key);
     persistFacebookSessionCookies().catch(() => {});
     if (ws && ws.readyState === WebSocket.OPEN) {
       const isNewPendingKey = Boolean(incomingPendingKey && incomingPendingKey !== pending_key);
-      // Name/avatar are cosmetic updates (server COALESCEs them into
-      // accounts). They must NOT force a re-register: tabs scrape different
-      // profile-picture/name variants, so treating them as changes made the
-      // SW re-register every ~3s forever (3000+ registrations per session).
-      // They ride along on the next natural register instead.
-      if (!hadUser || userChanged || !backendAccountRegistered || isNewPendingKey) {
-        // Do not flush realtime messages under the previous WebSocket account
-        // while this profile is being rebound to a newly detected Facebook user.
-        backendAccountRegistered = false;
-        console.log('[FB Engine] 📤 Gửi REGISTER_ACCOUNT từ onMessage:', { account_id: user_id, pending_key });
-        sendToBackend('REGISTER_ACCOUNT', { account_id: user_id, fb_dtsg, pending_key, name: account_name || null, avatar_url: account_avatar_url || null });
+      if (!hadUser || userChanged || !backendAccountRegistered || isNewPendingKey || gainedInitialProfile) {
+        if (!hadUser || userChanged || isNewPendingKey) {
+          backendAccountRegistered = false;
+        }
+        (async () => {
+          const bestAv = account_avatar_url ? await resolveBestAccountAvatarPayload(account_avatar_url) : null;
+          console.log('[FB Engine] 📤 Gửi REGISTER_ACCOUNT từ onMessage:', { account_id: user_id, pending_key, name: account_name || null, has_avatar: Boolean(bestAv) });
+          sendToBackend('REGISTER_ACCOUNT', {
+            account_id: user_id,
+            fb_dtsg,
+            pending_key,
+            name: account_name || null,
+            avatar_url: bestAv || account_avatar_url || null,
+            is_operator_profile: Boolean(account_name || bestAv || account_avatar_url)
+          });
+        })();
       }
     } else {
       console.log('[FB Engine] ⚠️ WS chưa mở, đang kết nối...');
@@ -10114,6 +10379,9 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           /^Thiếu lịch sử chat/i,
           /^Thiếu tin nhắn\.?$/i,
           /^Không khôi phục được tin nhắn\.?$/i,
+          /^(?:Enter,\s*|Nhập,\s*)?Messages?\s+(?:not\s+restored|are\s+missing|is\s+missing|unavailable|cannot\s+be\s+displayed)\.?$/iu,
+          /^(?:Enter,\s*|Nhập,\s*)?(?:This\s+message\s+(?:was\s+not\s+restored|is\s+unavailable|cannot\s+be\s+displayed)|Couldn['’]t\s+restore\s+messages?|Unable\s+to\s+restore\s+messages?|Missing\s+messages?|Missing\s+chat\s+history|Some\s+messages\s+are\s+missing|Waiting\s+for\s+this\s+message(?:\.\s*This\s+may\s+take\s+a\s+while)?)\.?$/iu,
+          /^Learn\s+more\.?$/i,
           /^Bạn đã tạo nhóm này/i,
           /^Chỉ những người tham gia/i,
           /^Bản quyền Meta/i,
@@ -10187,11 +10455,11 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           const t = String(value || '').trim();
           if (!t) return false;
           // Mảnh nhãn giờ-gửi FB dính vào bong bóng ("59 PM by You", "3:36 PM
-          // by Khang" - reproduce 2026-10-30): phần giờ có thể bị cắt mất đầu
-          // ("9:59" còn "59"). Tên người gửi phải viết hoa đầu từ để không nuốt
-          // tin thật kiểu "gặp 3 PM by zoom".
-          return /(?:^|\s)\d{0,2}:\d{2}\s?(?:AM|PM|SA|CH|SÁNG|CHIỀU|TỐI)?\s+by\s+(?:[A-ZÀ-Ỹ][^\s]*\s?){1,5}$/i.test(t)
-            || /^\d{1,2}\s?(?:AM|PM|SA|CH)\s+by\s+(?:[A-ZÀ-Ỹ][^\s]*\s?){1,5}$/i.test(t);
+          // by Khang", hoặc bị cắt tên sau chữ by thành "55 PM by", "02 PM by").
+          return /(?:^|\s)\d{0,2}:\d{2}\s?(?:[AaPp][Mm]|[Ss][Aa]|[Cc][Hh]|[Ss][Áá][Nn][Gg]|[Cc][Hh][Ii][Ềề][Uu]|[Tt][Ốố][Ii])?\s+[Bb][Yy]\s+\p{Lu}[\p{L}\p{M}.'\-]*(?:\s+[\p{L}\p{M}.'\-]+){0,4}$/u.test(t)
+            || /^\d{1,2}\s?(?:[AaPp][Mm]|[Ss][Aa]|[Cc][Hh])\s+[Bb][Yy]\s+\p{Lu}[\p{L}\p{M}.'\-]*(?:\s+[\p{L}\p{M}.'\-]+){0,4}$/u.test(t)
+            || /^(?:[Ee]nter,\s*|[Nn]hập,\s*)?\d{1,2}(?::\d{2})?\s*(?:[AaPp][Mm]|[Ss][Aa]|[Cc][Hh]|[Ss][Áá][Nn][Gg]|[Cc][Hh][Ii][Ềề][Uu]|[Tt][Ốố][Ii])\s+[Bb][Yy](?:\s*:?|\s+\p{Lu}[\p{L}\p{M}.'\-]*(?:\s+[\p{L}\p{M}.'\-]+){0,4})?$/u.test(t)
+            || /^(?:[Ee]nter,\s*|[Nn]hập,\s*)?\d{1,2}:\d{2}\s+[Bb][Yy](?:\s*:?|\s+\p{Lu}[\p{L}\p{M}.'\-]*(?:\s+[\p{L}\p{M}.'\-]+){0,4})?$/u.test(t);
         }
 
         function stringHash(str) {
