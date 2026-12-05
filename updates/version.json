@@ -1,8 +1,8 @@
 {
-  "version": "1.0.47",
-  "releasedAt": "2026-12-05T07:59:47.331Z",
-  "notes": "Fix triệt để lỗi text trợ năng đa ngôn ngữ (1x1px hidden span), gọt tiền tố ngày tháng, lọc nhãn đính kèm tiếng Việt và chống nhân đôi bubble",
+  "version": "1.0.48",
+  "releasedAt": "2026-12-05T08:38:12.153Z",
+  "notes": "Khôi phục đầy đủ menu đồng bộ hội thoại cũ, quét sâu hội thoại Facebook và vá lỗi FOREIGN KEY chặn lưu danh sách hội thoại",
   "requiresRestart": true,
-  "sizeBytes": 2450557,
-  "sha256": "c7e47731c054c6169e35410e8075a9528d79d1f893cbe570da1d43bc0718bbd3"
+  "sizeBytes": 2450998,
+  "sha256": "4a9b9717927d6f0570c6cd6d583180b71f828d0474cf2daae5315a9be6df2f15"
 }

@@ -345,8 +345,9 @@ function createSyncThreadsResultWsHandler(ctx) {
                   is_unread: syncUnread,
                   inbox_folder: t.inbox_folder || null,
                   inbox_folder_verified: t.inbox_folder_verified === true
-                });
-                const canonicalThreadId = String(storedThread?.id || existingInternalThreadId);
+                }, db);
+                if (!storedThread) continue;
+                const canonicalThreadId = String(storedThread.id || existingInternalThreadId);
                 if ((previousThread && Number(previousThread.is_unread) === 1 && Number(syncUnread) === 0) || userReadOnFb) {
                   io.emit('THREAD_UNREAD_CHANGED', {
                     thread_id: String(canonicalThreadId),
@@ -360,7 +361,7 @@ function createSyncThreadsResultWsHandler(ctx) {
                 // nhân không mở được hội thoại Page -> thread_route_mismatch
                 // / page_locked_by_user_action lặp vô hạn, khách Page không
                 // bao giờ sync - reproduce 2026-09-30).
-                const boundPageSource = ConversationRepository.getThreadSource(canonicalThreadId);
+                const boundPageSource = ConversationRepository.getThreadSource(canonicalThreadId, db);
                 if (incomingPreviewChanged) {
                   changedUnreadThreads.push({
                     account_id,
@@ -664,7 +665,8 @@ function createSyncThreadsResultWsHandler(ctx) {
             for (const t of threads) {
               const threadId = String(t.id || t.thread_id || '');
               if (!threadId) continue;
-              const canonicalThreadId = resolveInternalThreadId(db, account_id, threadId, t.page_id || msg.data?.page_id || null) || threadId;
+              const canonicalThreadId = resolveInternalThreadId(db, account_id, threadId, t.page_id || msg.data?.page_id || null);
+              if (!canonicalThreadId) continue;
               const avatarData = t.avatar_base64 || t.avatar_url;
               if (avatarData) {
                 saveAvatarFromBase64OrUrl(avatarData, canonicalThreadId).then(localFilename => {

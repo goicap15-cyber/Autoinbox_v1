@@ -157,20 +157,43 @@ function registerCrmSocketGateway(ctx) {
       }));
     });
 
-    socket.on('CONTINUE_FACEBOOK_SYNC', ({ account_id } = {}) => {
-      const accountId = String(account_id || '');
-      if (!accountId || !enterpriseAccess.canAccessAccount(socket.user, accountId)) return;
-      backgroundAfterConnectRequests.set(accountId, Date.now());
-      InboxSyncScheduler.requestSidebarSync(accountId, 'crm_continue', { force: true });
+    socket.on('CONTINUE_FACEBOOK_SYNC', ({ account_id, account_ids = [] } = {}) => {
+      const requestedIds = Array.isArray(account_ids) && account_ids.length
+        ? account_ids.map((id) => String(id || '')).filter(Boolean)
+        : (account_id ? [String(account_id)] : enterpriseAccess.listAccounts(socket.user).map((account) => String(account.id)));
+      const allowedIds = [...new Set(requestedIds)].filter((accId) => enterpriseAccess.canAccessAccount(socket.user, accId));
+      let expiresAt = 0;
+      for (const accId of allowedIds) {
+        backgroundAfterConnectRequests.set(accId, Date.now());
+        if (!InboxSyncScheduler.accounts.has(accId)) InboxSyncScheduler.registerAccount(accId);
+        const st = InboxSyncScheduler.accounts.get(accId);
+        if (st) {
+          st.operatorDisabled = false;
+          st.windowSource = 'operator';
+          st.autoRealtimeOnly = false;
+          st.syncEnabledUntil = Date.now() + 120000;
+          expiresAt = Math.max(expiresAt, st.syncEnabledUntil);
+        }
+        InboxSyncScheduler.requestSidebarSync(accId, 'crm_continue', { force: true, scanMode: 'full' });
+      }
+      if (expiresAt > 0) {
+        socket.emit('SIDEBAR_SYNC_WINDOW_STATE', { enabled: true, expires_at: expiresAt });
+      }
     });
 
-    socket.on('CANCEL_FACEBOOK_SYNC', ({ account_id } = {}) => {
-      const accountId = String(account_id || '');
-      if (!accountId || !enterpriseAccess.canAccessAccount(socket.user, accountId)) return;
-      const extension = extensionConnections.get(accountId);
-      if (extension?.readyState === WebSocket.OPEN) {
-        extension.send(JSON.stringify({ type: 'CANCEL_THREADS_SYNC', data: { account_id: accountId } }));
+    socket.on('CANCEL_FACEBOOK_SYNC', ({ account_id, account_ids = [] } = {}) => {
+      const requestedIds = Array.isArray(account_ids) && account_ids.length
+        ? account_ids.map((id) => String(id || '')).filter(Boolean)
+        : (account_id ? [String(account_id)] : enterpriseAccess.listAccounts(socket.user).map((account) => String(account.id)));
+      const allowedIds = [...new Set(requestedIds)].filter((accId) => enterpriseAccess.canAccessAccount(socket.user, accId));
+      for (const accId of allowedIds) {
+        InboxSyncScheduler.stopSyncWindow(accId, 'operator_toggle');
+        const extension = extensionConnections.get(accId);
+        if (extension?.readyState === WebSocket.OPEN) {
+          extension.send(JSON.stringify({ type: 'CANCEL_THREADS_SYNC', data: { account_id: accId } }));
+        }
       }
+      socket.emit('SIDEBAR_SYNC_WINDOW_STATE', { enabled: false, expires_at: 0 });
     });
 
     socket.on('REQUEST_SYNC_THREAD_MESSAGES', async ({ thread_id, direction = 'initial', scroll_delta = 0 } = {}) => {

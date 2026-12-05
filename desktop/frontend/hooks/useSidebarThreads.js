@@ -246,6 +246,23 @@ export function useSidebarThreads({
     setSidebarSyncUntil(enable ? now + 120000 : 0);
   }, [socket, isConnected, sidebarSyncActive]);
 
+  const handleContinueFacebookSync = useCallback(() => {
+    if (!socket || !isConnected) return;
+    const accountIds = accountsRef.current.map((account) => account.id).filter(Boolean);
+    socket.emit('CONTINUE_FACEBOOK_SYNC', { account_ids: accountIds });
+    const now = Date.now();
+    setSidebarSyncClock(now);
+    setSidebarSyncUntil(now + 120000);
+  }, [socket, isConnected]);
+
+  const handleCancelFacebookSync = useCallback(() => {
+    if (!socket || !isConnected) return;
+    const accountIds = accountsRef.current.map((account) => account.id).filter(Boolean);
+    socket.emit('CANCEL_FACEBOOK_SYNC', { account_ids: accountIds });
+    setSidebarSyncClock(Date.now());
+    setSidebarSyncUntil(0);
+  }, [socket, isConnected]);
+
   const requestThreadNavigation = useCallback((thread) => {
     if (!thread) return;
     setActiveThreadId(thread.id);
@@ -452,6 +469,8 @@ export function useSidebarThreads({
     sidebarSyncActive,
     sidebarSyncSecondsRemaining,
     handleToggleSidebarSync,
+    handleContinueFacebookSync,
+    handleCancelFacebookSync,
     requestThreadNavigation,
     handleConversationTabChange,
     requestThreadMessageSync,

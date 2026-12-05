@@ -7436,12 +7436,11 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
   const requestedAccountKey = String(account_id || '');
   if (discoverySyncInFlight) {
     if (pendingDiscoveryScans.get(requestedAccountKey)?.scan_mode !== 'full' || scan_mode === 'full') pendingDiscoveryScans.set(requestedAccountKey, requestedScan);
-    if (scan_mode === 'realtime' && activeDiscoveryAccountKey && activeDiscoveryScanMode === 'realtime_requests') {
-      // Realtime replies outrank every background crawl, including Requests.
-      // The requests scheduler retries later; customer messages must not wait
-      // behind a lazy request surface for up to ninety seconds.
+    if ((scan_mode === 'realtime' || scan_mode === 'full') && activeDiscoveryAccountKey
+      && (activeDiscoveryScanMode === 'realtime_requests' || (scan_mode === 'full' && activeDiscoveryScanMode === 'realtime'))) {
+      // Realtime replies and explicit operator full scans outrank background crawls.
       discoverySyncCancelledAccounts.add(activeDiscoveryAccountKey);
-      console.log('[FB Engine] [DISCOVERY] Realtime queued; cancelling superseded scan account=' + activeDiscoveryAccountKey + ' mode=' + activeDiscoveryScanMode);
+      console.log('[FB Engine] [DISCOVERY] ' + scan_mode + ' queued; cancelling superseded scan account=' + activeDiscoveryAccountKey + ' mode=' + activeDiscoveryScanMode);
     }
     return;
   }

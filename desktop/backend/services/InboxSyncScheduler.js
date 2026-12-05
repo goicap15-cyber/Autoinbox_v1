@@ -376,8 +376,9 @@ class InboxSyncScheduler {
     }
     const isLightweightScan = scanMode === 'realtime' || scanMode === 'realtime_requests';
     if (this.accountThreadBusy.has(accId)) {
-      // Realtime discovery uses a separate tab, so history/campaign work must not pause new replies.
-      if (!isLightweightScan) {
+      // Realtime discovery and manual forced scans use a separate discovery tab,
+      // so history/campaign work must not block operator sync or new replies.
+      if (!isLightweightScan && !force) {
       state.pending = true;
       console.log(`[INBOX_SYNC_DEFER] account=${accId} reason=${reason} defer=thread_history_busy`);
       return false;

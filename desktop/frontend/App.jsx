@@ -161,6 +161,8 @@ export default function App() {
     sidebarSyncActive,
     sidebarSyncSecondsRemaining,
     handleToggleSidebarSync,
+    handleContinueFacebookSync,
+    handleCancelFacebookSync,
     requestThreadNavigation,
     handleConversationTabChange,
     requestThreadMessageSync,
@@ -509,6 +511,8 @@ export default function App() {
         onCreateCampaign={hasPermission(sessionUser, PERMISSIONS.CAMPAIGNS_MANAGE) ? openCampaignModal : null}
         onOpenCommentLeads={hasPermission(sessionUser, PERMISSIONS.COMMENT_LEADS_USE) ? () => { setActiveModal(null); setActiveView('commentLeads'); } : null}
         onBulkHistorySync={handleBulkHistorySync}
+        onContinueFacebookSync={handleContinueFacebookSync}
+        onCancelFacebookSync={handleCancelFacebookSync}
         onToggleUnread={handleToggleThreadUnread}
         onTogglePin={handleToggleThreadPinned}
         bulkHistoryProgress={bulkHistoryProgress}

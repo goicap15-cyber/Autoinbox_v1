@@ -87,6 +87,25 @@ export default function ConversationSidebar({
   const [isFilterPopoverOpen, setIsFilterPopoverOpen] = useState(false);
   const [isSyncMenuOpen, setIsSyncMenuOpen] = useState(false);
   const filterButtonRef = useRef(null);
+  const syncMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!isSyncMenuOpen) return undefined;
+    const handlePointerDown = (event) => {
+      if (syncMenuRef.current && !syncMenuRef.current.contains(event.target)) {
+        setIsSyncMenuOpen(false);
+      }
+    };
+    const handleEscape = (event) => {
+      if (event.key === 'Escape') setIsSyncMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [isSyncMenuOpen]);
 
   const activeFilterCount = countActiveFilters(appliedFilters);
   const hasFilterActive = activeFilterCount > 0;
@@ -160,19 +179,21 @@ export default function ConversationSidebar({
           </div>
 
           <div className="flex gap-1.5 shrink-0 items-center">
-            <div className="relative">
+            <div className="relative" ref={syncMenuRef}>
               <button
                 type="button"
-                onClick={() => { setIsSyncMenuOpen(false); onToggleSidebarSync?.(); }}
+                onClick={() => setIsSyncMenuOpen((open) => !open)}
                 disabled={!isConnected}
-                className={`relative p-1.5 rounded-full transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${sidebarSyncActive ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)]' : 'hover:bg-[var(--color-bg-hover)]'}`}
+                className={`relative p-1.5 rounded-full transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${(sidebarSyncActive || bulkHistoryProgress?.status === 'running' || isSyncMenuOpen) ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)]' : 'hover:bg-[var(--color-bg-hover)]'}`}
                 title={sidebarSyncActive
-                  ? `\u0110ang \u0111\u1ed3ng b\u1ed9 H\u1ed9i tho\u1ea1i + Tin nh\u1eafn ch\u1edd + Page (c\u00f2n ${sidebarSyncSecondsRemaining}s). B\u1ea5m \u0111\u1ec3 t\u1eaft.`
-                  : 'B\u1eadt \u0111\u1ed3ng b\u1ed9 H\u1ed9i tho\u1ea1i + Tin nh\u1eafn ch\u1edd + Page trong 2 ph\u00fat'}
-                aria-label={sidebarSyncActive ? 'T\u1eaft \u0111\u1ed3ng b\u1ed9 H\u1ed9i tho\u1ea1i, Tin nh\u1eafn ch\u1edd v\u00e0 Page' : 'B\u1eadt \u0111\u1ed3ng b\u1ed9 H\u1ed9i tho\u1ea1i, Tin nh\u1eafn ch\u1edd v\u00e0 Page trong 2 ph\u00fat'}
+                  ? `Đang đồng bộ Hội thoại + Tin nhắn chờ + Page (còn ${sidebarSyncSecondsRemaining}s) — Bấm để mở tùy chọn đồng bộ`
+                  : 'Đồng bộ hội thoại Facebook & tin nhắn cũ'}
+                aria-label="Điều khiển đồng bộ Facebook"
+                aria-haspopup="menu"
+                aria-expanded={isSyncMenuOpen}
                 aria-pressed={sidebarSyncActive}
               >
-                <RefreshCw size={17} className={sidebarSyncActive ? 'animate-spin text-[var(--color-accent)]' : 'text-[var(--color-text-muted)]'} strokeWidth={1.75} />
+                <RefreshCw size={17} className={(sidebarSyncActive || bulkHistoryProgress?.status === 'running') ? 'animate-spin text-[var(--color-accent)]' : 'text-[var(--color-text-muted)]'} strokeWidth={1.75} />
                 {sidebarSyncActive && (
                   <span className="absolute -right-2 -bottom-2 min-w-[22px] h-4 px-1 rounded-full bg-[var(--color-accent)] text-[var(--color-text-on-accent)] text-[8px] font-bold flex items-center justify-center shadow-sm">
                     {sidebarSyncSecondsRemaining}s
@@ -180,9 +201,47 @@ export default function ConversationSidebar({
                 )}
               </button>
               {isSyncMenuOpen && (
-                <div role="menu" className="absolute right-0 top-9 z-50 w-40 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-panel)] p-1.5 shadow-xl">
-                  <button type="button" role="menuitem" onClick={() => { setIsSyncMenuOpen(false); onContinueFacebookSync?.(); }} className="w-full rounded-lg px-3 py-2 text-left text-xs font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)]">Đồng bộ tiếp</button>
-                  <button type="button" role="menuitem" onClick={() => { setIsSyncMenuOpen(false); onCancelFacebookSync?.(); }} className="w-full rounded-lg px-3 py-2 text-left text-xs font-semibold text-[var(--color-danger)] hover:bg-red-50">Hủy đồng bộ</button>
+                <div role="menu" className="absolute right-0 top-9 z-50 w-60 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-panel)] p-1.5 shadow-xl">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { setIsSyncMenuOpen(false); onToggleSidebarSync?.(); }}
+                    className="w-full rounded-lg px-3 py-2 text-left text-xs font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)]"
+                  >
+                    {sidebarSyncActive
+                      ? `Tắt quét tự động (${sidebarSyncSecondsRemaining}s)`
+                      : 'Đồng bộ danh sách hội thoại mới & chờ'}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { setIsSyncMenuOpen(false); onContinueFacebookSync?.(); }}
+                    className="w-full rounded-lg px-3 py-2 text-left text-xs font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)]"
+                  >
+                    Quét tiếp hội thoại cũ từ Facebook
+                  </button>
+                  {onBulkHistorySync && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={bulkHistoryProgress?.status === 'running' || threads.length === 0}
+                      onClick={() => { setIsSyncMenuOpen(false); onBulkHistorySync?.(); }}
+                      className="w-full rounded-lg px-3 py-2 text-left text-xs font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      {bulkHistoryProgress?.status === 'running'
+                        ? 'Đang đồng bộ tất cả tin nhắn...'
+                        : 'Đồng bộ tin nhắn tất cả hội thoại cũ'}
+                    </button>
+                  )}
+                  <div className="my-1 border-t border-[var(--color-border)]" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { setIsSyncMenuOpen(false); onCancelFacebookSync?.(); }}
+                    className="w-full rounded-lg px-3 py-2 text-left text-xs font-semibold text-[var(--color-danger)] hover:bg-red-50"
+                  >
+                    Hủy đồng bộ
+                  </button>
                 </div>
               )}
             </div>

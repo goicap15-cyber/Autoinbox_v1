@@ -362,3 +362,87 @@ test('2026-12-05: strips multi-locale date prefixes, filters Vietnamese attachme
     db.close();
   }
 });
+
+test('2026-12-05: SYNC_THREADS_RESULT commits real INBOX conversations without FOREIGN KEY failure when batch contains skipped empty request shells', async () => {
+  const { getTestDatabase } = require('../helpers/testDatabase');
+  const ConversationRepository = require('../../backend/repositories/ConversationRepository');
+  const { createSyncThreadsResultWsHandler } = require('../../backend/ws/handlers/personal/syncThreadsResult.ws');
+  const {
+    cleanContactName,
+    isInvalidContactName,
+    cleanMessageText,
+    isSystemConversationNotice,
+    isSystemOrMetadataText,
+    isSidebarActivityNotification,
+    isSidebarActivitySummary,
+  } = require('../../backend/utils/textFilter');
+  const { isChangedIncomingSidebarPreview } = require('../../backend/utils/sidebarIncomingDetection');
+  const { shouldBumpUnreadFromSidebar, shouldFlipUnreadFromPreview } = require('../../backend/utils/unreadGuard');
+  const { resolveInternalThreadId } = require('../../backend/utils/threadIdResolver');
+  const isFreshRowTimeText = () => false;
+  const isStaleRowTimeText = () => false;
+
+  const db = getTestDatabase(':memory:');
+  try {
+    db.prepare('INSERT INTO accounts (id, name, profile_dir) VALUES (?, ?, ?)').run('100004449999465', 'Lê Văn Khang', '/unused');
+    const emitted = [];
+    const handler = createSyncThreadsResultWsHandler({
+      db,
+      io: { emit: (event, payload) => emitted.push({ event, payload }) },
+      ConversationRepository,
+      CampaignPhoneCaptureService: { captureIncomingMessage: () => [] },
+      CampaignResponseStatsService: { recordIncomingResponse: () => null },
+      GlobalPhoneAutomationService: { applyCaptures: () => ({ applied: false }), getContactStatusPatch: () => ({}) },
+      InboxSourceService: { ensurePageSource: () => null },
+      InboxSyncScheduler: { markSidebarResult: () => {}, enqueueThreadSync: () => {}, markPageReady: () => {} },
+      InitialMessageSweepService: { start: () => {} },
+      PhoneCaptureService: { getContactPhoneView: () => ({}) },
+      saveAvatarFromBase64OrUrl: async () => null,
+      resolveInternalThreadId,
+      cleanContactName,
+      isInvalidContactName,
+      cleanMessageText,
+      isSystemConversationNotice,
+      isSystemOrMetadataText,
+      isSidebarActivityNotification,
+      isSidebarActivitySummary,
+      isFreshRowTimeText,
+      isStaleRowTimeText,
+      isChangedIncomingSidebarPreview,
+      shouldBumpUnreadFromSidebar,
+      shouldFlipUnreadFromPreview,
+      state: {
+        domReplaySuppressUntil: new Map(),
+        hintUnreadTracker: { wasUnread: () => false, flip: () => false },
+        lastRealtimeHintSig: new Map(),
+        mediaHintLastSeen: new Map(),
+        rowTimePrevSeen: new Map(),
+      },
+      accountProfileHelpers: { completeNewAccountBootstrapSync: () => {} },
+      messageDeliveryHelpers: {},
+    });
+
+    await handler({
+      type: 'SYNC_THREADS_RESULT',
+      data: {
+        account_id: '100004449999465',
+        partial: false,
+        sync_status: 'completed',
+        threads: [
+          { id: '1000111', thread_id: '1000111', contact_name: 'Ngọc Ngân', last_message: 'Hvv', inbox_folder: 'INBOX', thread_url: 'https://www.facebook.com/messages/t/1000111/' },
+          { id: '1000222', thread_id: '1000222', contact_name: 'Ampona PuangnaJamu', last_message: '', inbox_folder: 'MESSAGE_REQUEST_POSSIBLE', thread_url: 'https://www.facebook.com/messages/requests/t/1000222/' },
+          { id: '1000333', thread_id: '1000333', contact_name: 'Nguyễn Hữu Tiến', last_message: 'dạ vâng a', inbox_folder: 'INBOX', thread_url: 'https://www.facebook.com/messages/t/1000333/' },
+        ]
+      }
+    }, { accountId: '100004449999465' });
+
+    const storedThreads = db.prepare('SELECT id, contact_name, inbox_folder FROM threads ORDER BY id ASC').all();
+    assert.deepEqual(storedThreads, [
+      { id: '1000111', contact_name: 'Ngọc Ngân', inbox_folder: 'INBOX' },
+      { id: '1000333', contact_name: 'Nguyễn Hữu Tiến', inbox_folder: 'INBOX' },
+    ]);
+    assert.equal(emitted.some((e) => e.event === 'THREADS_SYNCED' && e.payload.threads.length === 2), true);
+  } finally {
+    db.close();
+  }
+});
