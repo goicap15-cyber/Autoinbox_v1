@@ -180,15 +180,28 @@ test('2026-12-05: filters English UI noise (Follow up?, Thu 10:33\\u202fAM, 9 se
       'Message sent November 14, 2026, 11:36 AM by a participant',
       'One image attached',
       'One video attached',
+      'Reply?',
+      'Trả lời?',
+      'UnreadLê Văn Khang sent you a message: "Xmmxmmxmx"',
+      'UnreadLê Văn Khang sent you a message',
+      'Lê Văn Khang sent you a message',
+      'Lê Văn Khang sent you a message.2w',
     ]) {
       assert.equal(f.isSystemOrMetadataText(e2eeJunk), true, `phải nhận diện rác: ${e2eeJunk}`);
       assert.equal(f.cleanMessageText(e2eeJunk), '', `phải lọc rỗng: ${e2eeJunk}`);
     }
 
+    assert.equal(f.isInvalidContactName('UnreadLê Văn Khang sent you a message.2w'), true);
+    assert.equal(f.cleanContactName('UnreadLê Văn Khang sent you a message.2w'), 'Lê Văn Khang');
+    assert.equal(f.cleanContactName('UnreadNguyễn Bảo Long sent you a message.8w'), 'Nguyễn Bảo Long');
+    assert.equal(f.cleanContactName('Chưa đọcLê Văn Khang đã gửi một tin nhắn cho bạn'), 'Lê Văn Khang');
+
     // Tin nhắn thật ngắn hoặc có chữ "by" đời thường không được bị nuốt
     assert.equal(f.cleanMessageText('Chưa'), 'Chưa');
     assert.equal(f.cleanMessageText('K'), 'K');
     assert.equal(f.cleanMessageText('Ok'), 'Ok');
+    assert.equal(f.cleanMessageText('0973148256'), '0973148256');
+    assert.equal(f.cleanMessageText('Please reply soon'), 'Please reply soon');
     assert.equal(f.cleanMessageText('4-5h'), '4-5h');
     assert.equal(f.cleanMessageText('Cỗ bàn sếp ạ'), 'Cỗ bàn sếp ạ');
     assert.equal(f.cleanMessageText('👍'), '👍');

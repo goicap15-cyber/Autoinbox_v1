@@ -135,9 +135,11 @@ function isBareVietnamMobileText(text) {
     // (thread Li Min Tài ×3). Từ nối đuôi được giữ lại như phía trên.
     /^(?!.+(?:chưa|rồi|xong|sao|đâu|gì|à|hả|nhỉ|nha|thôi|luôn|vậy|đấy|đó|nhé)\s*[?！?.!…]*$)[^?！?\n]{1,48} đã trả lời bạn\.?$/iu,
     /^(?!.+(?:yet|already|right|now|ok|okay)\s*[?！?.!…]*$)[^?！?\n]{1,48} replied to you\.?$/iu,
-    // Chip gợi ý trả lời của Messenger (suggested replies hiện dưới ô soạn thảo / cuối đoạn chat,
-    // vd 'Trao đổi thêm?', 'Follow up?') - DOM observer đọc nhầm thành bubble tin của khách.
+    // Chip gợi ý trả lời của Messenger (suggested replies hiện dưới ô soạn thảo / sidebar,
+    // vd 'Trao đổi thêm?', 'Follow up?', 'Trả lời?', 'Reply?') - DOM observer đọc nhầm thành bubble tin của khách.
     /^(?:Trao\s+đổi\s+thêm|Follow\s*-?\s*up)\??$/i,
+    /^(?:Trả\s*lời|Reply)\s*\?$/iu,
+    /^(?:Unread\s*|Chưa\s+đọc\s*)?[^\n]{1,80}\s+(?:sent\s+you\s+a\s+message|sent\s+a\s+message|đã\s+gửi\s+(?:một\s+)?tin\s+nhắn(?:\s+cho\s+bạn)?)(?:\s*:\s*["“][\s\S]*["”])?\.?(?:\s*\d+\s*[smhdwy])?$/iu,
 
     // AI-agent UI của Business Suite (lead campaign bot) - các chip đánh giá
     // và system notice render trong vùng tin nhắn, crawler nuốt nhầm thành
@@ -328,7 +330,10 @@ function isBareVietnamMobileText(text) {
     /^(?:Nhãn\s*)+$/i,
     /^(?:Hoạt động\s*)+$/i,
     /^(?:Chi tiết\s*)+$/i,
-    /^(?:Bài viết và thước phim|Posts and reels|Ghi chú|Nhãn|Chi tiết)$/i
+    /^(?:Bài viết và thước phim|Posts and reels|Ghi chú|Nhãn|Chi tiết)$/i,
+    /^Unread(?=\p{Lu}|\s|:)/u,
+    /\bsent\s+(?:you\s+)?(?:a\s+|an\s+|\d+\s+)?(?:messages?|photos?|images?|videos?|attachments?|stickers?|gifs?|voice\s+messages?|audio|files?)\b/i,
+    /\.\d{1,3}[smhdwy]$/i
   ];
 
   function isInvalidContactName(name) {
@@ -341,8 +346,10 @@ function isBareVietnamMobileText(text) {
     return false;
   }
 
+  const GLUED_UNREAD_PREFIX_RE = /^(?:(?:Tin\s+nhắn\s+chưa\s+đọc|Unread\s+messages?)\s*:?\s*|Unread(?=\p{Lu}|\s|:)\s*:?\s*|Chưa\s+đọc(?=\p{Lu}|\s|:)\s*:?\s*)/u;
   const GLUED_PRESENCE_PREFIX_RE = /^(?:Active\s+now|Active\s+recently|Active\s+\d+\s*(?:s|sec|secs|second|seconds|m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days|w)(?:\s+ago)?|Đang\s+hoạt\s+động|Đã\s+hoạt\s+động(?:\s+\d+\s*(?:giây|phút|giờ|ngày|tuần)(?:\s+trước)?)?|Hoạt\s+động\s+\d+\s*(?:giây|phút|giờ|ngày|tuần)(?:\s+trước)?)\s*(?=[\p{L}])/iu;
   const GLUED_PRESENCE_SUFFIX_RE = /(?<=[\p{L}\p{M}])(?:Active\s+now|Active\s+recently|Active\s+\d+\s*(?:s|sec|secs|m|min|mins|h|hr|hrs|d|w)(?:\s+ago)?|Đang\s+hoạt\s+động)[\s\S]*$/iu;
+  const GLUED_SIDEBAR_ACTION_SUFFIX_RE = /\s+(?:sent\s+(?:you\s+)?(?:a\s+|an\s+|\d+\s+)?(?:messages?|photos?|images?|videos?|attachments?|stickers?|gifs?|voice\s+messages?|audio|files?|links?)|shared\s+(?:a\s+|an\s+)?(?:post|reel|link|photo|video|attachment)|reacted\s+[\s\S]*|called\s+you|missed\s+(?:your\s+|a\s+)?call|đã\s+gửi(?:\s+cho\s+bạn)?\s+(?:một\s+|\d+\s+)?(?:tin\s+nhắn|ảnh|bức\s+ảnh|video|tệp|file|nhãn\s+dán|tin\s+nhắn\s+thoại)|đã\s+bày\s+tỏ\s+cảm\s+xúc[\s\S]*|đã\s+gọi\s+cho\s+bạn[\s\S]*|đã\s+bỏ\s+lỡ[\s\S]*)[\s\S]*$/iu;
   const CALL_CARD_TITLE_RE = /^(?:(?:missed|incoming|outgoing|unanswered|declined)\s+)?(?:audio|video|voice)\s+call(?:\s+\d{1,2}(?::\d{2}){1,2}\s*(?:am|pm)?)?$|^(?:missed\s+call|call\s+ended|no\s+answer)$/i;
   const CALL_CARD_TITLE_VN_RE = /^(?:đã\s+(?:nhỡ|bỏ\s*lỡ)\s+|bỏ\s*lỡ\s*)?cuộc\s*gọi(?:\s+(?:thoại|video|âm\s*thanh|nhỡ|bị\s*lỡ)){0,2}$/i;
 
@@ -358,8 +365,12 @@ function isBareVietnamMobileText(text) {
       .replace(/[\u200B-\u200D\uFEFF]/g, '')
       .replace(/[\u00A0\u202F\u2007]/g, ' ')
       .replace(/(?:Tin nhắn chưa đọc|Unread messages?)\s*:[\s\S]*$/iu, '')
+      .replace(GLUED_UNREAD_PREFIX_RE, '')
       .replace(GLUED_PRESENCE_PREFIX_RE, '')
+      .replace(GLUED_UNREAD_PREFIX_RE, '')
+      .replace(GLUED_SIDEBAR_ACTION_SUFFIX_RE, '')
       .replace(GLUED_PRESENCE_SUFFIX_RE, '')
+      .replace(/\.\d{1,3}\s*(?:s|m|h|d|w|y|min|mins|hr|hrs|wk|yr)\s*$/iu, '')
       .replace(/\s*[·•]\s*(?:\d+\s*(?:giây|phút|giờ|ngày|tuần|tháng|năm|s|sec|secs|m|min|mins|h|hr|hrs|d|w|y)(?:\s*(?:trước|ago))?|bây giờ|just now|vừa xong|hôm qua|yesterday)\s*$/iu, '')
       .trim();
     const preview = String(knownLastMessage || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[\u00A0\u202F\u2007]/g, ' ').trim();

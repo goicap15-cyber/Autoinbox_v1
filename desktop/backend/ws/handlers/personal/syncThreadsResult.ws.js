@@ -171,6 +171,15 @@ function createSyncThreadsResultWsHandler(ctx) {
 
                 if (!name || isInvalidContactName(name)) {
                   name = existingName || 'Khách hàng';
+                } else if (
+                  existingName
+                  && existingName !== 'Khách hàng'
+                  && existingName.length >= 3
+                  && name.length > existingName.length + 4
+                  && name.startsWith(existingName)
+                ) {
+                  // Chặn trường hợp text nguyên khối trên sidebar dán thêm preview/thời gian vào sau tên thật đã biết
+                  name = existingName;
                 }
                 // Preview RAW từ sidebar trước khi bị thay bằng tin cũ trong DB:
                 // tin ảnh/video thuần cho preview rỗng, cleanLastMsg dưới đây sẽ
@@ -525,18 +534,18 @@ function createSyncThreadsResultWsHandler(ctx) {
                 LIMIT 100
               `).all(canonicalThreadId);
               const normalizedPreview = normalizePreviewText(previewContent);
+              const rowIsNotStale = !isStaleRowTimeText(changed.row_time_text);
               const normalizedDupe = normalizedPreview
-                ? ((changed.unread_flipped || changed.row_fresh_new)
+                ? (changed.row_fresh_new
                   ? Boolean(
                       recentRealMessages[0]
                       && normalizePreviewText(recentRealMessages[0].content) === normalizedPreview
-                      && (Date.now() - Number(recentRealMessages[0].timestamp_ms || 0)) < 15000
+                      && (Date.now() - Number(recentRealMessages[0].timestamp_ms || 0)) < 45000
                     )
                   : recentRealMessages.some((m) => normalizePreviewText(m.content) === normalizedPreview))
                 : false;
 
-              const rowIsNotStale = !isStaleRowTimeText(changed.row_time_text);
-              if (!/^[\s\u00b7\u2022.\-|•·]+$/.test(previewContent) && (changed.row_fresh || changed.unread_flipped || (!normalizedDupe && rowIsNotStale))) {
+              if (rowIsNotStale && !/^[\s\u00b7\u2022.\-|•·]+$/.test(previewContent) && (changed.row_fresh || changed.unread_flipped || !normalizedDupe)) {
                 const previewTimestamp = Date.now();
                 const previewHash = crypto.createHash('sha1')
                   .update(String(changed.account_id) + '|' + String(canonicalThreadId) + '|' + previewContent)

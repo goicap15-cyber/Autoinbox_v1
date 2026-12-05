@@ -200,7 +200,13 @@ function runStartupDataCleanup(ctx) {
          OR contact_name LIKE 'Đã hoạt động%'
          OR contact_name LIKE 'Hoạt động %'
          OR contact_name LIKE '%Tin nhắn chưa đọc:%'
-         OR contact_name LIKE '%Unread message%'
+         OR contact_name LIKE '%Unread%'
+         OR contact_name LIKE 'Chưa đọc%'
+         OR contact_name LIKE '%sent you a message%'
+         OR contact_name LIKE '%sent a message%'
+         OR contact_name LIKE '%sent a photo%'
+         OR contact_name LIKE '%sent an attachment%'
+         OR contact_name LIKE '%đã gửi%tin nhắn%'
     `).all();
     if (gluedNameThreads.length > 0) {
       const recentThreadMsgsStmt = db.prepare(`
@@ -229,6 +235,21 @@ function runStartupDataCleanup(ctx) {
           db.prepare('UPDATE threads SET contact_name = ? WHERE id = ?').run(healedName, gt.id);
           db.prepare('UPDATE contacts SET name = ? WHERE thread_id = ?').run(healedName, gt.id);
         }
+      }
+    }
+    const gluedContacts = db.prepare(`
+      SELECT thread_id, name, nickname FROM contacts
+      WHERE name LIKE 'Unread%' OR name LIKE '%sent you a message%' OR name LIKE 'Active %' OR name LIKE '%Active now%'
+         OR nickname LIKE 'Unread%' OR nickname LIKE '%sent you a message%' OR nickname LIKE 'Active %' OR nickname LIKE '%Active now%'
+    `).all();
+    for (const gc of gluedContacts) {
+      if (gc.name) {
+        const cn = cleanContactName(gc.name, gc.name);
+        if (cn && cn !== gc.name) db.prepare('UPDATE contacts SET name = ? WHERE thread_id = ?').run(cn, gc.thread_id);
+      }
+      if (gc.nickname) {
+        const nn = cleanContactName(gc.nickname, '');
+        if (nn !== gc.nickname) db.prepare('UPDATE contacts SET nickname = NULLIF(?, \'\') WHERE thread_id = ?').run(nn, gc.thread_id);
       }
     }
 
@@ -318,6 +339,37 @@ function runStartupDataCleanup(ctx) {
           delMsgStmt.run(mRow.id);
           if (mRow.thread_id) touchedThreads.add(mRow.thread_id);
         }
+      }
+
+      // Bước C: Xóa các bong bóng tạm sidebar_preview_* bị trùng lặp với tin nhắn thật
+      // đã có sẵn trong cùng hội thoại (vd '0973148256' bị nhân đôi sang Hôm Nay khi mở lại app).
+      const dupPreviewRows = db.prepare(`
+        SELECT sp.id, sp.thread_id
+        FROM messages sp
+        WHERE sp.fb_message_id LIKE 'sidebar_preview_%'
+          AND sp.content IS NOT NULL
+          AND TRIM(sp.content) != ''
+          AND EXISTS (
+            SELECT 1 FROM messages realMsg
+            WHERE realMsg.thread_id = sp.thread_id
+              AND (realMsg.fb_message_id IS NULL OR realMsg.fb_message_id NOT LIKE 'sidebar_preview_%')
+              AND LOWER(TRIM(COALESCE(realMsg.content, ''))) = LOWER(TRIM(sp.content))
+          )
+      `).all();
+      for (const dp of dupPreviewRows) {
+        delMsgStmt.run(dp.id);
+        if (dp.thread_id) touchedThreads.add(dp.thread_id);
+      }
+
+      // Bước D: Làm sạch các thread đang bị dính last_message rác ('Reply?', 'Follow up?', '... sent you a message')
+      const dirtyPreviewThreads = db.prepare(`
+        SELECT id FROM threads
+        WHERE TRIM(COALESCE(last_message, '')) IN ('Reply?', 'Trả lời?', 'Follow up?', 'Trao đổi thêm?')
+           OR last_message LIKE '%sent you a message%'
+           OR last_message LIKE 'Unread%'
+      `).all();
+      for (const dpt of dirtyPreviewThreads) {
+        if (dpt.id) touchedThreads.add(dpt.id);
       }
       if (touchedThreads.size > 0) {
         const syncThreadPreviewStmt = db.prepare(`

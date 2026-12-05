@@ -1,8 +1,8 @@
 {
-  "version": "1.0.44",
-  "releasedAt": "2026-12-05T04:20:50.068Z",
-  "notes": "Xoa triet de nut Like gia va manh nhan gio by a participant trong lich su chat",
+  "version": "1.0.45",
+  "releasedAt": "2026-12-05T04:49:06.359Z",
+  "notes": "Sua triet de loi dinh ten Unread sent you a message, loc Reply? va chan nhan doi tin sidebar_preview",
   "requiresRestart": true,
-  "sizeBytes": 2442561,
-  "sha256": "0591a50b5a765dc191067aca48e5411bc7d025573b3c5a947ad3c6571ad16037"
+  "sizeBytes": 2445349,
+  "sha256": "3414ae93bc7cb5c45da9ef2e30aa2f8ece8c639ebd2fcc7ed9f8ee2a89966e87"
 }

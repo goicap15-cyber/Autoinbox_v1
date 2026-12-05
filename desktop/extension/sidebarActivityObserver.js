@@ -54,8 +54,18 @@
   const isMessengerHost = /(^|\.)messenger\.com$/i.test(location.hostname);
 
   const TIME_LINE_RE = /^(?:bây giờ|just now|vừa xong|vài giây|a few seconds ago|hôm qua|yesterday|thứ\s+[a-zà-ỹ]+|chủ\s+nhật|mon|tue|wed|thu|fri|sat|sun|\d{1,2}:\d{2}|\d+\s*(?:giây|phút|giờ|ngày|tuần|tháng|năm|s|m|h|d|w|y|min|mins|hr|hrs|wk|yr)(?:\s*(?:trước|ago))?)$/iu;
-  const SIDEBAR_CHROME_RE = /^(?:trả\s*lời\s*\??|đang gõ(?: tin nhắn)?|đã xem(?: tin nhắn)?|đã nhìn(?: tin nhắn)?|xem tin nhắn|tin nhắn mới|gửi tin nhắn|hủy bỏ|đang gọi\W*|tin nhắn chưa đọc\s*:?|unread messages?\s*:?)$/iu;
+  const SIDEBAR_CHROME_RE = /^(?:trả\s*lời\s*\??|reply\s*\??|trao\s+đổi\s+thêm\s*\??|follow\s*-?\s*up\s*\??|đang gõ(?: tin nhắn)?|typing[.…]*|đã xem(?: tin nhắn)?|seen|đã nhìn(?: tin nhắn)?|xem tin nhắn|tin nhắn mới|new\s+messages?|gửi tin nhắn|hủy bỏ|cancel|đang gọi\W*|tin nhắn chưa đọc\s*:?|unread(?:\s+messages?)?\s*:?|chưa\s+đọc\s*:?)$/iu;
   const PRESENCE_LINE_RE = /^(?:đang|đang hoạt động.*|hoạt động(?:\s+\d+.*)?|đã hoạt động.*|active now|active recently|active \d+.*|online|offline)$/iu;
+  const UNREAD_SUMMARY_RE = /^(?:Unread\s*|Chưa\s+đọc\s*)?([^\n:]{2,70}?)\s+(?:sent\s+you\s+a\s+message|sent\s+a\s+message|đã\s+gửi\s+(?:một\s+)?tin\s+nhắn(?:\s+cho\s+bạn)?)(?:\s*:\s*["“]([\s\S]+?)["”])?\.?(?:\s*\d+\s*(?:s|m|h|d|w|y|min|mins|hr|hrs|wk|yr))?$/iu;
+  const CLEAN_SIDEBAR_NAME = (raw) => String(raw || '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/[\u00A0\u202F\u2007]/g, ' ')
+    .replace(/(?:Tin nhắn chưa đọc|Unread messages?)\s*:[\s\S]*$/iu, '')
+    .replace(/^(?:Unread(?=\p{Lu}|\s|:)\s*:?\s*|Chưa\s+đọc(?=\p{Lu}|\s|:)\s*:?\s*)/u, '')
+    .replace(/^(?:Active\s+now|Active\s+recently|Active\s+\d+\s*(?:s|sec|secs|m|min|mins|h|hr|hrs|d|w)(?:\s+ago)?|Đang\s+hoạt\s+động|Đã\s+hoạt\s+động(?:\s+\d+\s*(?:giây|phút|giờ|ngày|tuần)(?:\s+trước)?)?)\s*(?=[\p{L}])/iu, '')
+    .replace(/\s+(?:sent\s+(?:you\s+)?(?:a\s+|an\s+|\d+\s+)?(?:messages?|photos?|images?|videos?|attachments?|stickers?|gifs?|voice\s+messages?|audio|files?|links?)|shared\s+(?:a\s+|an\s+)?(?:post|reel|link|photo|video|attachment)|reacted\s+[\s\S]*|called\s+you|missed\s+(?:your\s+|a\s+)?call|đã\s+gửi(?:\s+cho\s+bạn)?\s+[\s\S]*)[\s\S]*$/iu, '')
+    .replace(/\.\d{1,3}\s*(?:s|m|h|d|w|y|min|mins|hr|hrs|wk|yr)\s*$/iu, '')
+    .trim();
 
   function extractThreadId(href) {
     const raw = String(href || '');
@@ -128,45 +138,62 @@
       if (!threadId || seen.has(threadId)) continue;
       const row = link.closest('[role="row"], [role="listitem"], li') || link.parentElement || link;
 
-      // Tách rời từng span lá + innerText để không bao giờ dính liền tên và nội dung khi tab nền ẩn
+      // Đọc TỪNG span lá riêng biệt TRƯỚC (tuyệt đối không đẩy nguyên khối row.innerText lên đầu
+      // vì khi Chrome chạy ẩn, innerText mất xuống dòng và dán liền "UnreadLê Văn Khang sent you a message.2w").
       const rawChunks = [];
-      const rawInnerText = String(row.innerText || row.textContent || '');
-      if (rawInnerText) rawChunks.push(rawInnerText);
-      for (const sp of row.querySelectorAll('h2, h3, [dir="auto"], span')) {
+      for (const sp of row.querySelectorAll('h2, h3, [role="heading"], [dir="auto"], span')) {
         if (sp.querySelector('span, [dir="auto"]')) continue;
         const t = String(sp.innerText || sp.textContent || '').trim();
         if (t) rawChunks.push(t);
       }
+      if (rawChunks.length === 0) {
+        const rawInnerText = String(row.innerText || row.textContent || '').trim();
+        if (rawInnerText) rawChunks.push(rawInnerText);
+      }
 
       const expandedText = rawChunks.join('\n')
         .replace(/((?:Tin nhắn chưa đọc|Unread messages?)\s*:)/giu, '\n$1\n')
-        .replace(/\s*[·•]\s*(trả\s*lời\s*\??)/giu, '\n$1\n')
+        .replace(/\s*[·•]\s*(trả\s*lời\s*\??|reply\s*\??|follow\s*-?\s*up\s*\??)/giu, '\n$1\n')
         .replace(/\s*[·•]\s*((?:\d+\s*(?:giây|phút|giờ|ngày|tuần|tháng|năm|s|m|h|d|w|y|min|mins|hr|hrs|wk|yr)(?:\s*(?:trước|ago))?|bây giờ|just now|vừa xong|vài giây|a few seconds ago|hôm qua|yesterday|thứ\s+[a-zà-ỹ]+|chủ\s+nhật|\d{1,2}:\d{2}))(?=\s|$|\n|[·•])/giu, '\n$1\n');
 
       const lines = [];
+      let summaryNameHint = '';
+      let summaryQuotedSnippet = '';
       for (const rawLine of expandedText.split(/\n+/)) {
         const cleaned = normalize(rawLine);
         if (!cleaned) continue;
-        if (/^(?:Tin nhắn chưa đọc|Unread messages?)\s*:?$/iu.test(cleaned)) continue;
+        if (/^(?:Tin nhắn chưa đọc|Unread(?:\s+messages?)?|Chưa\s+đọc)\s*:?$/iu.test(cleaned)) continue;
+        const sumMatch = cleaned.match(UNREAD_SUMMARY_RE);
+        if (sumMatch) {
+          const hintName = CLEAN_SIDEBAR_NAME(sumMatch[1]);
+          if (hintName && !summaryNameHint) summaryNameHint = hintName;
+          if (sumMatch[2] && !summaryQuotedSnippet) summaryQuotedSnippet = normalize(sumMatch[2]);
+          continue;
+        }
         if (lines[lines.length - 1] !== cleaned) lines.push(cleaned);
       }
-      if (!lines.length) continue;
+      if (!lines.length && !summaryNameHint) continue;
       seen.add(threadId);
       const unread = detectRowUnread(row, threadId);
       const userReadOnFb = isUserReadRecently(threadId);
 
-      const nameCandidate = lines.find((l) => !TIME_LINE_RE.test(l) && !SIDEBAR_CHROME_RE.test(l) && !PRESENCE_LINE_RE.test(l)) || lines[0];
-      const name = (nameCandidate || `Khách hàng (${threadId.slice(0, 8)})`).replace(/(?:Tin nhắn chưa đọc|Unread messages?)\s*:.*$/iu, '').trim();
+      const rawNameCandidate = lines.find((l) => !TIME_LINE_RE.test(l) && !SIDEBAR_CHROME_RE.test(l) && !PRESENCE_LINE_RE.test(l)) || summaryNameHint || lines[0] || '';
+      const cleanedName = CLEAN_SIDEBAR_NAME(rawNameCandidate) || summaryNameHint;
+      const name = (cleanedName && cleanedName.length >= 2 && !SIDEBAR_CHROME_RE.test(cleanedName) && !TIME_LINE_RE.test(cleanedName))
+        ? cleanedName
+        : `Khách hàng (${threadId.slice(0, 8)})`;
 
       const timeLine = [...lines].reverse().find((line) => TIME_LINE_RE.test(line)) || '';
       let lastMessage = [...lines].reverse().find((line) => (
         line !== name
+        && CLEAN_SIDEBAR_NAME(line) !== name
         && line.length >= 1
         && line.length < 200
         && !TIME_LINE_RE.test(line)
         && !SIDEBAR_CHROME_RE.test(line)
         && !PRESENCE_LINE_RE.test(line)
-      )) || '';
+        && !UNREAD_SUMMARY_RE.test(line)
+      )) || summaryQuotedSnippet || '';
       if (lastMessage && name && lastMessage.startsWith(name) && lastMessage.length > name.length) {
         const stripped = normalize(lastMessage.slice(name.length));
         if (stripped && !TIME_LINE_RE.test(stripped) && !SIDEBAR_CHROME_RE.test(stripped)) {

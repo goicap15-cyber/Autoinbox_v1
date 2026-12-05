@@ -8447,9 +8447,9 @@ function scrapeFacebookSidebar() {
       // 2. Trích xuất Tên (Name) thông minh — ưu tiên phần tử lá riêng biệt thay vì
       // rowContainer.innerText (khi cửa sổ Chrome chạy ẩn/thu nhỏ, innerText mất ký tự
       // xuống dòng và dán liền "Active now" + "Nguyễn Bảo Long" + "test 2").
-      const PRESENCE_EXACT = /^(?:Đang|Đang hoạt động.*|Hoạt động(?:\s+\d+.*)?|Đã hoạt động.*|Active now|Active recently|Active \d+.*|Online|Offline)$/i;
-      const GLUED_PRESENCE_PREFIX = /^(?:Active\s+now|Active\s+recently|Active\s+\d+\s*(?:s|sec|secs|second|seconds|m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days|w)(?:\s+ago)?|Đang\s+hoạt\s+động|Đã\s+hoạt\s+động(?:\s+\d+\s*(?:giây|phút|giờ|ngày|tuần)(?:\s+trước)?)?|Hoạt\s+động\s+\d+\s*(?:giây|phút|giờ|ngày|tuần)(?:\s+trước)?)\s*(?=[\p{L}])/iu;
-      const SIDEBAR_SNIPPET_JUNK_RE = /^(?:trả\s*lời\s*\??|trao\s+đổi\s+thêm\s*\??|follow\s*-?\s*up\s*\??|(?:one|an?|\d+)\s+(?:rich\s+content\s+)?attachments?\s+attached\.?|đang gõ(?: tin nhắn)?|typing[.…]*|đã xem(?: tin nhắn)?|đã nhìn(?: tin nhắn)?|xem tin nhắn|tin nhắn mới|gửi tin nhắn|hủy bỏ|đang gọi\W*|tin nhắn chưa đọc\s*:?|unread messages?\s*:?)$/iu;
+      const PRESENCE_EXACT = /^(?:Đang|Đang hoạt động.*|Hoạt động(?:\s+\d+.*)?|Đã hoạt động.*|Active now|Active recently|Active \d+.*|Online|Offline|Unread|Chưa đọc)$/i;
+      const GLUED_PRESENCE_PREFIX = /^(?:Unread(?=\p{Lu}|\s|:)\s*:?\s*|Chưa\s+đọc(?=\p{Lu}|\s|:)\s*:?\s*|Active\s+now|Active\s+recently|Active\s+\d+\s*(?:s|sec|secs|second|seconds|m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days|w)(?:\s+ago)?|Đang\s+hoạt\s+động|Đã\s+hoạt\s+động(?:\s+\d+\s*(?:giây|phút|giờ|ngày|tuần)(?:\s+trước)?)?|Hoạt\s+động\s+\d+\s*(?:giây|phút|giờ|ngày|tuần)(?:\s+trước)?)\s*(?=[\p{L}])/iu;
+      const SIDEBAR_SNIPPET_JUNK_RE = /^(?:trả\s*lời\s*\??|reply\s*\??|trao\s+đổi\s+thêm\s*\??|follow\s*-?\s*up\s*\??|(?:one|an?|\d+)\s+(?:rich\s+content\s+)?attachments?\s+attached\.?|(?:unread\s*|chưa\s+đọc\s*)?[^\n]{1,80}\s+(?:sent\s+you\s+a\s+message|sent\s+a\s+message|đã\s+gửi\s+(?:một\s+)?tin\s+nhắn(?:\s+cho\s+bạn)?)(?:\s*:\s*["“][\s\S]*["”])?\.?(?:\s*\d+\s*[smhdwy])?|đang gõ(?: tin nhắn)?|typing[.…]*|đã xem(?: tin nhắn)?|seen|đã nhìn(?: tin nhắn)?|xem tin nhắn|tin nhắn mới|gửi tin nhắn|hủy bỏ|đang gọi\W*|tin nhắn chưa đọc\s*:?|unread(?:\s+messages?)?\s*:?|chưa\s+đọc\s*:?)$/iu;
       const SIDEBAR_TIME_LINE_RE = /^(?:bây giờ|just now|vừa xong|vài giây|a few seconds ago|hôm qua|yesterday|thứ\s+[a-zà-ỹ]+|chủ\s+nhật|(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)(?:,?\s+\d{1,2}:\d{2}(?:\s*(?:am|pm|sa|ch))?)?|\d{1,2}:\d{2}(?:\s*(?:am|pm|sa|ch))?|\d+\s*(?:giây|phút|giờ|ngày|tuần|tháng|năm|s|sec|secs|m|min|mins|h|hr|hrs|d|w|y|wk|yr)(?:\s*(?:trước|ago))?)$/iu;
 
       const sanitizeCandidateName = (val) => String(val || '')
@@ -8458,8 +8458,11 @@ function scrapeFacebookSidebar() {
         .replace(/(?:Tin nhắn chưa đọc|Unread messages?)\s*:[\s\S]*$/iu, '')
         .split(/\n+/)[0]
         .replace(GLUED_PRESENCE_PREFIX, '')
+        .replace(GLUED_PRESENCE_PREFIX, '')
+        .replace(/\s+(?:sent\s+(?:you\s+)?(?:a\s+|an\s+|\d+\s+)?(?:messages?|photos?|images?|videos?|attachments?|stickers?|gifs?|voice\s+messages?|audio|files?|links?)|shared\s+(?:a\s+|an\s+)?(?:post|reel|link|photo|video|attachment)|reacted\s+[\s\S]*|called\s+you|missed\s+(?:your\s+|a\s+)?call|đã\s+gửi(?:\s+cho\s+bạn)?\s+[\s\S]*)[\s\S]*$/iu, '')
         .replace(/(?:Tin nhắn và cuộc gọi|Em chào chị|Bạn và|Các bạn|được bảo mật|hoạt động|vừa xong).*$/i, '')
-        .replace(/\s*[·•]?\s*\d+\s*(?:ngày|giờ|phút|năm|s|sec|secs|m|min|mins|h|hr|hrs|d|y)(?:\s*(?:trước|ago))?.*$/i, '')
+        .replace(/\.\d{1,3}\s*(?:s|m|h|d|w|y|min|mins|hr|hrs|wk|yr)\s*$/iu, '')
+        .replace(/\s*[·•]?\s*\d+\s*(?:ngày|giờ|phút|năm|s|sec|secs|m|min|mins|h|hr|hrs|d|w|y)(?:\s*(?:trước|ago))?.*$/i, '')
         .trim();
 
       const isValidCandidateName = (cand) => Boolean(
@@ -10340,6 +10343,8 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           /^Messages and calls are end-to-end encrypted\.?$/i,
           /^Enter,\s*Message sent\b/i,
           /^(?:Trao\s+đổi\s+thêm|Follow\s*-?\s*up)\??$/i,
+          /^(?:Trả\s*lời|Reply)\s*\?$/iu,
+          /^(?:Unread\s*|Chưa\s+đọc\s*)?[^\n]{1,80}\s+(?:sent\s+you\s+a\s+message|sent\s+a\s+message|đã\s+gửi\s+(?:một\s+)?tin\s+nhắn(?:\s+cho\s+bạn)?)(?:\s*:\s*["“][\s\S]*["”])?\.?(?:\s*\d+\s*[smhdwy])?$/iu,
           /^(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|\d+|An?)\s+(?:(?:rich\s+content|media|file|audio|voice)\s+)?(?:attachments?|images?|photos?|videos?|files?|audios?|stickers?|gifs?)\s+attached\.?$/i,
           /^(?:Rich\s+content\s+attachment|Một\s+tệp\s+đính\s+kèm\s+nội\s+dung\s+phong\s+phú(?:\s+được\s+đính\s+kèm)?)\.?$/iu,
           /Tin nhắn và cuộc gọi (?:đang )?được bảo mật/i,
