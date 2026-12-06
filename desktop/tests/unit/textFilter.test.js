@@ -547,3 +547,93 @@ test('2026-12-05: filters Group Member drawer chrome, rejects group leave notice
     db.close();
   }
 });
+
+test('2026-12-06: multi-key Page token decryption, Graph image_data/sticker ingest, and one-time personal account sync lifecycle', () => {
+  const crypto = require('crypto');
+  const { getTestDatabase } = require('../helpers/testDatabase');
+  const { decryptToken, encryptToken } = require('../../backend/utils/tokenEncryption');
+  const { insertGraphMessage } = require('../../backend/services/pageApi/pageLeadAndMessageIngest');
+  const AccountService = require('../../backend/services/AccountService');
+  const ConversationRepository = require('../../backend/repositories/ConversationRepository');
+
+  // 1. Multi-key Page token decryption recovers tokens encrypted under both legacy secrets
+  function encryptWithSecret(plain, secret) {
+    const key = crypto.createHash('sha256').update(secret).digest();
+    const iv = crypto.randomBytes(16);
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+    let enc = cipher.update(plain, 'utf8', 'hex');
+    enc += cipher.final('hex');
+    return `${iv.toString('hex')}:${cipher.getAuthTag().toString('hex')}:${enc}`;
+  }
+  const sampleToken = 'EAABsbCS1iHgBO1234567890abcdefghijklmnop';
+  assert.equal(decryptToken(encryptWithSecret(sampleToken, 'default-insecure-key-change-me')), sampleToken);
+  assert.equal(decryptToken(encryptWithSecret(sampleToken, 'hunghel1oss')), sampleToken);
+  assert.equal(decryptToken(encryptToken(sampleToken)), sampleToken);
+
+  const db = getTestDatabase(':memory:');
+  try {
+    db.prepare('INSERT INTO accounts (id, name, profile_dir) VALUES (?, ?, ?)').run('acc_p1', 'Operator One', '/unused');
+    db.prepare(`
+      INSERT INTO inbox_sources (id, source_type, owner_account_id, external_id, display_name, status)
+      VALUES ('src_page_999', 'page_messenger', 'acc_p1', '999', 'Test Fanpage', 'ACTIVE')
+    `).run();
+    ConversationRepository.upsertThread({
+      id: 'psid_customer_1',
+      account_id: 'acc_p1',
+      source_id: 'src_page_999',
+      external_thread_id: 'psid_customer_1',
+      contact_name: 'Minh Trang Bình',
+      inbox_folder: 'INBOX',
+    }, db);
+
+    const srcObj = { id: 'src_page_999', external_id: '999', display_name: 'Test Fanpage', owner_account_id: 'acc_p1' };
+
+    // 2a. Graph v21 image_data (no image_url, no text) is saved instead of dropped!
+    const imgId = insertGraphMessage('psid_customer_1', srcObj, {
+      id: 'm_graph_img_1',
+      message: '',
+      from: { id: 'psid_customer_1' },
+      created_time: '2026-12-06T01:00:00.000Z',
+      attachments: {
+        data: [{ id: 'att_1', mime_type: 'image/jpeg', image_data: { url: 'https://scontent.xx.fbcdn.net/v/test.jpg' } }]
+      }
+    }, db, { markUnread: true });
+    assert.ok(imgId, 'Graph image_data message must be inserted');
+
+    // 2b. Customer Like sticker on Page maps to 👍
+    const likeId = insertGraphMessage('psid_customer_1', srcObj, {
+      id: 'm_graph_like_1',
+      message: '',
+      sticker_id: '369239263222822',
+      from: { id: 'psid_customer_1' },
+      created_time: '2026-12-06T01:01:00.000Z',
+    }, db, { markUnread: true });
+    assert.ok(likeId, 'Page Like sticker must be inserted');
+
+    // 2c. Short customer time-reply text ("9:30") on Graph API is NOT dropped by DOM metadata filter
+    const timeReplyId = insertGraphMessage('psid_customer_1', srcObj, {
+      id: 'm_graph_time_1',
+      message: '9:30',
+      from: { id: 'psid_customer_1' },
+      created_time: '2026-12-06T01:02:00.000Z',
+    }, db, { markUnread: true });
+    assert.ok(timeReplyId, 'Customer short time reply on Page must be inserted');
+
+    const pageMsgs = db.prepare('SELECT fb_message_id, content, media_type, media_url FROM messages WHERE thread_id = ? ORDER BY sequence_order ASC').all('psid_customer_1');
+    assert.equal(pageMsgs.length, 3);
+    assert.equal(pageMsgs[0].media_type, 'image');
+    assert.equal(pageMsgs[0].media_url, 'https://scontent.xx.fbcdn.net/v/test.jpg');
+    assert.equal(pageMsgs[1].content, '👍');
+    assert.equal(pageMsgs[2].content, '9:30');
+
+    // 3. One-time personal sync lifecycle: false initially -> true once marked -> reset to false when account removed!
+    assert.equal(AccountService.hasCompletedInitialPersonalSync('acc_p1', db), false);
+    AccountService.markInitialPersonalSyncCompleted('acc_p1', db);
+    assert.equal(AccountService.hasCompletedInitialPersonalSync('acc_p1', db), true);
+
+    AccountService.removeAccount('acc_p1', db);
+    assert.equal(AccountService.hasCompletedInitialPersonalSync('acc_p1', db), false);
+  } finally {
+    db.close();
+  }
+});

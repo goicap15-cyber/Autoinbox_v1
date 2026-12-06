@@ -524,6 +524,39 @@ function runStartupDataCleanup(ctx) {
           db.prepare('UPDATE contacts SET name = ? WHERE thread_id = ?').run('Nhóm chat', pgt.id);
         }
       }
+
+      // Bước F: Thống nhất mã hóa Page Access Token về cùng 1 khóa bền vững và
+      // đánh dấu hoàn tất đồng bộ lần đầu cho các tài khoản cá nhân đã có hội thoại.
+      try {
+        const { encryptToken, decryptToken } = require('../utils/tokenEncryption');
+        const pageSourcesWithEnc = db.prepare(`
+          SELECT id, access_token_encrypted FROM inbox_sources
+          WHERE source_type = 'page_messenger' AND access_token_encrypted IS NOT NULL AND TRIM(access_token_encrypted) != ''
+        `).all();
+        const updTokenStmt = db.prepare('UPDATE inbox_sources SET access_token_encrypted = ? WHERE id = ?');
+        for (const ps of pageSourcesWithEnc) {
+          try {
+            const plain = decryptToken(ps.access_token_encrypted);
+            if (plain && plain.length >= 20) {
+              updTokenStmt.run(encryptToken(plain), ps.id);
+            }
+          } catch (_) {}
+        }
+      } catch (_) {}
+
+      try {
+        const AccountService = require('../services/AccountService');
+        const existingSyncedAccs = db.prepare(`
+          SELECT DISTINCT account_id FROM threads
+          WHERE account_id IS NOT NULL
+            AND (source_id IS NULL OR source_id LIKE 'src_personal_%')
+        `).all();
+        for (const row of existingSyncedAccs) {
+          if (row.account_id) {
+            AccountService.markInitialPersonalSyncCompleted(row.account_id, db);
+          }
+        }
+      } catch (_) {}
     } catch (_) {}
   } catch (preHealErr) {
     console.warn('[DB PreHeal] Warning:', preHealErr.message);

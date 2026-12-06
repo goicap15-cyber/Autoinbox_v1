@@ -135,9 +135,10 @@ class InboxSyncScheduler {
         activeScanMode: null,
         activeScanReason: null,
         lastRealtimePreemptAt: 0,
-        // Sidebar discovery starts with an initial active window on registration
-        // so personal conversations sync immediately when an account connects.
-        syncEnabledUntil: Date.now() + 120000,
+        // Do not auto-enable the 120s full sidebar discovery window on every
+        // server boot; one-time bootstrap for brand-new accounts is triggered
+        // explicitly by AccountService.hasCompletedInitialPersonalSync.
+        syncEnabledUntil: 0,
         syncWindowTimer: null,
         pendingRequestScan: false,
         lastResultAt: 0,

@@ -720,6 +720,10 @@ function createSyncThreadsResultWsHandler(ctx) {
             io.emit('THREADS_SYNCED', { account_id, threads: emittedThreads });
             console.log(`[WS] Đã emit THREADS_SYNCED lên frontend: ${emittedThreads.length} threads (full=${allThreads.length})`);
           }
+          if (!isRealtimeSidebarHint && !msg.data?.page_id && ((Array.isArray(threads) && threads.length > 0) || sync_status === 'completed' || partial === false)) {
+            const AccountService = ctx.AccountService || require('../../../services/AccountService');
+            AccountService.markInitialPersonalSyncCompleted(account_id, db);
+          }
           if (process.env.FB_CRM_DISABLE_INITIAL_SWEEP !== '1' && (partial !== true || Boolean(msg.data?.page_id))) {
             InitialMessageSweepService.start(account_id);
           }

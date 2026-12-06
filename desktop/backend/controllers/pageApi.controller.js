@@ -57,7 +57,7 @@ function createPageApiController(ctx) {
       await Promise.all(initialRows.map(async (r) => {
         const token = InboxSourceService.getDecryptedToken(r.id);
         if (!token) {
-          db.prepare("UPDATE inbox_sources SET status = 'INACTIVE' WHERE id = ?").run(r.id);
+          db.prepare("UPDATE inbox_sources SET status = 'TOKEN_EXPIRED' WHERE id = ?").run(r.id);
           return;
         }
         try {
@@ -69,9 +69,8 @@ function createPageApiController(ctx) {
           const data = await resp.json().catch(() => ({}));
           if (data?.error) {
             const code = Number(data.error.code);
-            const sub = Number(data.error.error_subcode);
-            if (!(code === 10 && sub === 2018001) && ([190, 102, 200, 10, 230].includes(code) || data.error.type === 'OAuthException')) {
-              db.prepare("UPDATE inbox_sources SET status = 'INACTIVE' WHERE id = ?").run(r.id);
+            if ([190, 102].includes(code)) {
+              db.prepare("UPDATE inbox_sources SET status = 'TOKEN_EXPIRED' WHERE id = ?").run(r.id);
             }
           } else {
             db.prepare("UPDATE inbox_sources SET status = 'ACTIVE' WHERE id = ?").run(r.id);

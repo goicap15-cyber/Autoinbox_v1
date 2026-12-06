@@ -411,18 +411,46 @@ function createThreadsController(ctx) {
   }
 
   async function getThreadMessages(req, res) {
-    if (!enterpriseAccess.canAccessThread(req.user, req.params.id)) return res.status(404).json({ error: 'Không tìm thấy hội thoại' });
+    const threadId = String(req.params.id || '');
+    if (!enterpriseAccess.canAccessThread(req.user, threadId)) return res.status(404).json({ error: 'Không tìm thấy hội thoại' });
+    const threadMeta = db.prepare(`
+      SELECT t.id, t.source_id, s.source_type
+      FROM threads t
+      LEFT JOIN inbox_sources s ON s.id = t.source_id
+      WHERE t.id = ?
+    `).get(threadId);
+    const isPageThread = threadMeta?.source_type === 'page_messenger';
+
+    if (isPageThread) {
+      let msgs = db.prepare(`
+        SELECT * FROM messages WHERE thread_id = ?
+        ORDER BY COALESCE(sequence_order, id) ASC, id ASC
+      `).all(threadId);
+      if (msgs.length === 0) {
+        await PageApiService.syncSinglePageThreadMessages(threadId, io, { limit: 50 }, db).catch(() => {});
+        msgs = db.prepare(`
+          SELECT * FROM messages WHERE thread_id = ?
+          ORDER BY COALESCE(sequence_order, id) ASC, id ASC
+        `).all(threadId);
+      }
+      const payload = prepareMessagesForClient(msgs);
+      res.json(payload);
+      setImmediate(() => {
+        try { inboundMediaHydration.hydrateThread(threadId); } catch (_) {}
+      });
+      return;
+    }
+
     try {
-      OutboundDomCorrelationService.collapseStoredMediaCompanions(db, req.params.id);
-      OutboundDomCorrelationService.collapseStoredTemporaryIdUpgrades(db, req.params.id);
+      OutboundDomCorrelationService.collapseStoredMediaCompanions(db, threadId);
+      OutboundDomCorrelationService.collapseStoredTemporaryIdUpgrades(db, threadId);
     } catch (error) {
       console.warn('[MESSAGE_READ_REPAIR] Skipped unsafe legacy collapse:', error.message);
     }
-    inboundMediaHydration.hydrateThread(req.params.id);
     const failedRows = db.prepare(`
       SELECT id, thread_id, client_message_id, delivery_error FROM messages
       WHERE thread_id = ? AND is_outgoing = 1 AND delivery_status = 'failed'
-    `).all(req.params.id);
+    `).all(threadId);
     for (const failedRow of failedRows) {
       io.emit('MESSAGE_SEND_FAILED', {
         thread_id: failedRow.thread_id,
@@ -432,16 +460,19 @@ function createThreadsController(ctx) {
         error: failedRow.delivery_error || 'Tin nhắn không gửi được.'
       });
     }
-    deleteOutboundMessageRows({ threadId: req.params.id, failedOnly: true });
+    deleteOutboundMessageRows({ threadId, failedOnly: true });
 
-    cleanupStalePendingOutbound(req.params.id);
-    ConversationRepository.normalizeMessageSequence(req.params.id, db);
+    cleanupStalePendingOutbound(threadId);
+    ConversationRepository.normalizeMessageSequence(threadId, db);
 
     const msgs = db.prepare(`
       SELECT * FROM messages WHERE thread_id=?
       ORDER BY COALESCE(sequence_order, id) ASC, id ASC
-    `).all(req.params.id);
+    `).all(threadId);
     res.json(prepareMessagesForClient(msgs));
+    setImmediate(() => {
+      try { inboundMediaHydration.hydrateThread(threadId); } catch (_) {}
+    });
   }
 
   function getThreadMessageTimestamps(req, res) {

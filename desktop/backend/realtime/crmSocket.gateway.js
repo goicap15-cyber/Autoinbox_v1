@@ -43,6 +43,7 @@ function registerCrmSocketGateway(ctx) {
 
   io.on('connection', (socket) => {
     try {
+      const AccountService = ctx.AccountService || require('../services/AccountService');
       const userAccounts = enterpriseAccess.listAccounts(socket.user) || [];
       let maxExpiresAt = 0;
       if (!startupUiAutoSyncTriggered) {
@@ -51,7 +52,8 @@ function registerCrmSocketGateway(ctx) {
           .filter((accId) => accId && extensionConnections.get(accId)?.readyState === WebSocket.OPEN);
         if (connectedAccs.length > 0) {
           startupUiAutoSyncTriggered = true;
-          for (const accId of connectedAccs) {
+          const unsyncedAccs = connectedAccs.filter((accId) => !AccountService.hasCompletedInitialPersonalSync(accId, db));
+          for (const accId of unsyncedAccs) {
             const st = InboxSyncScheduler.accounts.get(accId);
             if (!st || st.windowSource !== 'operator' || Number(st.syncEnabledUntil || 0) <= Date.now()) {
               const syncState = InboxSyncScheduler.startSyncWindow(accId, 120000);
@@ -244,19 +246,29 @@ function registerCrmSocketGateway(ctx) {
       `).get(threadId);
       if (!thread?.account_id) return;
 
-      if (thread.source_type === 'page_messenger' && thread.source_id && thread.external_thread_id) {
-        pageApiService.enrichPageContactProfile(thread.id, thread.source_id, thread.external_thread_id, io).catch(() => {});
-        const scrapePayload = pageApiService.beginPageProfileScrape(thread, db);
-        if (scrapePayload) {
-          const scrapeExt = extensionConnections.get(String(thread.account_id));
-          if (scrapeExt?.readyState === WebSocket.OPEN) {
-            scrapeExt.send(JSON.stringify({ type: 'REQUEST_PAGE_PROFILE_SCRAPE', data: scrapePayload }));
-            console.log('[WS] 🔗 yêu cầu cào profile thread=' + scrapePayload.thread_id + ' conv=' + scrapePayload.conv_id);
-          } else {
-            pageApiService.releasePageProfileScrape(scrapePayload.thread_id);
-            console.log('[WS] ⚠️ bỏ qua cào profile thread=' + scrapePayload.thread_id + ' — extension chưa kết nối (account ' + thread.account_id + '). Mở lại hội thoại sau khi extension đã nối.');
+      if (thread.source_type === 'page_messenger') {
+        if (thread.source_id && thread.external_thread_id) {
+          pageApiService.enrichPageContactProfile(thread.id, thread.source_id, thread.external_thread_id, io).catch(() => {});
+        }
+        const wantsOlder = direction === 'older' || (direction === 'viewport' && Number(scroll_delta) < 0);
+        if (wantsOlder && Number(thread.history_completed) === 1) {
+          socket.emit('THREAD_HISTORY_COMPLETED', { thread_id: thread.id, account_id: thread.account_id });
+          return;
+        }
+        if (thread.source_id) {
+          const syncRes = await pageApiService.syncSinglePageThreadMessages(thread.id, io, { older: wantsOlder, limit: 50 }, db);
+          if (!syncRes?.ok || (wantsOlder && Number(syncRes?.inserted || 0) === 0)) {
+            const currentRows = db.prepare('SELECT * FROM messages WHERE thread_id = ? ORDER BY COALESCE(sequence_order, id) ASC, id ASC').all(thread.id);
+            socket.emit('THREAD_MESSAGES_UPDATED', {
+              thread_id: thread.id,
+              account_id: thread.account_id,
+              messages: currentRows,
+              authoritative: true,
+              history_completed: syncRes?.history_completed ?? Number(thread.history_completed || 0),
+            });
           }
         }
+        return;
       }
 
       if ((direction === 'older' || (direction === 'viewport' && Number(scroll_delta) < 0)) && Number(thread.history_completed) === 1) {

@@ -28,50 +28,79 @@ const {
   backfillMediaUrlOnExistingRow,
 } = require('./pageLeadAndMessageIngest');
 
+const GRAPH_MESSAGE_FIELDS = 'id,message,from,created_time,sticker,attachments{id,mime_type,name,image_data,video_data,image_url,video_url,audio_url,file_url,generic_template}';
+
+function resolveFallbackOwnerAccountId(pageId, database) {
+  const fromCfg = findAccountForPage(pageId, database);
+  if (fromCfg) {
+    const exists = database.prepare('SELECT id FROM accounts WHERE id = ?').get(String(fromCfg));
+    if (exists?.id) return String(exists.id);
+  }
+  const active = database.prepare(`
+    SELECT id FROM accounts
+    ORDER BY CASE WHEN status = 'ACTIVE' THEN 0 WHEN status IS NULL THEN 1 ELSE 2 END ASC, created_at DESC
+    LIMIT 1
+  `).get();
+  return active?.id ? String(active.id) : null;
+}
+
+function buildPageThreadSummary(thread, source) {
+  if (!thread || !source) return null;
+  return {
+    id: String(thread.id),
+    account_id: thread.account_id || source.owner_account_id || null,
+    source_id: source.id,
+    source_type: 'page_messenger',
+    source_name: source.display_name || ('Page ' + source.external_id),
+    source_external_id: String(source.external_id),
+    source_status: source.status || 'ACTIVE',
+    contact_name: thread.contact_name || 'Khách hàng',
+    inbox_folder: 'INBOX',
+  };
+}
+
 async function backfillConversations(sourceId, io, options = {}, database = getDb()) {
   const source = InboxSourceService.getSourceById(sourceId, database);
   const token = InboxSourceService.getDecryptedToken(sourceId, database);
   if (!source || !token) return { ok: false, reason: 'NO_TOKEN' };
   const pageId = String(source.external_id);
-  // account_id nullable từ 2026-10-07: page mồ côi (chưa có chủ) thì KHÔNG đổ
-  // pageId vào account_id — trước đây fallback này gây FOREIGN KEY constraint
-  // failed (pageId không phải account thật) và mất toàn bộ tin.
-  const accountId = source.owner_account_id ? String(source.owner_account_id) : null;
-  const convLimit = Number(options.convLimit || 25);
+  const accountId = (source.owner_account_id ? String(source.owner_account_id) : null)
+    || resolveFallbackOwnerAccountId(pageId, database);
+  if (accountId && !source.owner_account_id) {
+    database.prepare('UPDATE inbox_sources SET owner_account_id = ? WHERE id = ? AND owner_account_id IS NULL')
+      .run(accountId, source.id);
+    source.owner_account_id = accountId;
+  }
+  const convLimit = Number(options.convLimit || 35);
 
-  // Thread của source này thuộc về chủ HIỆN HÀNH — re-point những thread trước
-  // đây bị bind vào account khác (vd account test cũ đã ngắt), nếu không CRM
-  // sẽ không hiện hội thoại ở inbox của account đang dùng (báo lỗi 2026-10-06:
-  // backfill về đủ 55 tin nhưng account_id là account cũ nên không thấy gì).
   if (accountId) {
     database.prepare(
       'UPDATE threads SET account_id = ? WHERE source_id = ? AND (account_id IS NULL OR account_id != ?)'
     ).run(accountId, source.id, accountId);
   }
 
-  // Đảm bảo page đã đăng ký webhook (tin khách mới về được) — idempotent, gọi lại không hại
-  const sub = await subscribePage(sourceId, database);
+  const [sub] = await Promise.all([
+    subscribePage(sourceId, database).catch((e) => ({ ok: false, reason: e?.message || 'subscribe_error' })),
+    (async () => {
+      try {
+        const me = await graphGet('me', { fields: 'name,picture.type(normal)', access_token: token }, database);
+        if (me?.name && InboxSourceService.isValidPageDisplayName(me.name) && me.name !== source.display_name) {
+          database.prepare('UPDATE inbox_sources SET display_name = ? WHERE id = ?').run(me.name, source.id);
+          source.display_name = me.name;
+        }
+        const picUrl = me?.picture?.data?.url;
+        if (picUrl && picUrl !== source.avatar_url) {
+          database.prepare('UPDATE inbox_sources SET avatar_url = ? WHERE id = ?').run(picUrl, source.id);
+          source.avatar_url = picUrl;
+        }
+      } catch (_) {}
+    })(),
+  ]);
   if (!sub.ok) console.warn(`[PageApi] Backfill tiếp tục dù subscribe lỗi: ${sub.reason}`);
-
-  // Cập nhật tên page thật từ Graph (tên bóc từ DOM có khi là chữ UI như "Xem Thêm")
-  try {
-    const me = await graphGet('me', { fields: 'name,picture.type(normal)', access_token: token }, database);
-    if (me?.name && InboxSourceService.isValidPageDisplayName(me.name) && me.name !== source.display_name) {
-      database.prepare('UPDATE inbox_sources SET display_name = ? WHERE id = ?').run(me.name, source.id);
-      source.display_name = me.name;
-      console.log(`[PageApi] 🏷️ Cập nhật tên page ${pageId}: "${me.name}"`);
-    }
-    const picUrl = me?.picture?.data?.url;
-    if (picUrl && picUrl !== source.avatar_url) {
-      database.prepare('UPDATE inbox_sources SET avatar_url = ? WHERE id = ?').run(picUrl, source.id);
-      source.avatar_url = picUrl;
-      console.log(`[PageApi] 🖼️ Cập nhật avatar page ${pageId}`);
-    }
-  } catch (_) { /* không có tên mới thì giữ tên cũ */ }
 
   try {
     const convData = await graphGet(`${pageId}/conversations`, {
-      fields: 'id,participants,updated_time,message_count,link',
+      fields: 'id,participants,updated_time,message_count,snippet,link',
       limit: String(convLimit),
       access_token: token,
     }, database);
@@ -84,60 +113,89 @@ async function backfillConversations(sourceId, io, options = {}, database = getD
       return { ok: false, reason: convData.error.message };
     }
 
+    const convItems = Array.isArray(convData.data) ? convData.data : [];
+    const preparedConvs = [];
+    for (const conv of convItems) {
+      const participant = (conv.participants?.data || []).find((p) => String(p.id) !== pageId);
+      const contactPsid = participant?.id;
+      if (!contactPsid) continue;
+      const snippetPreview = conv.snippet ? String(conv.snippet).trim().substring(0, 200) : null;
+      const thread = ConversationRepository.upsertThread({
+        id: String(contactPsid),
+        account_id: accountId,
+        source_id: source.id,
+        external_thread_id: String(contactPsid),
+        contact_name: participant?.name || null,
+        last_message: snippetPreview || undefined,
+        is_unread: 0,
+        thread_url: conv.link || null,
+      }, database);
+      if (!thread) continue;
+      if (!thread.source_id) {
+        database.prepare('UPDATE threads SET source_id = ? WHERE id = ?').run(source.id, thread.id);
+      }
+      rememberPageThread(source.id, contactPsid, thread.id);
+      if (conv.id) rememberPageConvId(source.id, thread.id, conv.id);
+      preparedConvs.push({ conv, thread, contactPsid });
+    }
+    if (io && preparedConvs.length > 0) {
+      io.emit('THREAD_LIST_UPDATED', { account_id: accountId, page_id: pageId });
+    }
+
     let convCount = 0;
     let insertedNew = 0;
-    for (const conv of (convData.data || [])) {
-      try {
-        const participant = (conv.participants?.data || []).find((p) => String(p.id) !== pageId);
-        const contactPsid = participant?.id;
-        if (!contactPsid) continue;
+    const BACKFILL_CONCURRENCY = 6;
+    let cursorIdx = 0;
+    const backfillWorker = async () => {
+      while (cursorIdx < preparedConvs.length) {
+        const { conv, thread } = preparedConvs[cursorIdx++];
+        try {
+          const updatedMs = conv.updated_time ? new Date(conv.updated_time).getTime() : 0;
+          if (!options.forceFull && updatedMs > 0) {
+            const existingStats = database.prepare(
+              'SELECT COUNT(*) AS cnt, MAX(COALESCE(timestamp_ms, 0)) AS max_ts FROM messages WHERE thread_id = ?'
+            ).get(thread.id);
+            if (Number(existingStats?.cnt || 0) >= 5 && Number(existingStats?.max_ts || 0) >= updatedMs - 2000) {
+              convCount++;
+              continue;
+            }
+          }
+          const msgData = await graphGet(`${conv.id}/messages`, {
+            fields: GRAPH_MESSAGE_FIELDS,
+            limit: '50',
+            access_token: token,
+          }, database);
+          if (msgData.error) continue;
 
-        // Bare-first policy: repo quyết định id cuối (bare psid hoặc page:<pid>:<psid>)
-        const thread = ConversationRepository.upsertThread({
-          id: String(contactPsid),
-          account_id: accountId,
-          source_id: source.id,
-          external_thread_id: String(contactPsid),
-          contact_name: participant?.name || null,
-          is_unread: 0,
-          thread_url: conv.link || null,
-        }, database);
-        if (!thread) continue;
-        if (!thread.source_id) {
-          database.prepare('UPDATE threads SET source_id = ? WHERE id = ?').run(source.id, thread.id);
+          for (const msg of (msgData.data || []).reverse()) {
+            await enrichAttachmentUrls(msg, token, database);
+            const inserted = insertGraphMessage(thread.id, source, msg, database, { markUnread: false, io });
+            if (inserted != null) insertedNew++;
+            else if (backfillMediaUrlOnExistingRow(msg, database)) insertedNew++;
+          }
+          const nextAfterCursor = msgData.paging?.cursors?.after || null;
+          const reachedAllHistory = !msgData.paging?.next;
+          database.prepare(`
+            UPDATE threads
+            SET sync_cursor = COALESCE(?, sync_cursor),
+                history_completed = CASE WHEN ? = 1 THEN 1 ELSE history_completed END
+            WHERE id = ?
+          `).run(nextAfterCursor, reachedAllHistory ? 1 : 0, thread.id);
+          alignPageThreadFromStoredMessages(thread.id, database);
+          convCount++;
+        } catch (convErr) {
+          console.warn(`[PageApi] Backfill 1 hội thoại lỗi:`, convErr.message);
         }
-
-        const msgData = await graphGet(`${conv.id}/messages`, {
-          fields: 'id,message,from,created_time,attachments{mime_type,image_url,video_url,audio_url,file_url}',
-          limit: '50',
-          access_token: token,
-        }, database);
-        if (msgData.error) continue;
-
-        for (const msg of (msgData.data || []).reverse()) {
-          await enrichAttachmentUrls(msg, token, database);
-          const inserted = insertGraphMessage(thread.id, source, msg, database, { markUnread: false, io });
-          if (inserted != null) insertedNew++;
-          else if (backfillMediaUrlOnExistingRow(msg, database)) insertedNew++;
-        }
-        alignPageThreadFromStoredMessages(thread.id, database);
-        const lastMsg = null;
-        if (lastMsg) {
-          ConversationRepository.alignThreadActivity(
-            thread.id,
-            (lastMsg.message || '[Đính kèm]').substring(0, 200),
-            lastMsg.created_time ? new Date(lastMsg.created_time).getTime() : 0,
-            database
-          );
-        }
-        convCount++;
-      } catch (convErr) {
-        console.warn(`[PageApi] Backfill 1 hội thoại lỗi:`, convErr.message);
       }
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(BACKFILL_CONCURRENCY, Math.max(1, preparedConvs.length)) }, () => backfillWorker())
+    );
+
+    console.log(`[PageApi] ✅ Backfill page=${pageId}: ${convCount} hội thoại (+${insertedNew} tin)`);
+    if (io && (insertedNew > 0 || convCount > 0)) {
+      io.emit('THREAD_LIST_UPDATED', { account_id: accountId, page_id: pageId, new_messages: insertedNew });
     }
-    console.log(`[PageApi] ✅ Backfill page=${pageId}: ${convCount} hội thoại`);
-    // Chỉ bắn event khi CÓ tin mới — tránh đẩy list refresh vô nghĩa mỗi chu kỳ
-    if (io && insertedNew > 0) io.emit('THREAD_LIST_UPDATED', { account_id: accountId, new_messages: insertedNew });
     return { ok: true, count: convCount, newMessages: insertedNew };
   } catch (err) {
     console.warn(`[PageApi] Backfill thất bại page=${pageId}:`, err.message);
@@ -162,10 +220,11 @@ function handleWebhookBody(body, io, database = getDb()) {
       source = InboxSourceService.getSourceByExternalId('page_messenger', pageId, database);
     }
     if (source && !source.owner_account_id) {
-      const resolved = findAccountForPage(pageId, database) || (() => { const a = database.prepare("SELECT id FROM accounts WHERE status = 'ACTIVE' OR status IS NULL").all(); return a.length === 1 ? String(a[0].id) : null; })();
+      const resolved = resolveFallbackOwnerAccountId(pageId, database);
       if (resolved) {
         database.prepare('UPDATE inbox_sources SET owner_account_id = ? WHERE id = ? AND owner_account_id IS NULL')
           .run(String(resolved), source.id);
+        source.owner_account_id = String(resolved);
         console.log('[PageApi] 🔗 Tự gắn owner ' + resolved + ' cho page ' + pageId);
       }
     }
@@ -243,6 +302,8 @@ function applyAdReferral(event, source, io, database) {
 }
 
 const pageThreadCache = new Map();
+const pageConvIdCache = new Map();
+const inFlightSinglePageThreadSync = new Map();
 
 const pageThreadCacheWarming = new Set();
 
@@ -254,6 +315,116 @@ function rememberPageThread(sourceId, psid, threadId) {
   if (!sourceId || !psid || !threadId) return;
   if (pageThreadCache.size > MAX_PAGE_THREAD_CACHE) pageThreadCache.clear();
   pageThreadCache.set(String(sourceId) + ':' + String(psid), String(threadId));
+}
+
+function rememberPageConvId(sourceId, threadId, convId) {
+  if (!sourceId || !threadId || !convId) return;
+  if (pageConvIdCache.size > MAX_PAGE_THREAD_CACHE) pageConvIdCache.clear();
+  pageConvIdCache.set(String(sourceId) + ':' + String(threadId), String(convId));
+}
+
+async function syncSinglePageThreadMessages(threadId, io, options = {}, database = getDb()) {
+  const tid = String(threadId || '').trim();
+  if (!tid) return { ok: false, reason: 'NO_THREAD_ID' };
+  const inFlightKey = `${tid}:${options.older ? 'older' : 'initial'}`;
+  if (inFlightSinglePageThreadSync.has(inFlightKey)) {
+    return inFlightSinglePageThreadSync.get(inFlightKey);
+  }
+  const run = (async () => {
+    try {
+      const threadRow = database.prepare(`
+        SELECT t.id, t.external_thread_id, t.account_id, t.source_id, t.thread_url,
+               t.sync_cursor, t.history_completed, t.contact_name,
+               s.external_id AS page_id, s.display_name AS source_name, s.status AS source_status, s.owner_account_id
+        FROM threads t
+        JOIN inbox_sources s ON s.id = t.source_id
+        WHERE t.id = ? AND s.source_type = 'page_messenger'
+      `).get(tid);
+      if (!threadRow) return { ok: false, reason: 'NOT_PAGE_THREAD' };
+      if (options.older && Number(threadRow.history_completed) === 1) {
+        return { ok: true, inserted: 0, history_completed: 1 };
+      }
+      const token = InboxSourceService.getDecryptedToken(threadRow.source_id, database);
+      if (!token) return { ok: false, reason: 'NO_TOKEN' };
+
+      const pageId = String(threadRow.page_id);
+      const rawPsid = String(threadRow.external_thread_id || threadRow.id || '').includes(':')
+        ? String(threadRow.external_thread_id || threadRow.id).split(':').pop()
+        : String(threadRow.external_thread_id || threadRow.id);
+      let convId = pageConvIdCache.get(`${threadRow.source_id}:${tid}`) || null;
+      if (!convId && /^t_/i.test(rawPsid)) convId = rawPsid;
+      if (!convId && threadRow.thread_url) {
+        const m = String(threadRow.thread_url).match(/selected_item_id=([^&#]+)/i);
+        if (m && /^t_/i.test(decodeURIComponent(m[1]))) convId = decodeURIComponent(m[1]);
+      }
+      if (!convId) {
+        const lookup = await graphGet(`${pageId}/conversations`, {
+          user_id: rawPsid,
+          fields: 'id',
+          limit: '1',
+          access_token: token,
+        }, database);
+        if (lookup?.error) return { ok: false, reason: lookup.error.message || 'CONV_LOOKUP_ERROR' };
+        convId = lookup?.data?.[0]?.id || null;
+        if (convId) rememberPageConvId(threadRow.source_id, tid, convId);
+      }
+      if (!convId) return { ok: false, reason: 'CONV_NOT_FOUND' };
+
+      const queryParams = {
+        fields: GRAPH_MESSAGE_FIELDS,
+        limit: String(options.limit || 50),
+        access_token: token,
+      };
+      if (options.older && threadRow.sync_cursor) {
+        queryParams.after = String(threadRow.sync_cursor);
+      }
+      const msgData = await graphGet(`${convId}/messages`, queryParams, database);
+      if (msgData?.error) return { ok: false, reason: msgData.error.message || 'MESSAGES_FETCH_ERROR' };
+
+      const sourceObj = {
+        id: threadRow.source_id,
+        external_id: pageId,
+        display_name: threadRow.source_name,
+        owner_account_id: threadRow.owner_account_id || threadRow.account_id || null,
+        status: threadRow.source_status || 'ACTIVE',
+      };
+      let inserted = 0;
+      for (const msg of (msgData.data || []).reverse()) {
+        await enrichAttachmentUrls(msg, token, database);
+        const insId = insertGraphMessage(tid, sourceObj, msg, database, { markUnread: false, io });
+        if (insId != null) inserted++;
+        else if (backfillMediaUrlOnExistingRow(msg, database)) inserted++;
+      }
+      const nextAfterCursor = msgData.paging?.cursors?.after || null;
+      const reachedEnd = !msgData.paging?.next;
+      database.prepare(`
+        UPDATE threads
+        SET sync_cursor = COALESCE(?, sync_cursor),
+            history_completed = CASE WHEN ? = 1 THEN 1 ELSE history_completed END
+        WHERE id = ?
+      `).run(nextAfterCursor, reachedEnd ? 1 : 0, tid);
+      alignPageThreadFromStoredMessages(tid, database);
+
+      const finalCompleted = reachedEnd ? 1 : Number(threadRow.history_completed || 0);
+      if (io && (inserted > 0 || options.older)) {
+        const allMsgs = database.prepare('SELECT * FROM messages WHERE thread_id = ? ORDER BY COALESCE(sequence_order, id) ASC, id ASC').all(tid);
+        io.emit('THREAD_MESSAGES_UPDATED', {
+          thread_id: tid,
+          account_id: threadRow.account_id || threadRow.owner_account_id || null,
+          messages: allMsgs,
+          authoritative: true,
+          history_completed: finalCompleted,
+        });
+      }
+      return { ok: true, inserted, history_completed: finalCompleted };
+    } catch (err) {
+      return { ok: false, reason: err?.message || String(err) };
+    } finally {
+      inFlightSinglePageThreadSync.delete(inFlightKey);
+    }
+  })();
+  inFlightSinglePageThreadSync.set(inFlightKey, run);
+  return run;
 }
 
 function resolveConvLinkedThread(source, convId, database) {
@@ -309,9 +480,10 @@ function processMessagingEvent(event, source, io, database) {
   const text = message.text || '';
   const rawEventTs = Number(event.timestamp || Date.now());
   const ts = (Number.isFinite(rawEventTs) && rawEventTs > 0) ? Math.min(rawEventTs, Date.now() + 60000) : Date.now();
-  const hasWebhookAtt = Array.isArray(message.attachments) && message.attachments.some((a) => a && a.payload && a.payload.url);
+  const hasWebhookSticker = Boolean(message.sticker_id);
+  const hasWebhookAtt = hasWebhookSticker || (Array.isArray(message.attachments) && message.attachments.some((a) => a && (a.payload?.url || a.type)));
   const trimmedWebhookText = String(text || '').trim();
-  if (!hasWebhookAtt && (!trimmedWebhookText || isKnownPageSystemNotice(trimmedWebhookText) || isSystemOrMetadataText(trimmedWebhookText))) {
+  if (!hasWebhookAtt && (!trimmedWebhookText || isKnownPageSystemNotice(trimmedWebhookText))) {
     return null;
   }
 
@@ -398,9 +570,14 @@ function processMessagingEvent(event, source, io, database) {
     }
   }
 
+  const webhookStickerUrl = Array.isArray(message.attachments)
+    ? (message.attachments.find((a) => a?.payload?.sticker_id || a?.type === 'image')?.payload?.url || null)
+    : null;
   const insertId = insertGraphMessage(thread.id, source, {
     id: message.mid,
     message: text,
+    sticker_id: message.sticker_id || null,
+    sticker: message.sticker_id ? webhookStickerUrl : null,
     from: { id: senderPsid },
     created_time: new Date(ts).toISOString(),
     attachments: message.attachments ? { data: message.attachments.map((a) => ({
@@ -415,14 +592,16 @@ function processMessagingEvent(event, source, io, database) {
   if (insertId == null) return null; // trùng mid — đã có
 
   const savedRow = database.prepare('SELECT * FROM messages WHERE id = ?').get(insertId);
+  const refreshedThread = ConversationRepository.getThread(thread.id, database) || thread;
   const messageData = {
     ...savedRow,
     thread_id: thread.id,
-    account_id: thread.account_id,
+    account_id: refreshedThread.account_id || source.owner_account_id || null,
     source_id: source.id,
     source_type: 'page_messenger',
     source_name: source.display_name,
     page_id: pageId,
+    thread_summary: buildPageThreadSummary(refreshedThread, source),
   };
   console.log('[PageApi] 💬 Tin Page mới: mid=' + message.mid + ' thread=' + thread.id + ' page=' + pageId + (isEcho ? ' (echo)' : ''));
   if (io) {
@@ -630,6 +809,7 @@ async function watchPageConversations(source, io, database, opts = {}) {
   if (!state) { state = new Map(); pageWatcherState.set(source.id, state); }
   let insertedNew = 0;
   let failed = 0;
+  const changedConvs = [];
   for (const conv of (data.data || [])) {
     const participant = (conv.participants?.data || []).find((p) => String(p.id) !== String(source.external_id));
     const psid = participant?.id;
@@ -639,56 +819,59 @@ async function watchPageConversations(source, io, database, opts = {}) {
       continue;
     }
     const updated = new Date(conv.updated_time).getTime();
-    if (state.get(conv.id) === updated) continue; // không đổi — bỏ qua
-    // CHỈ đánh dấu updated SAU khi kéo + ghi tin THÀNH CÔNG — ném lỗi giữa
-    // chừng (SQLITE_BUSY, trùng mid...) trước đây "đầu độc" state khiến hội
-    // thoại bị bỏ qua vĩnh viễn (lỗi mất tin Síosss/xcxcxc 2026-10-06)
-    try {
-      const msgData = await graphGet(conv.id + '/messages', {
-        fields: 'id,message,from,created_time,attachments{mime_type,image_url,video_url,audio_url,file_url}',
-        limit: '25',
-        access_token: token,
-      }, database);
-      if (msgData.error) { failed++; watcherLog('kéo tin conv ' + conv.id + ' LỖI: ' + (msgData.error.message || '')); continue; }
-      const thread = ensurePageThread(source, psid, participant?.name || null, database, { convId: conv.id });
-      if (!thread) { failed++; watcherLog('conv ' + conv.id + ': ensurePageThread trả null (psid=' + psid + ')'); continue; }
-      let convInserted = 0; for (const msg of (msgData.data || []).reverse()) {
-        await enrichAttachmentUrls(msg, token, database);
-        const id = insertGraphMessage(thread.id, source, msg, database, { markUnread: true, io });
-        if (id != null) {
-          insertedNew++; convInserted++;
-          if (io) {
-            const savedRow = database.prepare('SELECT * FROM messages WHERE id = ?').get(id);
-            if (savedRow) io.emit('NEW_MESSAGE', { ...savedRow, thread_id: thread.id, account_id: thread.account_id || source.owner_account_id || null, source_id: source.id, source_type: 'page_messenger', source_name: source.display_name, page_id: String(source.external_id) });
-          }
-        } else if (backfillMediaUrlOnExistingRow(msg, database)) {
-          insertedNew++; convInserted++;
-          if (io && msg.id) {
-            const updatedRow = database.prepare('SELECT * FROM messages WHERE fb_message_id = ?').get(String(msg.id));
-            if (updatedRow) io.emit('NEW_MESSAGE', { ...updatedRow, thread_id: thread.id, account_id: thread.account_id || source.owner_account_id || null, source_id: source.id, source_type: 'page_messenger', source_name: source.display_name, page_id: String(source.external_id) });
+    if (state.get(conv.id) === updated) continue;
+    changedConvs.push({ conv, participant, psid, updated });
+  }
+
+  let convCursor = 0;
+  const CONV_CONCURRENCY = 4;
+  const processChangedConv = async () => {
+    while (convCursor < changedConvs.length) {
+      const { conv, participant, psid, updated } = changedConvs[convCursor++];
+      try {
+        const msgData = await graphGet(conv.id + '/messages', {
+          fields: GRAPH_MESSAGE_FIELDS,
+          limit: '25',
+          access_token: token,
+        }, database);
+        if (msgData.error) { failed++; watcherLog('kéo tin conv ' + conv.id + ' LỖI: ' + (msgData.error.message || '')); continue; }
+        const thread = ensurePageThread(source, psid, participant?.name || null, database, { convId: conv.id });
+        if (!thread) { failed++; watcherLog('conv ' + conv.id + ': ensurePageThread trả null (psid=' + psid + ')'); continue; }
+        rememberPageConvId(source.id, thread.id, conv.id);
+        const threadSummary = buildPageThreadSummary(thread, source);
+        let convInserted = 0;
+        for (const msg of (msgData.data || []).reverse()) {
+          await enrichAttachmentUrls(msg, token, database);
+          const id = insertGraphMessage(thread.id, source, msg, database, { markUnread: true, io });
+          if (id != null) {
+            insertedNew++; convInserted++;
+            if (io) {
+              const savedRow = database.prepare('SELECT * FROM messages WHERE id = ?').get(id);
+              if (savedRow) io.emit('NEW_MESSAGE', { ...savedRow, thread_id: thread.id, account_id: thread.account_id || source.owner_account_id || null, source_id: source.id, source_type: 'page_messenger', source_name: source.display_name, page_id: String(source.external_id), thread_summary: threadSummary });
+            }
+          } else if (backfillMediaUrlOnExistingRow(msg, database)) {
+            insertedNew++; convInserted++;
+            if (io && msg.id) {
+              const updatedRow = database.prepare('SELECT * FROM messages WHERE fb_message_id = ?').get(String(msg.id));
+              if (updatedRow) io.emit('NEW_MESSAGE', { ...updatedRow, thread_id: thread.id, account_id: thread.account_id || source.owner_account_id || null, source_id: source.id, source_type: 'page_messenger', source_name: source.display_name, page_id: String(source.external_id), thread_summary: threadSummary });
+            }
           }
         }
+        alignPageThreadFromStoredMessages(thread.id, database);
+        if (convInserted > 0 && io) {
+          const allThreadMsgs = database.prepare('SELECT * FROM messages WHERE thread_id = ? ORDER BY COALESCE(sequence_order, id) ASC, id ASC').all(thread.id);
+          io.emit('THREAD_MESSAGES_UPDATED', { thread_id: thread.id, account_id: thread.account_id || source.owner_account_id || null, messages: allThreadMsgs, authoritative: true });
+          io.emit('THREAD_LIST_UPDATED', { thread_id: thread.id, account_id: thread.account_id || source.owner_account_id || null, new_messages: convInserted, page_id: source.external_id });
+        }
+        state.set(conv.id, updated);
+      } catch (err) {
+        failed++;
+        watcherLog('conv ' + conv.id + ' LỖI ngoại lệ: ' + String(err && (err.stack || err.message || err)).slice(0, 400));
       }
-      if (convInserted > 0 && io) {
-        const allThreadMsgs = database.prepare('SELECT * FROM messages WHERE thread_id = ? ORDER BY COALESCE(sequence_order, id) ASC, id ASC').all(thread.id);
-        io.emit('THREAD_MESSAGES_UPDATED', { thread_id: thread.id, account_id: thread.account_id || source.owner_account_id || null, messages: allThreadMsgs, authoritative: true });
-        io.emit('THREAD_LIST_UPDATED', { thread_id: thread.id, account_id: thread.account_id || source.owner_account_id || null, new_messages: convInserted, page_id: source.external_id });
-      }
-      alignPageThreadFromStoredMessages(thread.id, database);
-      const lastMsg = null;
-      if (lastMsg) {
-        ConversationRepository.alignThreadActivity(
-          thread.id,
-          (lastMsg.message || '[Đính kèm]').substring(0, 200),
-          lastMsg.created_time ? new Date(lastMsg.created_time).getTime() : 0,
-          database
-        );
-      }
-      state.set(conv.id, updated);
-    } catch (err) {
-      failed++;
-      watcherLog('conv ' + conv.id + ' LỖI ngoại lệ: ' + String(err && (err.stack || err.message || err)).slice(0, 400));
     }
+  };
+  if (changedConvs.length > 0) {
+    await Promise.all(Array.from({ length: Math.min(CONV_CONCURRENCY, changedConvs.length) }, () => processChangedConv()));
   }
   watcherLog(source.external_id + ': ' + (data.data || []).length + ' hội thoại, ' + insertedNew + ' tin mới' + (failed ? ', ' + failed + ' hội thoại lỗi' : ''));
   if (insertedNew > 0 && io) {
@@ -746,6 +929,7 @@ function stopPageConversationWatcher() {
 
 module.exports = {
   backfillConversations,
+  syncSinglePageThreadMessages,
   handleWebhookBody,
   buildAdPostLink,
   applyAdReferral,

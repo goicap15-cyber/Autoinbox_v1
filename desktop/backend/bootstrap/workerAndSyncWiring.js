@@ -36,9 +36,9 @@ function startBackgroundWorkers(ctx) {
   const { enqueueCampaignMessage } = messageDeliveryHelpers;
 
   // Bật poller đọc sự kiện webhook từ cầu nối hosting (webhook.php) cho Page API
-  pageApiService.startBridgePolling(io, db, 2500);
-  // Tự động đồng bộ hội thoại page 3s/lần
-  pageApiService.startPageConversationWatcher(io, db, 3000);
+  pageApiService.startBridgePolling(io, db, 1500);
+  // Tự động đồng bộ hội thoại page 2s/lần
+  pageApiService.startPageConversationWatcher(io, db, 2000);
   // Re-subscribe webhook fields mọi page có token
   pageApiService.resubscribeAllPages(db).catch(() => {});
   // Quét bù SĐT/email cho tin Page CŨ đã nằm trong data

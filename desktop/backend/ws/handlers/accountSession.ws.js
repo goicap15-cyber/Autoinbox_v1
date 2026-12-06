@@ -522,13 +522,15 @@ function createAccountSessionWsHandler(ctx) {
                 }, 2500);
               }
             }
+            const AccountService = ctx.AccountService || require('../../services/AccountService');
             const bootstrapState = newAccountBootstrapSyncs.get(String(account_id));
             if (effectivePendingKey) {
+              AccountService.clearInitialPersonalSyncState(account_id, db);
               scheduleNewAccountBootstrapSync(account_id);
             } else if (bootstrapState?.awaitingSetup) {
               newAccountBootstrapSyncs.delete(String(account_id));
               scheduleNewAccountBootstrapSync(account_id);
-            } else if (!isSameConnection) {
+            } else if (!isSameConnection && !AccountService.hasCompletedInitialPersonalSync(account_id, db)) {
               const syncRes = InboxSyncScheduler.startSyncWindow(account_id, 120000);
               if (syncRes?.enabled) {
                 io.emit('SIDEBAR_SYNC_WINDOW_STATE', { enabled: true, expires_at: syncRes.expires_at });
@@ -563,7 +565,10 @@ function createAccountSessionWsHandler(ctx) {
           // background inbox loop. Do not dispatch a second full SYNC_THREADS
           // crawl here: it competes with realtime receive and manual sends.
           if (process.env.FB_CRM_DISABLE_INITIAL_SWEEP !== '1') {
-            setTimeout(() => InitialMessageSweepService.start(account_id), 1500);
+            const AccountServiceForSweep = ctx.AccountService || require('../../services/AccountService');
+            if (!AccountServiceForSweep.hasCompletedInitialPersonalSync(account_id, db)) {
+              setTimeout(() => InitialMessageSweepService.start(account_id), 1500);
+            }
           }
           break;
         }

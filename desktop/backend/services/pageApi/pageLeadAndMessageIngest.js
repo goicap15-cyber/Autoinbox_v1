@@ -215,6 +215,14 @@ function captureLeadInfoFromGraph(threadId, source, messageId, text, tsMs, datab
 }
 
 const startOfTodayMs = () => new Date().setHours(0, 0, 0, 0);
+const FB_LIKE_STICKER_IDS = new Set(['369239263222822', '369239343222814', '369239383222810']);
+
+function isFacebookLikeSticker(stickerId, stickerUrl) {
+  const sid = String(stickerId || '').trim();
+  if (sid && FB_LIKE_STICKER_IDS.has(sid)) return true;
+  const surl = String(stickerUrl || '').trim();
+  return Boolean(surl && /(?:369239263222822|369239343222814|369239383222810)/.test(surl));
+}
 
 function insertGraphMessage(threadId, source, msg, database = getDb(), opts = {}) {
   const messageId = msg.id || msg.mid;
@@ -225,21 +233,42 @@ function insertGraphMessage(threadId, source, msg, database = getDb(), opts = {}
   const pageId = String(source.external_id);
   const fromId = String(msg.from?.id || opts.senderId || 'unknown');
   const isOutgoing = fromId === pageId;
-  const text = msg.message || null;
+  let text = msg.message || null;
   let mediaType = 'text';
   let mediaUrl = null;
   const att = (msg.attachments?.data || [])[0];
-  if (att) {
-    const mime = String(att.mime_type || '');
-    if (mime.startsWith('image/')) { mediaType = 'image'; mediaUrl = att.image_url; }
-    else if (mime.startsWith('video/')) { mediaType = 'video'; mediaUrl = att.video_url; }
-    else if (mime.startsWith('audio/')) { mediaType = 'voice'; mediaUrl = att.audio_url; }
-    else { mediaType = 'file'; mediaUrl = att.file_url; }
+  if (isFacebookLikeSticker(msg.sticker_id, msg.sticker) && (!text || !String(text).trim())) {
+    text = '👍';
+  } else if (att) {
+    const mime = String(att.mime_type || '').toLowerCase();
+    const imgUrl = att.image_data?.url || att.image_data?.preview_url || att.image_url || null;
+    const vidUrl = att.video_data?.url || att.video_data?.preview_url || att.video_url || null;
+    const audUrl = att.audio_data?.url || att.audio_url || null;
+    const fileUrl = att.file_url || null;
+    if (mime.startsWith('image/') || (!mime && imgUrl)) {
+      mediaType = 'image';
+      mediaUrl = imgUrl || fileUrl;
+    } else if (mime.startsWith('video/') || (!mime && vidUrl)) {
+      mediaType = 'video';
+      mediaUrl = vidUrl || imgUrl || fileUrl;
+    } else if (mime.startsWith('audio/') || (!mime && audUrl)) {
+      mediaType = 'voice';
+      mediaUrl = audUrl || fileUrl;
+    } else if (fileUrl || imgUrl || vidUrl || audUrl) {
+      mediaType = imgUrl ? 'image' : (vidUrl ? 'video' : (audUrl ? 'voice' : 'file'));
+      mediaUrl = fileUrl || imgUrl || vidUrl || audUrl;
+    } else if (!text || !String(text).trim()) {
+      const cardTitle = String(att.generic_template?.title || att.name || '').trim();
+      text = cardTitle || '[Đính kèm]';
+    }
+  } else if (msg.sticker && /^https?:\/\//i.test(String(msg.sticker).trim())) {
+    mediaType = 'image';
+    mediaUrl = String(msg.sticker).trim();
   }
   const rawTs = msg.created_time ? new Date(msg.created_time).getTime() : Date.now();
   const ts = (Number.isFinite(rawTs) && rawTs > 0) ? Math.min(rawTs, Date.now() + 60000) : Date.now();
   const trimmedText = text ? String(text).trim() : '';
-  if (!mediaUrl && (!trimmedText || isKnownPageSystemNotice(trimmedText) || isSystemOrMetadataText(trimmedText))) return null;
+  if (!mediaUrl && (!trimmedText || isKnownPageSystemNotice(trimmedText))) return null;
   if (isOutgoing && text) {
     const existingPending = database.prepare("SELECT id, fb_message_id, delivery_status FROM messages WHERE thread_id = ? AND is_outgoing = 1 AND content = ? AND ABS(COALESCE(timestamp_ms, 0) - ?) <= 300000 AND (fb_message_id LIKE 'pending_%' OR fb_message_id LIKE 'dom_%' OR delivery_status != 'sent') ORDER BY (delivery_status = 'pending') DESC, id DESC LIMIT 1").get(threadId, text, ts);
     if (existingPending) {
@@ -336,14 +365,24 @@ function resequenceThreadByTimestamp(threadId, database) {
 
 function mediaUrlOf(msg) {
   const att = (msg.attachments?.data || [])[0];
-  if (!att) return null;
-  return att.image_url || att.video_url || att.audio_url || att.file_url || null;
+  if (att) {
+    const url = att.image_data?.url || att.image_data?.preview_url || att.image_url
+      || att.video_data?.url || att.video_data?.preview_url || att.video_url
+      || att.audio_data?.url || att.audio_url
+      || att.file_url || null;
+    if (url) return url;
+  }
+  if (msg.sticker && /^https?:\/\//i.test(String(msg.sticker).trim()) && !isFacebookLikeSticker(msg.sticker_id, msg.sticker)) {
+    return String(msg.sticker).trim();
+  }
+  return null;
 }
 
 async function enrichAttachmentUrls(msg, token, database) {
   const att = (msg.attachments?.data || [])[0];
-  if (!att || !att.id) return;
-  if (att.image_url || att.video_url || att.audio_url || att.file_url) return;
+  if (!att) return;
+  if (mediaUrlOf(msg)) return;
+  if (!att.id && !msg.id) return;
   const res = await graphGet(msg.id + '/attachments', {
     fields: 'mime_type,name,image_data,video_data,audio_data,file_url',
     access_token: token,

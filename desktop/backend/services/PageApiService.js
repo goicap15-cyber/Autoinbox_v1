@@ -35,6 +35,7 @@ module.exports = {
   knownPageIds: configStore.knownPageIds,
   reclaimPages: configStore.reclaimPages,
   backfillConversations: webhookPoller.backfillConversations,
+  syncSinglePageThreadMessages: webhookPoller.syncSinglePageThreadMessages,
   handleWebhookBody: webhookPoller.handleWebhookBody,
   buildAdPostLink: webhookPoller.buildAdPostLink,
   applyAdReferral: webhookPoller.applyAdReferral,

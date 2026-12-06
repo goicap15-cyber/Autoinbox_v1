@@ -1,9 +1,9 @@
 {
-  "version": "1.0.50",
-  "releasedAt": "2026-12-05T09:48:02.456Z",
-  "notes": "Khoanh vùng ranh giới DOM khung chat chặn tràn ngăn thành viên nhóm, lọc thông báo rời nhóm và tự dọn sạch dữ liệu rác cũ",
+  "version": "1.0.51",
+  "releasedAt": "2026-12-06T02:54:10.811Z",
+  "notes": "Sửa triệt để nhận tin nhắn Fanpage realtime, tối ưu mở hội thoại Page tức thì và khóa đồng bộ hội thoại cá nhân đúng 1 lần",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2455208,
-  "sha256": "b556ca62949414da1df0e5a1d02f375d3b5b017431031e5dd96decc0646fd161"
+  "sizeBytes": 2459216,
+  "sha256": "81c2558ce84bc25c66cf580ebe2c8c969ff5be72fce4d529a338cad5df913b1b"
 }

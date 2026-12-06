@@ -452,6 +452,24 @@ function createAccountProfileHelpers({
             status: 'ACTIVE',
             reason: 'page_setup_completed',
           });
+          if (job.uid) {
+            setImmediate(async () => {
+              try {
+                const srcs = db.prepare(`
+                  SELECT id FROM inbox_sources
+                  WHERE source_type = 'page_messenger' AND owner_account_id = ? AND status = 'ACTIVE' AND access_token_encrypted IS NOT NULL
+                `).all(String(job.uid));
+                let idx = 0;
+                const workers = Array.from({ length: Math.min(4, Math.max(1, srcs.length)) }, async () => {
+                  while (idx < srcs.length) {
+                    const s = srcs[idx++];
+                    await pageApiService.backfillConversations(s.id, io, { convLimit: 35 }, db).catch(() => {});
+                  }
+                });
+                await Promise.all(workers);
+              } catch (_) {}
+            });
+          }
         }
       },
       onPageTokenSaved: (payload = {}) => {

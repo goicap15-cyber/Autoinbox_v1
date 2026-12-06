@@ -46,7 +46,7 @@ class AssignmentManager {
         c.status_id, ls.name AS status_name, ls.color AS status_color, r.due_at AS reminder_due_at, r.note AS reminder_note, r.status AS reminder_status, t.unread_manual,
         lm.max_ts AS last_msg_ts
       FROM threads t
-      JOIN accounts a ON a.id = t.account_id
+      LEFT JOIN accounts a ON a.id = t.account_id
       LEFT JOIN contacts c ON c.thread_id = t.id
       LEFT JOIN inbox_sources s ON s.id = t.source_id
       LEFT JOIN lead_statuses ls ON ls.id = c.status_id
@@ -57,7 +57,7 @@ class AssignmentManager {
       ) lm ON lm.thread_id = t.id
     `;
     const params = [];
-    const where = [];
+    const where = ['(a.id IS NOT NULL OR s.source_type = \'page_messenger\')'];
 
     if (role !== 'ADMIN') {
       where.push('a.company_id = ?');

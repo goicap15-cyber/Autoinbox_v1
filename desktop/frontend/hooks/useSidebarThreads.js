@@ -341,12 +341,18 @@ export function useSidebarThreads({
 
   const requestThreadMessageSync = useCallback((threadId, direction = 'initial', scrollDelta = 0) => {
     if (!socket || !isConnected || !threadId) return;
-    setHistorySyncingThreadId(String(threadId));
-    if (historySyncTimeoutRef.current) clearTimeout(historySyncTimeoutRef.current);
-    historySyncTimeoutRef.current = setTimeout(() => {
+    const targetThread = threadsRef.current.find((t) => String(t.id) === String(threadId));
+    const isPageInitialOpen = targetThread?.source_type === 'page_messenger' && direction === 'initial';
+    if (!isPageInitialOpen) {
+      setHistorySyncingThreadId(String(threadId));
+      if (historySyncTimeoutRef.current) clearTimeout(historySyncTimeoutRef.current);
+      historySyncTimeoutRef.current = setTimeout(() => {
+        setHistorySyncingThreadId((current) => String(current || '') === String(threadId) ? null : current);
+        historySyncTimeoutRef.current = null;
+      }, 15000);
+    } else {
       setHistorySyncingThreadId((current) => String(current || '') === String(threadId) ? null : current);
-      historySyncTimeoutRef.current = null;
-    }, 15000);
+    }
     socket.emit('REQUEST_SYNC_THREAD_MESSAGES', {
       thread_id: String(threadId),
       direction,

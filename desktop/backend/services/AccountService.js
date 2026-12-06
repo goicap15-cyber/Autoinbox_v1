@@ -1,4 +1,56 @@
 class AccountService {
+  static initialSyncSettingKey(accountId) {
+    return `personal_initial_sync_done:${String(accountId || '').trim()}`;
+  }
+
+  static ensureSystemSettingsTable(database) {
+    database.exec(`
+      CREATE TABLE IF NOT EXISTS system_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT
+      )
+    `);
+  }
+
+  static markInitialPersonalSyncCompleted(accountId, database) {
+    const normalizedId = String(accountId || '').trim();
+    if (!normalizedId || !database) return false;
+    this.ensureSystemSettingsTable(database);
+    database.prepare(`
+      INSERT INTO system_settings (key, value)
+      VALUES (?, '1')
+      ON CONFLICT(key) DO UPDATE SET value = '1'
+    `).run(this.initialSyncSettingKey(normalizedId));
+    return true;
+  }
+
+  static clearInitialPersonalSyncState(accountId, database) {
+    const normalizedId = String(accountId || '').trim();
+    if (!normalizedId || !database) return false;
+    this.ensureSystemSettingsTable(database);
+    database.prepare('DELETE FROM system_settings WHERE key = ?').run(this.initialSyncSettingKey(normalizedId));
+    return true;
+  }
+
+  static hasCompletedInitialPersonalSync(accountId, database) {
+    const normalizedId = String(accountId || '').trim();
+    if (!normalizedId || !database) return false;
+    this.ensureSystemSettingsTable(database);
+    const row = database.prepare('SELECT value FROM system_settings WHERE key = ?').get(this.initialSyncSettingKey(normalizedId));
+    if (row && String(row.value) === '1') return true;
+    const hasPersonalThreads = database.prepare(`
+      SELECT 1 FROM threads
+      WHERE account_id = ?
+        AND (source_id IS NULL OR source_id LIKE 'src_personal_%')
+      LIMIT 1
+    `).get(normalizedId);
+    if (hasPersonalThreads) {
+      this.markInitialPersonalSyncCompleted(normalizedId, database);
+      return true;
+    }
+    return false;
+  }
+
   static removeAccount(accountId, database) {
     const normalizedId = String(accountId || '').trim();
     if (!normalizedId) {
@@ -87,6 +139,8 @@ class AccountService {
         DELETE FROM inbox_sources
         WHERE source_type = 'personal_messenger' AND external_id = ?
       `).run(normalizedId);
+
+      AccountService.clearInitialPersonalSyncState(normalizedId, database);
 
       const deleted = database.prepare('DELETE FROM accounts WHERE id = ?').run(normalizedId).changes;
       return { deleted, phoneActions, cancelledRecipients, detachedPages };
