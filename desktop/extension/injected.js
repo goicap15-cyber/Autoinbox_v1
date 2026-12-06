@@ -238,6 +238,22 @@
                 ctx.drawImage(vid, 0, 0, canvas.width, canvas.height);
                 dataUrl = canvas.toDataURL('image/jpeg', 0.85);
               }
+            } else {
+              const imgEl = Array.from(document.querySelectorAll('img')).find(
+                (im) => im.currentSrc === targetUrl || im.src === targetUrl
+              );
+              if (imgEl && imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0) {
+                const canvas = document.createElement('canvas');
+                const maxDim = 1280;
+                const scale = Math.min(1, maxDim / Math.max(imgEl.naturalWidth, imgEl.naturalHeight));
+                canvas.width = Math.max(1, Math.round(imgEl.naturalWidth * scale));
+                canvas.height = Math.max(1, Math.round(imgEl.naturalHeight * scale));
+                const ctx = canvas.getContext('2d');
+                if (ctx) {
+                  ctx.drawImage(imgEl, 0, 0, canvas.width, canvas.height);
+                  dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+                }
+              }
             }
           } catch (_) {}
         }

@@ -82,9 +82,13 @@ function addDirToZip(zip, fsDir, zipPrefix) {
   zip.file('package.json', fs.readFileSync(pkgPath));
   const electronSrc = fs.readFileSync(path.join(ROOT, 'desktop', 'electron', 'electron.js'));
   const preloadSrc = fs.readFileSync(path.join(ROOT, 'desktop', 'electron', 'preload.js'));
+  const workerBootstrapPath = path.join(ROOT, 'desktop', 'electron', 'backendWorkerBootstrap.js');
   // Kèm cả đường dẫn MVCS mới lẫn đường dẫn cũ (src/*) để tương thích ngược 100% với bản cài khách hàng
   zip.file('desktop/electron/electron.js', electronSrc);
   zip.file('desktop/electron/preload.js', preloadSrc);
+  if (fs.existsSync(workerBootstrapPath)) {
+    zip.file('desktop/electron/backendWorkerBootstrap.js', fs.readFileSync(workerBootstrapPath));
+  }
   zip.file('src/electron.js', electronSrc);
   zip.file('src/preload.js', preloadSrc);
   zip.file('version.json', JSON.stringify(versionMeta, null, 2));

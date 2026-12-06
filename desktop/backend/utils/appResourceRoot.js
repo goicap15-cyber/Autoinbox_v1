@@ -19,6 +19,12 @@ const REPO_ROOT = path.join(__dirname, '../../..');
 
 function resolveExtensionPath() {
   const candidates = [];
+  // Ưu tiên bản extension nằm ngoài .asar (đặc biệt là %APPDATA%/.../live-update/app/desktop/extension
+  // sau khi khách cập nhật OTA qua AppUpdaterService) để Chrome luôn chạy bản extension mới nhất!
+  if (!REPO_ROOT.includes('.asar')) {
+    candidates.push(path.join(REPO_ROOT, 'desktop', 'extension'));
+    candidates.push(path.join(REPO_ROOT, 'dist', 'extension'));
+  }
   if (process.resourcesPath) {
     candidates.push(path.join(process.resourcesPath, 'hot-update', 'dist', 'extension'));
     candidates.push(path.join(process.resourcesPath, 'extension'));

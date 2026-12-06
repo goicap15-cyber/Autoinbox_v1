@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const WebSocket = require('ws');
+const mediaDownloader = require('../../../services/RobustMediaDownloader');
 const { sanitizeLog, syncDebug } = require('../../../runtime/runtimeContext');
 
 function createThreadMessagesSyncedWsHandler(ctx) {
@@ -183,15 +184,24 @@ function createThreadMessagesSyncedWsHandler(ctx) {
             let validMessages = messages.map(m => {
               // Keep occurrence IDs intact: the repository merges only proven
               // duplicates, after checking media, quotes and deferred bases.
+              let nextMediaUrl = m.media_url || null;
+              let nextLocalMediaPath = m.local_media_path || null;
+              if (typeof nextMediaUrl === 'string' && /^data:(?:image|video|audio)\//i.test(nextMediaUrl)) {
+                const savedDataPath = mediaDownloader.saveDataUrlMedia(thread_id, nextMediaUrl, m.media_type || (nextMediaUrl.startsWith('data:video/') ? 'video' : 'image'));
+                if (savedDataPath) {
+                  nextLocalMediaPath = savedDataPath;
+                  nextMediaUrl = savedDataPath;
+                }
+              }
               let cleaned = cleanMessageText(m.content);
-              if ((m.media_url || (m.media_type && m.media_type !== 'text')) && cleaned) {
+              if ((nextMediaUrl || (m.media_type && m.media_type !== 'text')) && cleaned) {
                 const capLow = cleaned.trim().toLocaleLowerCase('vi-VN');
                 const badCaps = [m.member_name, m.sender_name, m.contact_name, 'tôi', 'bạn', 'you', 'bệnh viện']
                   .map((v) => String(v || '').trim().toLocaleLowerCase('vi-VN'))
                   .filter(Boolean);
                 if (badCaps.includes(capLow)) cleaned = '';
               }
-              return { ...m, content: cleaned };
+              return { ...m, media_url: nextMediaUrl, local_media_path: nextLocalMediaPath, content: cleaned };
             })
               .filter(m => {
                 if (String(m.thread_id || thread_id) !== String(thread_id)) return false;

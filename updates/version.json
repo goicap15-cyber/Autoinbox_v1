@@ -1,9 +1,9 @@
 {
-  "version": "1.0.54",
-  "releasedAt": "2026-12-06T07:36:32.853Z",
-  "notes": "Tách tiến trình Backend độc lập chống đơ cửa sổ và tối ưu 60fps chuyển chat/gõ phím/cuộn tin nhắn",
+  "version": "1.0.55",
+  "releasedAt": "2026-12-06T10:13:23.495Z",
+  "notes": "Sửa dứt điểm lỗi gửi và đồng bộ ảnh/video trên Messenger cá nhân (cả chat thường và mã hóa đầu cuối E2EE).",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2473160,
-  "sha256": "e61e89fa30d46a8254b1ff964547912777498e0d083c30518b9e7d19620bd309"
+  "sizeBytes": 2479555,
+  "sha256": "506ecd96d74d0e7f1b62d397c56b127b97cf33c0311dab2321446f4ae1f5e7d4"
 }

@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const http = require('http');
 const https = require('https');
 const { APP_DATA_ROOT } = require('../utils/appDataRoot');
@@ -89,6 +90,35 @@ class RobustMediaDownloader {
         try { fs.unlinkSync(tempPath); } catch (_) {}
       }
       console.warn('[MediaDownloader] Download failed:', error.message);
+      return null;
+    }
+  }
+
+  saveDataUrlMedia(threadId, dataUrl, mediaType = 'image') {
+    try {
+      const raw = String(dataUrl || '');
+      const match = raw.match(/^data:([^;,]+)?(?:;charset=[^;,]+)?;base64,([A-Za-z0-9+/=\s]+)$/i);
+      if (!match) return null;
+      const safeThreadId = String(threadId || '').replace(/[^a-z0-9_-]/gi, '_');
+      if (!safeThreadId) return null;
+      const mime = String(match[1] || '').trim().toLowerCase();
+      const buffer = Buffer.from(match[2], 'base64');
+      if (!buffer || buffer.length === 0) return null;
+      const fallbackExt = { image: '.jpg', video: '.mp4', voice: '.mp3', file: '.dat' }[mediaType] || '.bin';
+      const extension = EXT_BY_TYPE[mime] || fallbackExt;
+      const directory = path.join(this.mediaBaseDir, safeThreadId);
+      fs.mkdirSync(directory, { recursive: true });
+      const hash = crypto.createHash('sha1').update(buffer).digest('hex').slice(0, 20);
+      const filename = `e2ee_${hash}${extension}`;
+      const finalPath = path.join(directory, filename);
+      if (!fs.existsSync(finalPath) || fs.statSync(finalPath).size === 0) {
+        const tempPath = `${finalPath}.${process.pid}.${Date.now()}.part`;
+        fs.writeFileSync(tempPath, buffer);
+        fs.renameSync(tempPath, finalPath);
+      }
+      return `/data/media/${safeThreadId}/${filename}`;
+    } catch (error) {
+      console.warn('[MediaDownloader] saveDataUrlMedia failed:', error.message);
       return null;
     }
   }

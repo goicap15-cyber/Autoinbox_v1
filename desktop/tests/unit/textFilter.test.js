@@ -637,3 +637,32 @@ test('2026-12-06: multi-key Page token decryption, Graph image_data/sticker inge
     db.close();
   }
 });
+
+test('2026-12-06 v1.0.55: RobustMediaDownloader.saveDataUrlMedia persists E2EE data:image and data:video payloads to /data/media files idempotently', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const mediaDownloader = require('../../backend/services/RobustMediaDownloader');
+  const { APP_DATA_ROOT } = require('../../backend/utils/appDataRoot');
+
+  const testThreadId = 'unit_e2ee_media_test_55';
+  const threadDir = path.join(APP_DATA_ROOT, 'media', testThreadId);
+  try {
+    const pngBase64 = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x01, 0x02]).toString('base64');
+    const mp4Base64 = Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6D, 0x70, 0x34, 0x32]).toString('base64');
+
+    const savedImg1 = mediaDownloader.saveDataUrlMedia(testThreadId, `data:image/png;base64,${pngBase64}`, 'image');
+    const savedImg2 = mediaDownloader.saveDataUrlMedia(testThreadId, `data:image/png;base64,${pngBase64}`, 'image');
+    assert.ok(savedImg1 && savedImg1.startsWith(`/data/media/${testThreadId}/e2ee_`) && savedImg1.endsWith('.png'));
+    assert.equal(savedImg1, savedImg2, 'Duplicate E2EE data URLs must deduplicate to the same local file');
+
+    const savedVid = mediaDownloader.saveDataUrlMedia(testThreadId, `data:video/mp4;base64,${mp4Base64}`, 'video');
+    assert.ok(savedVid && savedVid.startsWith(`/data/media/${testThreadId}/e2ee_`) && savedVid.endsWith('.mp4'));
+
+    const diskImgPath = path.join(APP_DATA_ROOT, savedImg1.replace(/^\/data\//, ''));
+    const diskVidPath = path.join(APP_DATA_ROOT, savedVid.replace(/^\/data\//, ''));
+    assert.equal(fs.existsSync(diskImgPath), true);
+    assert.equal(fs.existsSync(diskVidPath), true);
+  } finally {
+    try { fs.rmSync(threadDir, { recursive: true, force: true }); } catch (_) {}
+  }
+});

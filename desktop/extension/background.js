@@ -514,9 +514,11 @@ async function resetFailedMessengerComposerDraft(tabId) {
           });
         controls.forEach((element) => element.click());
         await new Promise((resolve) => setTimeout(resolve, 350));
-        const staleSendControl = [...document.querySelectorAll(
-          'button[aria-label="Nhấn Enter để gửi"], [role="button"][aria-label="Nhấn Enter để gửi"], button[aria-label="Send"], [role="button"][aria-label="Send"]'
-        )].some(visible);
+        const staleSendControl = [...document.querySelectorAll('button, [role="button"]')].some((el) => {
+          if (!visible(el)) return false;
+          const lbl = String(el.getAttribute('aria-label') || el.getAttribute('title') || '').trim();
+          return /^(?:nhấn enter để gửi|press enter to send|gửi tin nhắn|send(?:\s+a)?\s+message|gửi|send)$/i.test(lbl);
+        });
         return { success: Boolean(composer) && !staleSendControl, removed_controls: controls.length, composer_found: Boolean(composer), stale_send_control: staleSendControl };
       }
     });
@@ -659,16 +661,20 @@ async function waitForMessengerAttachmentReady(tabId, attachmentOrManifest) {
             centerX >= composerRect.left - 120 &&
             centerX <= composerRect.right + 120;
         };
-        const selector = 'button[aria-label="Nhấn Enter để gửi"], [role="button"][aria-label="Nhấn Enter để gửi"], ' +
-          'button[aria-label="Gửi"], [role="button"][aria-label="Gửi"], ' +
-          'button[aria-label="Send"], [role="button"][aria-label="Send"], ' +
-          'button[aria-label="Gửi tin nhắn"], [role="button"][aria-label="Gửi tin nhắn"]';
-        let sendButton = [...document.querySelectorAll(selector)].find((element) =>
-          visible(element) && !element.disabled && element.getAttribute('aria-disabled') !== 'true'
-        );
+        const isNotLikeControl = (el) => {
+          if (!el) return false;
+          const combined = `${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''}`.toLowerCase();
+          return !/thích|like|cảm xúc|sticker|emoji|thả tim|biểu tượng|nhãn dán|icon|thumbs/i.test(combined);
+        };
+        const SEND_ARIA_RE = /^(?:nhấn enter để gửi|press enter to send|gửi tin nhắn|send(?:\s+a)?\s+message|gửi|send)$/i;
+        let sendButton = [...document.querySelectorAll('button[aria-label], [role="button"][aria-label], button[title], [role="button"][title]')].find((element) => {
+          if (!nearComposer(element) || element.disabled || element.getAttribute('aria-disabled') === 'true' || !isNotLikeControl(element)) return false;
+          const lbl = String(element.getAttribute('aria-label') || element.getAttribute('title') || '').trim();
+          return SEND_ARIA_RE.test(lbl);
+        });
         if (!sendButton) {
           sendButton = [...document.querySelectorAll('button, [role="button"]')].find((el) =>
-            visible(el) && !el.disabled && el.getAttribute('aria-disabled') !== 'true' &&
+            nearComposer(el) && !el.disabled && el.getAttribute('aria-disabled') !== 'true' && isNotLikeControl(el) &&
             /^(Gửi|Send)$/i.test((el.textContent || '').trim())
           );
         }
@@ -678,13 +684,18 @@ async function waitForMessengerAttachmentReady(tabId, attachmentOrManifest) {
         const stagedVideoInput = expectVideo && [...document.querySelectorAll('input[type="file"]')].some((input) =>
           [...(input.files || [])].some((file) => String(file?.type || '').startsWith('video/'))
         );
+        const removalChipRe = /(?:gỡ|xóa|xoá|remove|delete|discard).*(?:file|tệp|ảnh|hình|video|attachment|photo)|(?:file|tệp|ảnh|hình|video|attachment|photo).*(?:gỡ|xóa|xoá|remove|delete|discard)/i;
+        const hasStagedPreview = [...document.querySelectorAll('img[src^="blob:"], video')].some(nearComposer) ||
+          [...document.querySelectorAll('button[aria-label], [role="button"][aria-label]')].some((el) =>
+            nearComposer(el) && removalChipRe.test(`${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''}`)
+          );
         // The enabled composer Send control is Facebook's authoritative ready
-        // signal. Old media/history nodes can retain an "uploading" label, so
-        // uploadLabels is diagnostic only. Video still needs four consecutive
-        // ready polls in the caller before it is submitted.
+        // signal (replacing the default Like/thumbs-up button once media or text
+        // is staged). Include English "Press Enter to send" as well as Vietnamese.
         return {
           ready: (Boolean(sendButton) || stagedVideoInput) && busy === 0 && (!expectVideo || uploadLabels === 0),
           send_found: Boolean(sendButton),
+          has_staged_preview: Boolean(hasStagedPreview),
           staged_video_input: Boolean(stagedVideoInput),
           busy,
           upload_labels: uploadLabels
@@ -2567,10 +2578,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       // History navigation mounts old call rows as if they were newly added
       // DOM nodes. Never let that surface feed the realtime call scanner: the
       // canonical history pass below persists those rows with Facebook IDs.
-      const mayForward = isCallLog
-        ? FbCrmMessengerTabRoles.canForwardCallRealtime(senderRole)
-        : (FbCrmMessengerTabRoles.canForwardRealtime(senderRole)
-          || (isExplicitIncoming && FbCrmMessengerTabRoles.canForwardIncomingRealtime?.(senderRole)));
+      const isHydratedBlobMedia = String(message.data?.source || '') === 'dom_video_hydration'
+        && Boolean(message.data?.fb_message_id)
+        && !/^(?:dom_|pending_|history_)/.test(String(message.data?.fb_message_id || ''))
+        && String(message.data?.media_url || '').startsWith('data:');
+      const mayForward = isHydratedBlobMedia
+        ? (senderRole !== 'requests' && senderRole !== 'request_action')
+        : (isCallLog
+          ? FbCrmMessengerTabRoles.canForwardCallRealtime(senderRole)
+          : (FbCrmMessengerTabRoles.canForwardRealtime(senderRole)
+            || (isExplicitIncoming && FbCrmMessengerTabRoles.canForwardIncomingRealtime?.(senderRole))));
       if (!mayForward) {
         console.log(`[FB Engine] Skip NEW_MESSAGE_FROM_FB from role=${senderRole || 'unregistered'} tab=${sender?.tab?.id || 'unknown'}`);
         try {
@@ -3356,14 +3373,26 @@ async function selectAttachmentCapableMessengerTab(accountId, role = 'interactio
 async function snapshotPersonalOutgoingMediaIds(tabId) {
   return chrome.scripting.executeScript({
     target: { tabId },
-    func: () => [...document.querySelectorAll('[data-message-id]')]
-      .filter((element) => {
-        const row = element.closest('[role="row"], [role="article"]') || element;
-        const label = `${row.getAttribute('aria-label') || ''} ${element.getAttribute('aria-label') || ''}`;
-        return /(?:Bạn|You)(?::|\s|$)/i.test(label) && Boolean(row.querySelector('img, video'));
-      })
-      .map((element) => String(element.getAttribute('data-message-id') || ''))
-      .filter(Boolean)
+    func: () => {
+      const main = document.querySelector('div[role="main"]');
+      const mainRect = main?.getBoundingClientRect?.() || { left: 0, width: 0 };
+      return [...document.querySelectorAll('[data-message-id]')]
+        .filter((element) => {
+          const row = element.closest('[role="row"], [role="article"]') || element;
+          const mediaEl = row.querySelector('img, video');
+          if (!mediaEl) return false;
+          const label = `${row.getAttribute('aria-label') || ''} ${element.getAttribute('aria-label') || ''}`;
+          if (/(?:Bạn|You|sent by you|do Bạn gửi)(?::|\s|$)/i.test(label)) return true;
+          const mRect = mediaEl.getBoundingClientRect?.();
+          if (mainRect.width > 0 && mRect && mRect.width >= 60) {
+            const relCenter = (mRect.left + mRect.width / 2 - mainRect.left) / mainRect.width;
+            if (relCenter >= 0.55) return true;
+          }
+          return false;
+        })
+        .map((element) => String(element.getAttribute('data-message-id') || ''))
+        .filter(Boolean);
+    }
   }).then((rows) => rows?.[0]?.result || []).catch(() => []);
 }
 
@@ -3379,21 +3408,39 @@ async function confirmPersonalAttachmentFromRenderedBubble({ tabId, threadId, ac
           window.__crmSeenAttachmentIds = new Set(excluded);
         }
         const seen = window.__crmSeenAttachmentIds;
-        const candidates = [...document.querySelectorAll('[role="row"], [role="article"]')].reverse();
+        const main = document.querySelector('div[role="main"]');
+        const mainRect = main?.getBoundingClientRect?.() || { left: 0, width: 0 };
+        const candidates = [...document.querySelectorAll('[role="row"], [role="article"], [data-message-id]')].reverse();
         for (const row of candidates) {
+          if (row.closest?.('form, footer, [contenteditable="true"], [role="textbox"], [role="complementary"]')) continue;
           const idElement = row.matches?.('[data-message-id]') ? row : row.querySelector('[data-message-id]');
           const messageId = String(idElement?.getAttribute('data-message-id') || '');
           if (!messageId || excluded.has(messageId) || messageId.startsWith('pending_')) continue;
-          // An id Facebook assigned before this send started belongs to an
-          // older bubble still in the viewport (observed live: a mid.$..._media
-          // id confirmed two video sends 49 minutes apart). It must never be
-          // reported as this send's confirmation; wait for a genuinely new id.
           if (seen && seen.has(messageId)) continue;
-          const label = `${row.getAttribute('aria-label') || ''} ${idElement?.getAttribute('aria-label') || ''}`;
-          if (!/(?:Bạn|You)(?::|\s|$)/i.test(label)) continue;
-          const hasVideo = Boolean(row.querySelector('video'));
-          const hasImage = Boolean(row.querySelector('img'));
-          if (expectedType === 'video' ? !hasVideo : !hasImage || hasVideo) continue;
+          const outerRow = row.closest?.('[role="row"], [role="article"]') || row;
+          const label = `${outerRow.getAttribute('aria-label') || ''} ${idElement?.getAttribute('aria-label') || ''}`;
+          const labelSaysOutgoing = /(?:Bạn|You|sent by you|do Bạn gửi)(?::|\s|$)/i.test(label);
+          const labelSaysOtherSender = /(?:Tin nhắn do (?!Bạn\b).+ gửi|Message sent[^:]*by (?!You\b)[^:]+|^Lúc\s+[^,]+,\s*(?!Bạn\b)[^:]+:)/i.test(label);
+          const videoEl = outerRow.querySelector('video, [aria-label*="Play video" i], [aria-label*="Phát video" i]');
+          const imageEl = [...outerRow.querySelectorAll('img[src]')].find((img) => {
+            const r = img.getBoundingClientRect?.();
+            const w = Number(r?.width || img.naturalWidth || 0);
+            const h = Number(r?.height || img.naturalHeight || 0);
+            const alt = String(img.getAttribute('alt') || '');
+            return /^(?:Mở ảnh|Xem ảnh|Open photo|View photo)$/i.test(alt) || (w >= 72 && h >= 72);
+          });
+          const targetMediaEl = expectedType === 'video' ? (videoEl || imageEl) : imageEl;
+          if (!targetMediaEl) continue;
+          if (expectedType !== 'video' && outerRow.querySelector('video')) continue;
+          let geometrySaysOutgoing = false;
+          if (!labelSaysOutgoing && !labelSaysOtherSender && mainRect.width > 0) {
+            const mRect = targetMediaEl.getBoundingClientRect?.();
+            if (mRect && mRect.width > 0) {
+              const relCenter = (mRect.left + mRect.width / 2 - mainRect.left) / mainRect.width;
+              geometrySaysOutgoing = relCenter >= 0.55;
+            }
+          }
+          if (!labelSaysOutgoing && !geometrySaysOutgoing) continue;
           if (seen) seen.add(messageId);
           return { message_id: messageId, media_type: expectedType };
         }
@@ -4427,13 +4474,16 @@ async function handleSendMessage({ thread_id, recipient_thread_id = null, thread
                 if (/thích|like|cảm xúc|sticker|emoji|thả tim|biểu tượng|nhãn dán|icon|thumbs/i.test(combined)) return false;
                 return true;
               };
+              const SEND_ARIA_RE = /^(?:nhấn enter để gửi|press enter to send|gửi tin nhắn|send(?:\s+a)?\s+message|gửi|send)$/i;
               const findSendButton = () => {
-                const candidates = [...document.querySelectorAll(
-                  'button[aria-label="Nhấn Enter để gửi"], [role="button"][aria-label="Nhấn Enter để gửi"], ' +
-                  'button[aria-label="Gửi"], [role="button"][aria-label="Gửi"], ' +
-                  'button[aria-label="Send"], [role="button"][aria-label="Send"]'
-                )];
-                return candidates.find((btn) => isNotLikeButton(btn)) || null;
+                const candidates = [...document.querySelectorAll('button[aria-label], [role="button"][aria-label], button[title], [role="button"][title]')];
+                return candidates.find((btn) => {
+                  if (!isNotLikeButton(btn)) return false;
+                  const r = btn.getBoundingClientRect?.();
+                  if (!r || r.width <= 0 || r.height <= 0) return false;
+                  const lbl = String(btn.getAttribute('aria-label') || btn.getAttribute('title') || '').trim();
+                  return SEND_ARIA_RE.test(lbl);
+                }) || null;
               };
               let sendButton = findSendButton();
               for (let i = 0; !sendButton && i < 10; i += 1) {
@@ -4615,12 +4665,17 @@ async function findAttachButtonCenter(tabId, timeoutMs = 6000, preferredKind = '
         'Đính kèm file', 'Đính kèm ảnh', 'Đính kèm PDF', 'Đính kèm tệp', 'Đính kèm hình ảnh',
         'Thêm file', 'Thêm ảnh', 'Attach a file', 'Attach photo', 'Attach file',
         'Đính kèm ảnh/video', 'Thêm ảnh/video', 'Attach photo or video', 'Attach video',
-        'Đính kèm file hoặc ảnh', 'Đính kèm ảnh hoặc video', 'Mở tính năng chọn ảnh', 'Chọn ảnh'
+        'Đính kèm file hoặc ảnh', 'Đính kèm ảnh hoặc video', 'Mở tính năng chọn ảnh', 'Chọn ảnh',
+        'Add a file', 'Add file', 'Add photos or videos', 'Add photo', 'Choose a photo or video',
+        'Choose photo', 'Send a photo or video', 'Upload file', 'Upload photo'
       ];
       const prefixLabels = [
         'Đính kèm file', 'Đính kèm tệp', 'Đính kèm ảnh', 'Đính kèm hình ảnh', 'Đính kèm', 'Thêm file', 'Thêm ảnh', 'Attach',
-        'Mở tính năng chọn ảnh', 'Chọn ảnh'
+        'Mở tính năng chọn ảnh', 'Chọn ảnh', 'Add a file', 'Add file', 'Add photo', 'Choose a photo', 'Choose photo', 'Send a photo', 'Upload'
       ];
+      const isInsideDrawerOrNav = (el) => Boolean(
+        el?.closest?.('[role="complementary"], [role="navigation"], nav, header, [aria-label*="Thông tin về đoạn chat" i], [aria-label*="Conversation information" i], [aria-label*="Chi tiết cuộc trò chuyện" i], [aria-label*="Tùy chỉnh đoạn chat" i], [aria-label*="Customize chat" i]')
+      );
       const normalizeLabel = (value) => String(value || '')
         .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
       const scoreForKind = (element, composerRect = null) => {
@@ -4699,9 +4754,11 @@ async function findAttachButtonCenter(tabId, timeoutMs = 6000, preferredKind = '
           const label = normalizeLabel(element.getAttribute('aria-label'));
           if (label.includes('dinh kem') || label.includes('attach')) candidates.add(element);
         });
-        const ranked = [...candidates].sort((left, right) => scoreForKind(right, composerRect) - scoreForKind(left, composerRect));
+        const ranked = [...candidates]
+          .filter((el) => !isInsideDrawerOrNav(el))
+          .sort((left, right) => scoreForKind(right, composerRect) - scoreForKind(left, composerRect));
         if (ranked.length && scoreForKind(ranked[0], composerRect) > 0) return ranked[0];
-        const fileInputs = [...document.querySelectorAll('input[type="file"]')];
+        const fileInputs = [...document.querySelectorAll('input[type="file"]')].filter((inp) => !isInsideDrawerOrNav(inp));
         const desired = String(payload.preferredKind || 'file');
         const compatible = fileInputs.find((input) => {
           const accept = String(input.getAttribute('accept') || '').toLowerCase();
@@ -4809,41 +4866,87 @@ async function stageAttachmentViaFileChooser(tabId, point, attachmentOrList, { p
 
     if (preferDirectInput) {
       try {
+        const countComposerStagedSignals = () => chrome.scripting.executeScript({
+          target: { tabId },
+          func: () => {
+            const visible = (el) => {
+              const r = el?.getBoundingClientRect?.();
+              return Boolean(r && r.width > 0 && r.height > 0);
+            };
+            const composer = [...document.querySelectorAll('[contenteditable="true"], [role="textbox"]')]
+              .filter((el) => {
+                if (!visible(el)) return false;
+                const lbl = String(el.getAttribute('aria-label') || '').toLowerCase();
+                return !lbl.includes('search') && !lbl.includes('tìm kiếm');
+              })
+              .sort((a, b) => {
+                const ra = a.getBoundingClientRect();
+                const rb = b.getBoundingClientRect();
+                return (rb.width * rb.height) - (ra.width * ra.height);
+              })[0] || null;
+            const cr = composer?.getBoundingClientRect?.() || null;
+            const near = (el) => {
+              if (!visible(el)) return false;
+              if (!cr) return true;
+              const r = el.getBoundingClientRect();
+              const cx = r.left + r.width / 2;
+              return r.bottom >= cr.top - 650 && r.top <= cr.bottom + 120 && cx >= cr.left - 120 && cx <= cr.right + 120;
+            };
+            const blobImgs = [...document.querySelectorAll('img[src^="blob:"]')].filter(near).length;
+            const videos = [...document.querySelectorAll('video')].filter(near).length;
+            const remRe = /(?:gỡ|xóa|xoá|remove|delete|discard).*(?:file|tệp|ảnh|hình|video|attachment|photo)|(?:file|tệp|ảnh|hình|video|attachment|photo).*(?:gỡ|xóa|xoá|remove|delete|discard)/i;
+            const remChips = [...document.querySelectorAll('button[aria-label], [role="button"][aria-label]')].filter((el) =>
+              near(el) && remRe.test(`${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''}`)
+            ).length;
+            const sendRe = /^(?:nhấn enter để gửi|press enter to send|gửi tin nhắn|send(?:\s+a)?\s+message|gửi|send)$/i;
+            const sendBtns = [...document.querySelectorAll('button[aria-label], [role="button"][aria-label], button[title], [role="button"][title]')].filter((el) => {
+              if (!near(el) || el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
+              const lbl = String(el.getAttribute('aria-label') || el.getAttribute('title') || '').trim();
+              return sendRe.test(lbl) && !/thích|like|sticker|emoji|thumbs/i.test(lbl);
+            }).length;
+            const inputFiles = [...document.querySelectorAll('input[type="file"]')].reduce((sum, inp) => sum + (inp.files ? inp.files.length : 0), 0);
+            return { blobImgs, videos, remChips, sendBtns, inputFiles };
+          }
+        }).then((rows) => rows?.[0]?.result || { blobImgs: 0, videos: 0, remChips: 0, sendBtns: 0, inputFiles: 0 }).catch(() => ({ blobImgs: 0, videos: 0, remChips: 0, sendBtns: 0, inputFiles: 0 }));
+
+        const baselineSignals = await countComposerStagedSignals();
         const evaluated = await chrome.debugger.sendCommand(target, 'Runtime.evaluate', {
           expression: `(() => {
             const desiredKind = ${JSON.stringify(mediaKind)};
+            const isDrawerOrNav = (el) => Boolean(
+              el?.closest?.('[role="complementary"], [role="navigation"], nav, header, [aria-label*="Thông tin về đoạn chat" i], [aria-label*="Conversation information" i], [aria-label*="Chi tiết cuộc trò chuyện" i], [aria-label*="Tùy chỉnh đoạn chat" i], [aria-label*="Customize chat" i]')
+            );
             const visibleComposerControl = [...document.querySelectorAll('[contenteditable="true"], [role="textbox"]')]
               .filter((element) => {
                 const rect = element.getBoundingClientRect();
                 const label = String(element.getAttribute('aria-label') || '').toLowerCase();
-                return rect.width > 0 && rect.height > 0 && !label.includes('search') && !label.includes('tìm kiếm');
+                return rect.width > 0 && rect.height > 0 && !label.includes('search') && !label.includes('tìm kiếm') && !isDrawerOrNav(element);
               })
               .sort((left, right) => {
                 const leftRect = left.getBoundingClientRect();
                 const rightRect = right.getBoundingClientRect();
                 return (rightRect.width * rightRect.height) - (leftRect.width * leftRect.height);
               })[0] || null;
-            const composerScope = visibleComposerControl?.closest('[role="main"]') || document;
-            const newestFirst = [...composerScope.querySelectorAll('input[type="file"]')].reverse();
+            const tightComposerBar = visibleComposerControl?.closest('form, footer, [data-surface*="composer"]') || null;
+            const mainScope = visibleComposerControl?.closest('[role="main"]') || document;
+            const rawInputs = [
+              ...(tightComposerBar ? tightComposerBar.querySelectorAll('input[type="file"]') : []),
+              ...mainScope.querySelectorAll('input[type="file"]')
+            ].filter((inp, idx, arr) => arr.indexOf(inp) === idx && !isDrawerOrNav(inp));
             const acceptsKind = (input) => {
               const accept = String(input.getAttribute('accept') || '').toLowerCase();
               if (!accept) return true;
-              if (desiredKind === 'video') return /video|mp4|mov|webm|avi|\*/.test(accept);
-              if (desiredKind === 'image') return /image|photo|png|jpe?g|webp|\*/.test(accept);
+              if (desiredKind === 'video') return /video|mp4|mov|webm|avi|\\*/.test(accept);
+              if (desiredKind === 'image') return /image|photo|png|jpe?g|webp|\\*/.test(accept);
               return true;
             };
-            // Prefer an input that explicitly accepts the requested media kind.
-            // A generic accept="" input is only a fallback; taking it first can
-            // route MP4 into an unrelated uploader mounted elsewhere in main.
-            const explicitInput = newestFirst.find((input) => {
+            const explicitInput = rawInputs.find((input) => {
               const accept = String(input.getAttribute('accept') || '').toLowerCase();
               return Boolean(accept) && acceptsKind(input);
             }) || null;
-            const genericInput = newestFirst.find((input) => !String(input.getAttribute('accept') || '').trim()) || null;
+            const genericInput = rawInputs.find((input) => !String(input.getAttribute('accept') || '').trim()) || null;
             const matchingInput = explicitInput || genericInput;
-            // Never push a video into an image-only input. If Messenger has not
-            // mounted a compatible input yet, use the trusted chooser path.
-            return matchingInput || (desiredKind === 'file' ? newestFirst[0] : null);
+            return matchingInput || (desiredKind === 'file' ? rawInputs[0] : null);
           })()`,
           returnByValue: false
         }).catch(() => null);
@@ -4859,17 +4962,42 @@ async function stageAttachmentViaFileChooser(tabId, point, attachmentOrList, { p
               nodeId: nodeResult.nodeId
             });
 
-            await chrome.debugger.sendCommand(target, 'Runtime.callFunctionOn', {
-              objectId: evaluated.result.objectId,
-              functionDeclaration: `function() {
-                try {
-                  this.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
-                  this.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
-                } catch (e) {}
-              }`
-            }).catch(() => null);
+            let directVerified = false;
+            let dispatchedSyntheticChange = false;
+            const verifyDeadline = Date.now() + 2400;
+            while (Date.now() < verifyDeadline) {
+              await delay(200);
+              const cur = await countComposerStagedSignals();
+              if (
+                cur.blobImgs > baselineSignals.blobImgs
+                || cur.videos > baselineSignals.videos
+                || cur.remChips > baselineSignals.remChips
+                || cur.sendBtns > baselineSignals.sendBtns
+                || (cur.sendBtns > 0 && cur.inputFiles > 0)
+              ) {
+                directVerified = true;
+                break;
+              }
+              if (!dispatchedSyntheticChange && Date.now() + 1400 >= verifyDeadline) {
+                dispatchedSyntheticChange = true;
+                await chrome.debugger.sendCommand(target, 'Runtime.callFunctionOn', {
+                  objectId: evaluated.result.objectId,
+                  functionDeclaration: `function() {
+                    try {
+                      this.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+                      this.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+                    } catch (e) {}
+                  }`
+                }).catch(() => null);
+              }
+            }
 
-            chooserParams = { nodeId: nodeResult.nodeId, directSuccess: true };
+            if (directVerified) {
+              chooserParams = { nodeId: nodeResult.nodeId, directSuccess: true };
+            } else {
+              console.warn('[FB Engine] Direct input[type="file"] did not mount attachment preview in composer; falling back to native file chooser click.');
+              chooserParams = null;
+            }
           }
         }
       } catch (directError) {
@@ -4895,15 +5023,26 @@ async function stageAttachmentViaFileChooser(tabId, point, attachmentOrList, { p
         });
         chooserParams = await chooserOpened;
       } catch (error) {
-        console.warn('[FB Engine] fileChooserOpened timeout, attempting DOM fallback for input[type="file"]');
-        if (mediaKind !== 'file') throw error;
-        const doc = await chrome.debugger.sendCommand(target, 'DOM.getDocument').catch(() => null);
-        if (doc?.root) {
-          const node = await chrome.debugger.sendCommand(target, 'DOM.querySelector', {
-            nodeId: doc.root.nodeId,
-            selector: 'input[type="file"]'
+        console.warn('[FB Engine] fileChooserOpened timeout, attempting DOM fallback for compatible input[type="file"]');
+        const fallbackEval = await chrome.debugger.sendCommand(target, 'Runtime.evaluate', {
+          expression: `(() => {
+            const desiredKind = ${JSON.stringify(mediaKind)};
+            const inputs = [...document.querySelectorAll('input[type="file"]')].filter((inp) => !inp.closest('[role="complementary"], nav, header'));
+            return inputs.find((inp) => {
+              const acc = String(inp.getAttribute('accept') || '').toLowerCase();
+              if (!acc) return true;
+              if (desiredKind === 'video') return /video|mp4|mov|webm|avi|\\*/.test(acc);
+              if (desiredKind === 'image') return /image|photo|png|jpe?g|webp|\\*/.test(acc);
+              return true;
+            }) || null;
+          })()`,
+          returnByValue: false
+        }).catch(() => null);
+        if (fallbackEval?.result?.objectId && fallbackEval?.result?.subtype === 'node') {
+          const fallbackNode = await chrome.debugger.sendCommand(target, 'DOM.requestNode', {
+            objectId: fallbackEval.result.objectId
           }).catch(() => null);
-          if (node?.nodeId) chooserParams = { nodeId: node.nodeId };
+          if (fallbackNode?.nodeId) chooserParams = { nodeId: fallbackNode.nodeId };
         }
         if (!chooserParams) throw error;
       }
@@ -5334,6 +5473,14 @@ async function scanGroupMembersInTab(tabId, expectedThreadId) {
       try {
         headerEl = findHeader();
         if (!headerEl) {
+          // Nếu trang đã mở sẵn link Trang cá nhân 1-1 ("Trang cá nhân" / "Profile") thì đây là chat 1-1, không mở drawer vô ích
+          const directOneToOne = [...document.querySelectorAll('a[href], [role="button"], button')].some((el) => {
+            const lbl = String(el.getAttribute('aria-label') || el.textContent || '').trim().toLowerCase();
+            return /^(?:trang cá nhân|xem trang cá nhân|profile|view profile)$/i.test(lbl);
+          });
+          if (directOneToOne) {
+            return { ok: true, thread_id: threadId, members: [], is_one_to_one: true, reason: 'one_to_one_chat' };
+          }
           // Panel chi tiết đang đóng — bấm nút mở (label chứa Chi tiết/Details/Thông tin)
           const toggle = [...document.querySelectorAll('[role="button"], button')]
             .find((el) => {
@@ -5350,7 +5497,13 @@ async function scanGroupMembersInTab(tabId, expectedThreadId) {
         }
         if (expandHeader()) await sleep(700);
         regionEl = findRegion();
-        if (!regionEl) return { ok: true, thread_id: threadId, members: [], reason: 'member_section_not_found' };
+        if (!regionEl) {
+          const hasOneToOneDrawer = [...document.querySelectorAll('a[href], [role="button"], button, span')].some((el) => {
+            const lbl = String(el.getAttribute('aria-label') || el.textContent || '').trim().toLowerCase();
+            return /^(?:trang cá nhân|xem trang cá nhân|profile|view profile|tạo nhóm|create group)$/i.test(lbl);
+          });
+          return { ok: true, thread_id: threadId, members: [], is_one_to_one: hasOneToOneDrawer, reason: 'member_section_not_found' };
+        }
         collectRows();
         let stableRounds = 0;
         for (let round = 0; round < 40; round++) {
@@ -5370,7 +5523,7 @@ async function scanGroupMembersInTab(tabId, expectedThreadId) {
         }
         return { ok: true, thread_id: threadId, members: [...members.values()] };
       } finally {
-        if (openedDrawerToggle && openedDrawerToggle.isConnected && (findHeader() || findRegion())) {
+        if (openedDrawerToggle && openedDrawerToggle.isConnected) {
           clickDrawerToggle(openedDrawerToggle);
         }
       }
@@ -5382,6 +5535,20 @@ async function scanGroupMembersInTab(tabId, expectedThreadId) {
 
 async function runGroupMemberScan(expectedThreadId, source = 'auto', threadUrl = null) {
   if (!expectedThreadId || !user_id) return;
+  // Tuyệt đối không mở drawer hay reload tab khi operator đang gửi tin / upload ảnh-video!
+  if (isPersonalSyncBusy() || personalSendChains.size > 0 || dirtyAttachmentDraftTabs.size > 0) {
+    if (source === 'request') {
+      groupMemberScanState.queued = { threadId: String(expectedThreadId), threadUrl: String(threadUrl || '') };
+      setTimeout(() => {
+        if (!groupMemberScanState.scanBusy && groupMemberScanState.queued) {
+          const q = groupMemberScanState.queued;
+          groupMemberScanState.queued = null;
+          runGroupMemberScan(q.threadId, 'request', q.threadUrl).catch(() => {});
+        }
+      }, 5000);
+    }
+    return;
+  }
   if (groupMemberScanState.scanBusy) {
     // Đang quét thread khác: giữ lại request MỚI NHẤT chạy tiếp khi xong,
     // thay vì rơi im (user bấm nhanh qua nhiều hội thoại thì request giữa bị mất).
@@ -5411,29 +5578,26 @@ async function runGroupMemberScan(expectedThreadId, source = 'auto', threadUrl =
     let result = await scanGroupMembersInTab(tab.id, String(expectedThreadId));
     // CRM vừa vào hội thoại mà tab Messenger đang mở thread khác → điều hướng
     // tab tới đúng thread rồi quét lại, để list member luôn sẵn sàng khi @.
-    if (!result?.ok && result?.reason === 'thread_mismatch' && source === 'request') {
+    if (!result?.ok && result?.reason === 'thread_mismatch' && source === 'request' && !isPersonalSyncBusy() && personalSendChains.size === 0) {
       const navigated = await navigateScanTabToThread(tab, String(expectedThreadId), destPath);
       sendToBackend('CONTENT_DEBUG', { kind: 'group_members', stage: 'navigate', source, thread: String(expectedThreadId).slice(0, 30), navigated, e2ee: destPath.includes('/e2ee/') });
       if (navigated) result = await scanGroupMembersInTab(tab.id, String(expectedThreadId));
     }
     // Trang Messenger vừa tải xong cần vài giây render panel member — quét thấy
-    // 0 member thì chờ rồi thử lại (không áp dụng cho 1-1, panel không tồn tại).
-    for (let attempt = 1; attempt <= 3 && source === 'request' && result?.ok && !(result?.members || []).length; attempt += 1) {
-      await delay(2500);
+    // 0 member thì chờ rồi thử lại (KHÔNG áp dụng cho hội thoại 1-1 đã xác nhận!).
+    for (let attempt = 1; attempt <= 2 && source === 'request' && result?.ok && !result?.is_one_to_one && !(result?.members || []).length && !isPersonalSyncBusy() && personalSendChains.size === 0; attempt += 1) {
+      await delay(2000);
       result = await scanGroupMembersInTab(tab.id, String(expectedThreadId));
       sendToBackend('CONTENT_DEBUG', { kind: 'group_members', stage: 'scan_retry', source, attempt, thread: String(expectedThreadId).slice(0, 30), members: (result?.members || []).length, reason: result?.reason || null });
     }
-    // thread_url chưa có trong DB: không biết thread là E2EE hay thường —
-    // /messages/t/ hết panel thì thử nhánh e2ee một lượt trước khi kết luận.
-    if (source === 'request' && result?.ok && !(result?.members || []).length && !destPath.includes('/e2ee/') && !threadUrl) {
+    const freshTabAfterScan = await chrome.tabs.get(tab.id).catch(() => tab);
+    const tabAlreadyOnE2eeOrThread = String(freshTabAfterScan?.url || '').includes('/e2ee/t/' + encodeURIComponent(expectedThreadId));
+    // Chỉ thử nhánh e2ee khi tab CHƯA ở /e2ee/, không phải hội thoại 1-1, và không bận gửi tin!
+    if (source === 'request' && result?.ok && !result?.is_one_to_one && !(result?.members || []).length && !destPath.includes('/e2ee/') && !tabAlreadyOnE2eeOrThread && !threadUrl && !isPersonalSyncBusy() && personalSendChains.size === 0) {
       const nav2 = await navigateScanTabToThread(tab, String(expectedThreadId), '/messages/e2ee/t/' + encodeURIComponent(expectedThreadId) + '/');
       sendToBackend('CONTENT_DEBUG', { kind: 'group_members', stage: 'navigate_e2ee_fallback', source, thread: String(expectedThreadId).slice(0, 30), navigated: nav2 });
       if (nav2) {
         result = await scanGroupMembersInTab(tab.id, String(expectedThreadId));
-        for (let attempt = 1; attempt <= 2 && result?.ok && !(result?.members || []).length; attempt += 1) {
-          await delay(2500);
-          result = await scanGroupMembersInTab(tab.id, String(expectedThreadId));
-        }
       }
     }
     sendToBackend('CONTENT_DEBUG', {
@@ -5604,9 +5768,7 @@ async function typeAndSubmitComposer(tabId, content, mentions = null) {
   const clickResult = await chrome.scripting.executeScript({
     target: { tabId },
     func: async () => {
-      const SEND_SELECTOR = 'button[aria-label="Nhấn Enter để gửi"], [role="button"][aria-label="Nhấn Enter để gửi"], ' +
-        'button[aria-label="Gửi"], [role="button"][aria-label="Gửi"], ' +
-        'button[aria-label="Send"], [role="button"][aria-label="Send"]';
+      const SEND_ARIA_RE = /^(?:nhấn enter để gửi|press enter to send|gửi tin nhắn|send(?:\s+a)?\s+message|gửi|send)$/i;
       const isNotLikeButton = (el) => {
         if (!el) return false;
         const label = (el.getAttribute('aria-label') || '').toLowerCase();
@@ -5628,8 +5790,12 @@ async function typeAndSubmitComposer(tabId, content, mentions = null) {
       };
       const isReadySendButton = (el) => el && visible(el) && !el.disabled && el.getAttribute('aria-disabled') !== 'true' && isNotLikeButton(el);
       const findInScope = (scope) => {
-        const labelledCandidates = [...(scope.querySelectorAll?.(SEND_SELECTOR) || [])];
-        const labelled = labelledCandidates.find(isReadySendButton);
+        const labelledCandidates = [...(scope.querySelectorAll?.('button[aria-label], [role="button"][aria-label], button[title], [role="button"][title]') || [])];
+        const labelled = labelledCandidates.find((el) => {
+          if (!isReadySendButton(el)) return false;
+          const lbl = String(el.getAttribute('aria-label') || el.getAttribute('title') || '').trim();
+          return SEND_ARIA_RE.test(lbl);
+        });
         if (labelled) return labelled;
         return [...(scope.querySelectorAll?.('button, [role="button"]') || [])]
           .find((el) => isTextSendButton(el) && isReadySendButton(el)) || null;
@@ -9741,21 +9907,24 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           if (el.matches?.('[data-message-id], [data-scope="messages_table"]') || el.closest?.('[data-message-id], [data-scope="messages_table"]')) {
             return false;
           }
-          if (el.closest?.('[role="complementary"], [role="navigation"], [role="dialog"], [role="listitem"]')) {
+          if (el.closest?.('[role="complementary"], [role="navigation"], [role="dialog"]')) {
             return true;
           }
           if (el.closest?.(CHAT_INFO_DRAWER_MARKER_SELECTOR)) {
             return true;
           }
-          const scopeRoot = boundaryRoot || document.querySelector('div[role="main"]') || document.body;
-          const activeLog = scopeRoot?.querySelector?.('[role="log"]');
-          if (activeLog && el !== activeLog && !activeLog.contains(el) && !el.contains(activeLog)) {
-            return true;
+          const listItem = el.closest?.('[role="listitem"]');
+          if (listItem) {
+            const region = listItem.closest?.('[role="region"], aside');
+            if (region && (hasChatInfoDrawerMarkers(region) || hasChatInfoDrawerMarkers(region.parentElement))) {
+              return true;
+            }
           }
+          const scopeRoot = boundaryRoot || document.querySelector('div[role="main"]') || document.body;
           let cur = el;
           while (cur && cur !== scopeRoot && cur !== document.body) {
             if (
-              !cur.querySelector?.('[data-message-id], [data-scope="messages_table"], [role="log"], [role="textbox"], [contenteditable="true"], [aria-label*="Tin nhắn do"], [aria-label*="Message sent"]')
+              !cur.querySelector?.('[data-message-id], [data-scope="messages_table"], [role="log"], [role="grid"], [role="textbox"], [contenteditable="true"], [aria-label*="Tin nhắn do"], [aria-label*="Message sent"]')
               && hasChatInfoDrawerMarkers(cur)
             ) {
               return true;
@@ -9767,18 +9936,16 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
         function isSafeMessageRowWrapper(wrapper, scopeRoot) {
           if (!wrapper || !scopeRoot?.contains(wrapper)) return false;
           if (wrapper.closest?.(UI_EXCLUDE) || isInsideChatInfoDrawer(wrapper, scopeRoot)) return false;
-          if (wrapper.querySelector?.('[role="log"]')) return false;
+          if (wrapper.querySelector?.('[role="log"], [role="grid"]')) return false;
           if (hasChatInfoDrawerMarkers(wrapper)) return false;
-          if ((wrapper.querySelectorAll?.('[data-message-id]')?.length || 0) > 1) return false;
+          const nestedRows = wrapper.querySelectorAll?.('div[role="row"], div[role="article"]');
+          if (nestedRows && nestedRows.length > 0) return false;
           return true;
         }
         function collectMessageRows(root) {
-          // Messenger currently mixes several generations of message markup
-          // in one mounted viewport. Scope strictly to [role="log"] when
-          // present and exclude the right-side Chat Info / Group Members
-          // drawer (which lives inside div[role="main"] in Messenger Comet)
-          // so member names can never bleed into chat messages.
-          const effectiveRoot = root?.querySelector?.('[role="log"]') || root;
+          const logCandidate = root?.querySelector?.('[role="log"]');
+          const logHasMessages = Boolean(logCandidate?.querySelector?.('[data-message-id], div[role="row"], div[role="article"], [data-scope="messages_table"]'));
+          const effectiveRoot = logHasMessages ? logCandidate : root;
           if (!effectiveRoot) return [];
           const rows = new Set(
             Array.from(effectiveRoot.querySelectorAll(MESSAGE_ROW_SELECTOR))
@@ -10828,16 +10995,16 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
         }
         harvestMountedRows(messageLog);
         const liveRows = collectMessageRows(messageLog).flatMap((row) => {
+          const isLayoutContainer = hasChatInfoDrawerMarkers(row)
+            || Boolean(row.querySelector?.('[role="log"], [role="grid"]'))
+            || (row.querySelectorAll?.('div[role="row"], div[role="article"]')?.length || 0) > 0;
+          if (!isLayoutContainer) return [row];
           const nativeUnits = Array.from(row.querySelectorAll('[data-message-id]'))
             .filter((unit) => {
               const parentUnit = unit.parentElement?.closest('[data-message-id]');
               return !parentUnit || !row.contains(parentUnit);
             });
-          if (nativeUnits.length > 1) return nativeUnits;
-          if (nativeUnits.length === 1 && (hasChatInfoDrawerMarkers(row) || row.querySelector?.('[role="log"]'))) {
-            return nativeUnits;
-          }
-          return [row];
+          return nativeUnits.length > 0 ? nativeUnits : [row];
         });
         const liveMids = new Set();
         for (const r of liveRows) {
@@ -10865,26 +11032,17 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
         // hiện tại (reproduce 2026-11-03: 12 row ts cách nhau 1ms 07:11:08.51x).
         // 0 = chưa có mốc; row thiếu giờ thật gửi ts=0, server tự giữ giờ cũ.
         let lastFallbackTime = 0;
+        const pendingHistoryBlobHydrations = [];
 
         allRows.forEach((row, idx) => {
           if (row.closest(COMPOSER_EXCLUDE) || isInsideChatInfoDrawer(row, mainContainer) || !historyRowMatchesThread(row)) return;
 
           const rowAriaLabel = row.getAttribute('aria-label') || '';
-          // Trên cấu trúc role="article" mới, aria-label thật không nằm trên
-          // chính row mà nằm ở phần tử con sâu hơn (đã xác nhận qua live DOM
-          // inspection 2026-08-19: aria-label + data-message-id cùng nằm trên
-          // 1 div con mang data-scope="messages_table"/aria-roledescription=
-          // "tin nhắn", không phải trên div[role="article"] bao ngoài) - tìm
-          // theo 2 marker này trước, fallback về pattern label cũ cho tương
-          // thích ngược.
           const childMsgEl = !rowAriaLabel ? (
             row.querySelector('[data-scope="messages_table"][aria-label], [aria-roledescription="tin nhắn"][aria-label]') ||
             row.querySelector('[aria-label*="Tin nhắn do"], [aria-label*="Message sent"]')
           ) : null;
           let effectiveLabel = rowAriaLabel || (childMsgEl?.getAttribute('aria-label') || '');
-          // "You sent ... Message sent <EN date>" là nhãn outgoing ĐẦY ĐỦ của
-          // FB (kèm ngày): không nhận format này thì timestampLabel rỗng, tin
-          // bị dán mốc fallback của row khác (reproduce 2026-10-30).
           if (!/Tin nh\u1eafn do .+ g\u1eedi l\u00fac|Message sent by|Message sent \d{1,2}:\d{2}(?:\s*(?:AM|PM|SA|CH))?\s+by|^L\u00fac\s+.+?,\s*.+?:|You sent|B\u1ea1n \u0111\u00e3 g\u1eedi/i.test(effectiveLabel)) {
             effectiveLabel = Array.from(row.querySelectorAll('[aria-label]'))
               .map((element) => element.getAttribute('aria-label') || '')
@@ -10893,16 +11051,57 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           }
 
           const hasMessageLabel = /Tin nhắn do .+ gửi lúc|Message sent by|Message sent \d{1,2}:\d{2}(?:\s*(?:AM|PM|SA|CH))?\s+by|^Lúc\s+.+?,\s*.+?:|You sent|Bạn đã gửi/i.test(effectiveLabel);
-          // data-message-id là attribute Facebook thực sự dùng trên cấu trúc
-          // role="article" mới (khớp content.js/page_content.js) - [data-id]/mid.
-          // chỉ còn là fallback cho cấu trúc role="row" cũ.
           const nativeIdEl = row.matches?.('[data-message-id], [data-id], [id^="mid."]')
             ? row
             : (row.querySelector('[data-message-id]') || row.querySelector('[data-id], [id^="mid."]'));
           const hasNativeId = !!nativeIdEl;
           let rowEmojiContent = extractHistoryBubbleEmoji(row);
 
-          if (!hasMessageLabel && !hasNativeId && !rowEmojiContent) return;
+          const videoElements = Array.from(row.querySelectorAll('video')).filter((element) => !element.closest(COMPOSER_EXCLUDE) && !isInsideChatInfoDrawer(element, mainContainer));
+          const videoElement = videoElements[0] || null;
+          const semanticVideoElement = Array.from(row.querySelectorAll('[role="button"][aria-label], button[aria-label], [role=img], a[href]')).find((element) => {
+            if (element.closest(COMPOSER_EXCLUDE) || isInsideChatInfoDrawer(element, mainContainer)) return false;
+            const label = String(element.getAttribute('aria-label') || element.getAttribute('title') || '').trim();
+            if (/(?:cu\u1ed9c g\u1ecdi|video call|call video|g\u1ecdi video|b\u1eaft \u0111\u1ea7u g\u1ecdi)/i.test(label)) return false;
+            const href = String(element.getAttribute('href') || '');
+            return /^(?:(?:ph\u00e1t|m\u1edf|xem|play|open|watch)\s+video\b|(?:ph\u00e1t|play)$)/i.test(label)
+              || /\/(?:watch|videos|reel)\/|\.mp4(?:\?|$)/i.test(href);
+          }) || null;
+          const photoElements = Array.from(row.querySelectorAll('img[src]')).filter((element) => {
+            if (element.closest(COMPOSER_EXCLUDE) || isInsideChatInfoDrawer(element, mainContainer)) return false;
+            const rect = element.getBoundingClientRect();
+            const width = rect.width || Number(element.getAttribute('data-crm-img-w') || 0) || element.naturalWidth || element.videoWidth || 0;
+            const height = rect.height || Number(element.getAttribute('data-crm-img-h') || 0) || element.naturalHeight || element.videoHeight || 0;
+            if (element.closest('a[href*="l.facebook.com"], a[href*="drive.google.com"], a[href*="docs.google.com"], a[href*="youtube.com"], a[href*="youtu.be"]')) return false;
+            const alt = String(element.getAttribute('alt') || element.getAttribute('aria-label') || '').trim();
+            if (/^(?:Mở ảnh|Xem ảnh|Open photo|View photo)$/i.test(alt)) return true;
+            const src = element.currentSrc || element.src || '';
+            const altLower = alt.toLowerCase();
+            const normalizedContactName = String(contactName || '').trim().toLowerCase();
+            const namesContact = normalizedContactName && altLower.includes(normalizedContactName);
+            const isSmallProfileImage = width > 0 && height > 0 && width <= 64 && height <= 64;
+            const isLikelyAvatar = namesContact || isSmallProfileImage || Boolean(element.closest('svg'));
+            if (/^blob:/i.test(src) && !isLikelyAvatar) return true;
+            return !isLikelyAvatar && width >= 72 && height >= 72;
+          });
+          const mediaElement = videoElement || photoElements[0] || null;
+          const mediaAnchor = row.querySelector('a[href*="fbcdn"], a[href*=".mp4"], a[href*="video"]');
+          const videoPoster = videoElement?.poster || videoElement?.getAttribute?.('poster')
+            || ((videoElement || semanticVideoElement) && photoElements[0] ? (photoElements[0].currentSrc || photoElements[0].src || null) : null);
+          const rawMediaUrl = mediaElement?.currentSrc || mediaElement?.src
+            || mediaElement?.querySelector?.('source[src]')?.src
+            || mediaAnchor?.href || videoPoster || null;
+          const mediaUrl = rawMediaUrl && !String(rawMediaUrl).startsWith('blob:')
+            ? rawMediaUrl
+            : (videoPoster && !String(videoPoster).startsWith('blob:') ? videoPoster : null);
+          const mediaBlobUrl = String(rawMediaUrl || '').startsWith('blob:')
+            ? String(rawMediaUrl)
+            : (String(videoPoster || '').startsWith('blob:') ? String(videoPoster) : null);
+          const isVideoMessage = Boolean(videoElement || semanticVideoElement)
+            || /\.mp4(?:\?|$)|video/i.test(String(mediaUrl || ''));
+          const mediaType = isVideoMessage ? 'video' : ((mediaUrl || mediaBlobUrl) ? 'image' : null);
+
+          if (!hasMessageLabel && !hasNativeId && !rowEmojiContent && !mediaUrl && !mediaBlobUrl && !isVideoMessage && photoElements.length === 0) return;
 
           const bubbleScope = (nativeIdEl && row !== nativeIdEl && hasChatInfoDrawerMarkers(row)) ? nativeIdEl : row;
           const bubblesInRow = Array.from(bubbleScope.querySelectorAll('div[dir="auto"], span[dir="auto"]'));
@@ -10917,42 +11116,6 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           if (leafBubbles.length > 1 && leafBubbles.some((b) => !b.closest('a[href]'))) {
             leafBubbles = leafBubbles.filter((b) => !b.closest('a[href]'));
           }
-
-          const videoElements = Array.from(row.querySelectorAll('video')).filter((element) => !element.closest(COMPOSER_EXCLUDE));
-          const videoElement = videoElements[0] || null;
-          const semanticVideoElement = Array.from(row.querySelectorAll('[role=img]')).find((element) => {
-            if (element.closest(COMPOSER_EXCLUDE)) return false;
-            const label = String(element.getAttribute('aria-label') || element.getAttribute('title') || '').trim();
-            return /^(?:ph\u00e1t|m\u1edf|xem|play|open|watch)\s+video\b/i.test(label)
-              && !/(?:cu\u1ed9c g\u1ecdi|video call|call video)/i.test(label);
-          }) || null;
-          const photoElements = Array.from(row.querySelectorAll('img[src]')).filter((element) => {
-            if (element.closest(COMPOSER_EXCLUDE)) return false;
-            const rect = element.getBoundingClientRect();
-            const width = rect.width || Number(element.getAttribute('data-crm-img-w') || 0) || element.naturalWidth || element.videoWidth || 0;
-            const height = rect.height || Number(element.getAttribute('data-crm-img-h') || 0) || element.naturalHeight || element.videoHeight || 0;
-            if (element.closest('a[href*="l.facebook.com"], a[href*="drive.google.com"], a[href*="docs.google.com"], a[href*="youtube.com"], a[href*="youtu.be"]')) return false;
-            const alt = String(element.getAttribute('alt') || element.getAttribute('aria-label') || '').trim();
-            if (/^(?:Mở ảnh|Xem ảnh|Open photo|View photo)$/i.test(alt)) return true;
-            const altLower = alt.toLowerCase();
-            const normalizedContactName = String(contactName || '').trim().toLowerCase();
-            const namesContact = normalizedContactName && altLower.includes(normalizedContactName);
-            const isSmallProfileImage = width <= 64 && height <= 64;
-            const isLikelyAvatar = namesContact || isSmallProfileImage;
-            return !isLikelyAvatar && width >= 72 && height >= 72;
-          });
-          const mediaElement = videoElement || photoElements[0] || null;
-          const mediaAnchor = row.querySelector('a[href*="fbcdn"], a[href*=".mp4"], a[href*="video"]');
-          const videoPoster = videoElement?.poster || videoElement?.getAttribute?.('poster') || null;
-          const rawMediaUrl = mediaElement?.currentSrc || mediaElement?.src
-            || mediaElement?.querySelector?.('source[src]')?.src
-            || mediaAnchor?.href || videoPoster || null;
-          const mediaUrl = rawMediaUrl && !String(rawMediaUrl).startsWith('blob:')
-            ? rawMediaUrl
-            : (videoPoster && !String(videoPoster).startsWith('blob:') ? videoPoster : null);
-          const isVideoMessage = Boolean(videoElement || semanticVideoElement)
-            || /\.mp4(?:\?|$)|video/i.test(String(mediaUrl || ''));
-          const mediaType = isVideoMessage ? 'video' : (mediaUrl ? 'image' : null);
 
           const rowMidTs = extractMidTimestampMs(nativeIdEl?.getAttribute('data-message-id') || nativeIdEl?.getAttribute('data-id') || nativeIdEl?.getAttribute('id') || row.getAttribute('data-message-id'))
             || Number(readMessageFiberAttribute(nativeIdEl || row, 'ts')) || 0;
@@ -11216,15 +11379,25 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
               mediaDirectionEvidence = 'label_name';
             }
             const rowMediaList = [];
-            for (const pEl of photoElements) {
-              const pSrc = pEl.currentSrc || pEl.src || '';
-              const pUrl = pSrc && !String(pSrc).startsWith('blob:') ? pSrc : null;
-              if (pUrl) rowMediaList.push({ type: 'image', url: pUrl, el: pEl });
-            }
             if (isVideoMessage) {
-              rowMediaList.push({ type: 'video', url: mediaUrl, el: videoElement || semanticVideoElement });
-            } else if (rowMediaList.length === 0 && mediaUrl) {
-              rowMediaList.push({ type: mediaType || 'image', url: mediaUrl, el: mediaElement });
+              rowMediaList.push({
+                type: 'video',
+                url: mediaUrl,
+                blobUrl: !mediaUrl ? mediaBlobUrl : null,
+                el: videoElement || photoElements[0] || semanticVideoElement
+              });
+            } else {
+              for (const pEl of photoElements) {
+                const pSrc = pEl.currentSrc || pEl.src || '';
+                const pIsBlob = String(pSrc).startsWith('blob:');
+                const pUrl = pSrc && !pIsBlob ? pSrc : null;
+                if (pUrl || pIsBlob) {
+                  rowMediaList.push({ type: 'image', url: pUrl, blobUrl: pIsBlob ? pSrc : null, el: pEl });
+                }
+              }
+              if (rowMediaList.length === 0 && (mediaUrl || mediaBlobUrl)) {
+                rowMediaList.push({ type: mediaType || 'image', url: mediaUrl, blobUrl: !mediaUrl ? mediaBlobUrl : null, el: mediaElement });
+              }
             }
             rowMediaList.forEach((mItem, mIdx) => {
               const itemNativeEl = mItem.el?.closest?.('[data-message-id], [data-id], [id^="mid."]');
@@ -11234,8 +11407,8 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                 || mediaNativeId;
               const mediaStableId = itemNativeId
                 ? (mIdx > 0 ? `${itemNativeId}_media_${mIdx}` : `${itemNativeId}_media`)
-                : `dom_${targetThreadId}_media_${stringHash((mItem.url || `${effectiveLabel}:${idx}:video`) + `:${mIdx}`)}`;
-              messages.push({
+                : `dom_${targetThreadId}_media_${stringHash((mItem.url || mItem.blobUrl || `${effectiveLabel}:${idx}:video`) + `:${mIdx}`)}`;
+              const pushedMediaMsg = {
                 fb_message_id: mediaStableId,
                 thread_id: targetThreadId,
                 sender_id: mediaOutgoing ? 'current_user' : null,
@@ -11245,8 +11418,6 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                 content: '',
                 media_type: mItem.type,
                 media_url: mItem.url,
-                // H5 (2026-11-09): quote của article gắn vào row media đầu
-                // tiên (mirror content.js idx===0).
                 reply_quote_text: mIdx === 0 ? (rowReplyQuoteText || null) : null,
                 is_outgoing: mediaOutgoing ? 1 : 0,
                 direction_evidence: mediaDirectionEvidence,
@@ -11259,8 +11430,17 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                 _clock_minutes: clockMinutes,
                 _timestamp_has_explicit_date: timestampHasExplicitDate,
                 created_at: new Date(tsMs ? tsMs + dom_order : Date.now()).toISOString()
-              });
-              if (mIdx === 0) rowMediaMessage = messages[messages.length - 1];
+              };
+              messages.push(pushedMediaMsg);
+              if (!pushedMediaMsg.media_url && mItem.blobUrl) {
+                pendingHistoryBlobHydrations.push({
+                  msgObj: pushedMediaMsg,
+                  blobUrl: mItem.blobUrl,
+                  el: mItem.el,
+                  kind: mItem.type
+                });
+              }
+              if (mIdx === 0) rowMediaMessage = pushedMediaMsg;
               dom_order++;
             });
           }
@@ -11625,6 +11805,87 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             }
           }
         });
+
+        if (pendingHistoryBlobHydrations.length > 0) {
+          const resolveHistoryBlob = async ({ msgObj, blobUrl, el, kind }) => {
+            let resolvedDataUrl = null;
+            // 1) Try direct fetch in page context
+            try {
+              const res = await fetch(String(blobUrl));
+              const blob = await res.blob();
+              if (blob && blob.size > 0 && blob.size <= 35 * 1024 * 1024) {
+                resolvedDataUrl = await new Promise((resolve) => {
+                  const reader = new FileReader();
+                  reader.onload = () => resolve(String(reader.result || ''));
+                  reader.onerror = () => resolve(null);
+                  reader.readAsDataURL(blob);
+                });
+              }
+            } catch (_) {}
+            // 2) Fallback via MAIN-world injected.js CRM_FETCH_BLOB bridge
+            if (!resolvedDataUrl) {
+              resolvedDataUrl = await new Promise((resolve) => {
+                const rid = `hist_vb_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+                let settled = false;
+                const onMsg = (ev) => {
+                  if (ev.source !== window || !ev.data || ev.data.type !== 'CRM_BLOB_DATA' || ev.data.rid !== rid) return;
+                  if (settled) return;
+                  settled = true;
+                  window.removeEventListener('message', onMsg);
+                  resolve(ev.data.dataUrl ? String(ev.data.dataUrl) : null);
+                };
+                window.addEventListener('message', onMsg);
+                try { window.postMessage({ type: 'CRM_FETCH_BLOB', rid, url: String(blobUrl) }, '*'); } catch (_) {}
+                setTimeout(() => {
+                  if (!settled) {
+                    settled = true;
+                    window.removeEventListener('message', onMsg);
+                    resolve(null);
+                  }
+                }, 4000);
+              });
+            }
+            // 3) Canvas fallback for decoded <img> / <video>
+            if (!resolvedDataUrl && el) {
+              try {
+                if (el.tagName === 'IMG' && el.naturalWidth > 0 && el.naturalHeight > 0) {
+                  const canvas = document.createElement('canvas');
+                  const scale = Math.min(1, 1280 / Math.max(el.naturalWidth, el.naturalHeight));
+                  canvas.width = Math.max(1, Math.round(el.naturalWidth * scale));
+                  canvas.height = Math.max(1, Math.round(el.naturalHeight * scale));
+                  const ctx = canvas.getContext('2d');
+                  if (ctx) {
+                    ctx.drawImage(el, 0, 0, canvas.width, canvas.height);
+                    resolvedDataUrl = canvas.toDataURL('image/jpeg', 0.88);
+                  }
+                } else if (el.tagName === 'VIDEO' && el.videoWidth > 0 && el.videoHeight > 0) {
+                  const canvas = document.createElement('canvas');
+                  canvas.width = Math.min(el.videoWidth, 640);
+                  canvas.height = Math.round((canvas.width / el.videoWidth) * el.videoHeight);
+                  const ctx = canvas.getContext('2d');
+                  if (ctx) {
+                    ctx.drawImage(el, 0, 0, canvas.width, canvas.height);
+                    resolvedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+                  }
+                }
+              } catch (_) {}
+            }
+            if (resolvedDataUrl && /^data:(?:application\/octet-stream)?;base64,/i.test(resolvedDataUrl)) {
+              const fallbackMime = kind === 'video' ? 'video/mp4' : 'image/jpeg';
+              resolvedDataUrl = resolvedDataUrl.replace(/^data:(?:application\/octet-stream)?;base64,/i, `data:${fallbackMime};base64,`);
+            }
+            if (resolvedDataUrl && (resolvedDataUrl.startsWith('data:image/') || resolvedDataUrl.startsWith('data:video/'))) {
+              msgObj.media_url = resolvedDataUrl;
+            }
+          };
+          await Promise.all(pendingHistoryBlobHydrations.slice(0, 24).map(resolveHistoryBlob));
+          for (let mIdx = messages.length - 1; mIdx >= 0; mIdx--) {
+            const m = messages[mIdx];
+            if (m.media_type && m.media_type !== 'text' && m.media_type !== 'call' && !m.media_url && !String(m.content || '').trim()) {
+              messages.splice(mIdx, 1);
+            }
+          }
+        }
 
         // Facebook labels can expose only a clock time and omit the date. Work
         // backwards from the newest visible row so a clock rollover creates a

@@ -431,18 +431,33 @@
       if (!chrome?.runtime?.id || !meta?.blobUrl) return;
       const threadId = extractThreadIdFromUrl();
       if (!threadId || !/^\d+$/.test(threadId)) return;
-      // Require Facebook's durable id: React remounts rows freely and a blob
-      // URL is per-mount, so deduping by native id is the only stable key.
-      // Without it one video could hydrate into several CRM rows.
-      if (!meta.nativeId) return;
-      const key = `${threadId}_${meta.nativeId}`;
-      if (videoBlobHydration.done.has(key)) return;
-      videoBlobHydration.done.set(key, Date.now());
-      if (videoBlobHydration.done.size > 500) videoBlobHydration.done.delete(videoBlobHydration.done.keys().next().value);
-      const rid = `vb${++videoBlobHydration.ridSeq}`;
-      videoBlobHydration.pending.set(rid, { ...meta, threadId, doneKey: key, at: Date.now() });
-      window.postMessage({ type: 'CRM_FETCH_BLOB', rid, url: meta.blobUrl }, '*');
-      setTimeout(() => videoBlobHydration.pending.delete(rid), 45000);
+      const dispatchFetch = (resolvedId) => {
+        if (!resolvedId) return;
+        const key = `${threadId}_${resolvedId}`;
+        if (videoBlobHydration.done.has(key)) return;
+        videoBlobHydration.done.set(key, Date.now());
+        if (videoBlobHydration.done.size > 500) videoBlobHydration.done.delete(videoBlobHydration.done.keys().next().value);
+        const rid = `vb${++videoBlobHydration.ridSeq}`;
+        videoBlobHydration.pending.set(rid, { ...meta, nativeId: resolvedId, threadId, doneKey: key, at: Date.now() });
+        window.postMessage({ type: 'CRM_FETCH_BLOB', rid, url: meta.blobUrl }, '*');
+        setTimeout(() => videoBlobHydration.pending.delete(rid), 45000);
+      };
+      if (meta.nativeId) {
+        dispatchFetch(meta.nativeId);
+        return;
+      }
+      setTimeout(() => {
+        try {
+          const el = meta.element;
+          const lateContainer = el?.closest?.('[data-message-id], [data-id], [id^="mid."]')
+            || el?.closest?.('[role="row"], [role="article"]')?.querySelector?.('[data-message-id], [data-id], [id^="mid."]');
+          const lateId = lateContainer?.getAttribute?.('data-message-id')
+            || lateContainer?.getAttribute?.('data-id')
+            || (String(lateContainer?.id || '').startsWith('mid.') ? lateContainer.id : null)
+            || `dom_${threadId}_blob_${stringHash(String(meta.blobUrl))}`;
+          dispatchFetch(lateId);
+        } catch (_) {}
+      }, 350);
     } catch (_) {}
   }
   const isDedicatedBackgroundTab = /(?:[?&])crm_tab_role=(?:requests|request_action)\b/i.test(window.location.search);
@@ -1085,21 +1100,24 @@
     if (el.matches?.('[data-message-id], [data-scope="messages_table"]') || el.closest?.('[data-message-id], [data-scope="messages_table"]')) {
       return false;
     }
-    if (el.closest?.('[role="complementary"], [role="navigation"], [role="dialog"], [role="listitem"]')) {
+    if (el.closest?.('[role="complementary"], [role="navigation"], [role="dialog"]')) {
       return true;
     }
     if (el.closest?.(CHAT_INFO_DRAWER_MARKER_SELECTOR)) {
       return true;
     }
-    const scopeRoot = boundaryRoot || el.closest?.('div[role="main"]') || document.querySelector('div[role="main"]') || document.body;
-    const activeLog = scopeRoot?.querySelector?.('[role="log"]');
-    if (activeLog && el !== activeLog && !activeLog.contains(el) && !el.contains(activeLog)) {
-      return true;
+    const listItem = el.closest?.('[role="listitem"]');
+    if (listItem) {
+      const region = listItem.closest?.('[role="region"], aside');
+      if (region && (hasChatInfoDrawerMarkers(region) || hasChatInfoDrawerMarkers(region.parentElement))) {
+        return true;
+      }
     }
+    const scopeRoot = boundaryRoot || el.closest?.('div[role="main"]') || document.querySelector('div[role="main"]') || document.body;
     let cur = el;
     while (cur && cur !== scopeRoot && cur !== document.body) {
       if (
-        !cur.querySelector?.('[data-message-id], [data-scope="messages_table"], [role="log"], [role="textbox"], [contenteditable="true"], [aria-label*="Tin nhắn do"], [aria-label*="Message sent"]')
+        !cur.querySelector?.('[data-message-id], [data-scope="messages_table"], [role="log"], [role="grid"], [role="textbox"], [contenteditable="true"], [aria-label*="Tin nhắn do"], [aria-label*="Message sent"]')
         && hasChatInfoDrawerMarkers(cur)
       ) {
         return true;
@@ -1107,6 +1125,13 @@
       cur = cur.parentElement;
     }
     return false;
+  }
+
+  function isSingleMessageWrapper(wrapper) {
+    if (!wrapper) return false;
+    if (wrapper.querySelector?.('[role="log"], [role="grid"]') || hasChatInfoDrawerMarkers(wrapper)) return false;
+    const nestedRows = wrapper.querySelectorAll?.('div[role="row"], div[role="article"]');
+    return !nestedRows || nestedRows.length === 0;
   }
 
   function parseMessagesFromDOMNode(node, isRealtime = false) {
@@ -1121,7 +1146,13 @@
     if (!inMain || inComposer || isInsideChatInfoDrawer(node, inMain)) return [];
 
     const activeLogInMain = inMain.querySelector?.('[role="log"]');
-    if (activeLogInMain && node !== activeLogInMain && node.contains(activeLogInMain) && !node.closest?.('div[role="article"], [data-message-id]')) {
+    if (
+      activeLogInMain
+      && activeLogInMain.querySelector?.('[data-message-id], div[role="row"], div[role="article"]')
+      && node !== activeLogInMain
+      && node.contains(activeLogInMain)
+      && !node.closest?.('div[role="article"], div[role="row"], [data-message-id]')
+    ) {
       node = activeLogInMain;
     }
 
@@ -1132,46 +1163,32 @@
     // article; MutationObserver chÃ¡Â»â€° bÃƒÂ¡o node vÃ¡Â»Â«a thÃƒÂªm (thÃ†Â°Ã¡Â»Âng là node caption
     // nhÃ¡Â»Â), nÃƒÂªn phÃ¡ÂºÂ£i leo lÃƒÂªn article mÃ¡Â»â€ºi thÃ¡ÂºÂ¥y Ã„â€˜Ã†Â°Ã¡Â»Â£c cÃ¡ÂºÂ£ <img> anh em của nó.
     const rawDirectArticle = node.closest?.('div[role="article"]');
-    const safeDirectArticle = (
-      rawDirectArticle
-      && !rawDirectArticle.querySelector?.('[role="log"]')
-      && !hasChatInfoDrawerMarkers(rawDirectArticle)
-      && (rawDirectArticle.querySelectorAll?.('[data-message-id]')?.length || 0) <= 1
-    ) ? rawDirectArticle : null;
-    const directArticleOrUnit = safeDirectArticle || node.closest?.('[data-message-id]');
-    if (!directArticleOrUnit && node.querySelectorAll) {
-      const nestedUnits = Array.from(node.querySelectorAll('div[role="article"], [data-message-id]')).filter((unit) => {
-        if (unit.closest?.(COMPOSER_EXCLUDE) || isInsideChatInfoDrawer(unit, inMain)) return false;
-        const parentUnit = unit.parentElement?.closest?.('div[role="article"], [data-message-id]');
-        return !parentUnit || !node.contains(parentUnit);
-      });
-      if (nestedUnits.length > 1 || (nestedUnits.length === 1 && (hasChatInfoDrawerMarkers(node) || node.querySelector?.('[role="log"]')))) {
-        let combined = [];
-        for (const unit of nestedUnits) {
-          combined = combined.concat(parseMessagesFromDOMNode(unit, isRealtime));
-        }
-        return combined;
-      }
-    }
+    const safeDirectArticle = isSingleMessageWrapper(rawDirectArticle) ? rawDirectArticle : null;
     const rawDirectRow = node.closest?.('div[role="row"]');
-    const safeDirectRow = (
-      rawDirectRow
-      && !rawDirectRow.querySelector?.('[role="log"]')
-      && !hasChatInfoDrawerMarkers(rawDirectRow)
-      && (rawDirectRow.querySelectorAll?.('[data-message-id]')?.length || 0) <= 1
-    ) ? rawDirectRow : null;
-    const directRowMatch = directArticleOrUnit || safeDirectRow;
-    if (!directRowMatch) {
+    const safeDirectRow = isSingleMessageWrapper(rawDirectRow) ? rawDirectRow : null;
+    const directRowMatch = safeDirectArticle || safeDirectRow || node.closest?.('[data-message-id]');
+    if (!directRowMatch && node.querySelectorAll) {
       const nestedRows = Array.from(node.querySelectorAll('div[role="article"], div[role="row"]')).filter((r) => (
         !r.closest?.(COMPOSER_EXCLUDE)
         && !isInsideChatInfoDrawer(r, inMain)
-        && !r.querySelector?.('[role="log"]')
-        && !hasChatInfoDrawerMarkers(r)
+        && isSingleMessageWrapper(r)
       ));
-      if (nestedRows.length > 1 || (nestedRows.length === 1 && hasChatInfoDrawerMarkers(node))) {
+      if (nestedRows.length > 1 || (nestedRows.length === 1 && (hasChatInfoDrawerMarkers(node) || node.querySelector?.('[role="log"], [role="grid"]')))) {
         let combined = [];
         for (const row of nestedRows) {
           combined = combined.concat(parseMessagesFromDOMNode(row, isRealtime));
+        }
+        return combined;
+      }
+      const nestedUnits = Array.from(node.querySelectorAll('[data-message-id]')).filter((unit) => {
+        if (unit.closest?.(COMPOSER_EXCLUDE) || isInsideChatInfoDrawer(unit, inMain)) return false;
+        const parentUnit = unit.parentElement?.closest?.('[data-message-id]');
+        return !parentUnit || !node.contains(parentUnit);
+      });
+      if (nestedUnits.length > 1 || (nestedUnits.length === 1 && (hasChatInfoDrawerMarkers(node) || node.querySelector?.('[role="log"], [role="grid"]')))) {
+        let combined = [];
+        for (const unit of nestedUnits) {
+          combined = combined.concat(parseMessagesFromDOMNode(unit, isRealtime));
         }
         return combined;
       }
@@ -1224,44 +1241,16 @@
     // have this race and is sufficient proof on its own that this is a real
     // message row, not composer/avatar/unrelated UI.
     const OPEN_PHOTO_ALT_PATTERN = /^(?:Mở ảnh|Xem ảnh|Open photo|View photo)$/i;
-    const OPEN_VIDEO_LABEL_PATTERN = /^(?:ph\u00e1t|m\u1edf|xem|play|open|watch)\s+video\b/i;
+    const OPEN_VIDEO_LABEL_PATTERN = /^(?:(?:ph\u00e1t|m\u1edf|xem|play|open|watch)\s+video\b|(?:ph\u00e1t|play)$)/i;
     let isPhotoMessage = false;
     let isVideoMessage = false;
     let mediaUrl = null;
     let videoBlobSource = null;
     const mediaItems = [];
     const seenMediaEls = new Set();
-    const rowImgs = messageRow.querySelectorAll?.('img[src]') || [];
-    for (const img of rowImgs) {
-      if (img.closest(COMPOSER_EXCLUDE)) continue;
-      const src = img.currentSrc || img.getAttribute('src') || '';
-      const alt = (img.getAttribute('alt') || '').trim();
-      const rect = img.getBoundingClientRect?.();
-      const width = Number(rect?.width || img.naturalWidth || 0);
-      const height = Number(rect?.height || img.naturalHeight || 0);
-      const isSmallAvatarOrIcon = width > 0 && height > 0 && width <= 68 && height <= 68;
-      const isOpenPhotoAlt = Boolean(src && OPEN_PHOTO_ALT_PATTERN.test(alt));
-      const isExternalLinkCardImg = Boolean(img.closest('a[href*="l.facebook.com"], a[href*="drive.google.com"], a[href*="docs.google.com"], a[href*="youtube.com"], a[href*="youtu.be"]'));
-      const isLargePhoto = Boolean(src && !isSmallAvatarOrIcon && !isExternalLinkCardImg && width >= 88 && height >= 88);
-      if (isOpenPhotoAlt || isLargePhoto) {
-        if (seenMediaEls.has(img)) continue;
-        seenMediaEls.add(img);
-        isPhotoMessage = true;
-        const itemUrl = /^(?:https?:\/\/|data:image\/)/i.test(src) ? src : null;
-        const itemBlobUrl = !itemUrl && /^blob:/i.test(src) ? src : null;
-        if (!mediaUrl && itemUrl) mediaUrl = itemUrl;
-        mediaItems.push({
-          mediaType: 'image',
-          mediaUrl: itemUrl,
-          blobUrl: itemBlobUrl,
-          element: img
-        });
-      }
-    }
-
     const rowVideos = messageRow.querySelectorAll?.('video') || [];
     for (const video of rowVideos) {
-      if (video.closest(COMPOSER_EXCLUDE)) continue;
+      if (video.closest(COMPOSER_EXCLUDE) || isInsideChatInfoDrawer(video, inMain)) continue;
       const label = (video.getAttribute('aria-label') || video.getAttribute('title') || '').trim();
       const sourceCandidates = [
         video.currentSrc,
@@ -1269,7 +1258,13 @@
         ...Array.from(video.querySelectorAll('source[src]')).map((source) => source.getAttribute('src'))
       ].filter(Boolean);
       const source = sourceCandidates.find((candidate) => /^https?:\/\//i.test(candidate)) || sourceCandidates[0] || '';
-      if (source || OPEN_VIDEO_LABEL_PATTERN.test(label) || video.closest('[aria-label*="video" i]')) {
+      if (!source && isRealtime && video.getAttribute('data-crm-vid-hooked') !== '1') {
+        video.setAttribute('data-crm-vid-hooked', '1');
+        const triggerReparse = () => { try { setTimeout(reconcileLatestIncomingMessages, 80); } catch (_) {} };
+        video.addEventListener('loadedmetadata', triggerReparse, { once: true });
+        video.addEventListener('loadeddata', triggerReparse, { once: true });
+      }
+      if (source || OPEN_VIDEO_LABEL_PATTERN.test(label) || video.closest('[aria-label*="video" i]') || video.parentElement) {
         if (seenMediaEls.has(video)) continue;
         seenMediaEls.add(video);
         isVideoMessage = true;
@@ -1277,7 +1272,7 @@
         const itemUrl = /^https?:\/\//i.test(source)
           ? source
           : (/^(?:https?:\/\/|data:image\/)/i.test(poster) ? poster : null);
-        const itemBlobUrl = /^blob:/i.test(source) ? source : null;
+        const itemBlobUrl = /^blob:/i.test(source) ? source : (/^blob:/i.test(poster) ? poster : null);
         if (!mediaUrl && itemUrl) mediaUrl = itemUrl;
         if (!videoBlobSource && itemBlobUrl) videoBlobSource = itemBlobUrl;
         mediaItems.push({
@@ -1289,36 +1284,84 @@
       }
     }
     if (!isVideoMessage) {
-      const videoControl = Array.from(messageRow.querySelectorAll?.('[aria-label], a[href]') || []).find((element) => {
-        const label = (element.getAttribute('aria-label') || '').trim();
+      const videoControl = Array.from(messageRow.querySelectorAll?.('[role="button"][aria-label], button[aria-label], [role="img"][aria-label], [aria-label], a[href]') || []).find((element) => {
+        if (element.closest(COMPOSER_EXCLUDE) || isInsideChatInfoDrawer(element, inMain)) return false;
+        const label = (element.getAttribute('aria-label') || element.getAttribute('title') || '').trim();
+        if (/(?:cu\u1ed9c g\u1ecdi|video call|call video|g\u1ecdi video|b\u1eaft \u0111\u1ea7u g\u1ecdi)/i.test(label)) return false;
         const href = element.getAttribute('href') || '';
         return OPEN_VIDEO_LABEL_PATTERN.test(label) || /\/(?:watch|videos|reel)\//i.test(href) || /\.mp4(?:\?|$)/i.test(href);
       });
       if (videoControl) {
         isVideoMessage = true;
         const href = videoControl.href || videoControl.getAttribute('href') || '';
-        mediaUrl = /^https?:\/\/.*\.mp4(?:\?|$)/i.test(href) ? href : null;
+        let posterImg = null;
+        for (const candImg of (messageRow.querySelectorAll?.('img[src]') || [])) {
+          if (candImg.closest(COMPOSER_EXCLUDE) || isInsideChatInfoDrawer(candImg, inMain)) continue;
+          const cRect = candImg.getBoundingClientRect?.();
+          const cw = Number(cRect?.width || candImg.naturalWidth || 0);
+          const ch = Number(cRect?.height || candImg.naturalHeight || 0);
+          const cSrc = candImg.currentSrc || candImg.getAttribute('src') || '';
+          if (cSrc && (cw >= 72 || /^blob:/i.test(cSrc)) && !(cw > 0 && cw <= 68 && ch > 0 && ch <= 68)) {
+            posterImg = candImg;
+            break;
+          }
+        }
+        if (posterImg) seenMediaEls.add(posterImg);
+        const posterSrc = posterImg ? (posterImg.currentSrc || posterImg.getAttribute('src') || '') : '';
+        const directMp4 = /^https?:\/\/.*\.mp4(?:\?|$)/i.test(href) ? href : null;
+        const itemUrl = directMp4 || (/^(?:https?:\/\/|data:image\/)/i.test(posterSrc) ? posterSrc : null);
+        const itemBlobUrl = !itemUrl && /^blob:/i.test(posterSrc) ? posterSrc : null;
+        if (!mediaUrl && itemUrl) mediaUrl = itemUrl;
+        if (!videoBlobSource && itemBlobUrl) videoBlobSource = itemBlobUrl;
         mediaItems.push({
           mediaType: 'video',
-          mediaUrl,
-          blobUrl: null,
-          element: videoControl
+          mediaUrl: itemUrl,
+          blobUrl: itemBlobUrl,
+          element: posterImg || videoControl
         });
       }
     }
-    if (!isVideoMessage) {
-      const semanticVideo = Array.from(messageRow.querySelectorAll?.('[role="img"]') || []).find((element) => {
-        if (element.closest(COMPOSER_EXCLUDE)) return false;
-        const label = String(element.getAttribute('aria-label') || element.getAttribute('title') || '').trim();
-        return OPEN_VIDEO_LABEL_PATTERN.test(label) && !/(?:cu\u1ed9c g\u1ecdi|video call|call video)/i.test(label);
-      });
-      if (semanticVideo) {
-        isVideoMessage = true;
+
+    const rowImgs = messageRow.querySelectorAll?.('img[src]') || [];
+    for (const img of rowImgs) {
+      if (seenMediaEls.has(img)) continue;
+      if (img.closest(COMPOSER_EXCLUDE) || isInsideChatInfoDrawer(img, inMain)) continue;
+      const src = img.currentSrc || img.getAttribute('src') || '';
+      const alt = (img.getAttribute('alt') || '').trim();
+      const rect = img.getBoundingClientRect?.();
+      const width = Number(rect?.width || img.naturalWidth || 0);
+      const height = Number(rect?.height || img.naturalHeight || 0);
+      if (src && width === 0 && height === 0 && isRealtime && img.getAttribute('data-crm-load-hooked') !== '1') {
+        img.setAttribute('data-crm-load-hooked', '1');
+        img.addEventListener('load', () => {
+          try { setTimeout(reconcileLatestIncomingMessages, 60); } catch (_) {}
+        }, { once: true });
+      }
+      const isSmallAvatarOrIcon = width > 0 && height > 0 && width <= 68 && height <= 68;
+      const isOpenPhotoAlt = Boolean(src && OPEN_PHOTO_ALT_PATTERN.test(alt));
+      const isExternalLinkCardImg = Boolean(img.closest('a[href*="l.facebook.com"], a[href*="drive.google.com"], a[href*="docs.google.com"], a[href*="youtube.com"], a[href*="youtu.be"]'));
+      const isBlobAttachmentImg = Boolean(/^blob:/i.test(src) && !isSmallAvatarOrIcon && !img.closest('svg'));
+      const isLargePhoto = Boolean(src && !isSmallAvatarOrIcon && !isExternalLinkCardImg && ((width >= 76 && height >= 76) || isBlobAttachmentImg));
+      if (isOpenPhotoAlt || isLargePhoto) {
+        seenMediaEls.add(img);
+        // If a <video> in this same row lacked poster/url, attach this poster image to the video item instead of duplicating as photo
+        const unhydratedVidItem = isVideoMessage ? mediaItems.find((m) => m.mediaType === 'video' && !m.mediaUrl && !m.blobUrl) : null;
+        const itemUrl = /^(?:https?:\/\/|data:image\/)/i.test(src) ? src : null;
+        const itemBlobUrl = !itemUrl && /^blob:/i.test(src) ? src : null;
+        if (unhydratedVidItem) {
+          unhydratedVidItem.mediaUrl = itemUrl;
+          unhydratedVidItem.blobUrl = itemBlobUrl;
+          if (!mediaUrl && itemUrl) mediaUrl = itemUrl;
+          if (!videoBlobSource && itemBlobUrl) videoBlobSource = itemBlobUrl;
+          continue;
+        }
+        isPhotoMessage = true;
+        if (!mediaUrl && itemUrl) mediaUrl = itemUrl;
         mediaItems.push({
-          mediaType: 'video',
-          mediaUrl: null,
-          blobUrl: null,
-          element: semanticVideo
+          mediaType: 'image',
+          mediaUrl: itemUrl,
+          blobUrl: itemBlobUrl,
+          element: img
         });
       }
     }
@@ -2675,7 +2718,13 @@
       const inComposerOrHeader = node.closest?.('form, [role="contentinfo"], [aria-label*="composer"], [aria-label*="Soạn"], header, nav');
       if (!inMain || inComposerOrHeader || isInsideChatInfoDrawer(node, inMain)) return;
       const activeLogInMain = inMain.querySelector?.('[role="log"]');
-      if (activeLogInMain && node !== activeLogInMain && node.contains(activeLogInMain) && !node.closest?.('div[role="article"], [data-message-id]')) {
+      if (
+        activeLogInMain
+        && activeLogInMain.querySelector?.('[data-message-id], div[role="row"], div[role="article"]')
+        && node !== activeLogInMain
+        && node.contains(activeLogInMain)
+        && !node.closest?.('div[role="article"], div[role="row"], [data-message-id]')
+      ) {
         node = activeLogInMain;
       }
 
@@ -2828,10 +2877,15 @@
     if (observerPaused) return;
     const thread_id = extractThreadIdFromUrl();
     if (!thread_id || !/^\d+$/.test(thread_id) || thread_id !== currentBaselineThreadId) return;
-    const log = document.querySelector('[role="log"][aria-label*="Tin nh\u1eafn trong cu\u1ed9c tr\u00f2 chuy\u1ec7n"], [role="log"][aria-label*="Messages in the conversation"]')
+    const candidateLog = document.querySelector('[role="log"][aria-label*="Tin nh\u1eafn trong cu\u1ed9c tr\u00f2 chuy\u1ec7n"], [role="log"][aria-label*="Messages in the conversation"], [role="log"][aria-label*="Messages in conversation"]')
       || document.querySelector('div[role="main"] [role="log"]');
+    const log = (candidateLog && candidateLog.querySelector('div[role="row"], div[role="article"], [data-message-id]'))
+      ? candidateLog
+      : (document.querySelector('div[role="main"] [role="grid"]') || document.querySelector('div[role="main"]'));
     if (!log) return;
-    const rows = Array.from(log.querySelectorAll('div[role="row"], div[role="article"]')).slice(-24);
+    const rows = Array.from(log.querySelectorAll('div[role="row"], div[role="article"]'))
+      .filter((r) => isSingleMessageWrapper(r) && !isInsideChatInfoDrawer(r, log))
+      .slice(-24);
     const tailThresholdIdx = Math.max(0, rows.length - 6);
     for (let rowIdx = 0; rowIdx < rows.length; rowIdx++) {
       const row = rows[rowIdx];

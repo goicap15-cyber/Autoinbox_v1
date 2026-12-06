@@ -147,14 +147,14 @@ app.use(express.json());
 
 // ── HTTP & Socket.IO & Extension WebSocket servers ──────────────────────────
 const server = http.createServer(app);
-const io = new SocketIOServer(server, { cors: { origin: true, credentials: true } });
+const io = new SocketIOServer(server, { cors: { origin: true, credentials: true }, maxHttpBufferSize: 16 * 1024 * 1024 });
 io.use((socket, next) => {
   const user = authService.getRequestUser({ headers: socket.handshake.headers });
   if (!user) return next(new Error('AUTH_REQUIRED'));
   socket.user = user;
   next();
 });
-const wss = new WebSocket.Server({ noServer: true });
+const wss = new WebSocket.Server({ noServer: true, maxPayload: 64 * 1024 * 1024 });
 const appUpdater = new AppUpdaterService({ db, io, httpServer: server });
 
 // ── Runtime helpers ─────────────────────────────────────────────────────────

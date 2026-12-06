@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const WebSocket = require('ws');
+const mediaDownloader = require('../../../services/RobustMediaDownloader');
 const { sanitizeLog, syncDebug } = require('../../../runtime/runtimeContext');
 
 function createNewMessageReceivedWsHandler(ctx) {
@@ -127,6 +128,13 @@ function createNewMessageReceivedWsHandler(ctx) {
           // canonical id throughout the existing persistence/UI pipeline.
           m.external_thread_id = m.external_thread_id || threadId;
           m.thread_id = canonicalThreadId || threadId;
+          if (typeof m.media_url === 'string' && /^data:(?:image|video|audio)\//i.test(m.media_url)) {
+            const savedDataPath = mediaDownloader.saveDataUrlMedia(m.thread_id, m.media_url, m.media_type || (m.media_url.startsWith('data:video/') ? 'video' : 'image'));
+            if (savedDataPath) {
+              m.local_media_path = savedDataPath;
+              m.media_url = savedDataPath;
+            }
+          }
 
           // Mid rút gọn: DOM observer thỉnh thoảng chỉ lấy được PHẦN SỐ của
           // mid (7513512...925) thay vì dạng đầy đủ 100066...@msgr.7513...925.
@@ -1325,7 +1333,7 @@ function createNewMessageReceivedWsHandler(ctx) {
               }
             } else if (isIncomingMediaRow && isExistingMediaRow && m.media_url && existingStableMessage.media_url
               && String(m.media_url) !== String(existingStableMessage.media_url)
-              && !(String(m.media_type) === 'video' && String(m.media_url).startsWith('data:video/') && !String(existingStableMessage.media_url).startsWith('data:video/'))) {
+              && !(String(m.media_type) === 'video' && /^(?:data:video\/|\/data\/media\/.*\.(?:mp4|webm|mov)$)/i.test(String(m.media_url)) && !/^(?:data:video\/|\/data\/media\/.*\.(?:mp4|webm|mov)$)/i.test(String(existingStableMessage.media_url)))) {
               const baseFamId = String(stableMessageId).replace(/__bubble_\d+$/, '');
               const escFam = baseFamId.replace(/[_%]/g, (c) => `\\${c}`);
               const existingSameMedia = db.prepare(`
@@ -1616,7 +1624,7 @@ function createNewMessageReceivedWsHandler(ctx) {
               !existingMedia.media_type || existingMedia.media_type === 'text' ||
               (!existingMedia.media_url && m.media_url) ||
               (!existingMedia.local_media_path && m.local_media_path) ||
-              (incomingMediaType === 'video' && String(m.media_url || '').startsWith('data:video/') && !String(existingMedia.media_url || '').startsWith('data:video/')) ||
+              (incomingMediaType === 'video' && /^(?:data:video\/|\/data\/media\/.*\.(?:mp4|webm|mov)$)/i.test(String(m.media_url || '')) && !/^(?:data:video\/|\/data\/media\/.*\.(?:mp4|webm|mov)$)/i.test(String(existingMedia.media_url || ''))) ||
               existingMedia.content === '👍'
             ));
             if (hasRicherMedia) {
