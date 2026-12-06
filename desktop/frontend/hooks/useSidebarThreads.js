@@ -32,7 +32,7 @@ function isSameThreadRow(a, b) {
     a.status_name === b.status_name &&
     a.status_color === b.status_color &&
     a.phone === b.phone &&
-    a.phone_category === b.phone_category &&
+    a.phone_msg_ts === b.phone_msg_ts &&
     a.contact_name === b.contact_name &&
     a.nickname === b.nickname &&
     a.avatar_url === b.avatar_url &&

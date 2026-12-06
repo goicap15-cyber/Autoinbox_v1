@@ -291,32 +291,41 @@ if ($match) { Write-Output "MATCH $match" }
 // trước mỗi lần launch để installExtension luôn cài bản mới từ resources.
 function cleanStaleInstalledExtension(profileDir) {
   try {
-    const extRoot = path.join(profileDir, 'Extensions');
-    if (fs.existsSync(extRoot)) {
-      fs.rmSync(extRoot, { recursive: true, force: true, maxRetries: 2, retryDelay: 300 });
-      console.log('[ProcessManager] Đã dọn Extensions cache cũ trong', profileDir);
-    }
-    const prefsPath = path.join(profileDir, 'Preferences');
-    if (fs.existsSync(prefsPath)) {
-      try {
-        const prefs = JSON.parse(fs.readFileSync(prefsPath, 'utf8'));
-        const settings = prefs && prefs.extensions && prefs.extensions.settings;
-        if (settings && typeof settings === 'object') {
-          let removed = 0;
-          for (const key of Object.keys(settings)) {
-            const entry = settings[key];
-            const p = String((entry && entry.path) || '');
-            if (p.includes('resources/extension') || p.includes('resources\extension')) {
-              delete settings[key];
-              removed += 1;
+    const candidateDirs = [profileDir, path.join(profileDir, 'Default')];
+    for (const dir of candidateDirs) {
+      const extRoot = path.join(dir, 'Extensions');
+      if (fs.existsSync(extRoot)) {
+        fs.rmSync(extRoot, { recursive: true, force: true, maxRetries: 2, retryDelay: 300 });
+        console.log('[ProcessManager] Đã dọn Extensions cache cũ trong', dir);
+      }
+      // Xóa ScriptCache của MV3 Service Worker để Chrome luôn biên dịch lại background.js mới nhất
+      const swScriptCache = path.join(dir, 'Service Worker', 'ScriptCache');
+      if (fs.existsSync(swScriptCache)) {
+        fs.rmSync(swScriptCache, { recursive: true, force: true, maxRetries: 2, retryDelay: 200 });
+      }
+      const prefsPath = path.join(dir, 'Preferences');
+      if (fs.existsSync(prefsPath)) {
+        try {
+          const prefs = JSON.parse(fs.readFileSync(prefsPath, 'utf8'));
+          const settings = prefs && prefs.extensions && prefs.extensions.settings;
+          if (settings && typeof settings === 'object') {
+            let removed = 0;
+            for (const key of Object.keys(settings)) {
+              const entry = settings[key];
+              const p = String((entry && entry.path) || '').replace(/\\/g, '/').toLowerCase();
+              const mfName = String(entry?.manifest?.name || '');
+              if (p.includes('/extension') || mfName === 'AutoChatbot FB Engine') {
+                delete settings[key];
+                removed += 1;
+              }
+            }
+            if (removed) {
+              fs.writeFileSync(prefsPath, JSON.stringify(prefs));
+              console.log(`[ProcessManager] Đã gỡ ${removed} entry extension cũ khỏi ${prefsPath}`);
             }
           }
-          if (removed) {
-            fs.writeFileSync(prefsPath, JSON.stringify(prefs));
-            console.log(`[ProcessManager] Đã gỡ ${removed} entry extension cũ khỏi Preferences`);
-          }
-        }
-      } catch (_) { /* Preferences hỏng - bỏ qua, Chrome sẽ tự dựng lại */ }
+        } catch (_) { /* Preferences hỏng - bỏ qua, Chrome sẽ tự dựng lại */ }
+      }
     }
   } catch (_) {}
 }

@@ -51,7 +51,7 @@ class ContactPhoneCaptureRepository {
 
   static listForThread(threadId, database = getDefaultDb()) {
     return database.prepare(
-      'SELECT * FROM contact_phone_captures WHERE thread_id = ? ORDER BY message_timestamp_ms DESC, id DESC'
+      "SELECT * FROM contact_phone_captures WHERE thread_id = ? ORDER BY COALESCE(NULLIF(message_timestamp_ms, 0), CAST(strftime('%s', detected_at) AS INTEGER) * 1000, 0) DESC, id DESC"
     ).all(threadId);
   }
 

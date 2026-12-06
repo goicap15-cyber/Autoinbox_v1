@@ -20,6 +20,7 @@ module.exports = {
   listPages: configStore.listPages,
   savePages: configStore.savePages,
   sendPageMessage: graphClient.sendPageMessage,
+  sendPageAttachment: graphClient.sendPageAttachment,
   fetchMessengerCustomerProfile: graphClient.fetchMessengerCustomerProfile,
   enrichPageContactProfile: graphClient.enrichPageContactProfile,
   beginPageProfileScrape: graphClient.beginPageProfileScrape,

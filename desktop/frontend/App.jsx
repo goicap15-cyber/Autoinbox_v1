@@ -418,8 +418,6 @@ export default function App() {
     phone: storedContact.phone || selectedThread.phone || null,
     phone_source: storedContact.phone_source || selectedThread.phone_source || null,
     phone_captured_at: storedContact.phone_captured_at || selectedThread.phone_captured_at || null,
-    phone_category: storedContact.phone_category || selectedThread.phone_category || null,
-    phone_category_label: storedContact.phone_category_label || selectedThread.phone_category_label || null,
     email: storedContact.email || selectedThread.email || null,
     address: storedContact.address || selectedThread.address || null,
     tags: storedContact.tags !== undefined ? storedContact.tags : selectedThread.tags,

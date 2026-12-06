@@ -98,42 +98,62 @@ class PhoneCaptureService {
 
     const txn = database.transaction(() => {
       for (const candidate of found) {
+        const incomingTsMs = Number(messageTimestampMs) || 0;
         const { row, created } = ContactPhoneCaptureRepository.insertIfNew({
           threadId,
           normalizedPhone: candidate.normalized,
           rawPhone: candidate.raw,
           messageId,
-          messageTimestampMs: Number(messageTimestampMs) || 0,
+          messageTimestampMs: incomingTsMs,
           ruleVersion: candidate.country ? INTL_RULE_VERSION : RULE_VERSION
         }, database);
 
         if (!created) {
-          // Replay of an already-processed (message_id, normalized_phone)
-          // pair - nothing new to persist or select (FR-004/SC-005).
           captures.push(row);
           continue;
         }
 
-        // Fill an empty contact phone; COALESCE(NULLIF(contacts.phone, ''), ...)
-        // keeps whatever the contact already has whenever it's non-empty -
-        // manual, legacy or a previously selected capture always wins over
-        // this new one (FR-006). Mirrors the exact guard the code this
-        // replaces already used, just with the priority flipped: automated
-        // capture may only fill a gap, never overwrite.
-        database.prepare(`
-          INSERT INTO contacts (thread_id, phone, phone_source, phone_capture_id, phone_captured_at)
-          VALUES (?, ?, 'message_capture', ?, ?)
-          ON CONFLICT(thread_id) DO UPDATE SET
-            phone = COALESCE(NULLIF(contacts.phone, ''), excluded.phone),
-            phone_source = CASE WHEN contacts.phone IS NULL OR contacts.phone = '' THEN excluded.phone_source ELSE contacts.phone_source END,
-            phone_capture_id = CASE WHEN contacts.phone IS NULL OR contacts.phone = '' THEN excluded.phone_capture_id ELSE contacts.phone_capture_id END,
-            phone_captured_at = CASE WHEN contacts.phone IS NULL OR contacts.phone = '' THEN excluded.phone_captured_at ELSE contacts.phone_captured_at END
-        `).run(threadId, candidate.normalized, row.id, capturedAt);
-
-        const nowSelected = database.prepare(
-          'SELECT phone_capture_id FROM contacts WHERE thread_id = ?'
+        const existingContact = database.prepare(
+          'SELECT phone, phone_source, phone_capture_id, phone_captured_at FROM contacts WHERE thread_id = ?'
         ).get(threadId);
-        const selectionState = nowSelected && nowSelected.phone_capture_id === row.id ? 'selected' : 'candidate';
+        const hasExistingPhone = Boolean(existingContact && String(existingContact.phone || '').trim());
+
+        let shouldPromoteToPrimary = !hasExistingPhone;
+        if (hasExistingPhone && existingContact.phone_source === 'message_capture') {
+          let currentPrimaryTsMs = 0;
+          if (existingContact.phone_capture_id) {
+            const prevCap = ContactPhoneCaptureRepository.getById(existingContact.phone_capture_id, database);
+            currentPrimaryTsMs = Number(prevCap?.message_timestamp_ms) || parseDbTimestampMs(prevCap?.detected_at);
+          }
+          if (!currentPrimaryTsMs) {
+            currentPrimaryTsMs = parseDbTimestampMs(existingContact.phone_captured_at);
+          }
+          // Ưu tiên SĐT mới nhất lên đầu: tin mới hơn (timestamp lớn hơn) tự động thay lên SĐT chính,
+          // đẩy số cũ xuống danh sách phụ bên dưới; tin lịch sử cũ hơn quét sau không bao giờ đè số mới.
+          if (incomingTsMs > 0 && incomingTsMs > currentPrimaryTsMs) {
+            shouldPromoteToPrimary = true;
+          }
+        }
+
+        if (!existingContact) {
+          database.prepare(`
+            INSERT INTO contacts (thread_id, phone, phone_source, phone_capture_id, phone_captured_at)
+            VALUES (?, ?, 'message_capture', ?, ?)
+          `).run(threadId, candidate.normalized, row.id, capturedAt);
+        } else if (shouldPromoteToPrimary) {
+          if (existingContact.phone_capture_id && existingContact.phone_capture_id !== row.id) {
+            database.prepare(
+              "UPDATE contact_phone_captures SET selection_state = 'candidate' WHERE id = ? AND selection_state = 'selected'"
+            ).run(existingContact.phone_capture_id);
+          }
+          database.prepare(`
+            UPDATE contacts
+            SET phone = ?, phone_source = 'message_capture', phone_capture_id = ?, phone_captured_at = ?
+            WHERE thread_id = ?
+          `).run(candidate.normalized, row.id, capturedAt, threadId);
+        }
+
+        const selectionState = shouldPromoteToPrimary ? 'selected' : 'candidate';
         ContactPhoneCaptureRepository.setSelectionState(row.id, selectionState, database);
         row.selection_state = selectionState;
         captures.push(row);
@@ -146,96 +166,72 @@ class PhoneCaptureService {
   }
 
   /**
+   * Đồng bộ lại toàn bộ liên hệ dùng message_capture để SĐT mới nhất luôn nằm trên đầu,
+   * các SĐT cũ hơn tự động được đẩy xuống danh sách phụ bên dưới.
+   */
+  static reconcileNewestSelectedPhones(database = getDefaultDb()) {
+    let promoted = 0;
+    try {
+      const rows = database.prepare(`
+        SELECT c.thread_id, c.phone, c.phone_capture_id
+        FROM contacts c
+        WHERE c.phone_source = 'message_capture'
+          AND EXISTS (SELECT 1 FROM contact_phone_captures pc WHERE pc.thread_id = c.thread_id)
+      `).all();
+      const txn = database.transaction(() => {
+        for (const c of rows) {
+          const captures = ContactPhoneCaptureRepository.listForThread(c.thread_id, database);
+          if (!captures.length) continue;
+          const newest = captures[0];
+          if (!newest || (c.phone === newest.normalized_phone && c.phone_capture_id === newest.id)) continue;
+          const newestTs = Number(newest.message_timestamp_ms) || parseDbTimestampMs(newest.detected_at) || Date.now();
+          database.prepare(
+            "UPDATE contact_phone_captures SET selection_state = 'candidate' WHERE thread_id = ? AND selection_state = 'selected' AND id != ?"
+          ).run(c.thread_id, newest.id);
+          database.prepare(
+            "UPDATE contact_phone_captures SET selection_state = 'selected' WHERE id = ?"
+          ).run(newest.id);
+          database.prepare(`
+            UPDATE contacts
+            SET phone = ?, phone_capture_id = ?, phone_captured_at = ?
+            WHERE thread_id = ? AND phone_source = 'message_capture'
+          `).run(newest.normalized_phone, newest.id, new Date(newestTs).toISOString(), c.thread_id);
+          promoted += 1;
+        }
+      });
+      txn();
+    } catch (_) {}
+    return promoted;
+  }
+
+  /**
    * Read-side view matching contracts/phone-capture.md's contact payload
    * shape: current selected phone + provenance, plus dated candidates
-   * (every capture whose normalized value differs from the selected one).
+   * (every older/other capture ordered newest -> oldest below the primary phone).
    */
   static getContactPhoneView(threadId, database = getDefaultDb()) {
     const contact = database.prepare(
       'SELECT phone, phone_source, phone_capture_id, phone_captured_at FROM contacts WHERE thread_id = ?'
     ).get(threadId);
-    let threadOrigin = null;
-    try {
-      threadOrigin = database.prepare(`
-        SELECT s.created_at AS source_created_at, a.created_at AS account_created_at
-        FROM threads t
-        LEFT JOIN inbox_sources s ON s.id = t.source_id
-        LEFT JOIN accounts a ON a.id = t.account_id
-        WHERE t.id = ?
-      `).get(threadId);
-    } catch (_) {}
-
     const allCaptures = ContactPhoneCaptureRepository.listForThread(threadId, database);
-    const maxCaptureTs = allCaptures.reduce(
-      (maxTs, item) => Math.max(maxTs, Number(item.message_timestamp_ms) || parseDbTimestampMs(item.detected_at)),
-      0
-    );
-
-    const annotateCapture = (capture) => {
-      if (!capture) return null;
-      const capTs = Number(capture.message_timestamp_ms) || parseDbTimestampMs(capture.detected_at);
-      const hasNewerDistinctPhone = allCaptures.some(
-        (other) => other.normalized_phone !== capture.normalized_phone
-          && (Number(other.message_timestamp_ms) || parseDbTimestampMs(other.detected_at)) > capTs + 1000
-      );
-      const age = classifyPhoneAge({
-        messageTimestampMs: capture.message_timestamp_ms,
-        capturedAt: capture.detected_at,
-        sourceCreatedAt: threadOrigin?.source_created_at,
-        accountCreatedAt: threadOrigin?.account_created_at,
-        isSuperseded: hasNewerDistinctPhone,
-        phoneSource: 'message_capture',
-      });
-      return {
-        ...capture,
-        phone_category: age.category,
-        phone_category_label: age.label,
-      };
-    };
-
-    const annotatedAll = allCaptures.map(annotateCapture);
     const selectedCapture = contact && contact.phone_capture_id
-      ? annotatedAll.find((c) => c.id === contact.phone_capture_id) || null
+      ? allCaptures.find((c) => c.id === contact.phone_capture_id) || null
       : null;
 
-    // Deduplicate candidate phones by normalized_phone (keep latest capture per number)
+    // Deduplicate candidate phones by normalized_phone (keep latest capture per number, ordered newest -> oldest)
     const seenCandidatePhones = new Set();
     if (contact?.phone) seenCandidatePhones.add(String(contact.phone));
     const candidates = [];
-    for (const c of annotatedAll) {
+    for (const c of allCaptures) {
       if (!c || seenCandidatePhones.has(String(c.normalized_phone))) continue;
       seenCandidatePhones.add(String(c.normalized_phone));
       candidates.push(c);
-    }
-
-    let primaryCategory = null;
-    let primaryCategoryLabel = null;
-    if (contact && contact.phone) {
-      if (selectedCapture) {
-        primaryCategory = selectedCapture.phone_category;
-        primaryCategoryLabel = selectedCapture.phone_category_label;
-      } else {
-        const primaryTs = parseDbTimestampMs(contact.phone_captured_at);
-        const isSuperseded = primaryTs > 0 && maxCaptureTs > primaryTs + 1000 && candidates.length > 0;
-        const age = classifyPhoneAge({
-          messageTimestampMs: primaryTs,
-          capturedAt: contact.phone_captured_at,
-          sourceCreatedAt: threadOrigin?.source_created_at,
-          accountCreatedAt: threadOrigin?.account_created_at,
-          isSuperseded,
-          phoneSource: contact.phone_source,
-        });
-        primaryCategory = age.category;
-        primaryCategoryLabel = age.label;
-      }
     }
 
     return {
       phone: contact ? contact.phone : null,
       phone_source: contact ? contact.phone_source : null,
       phone_captured_at: contact ? contact.phone_captured_at : null,
-      phone_category: primaryCategory,
-      phone_category_label: primaryCategoryLabel,
       phone_capture: selectedCapture,
       phone_candidates: candidates
     };

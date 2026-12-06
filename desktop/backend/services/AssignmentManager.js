@@ -166,22 +166,6 @@ class AssignmentManager {
         }
       }
     }
-    for (const row of rows) {
-      if (row.phone && String(row.phone).trim()) {
-        const age = PhoneCaptureService.classifyPhoneAge({
-          messageTimestampMs: row.phone_msg_ts,
-          capturedAt: row.phone_captured_at,
-          sourceCreatedAt: row.source_created_at,
-          accountCreatedAt: row.account_created_at,
-          phoneSource: row.phone_source,
-        });
-        row.phone_category = age.category;
-        row.phone_category_label = age.label;
-      } else {
-        row.phone_category = null;
-        row.phone_category_label = null;
-      }
-    }
     return rows;
   }
 }

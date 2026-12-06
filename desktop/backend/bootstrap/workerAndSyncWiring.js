@@ -52,12 +52,19 @@ function startBackgroundWorkers(ctx) {
   }, 15 * 60 * 1000);
   if (typeof tokenHealthTimer.unref === 'function') tokenHealthTimer.unref();
 
-  // Quét bù SĐT/email (Cũ & Mới) cho dữ liệu hiện có trong DB (chỉ quét phần tin mới từ watermark)
+  // Quét bù SĐT/email cho dữ liệu hiện có trong DB và ưu tiên SĐT mới nhất lên đầu
   setTimeout(() => {
+    try {
+      const PhoneCaptureService = require('../services/PhoneCaptureService');
+      const promoted = PhoneCaptureService.reconcileNewestSelectedPhones(db);
+      if (promoted > 0 && io) {
+        io.emit('THREAD_LIST_UPDATED', { reason: 'phone_priority_reconciled' });
+      }
+    } catch (_) {}
     pageApiService.backfillHistoricalContactLeads(io, db).catch((err) => {
       console.error('[PageLeads] Quét bù lịch sử lỗi:', err.message);
     });
-  }, 7000);
+  }, 5000);
 
   // Kéo sâu lịch sử nền êm ái (1 Page mỗi 1.5s, không bắn bão socket giữa chừng) cho các Page mới chưa quét sâu
   setTimeout(() => {
@@ -99,7 +106,8 @@ function startBackgroundWorkers(ctx) {
     database: db,
     getConnection: (accountId) => extensionConnections.get(accountId),
     campaignEnabled: () => CampaignService.getConfig().enabled,
-    pageGraphSend: async (message) => {
+    pageGraphSend: async (message, { attachment = null, attachmentManifest = null, isRich = false } = {}) => {
+      const OutboundAttachmentRepository = require('../repositories/OutboundAttachmentRepository');
       const threadRow = db.prepare(`
         SELECT t.id, t.account_id, t.thread_url, t.contact_name, s.id AS source_id,
                s.external_id AS page_id, s.owner_account_id AS owner_account_id, s.source_type
@@ -109,6 +117,149 @@ function startBackgroundWorkers(ctx) {
         return { success: false, error: 'Thread Page không hợp lệ.', errorCode: 'PAGE_ROUTE_INVALID' };
       }
       const psid = String(message.thread_id).includes(':') ? String(message.thread_id).split(':').pop() : String(message.thread_id);
+      const attachmentList = Array.isArray(attachmentManifest) && attachmentManifest.length
+        ? attachmentManifest
+        : (attachment ? [attachment] : []);
+
+      // Nhánh gửi ảnh/video/tệp tin Page qua Graph API (RichMessageService v2)
+      if (isRich || attachmentList.length > 0) {
+        const attempt = message.outbound_attempt_id
+          ? OutboundAttemptRepository.getById(message.outbound_attempt_id, db)
+          : null;
+        const richMsgRow = attempt
+          ? db.prepare('SELECT * FROM messages WHERE id = ?').get(attempt.message_id)
+          : null;
+        if (attempt) {
+          OutboundAttemptRepository.transition(
+            attempt.id,
+            ['queued'],
+            'dispatching',
+            { dispatch_method: 'page-graph-api-v1', dispatched_at: new Date().toISOString() },
+            db
+          );
+        }
+        if (message.attachment_id) {
+          OutboundAttachmentRepository.transition(message.attachment_id, ['queued'], 'sending', {}, db);
+        }
+
+        const dispatchRichViaDom = async () => {
+          if (!threadRow.owner_account_id) {
+            return { success: false, error: 'Page chưa gắn nick quản lý (owner_account_id).', errorCode: 'PAGE_OWNER_UNKNOWN' };
+          }
+          const adminWs = extensionConnections.get(threadRow.owner_account_id);
+          if (!adminWs || adminWs.readyState !== 1) {
+            return {
+              success: false,
+              error: 'Tin nhắn ngoài khung 24h cần Chrome nick quản lý Page đang bật.',
+              errorCode: 'FAILED_ADMIN_OFFLINE'
+            };
+          }
+          let resolvedCustomerUid = null;
+          try {
+            const contactRow = db.prepare('SELECT profile_url FROM contacts WHERE thread_id = ?').get(message.thread_id);
+            resolvedCustomerUid = extractUid(contactRow?.profile_url);
+          } catch (_) {}
+          const envelope = {
+            type: 'SEND_QUEUED_MESSAGE',
+            data: {
+              contract_version: 2,
+              queue_id: message.id,
+              outbound_attempt_id: message.outbound_attempt_id || null,
+              thread_id: message.thread_id,
+              recipient_thread_id: psid,
+              thread_url: threadRow.thread_url || null,
+              expected_contact_name: threadRow.contact_name || null,
+              customer_uid: resolvedCustomerUid || null,
+              account_id: threadRow.owner_account_id,
+              content: message.content || '',
+              attachment: attachment || null,
+              attachment_manifest: attachmentManifest || null,
+              source_type: 'page_messenger',
+              page_id: threadRow.page_id,
+              source_id: threadRow.source_id,
+              campaign_id: message.campaign_id || null,
+              campaign_recipient_id: message.campaign_recipient_id || null,
+              campaign_attempt_id: message.campaign_attempt_id || null,
+              idempotency_key: message.idempotency_key || null,
+              dispatch_mode: 'business_suite_single_tab'
+            }
+          };
+          try {
+            adminWs.send(JSON.stringify(envelope));
+          } catch (_) {
+            return { success: false, error: 'Không gửi được lệnh cho Chrome admin.', errorCode: 'DOM_DISPATCH_FAILED' };
+          }
+          return { success: true, dispatchedViaDom: true };
+        };
+
+        const window = pageApiService.classifyReplyWindow(message.thread_id);
+        if (window.status === 'outside') {
+          return await dispatchRichViaDom();
+        }
+
+        let lastMessageId = null;
+        for (const attItem of attachmentList) {
+          const mediaResult = await pageApiService.sendPageAttachment(threadRow.source_id, psid, attItem, db);
+          if (!mediaResult.success) {
+            if (mediaResult.fallbackToDom) return await dispatchRichViaDom();
+            return { success: false, error: mediaResult.error, errorCode: mediaResult.errorCode || 'PAGE_MEDIA_SEND_FAILED' };
+          }
+          if (mediaResult.messageId) lastMessageId = mediaResult.messageId;
+        }
+
+        const captionText = String(message.content || '').trim();
+        if (captionText) {
+          const textResult = await pageApiService.sendPageMessage(threadRow.source_id, psid, captionText, db);
+          if (!textResult.success && attachmentList.length === 0) {
+            if (textResult.fallbackToDom) return await dispatchRichViaDom();
+            return { success: false, error: textResult.error, errorCode: textResult.errorCode || 'PAGE_SEND_FAILED' };
+          }
+          if (textResult.messageId && !lastMessageId) lastMessageId = textResult.messageId;
+        }
+
+        const confirmedIso = new Date().toISOString();
+        const confirmedFbId = lastMessageId || richMsgRow?.fb_message_id || `page_graph_${Date.now()}`;
+        if (richMsgRow) {
+          db.prepare("UPDATE messages SET fb_message_id = ?, delivery_status = 'sent', delivery_error = NULL WHERE id = ?")
+            .run(confirmedFbId, richMsgRow.id);
+        }
+        if (attempt) {
+          OutboundAttemptRepository.transition(
+            attempt.id,
+            ['queued', 'dispatching', 'awaiting_confirmation'],
+            'sent',
+            {
+              confirmed_at: confirmedIso,
+              confirmation_message_id: confirmedFbId,
+              confirmation_source: 'page_graph_api'
+            },
+            db
+          );
+        }
+        if (message.attachment_id) {
+          OutboundAttachmentRepository.transition(message.attachment_id, ['queued', 'sending'], 'sent', {}, db);
+        }
+        if (richMsgRow) {
+          const updatedRow = db.prepare('SELECT * FROM messages WHERE id = ?').get(richMsgRow.id);
+          io.emit('MESSAGE_SEND_STATUS', {
+            thread_id: richMsgRow.thread_id,
+            client_message_id: richMsgRow.client_message_id,
+            message_id: richMsgRow.id,
+            attempt_id: attempt?.id || null,
+            status: 'sent',
+            fb_message_id: confirmedFbId,
+            confirmation_source: 'page_graph_api',
+            error: null,
+            updated_at: confirmedIso
+          });
+          if (updatedRow) {
+            io.emit('NEW_MESSAGE', { ...updatedRow, thread_id: message.thread_id, account_id: threadRow.account_id });
+          }
+          io.emit('THREAD_LIST_UPDATED', { thread_id: message.thread_id, account_id: threadRow.account_id });
+        }
+        return { success: true };
+      }
+
       const maxSeqRow = db.prepare('SELECT MAX(COALESCE(sequence_order, id)) AS max_seq FROM messages WHERE thread_id = ?').get(message.thread_id);
       const nextSeq = (Number.isFinite(Number(maxSeqRow?.max_seq)) && Number(maxSeqRow.max_seq) > 0) ? Number(maxSeqRow.max_seq) + 1 : 1;
       const clientMsgId = message.client_message_id || `queue_${message.id}`;

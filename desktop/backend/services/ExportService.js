@@ -33,16 +33,18 @@ const LEADS_QUERY = `
     c.custom_fields,
     COALESCE(NULLIF(a.name, ''), t.account_id) AS tai_khoan_fb,
     src.display_name AS page_name,
-    src.created_at AS source_created_at,
-    a.created_at AS account_created_at,
     c.profile_url,
     t.last_activity
   FROM threads t
   LEFT JOIN contacts c ON c.thread_id = t.id
+  LEFT JOIN contact_phone_captures pc_sel ON pc_sel.id = c.phone_capture_id
   LEFT JOIN lead_statuses ls ON ls.id = c.status_id
   LEFT JOIN accounts a ON a.id = t.account_id
   LEFT JOIN inbox_sources src ON src.id = t.source_id
-  ORDER BY t.last_activity DESC
+  ORDER BY
+    CASE WHEN c.phone IS NOT NULL AND TRIM(c.phone) != '' THEN 0 ELSE 1 END ASC,
+    COALESCE(NULLIF(pc_sel.message_timestamp_ms, 0), CAST(strftime('%s', c.phone_captured_at) AS INTEGER) * 1000, CAST(strftime('%s', t.last_activity) AS INTEGER) * 1000, 0) DESC,
+    t.last_activity DESC
 `;
 
 function parseJsonArray(value) {
@@ -95,7 +97,7 @@ function getLeadRows() {
   const capturesByThread = new Map();
   try {
     const capRows = db.prepare(
-      'SELECT id, thread_id, normalized_phone, message_timestamp_ms, detected_at FROM contact_phone_captures ORDER BY message_timestamp_ms DESC, id DESC'
+      "SELECT id, thread_id, normalized_phone, message_timestamp_ms, detected_at FROM contact_phone_captures ORDER BY COALESCE(NULLIF(message_timestamp_ms, 0), CAST(strftime('%s', detected_at) AS INTEGER) * 1000, 0) DESC, id DESC"
     ).all();
     for (const c of capRows) {
       const tid = String(c.thread_id || '');
@@ -106,24 +108,7 @@ function getLeadRows() {
 
   return db.prepare(LEADS_QUERY).all().map((lead) => {
     const caps = capturesByThread.get(String(lead.thread_id || '')) || [];
-    let phoneCategoryLabel = '';
     const otherPhones = [];
-    if (lead.phone) {
-      const selectedCap = lead.phone_capture_id ? caps.find((c) => c.id === lead.phone_capture_id) : null;
-      const msgTs = selectedCap ? Number(selectedCap.message_timestamp_ms || 0) : 0;
-      const hasNewer = selectedCap
-        ? caps.some((o) => o.normalized_phone !== lead.phone && Number(o.message_timestamp_ms || 0) > msgTs + 1000)
-        : false;
-      const age = PhoneCaptureService.classifyPhoneAge({
-        messageTimestampMs: msgTs,
-        capturedAt: selectedCap?.detected_at || lead.phone_captured_at,
-        sourceCreatedAt: lead.source_created_at,
-        accountCreatedAt: lead.account_created_at,
-        isSuperseded: hasNewer,
-        phoneSource: lead.phone_source,
-      });
-      phoneCategoryLabel = age.label || '';
-    }
     const seen = new Set(lead.phone ? [String(lead.phone)] : []);
     for (const c of caps) {
       if (c.normalized_phone && !seen.has(String(c.normalized_phone))) {
@@ -133,7 +118,6 @@ function getLeadRows() {
     }
     return {
       ...lead,
-      phan_loai_sdt: phoneCategoryLabel,
       sdt_khac: otherPhones.join(', '),
       the_phan_loai: formatTags(lead.tags),
       truong_tuy_chinh: formatCustomFields(lead.custom_fields),
@@ -163,7 +147,6 @@ class ExportService {
       { header: 'Họ tên khách hàng', key: 'name', width: 28 },
       { header: 'Biệt danh', key: 'nickname', width: 18 },
       { header: 'Số điện thoại', key: 'phone', width: 18 },
-      { header: 'Phân loại SĐT', key: 'phan_loai_sdt', width: 16 },
       { header: 'SĐT cũ / Số phụ', key: 'sdt_khac', width: 22 },
       { header: 'Email', key: 'email', width: 30 },
       { header: 'Địa chỉ', key: 'address', width: 32 },
@@ -209,7 +192,7 @@ class ExportService {
 
     // Freeze header row
     sheet.views = [{ state: 'frozen', ySplit: 1 }];
-    sheet.autoFilter = 'A1:O1';
+    sheet.autoFilter = 'A1:N1';
 
     const fileName = `leads_${Date.now()}.xlsx`;
     const filePath = path.join(EXPORT_DIR, fileName);
@@ -226,9 +209,9 @@ class ExportService {
   exportLeadsToCSV() {
     const leads = getLeadRows();
 
-    const header = ['Họ tên,Biệt danh,Số điện thoại,Phân loại SĐT,SĐT cũ / Số phụ,Email,Địa chỉ,Ghi chú,Trạng thái,Thẻ phân loại,Trường tùy chỉnh,Tài khoản FB,Page,Link FB,Hoạt động cuối'];
+    const header = ['Họ tên,Biệt danh,Số điện thoại,SĐT cũ / Số phụ,Email,Địa chỉ,Ghi chú,Trạng thái,Thẻ phân loại,Trường tùy chỉnh,Tài khoản FB,Page,Link FB,Hoạt động cuối'];
     const rows = leads.map((l) =>
-      [l.name, l.nickname, l.phone, l.phan_loai_sdt, l.sdt_khac, l.email, l.address, l.notes, l.status_name, l.the_phan_loai, l.truong_tuy_chinh, l.tai_khoan_fb, l.page_name, l.profile_url, l.last_activity]
+      [l.name, l.nickname, l.phone, l.sdt_khac, l.email, l.address, l.notes, l.status_name, l.the_phan_loai, l.truong_tuy_chinh, l.tai_khoan_fb, l.page_name, l.profile_url, l.last_activity]
         .map((v) => `"${(v || '').toString().replace(/"/g, '""')}"`)
         .join(',')
     );

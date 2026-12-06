@@ -86,8 +86,6 @@ function createCrmResourcesController({
       const phoneView = PhoneCaptureService.getContactPhoneView(req.params.thread_id, db);
       return res.json({
         ...contact,
-        phone_category: phoneView.phone_category,
-        phone_category_label: phoneView.phone_category_label,
         phone_candidates: phoneView.phone_candidates,
         phone_capture: phoneView.phone_capture,
       });

@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const InboxSourceService = require('../InboxSourceService');
 const { saveAvatarFromBase64OrUrl } = require('../../utils/avatarManager');
 const { GRAPH_BASE, getDb, watcherLog } = require('./pageConfigStore');
@@ -258,6 +260,70 @@ async function sendPageMessage(sourceId, recipientPsid, text, database = getDb()
   return { success: true, messageId: data.message_id || null, recipientId: data.recipient_id || null };
 }
 
+async function sendPageAttachment(sourceId, recipientPsid, attachment, database = getDb()) {
+  const token = InboxSourceService.getDecryptedToken(sourceId, database);
+  if (!token) {
+    return { success: false, error: 'Page chưa có Page Access Token. Hãy chạy "Lấy token & Đăng ký" trong modal Fanpage.', errorCode: 'NO_PAGE_TOKEN' };
+  }
+  const source = InboxSourceService.getSourceById(sourceId, database);
+  if (!source) return { success: false, error: 'Không tìm thấy Page source.', errorCode: 'SOURCE_NOT_FOUND' };
+
+  const localPath = attachment?.local_path || attachment?.storage_path || '';
+  if (!localPath || !fs.existsSync(localPath)) {
+    return { success: false, error: 'Không tìm thấy tệp đính kèm trên máy chủ.', errorCode: 'ATTACHMENT_UNAVAILABLE' };
+  }
+
+  const mimeType = String(attachment?.mime_type || 'application/octet-stream').toLowerCase();
+  const rawType = String(attachment?.media_type || '').toLowerCase();
+  const fbType = (rawType === 'image' || mimeType.startsWith('image/'))
+    ? 'image'
+    : (rawType === 'video' || mimeType.startsWith('video/'))
+      ? 'video'
+      : (rawType === 'audio' || mimeType.startsWith('audio/'))
+        ? 'audio'
+        : 'file';
+
+  const fileBytes = fs.readFileSync(localPath);
+  const fileName = String(attachment?.name || attachment?.safe_name || path.basename(localPath) || 'attachment');
+  const form = new FormData();
+  form.append('recipient', JSON.stringify({ id: String(recipientPsid) }));
+  form.append('messaging_type', 'RESPONSE');
+  form.append('message', JSON.stringify({
+    attachment: {
+      type: fbType,
+      payload: { is_reusable: true }
+    }
+  }));
+  form.append('filedata', new Blob([fileBytes], { type: mimeType }), fileName);
+  form.append('access_token', token);
+
+  const timeoutMs = fbType === 'video' ? 180000 : 60000;
+  const res = await fetch(`${GRAPH_BASE}/${source.external_id}/messages`, {
+    method: 'POST',
+    signal: AbortSignal.timeout(timeoutMs),
+    body: form,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (data.error) {
+    if (isPermanentPageTokenError(data.error)) {
+      try {
+        InboxSourceService.updateSourceStatus(source.id, 'TOKEN_EXPIRED', database);
+      } catch (_) {}
+    }
+    const outside24h = data.error.code === 10 && data.error.error_subcode === 2018001;
+    console.warn(`[PageApi] Gửi media (${fbType}) lỗi cho page ${source.external_id}:`, data.error.message);
+    return {
+      success: false,
+      error: data.error.error_data?.message || data.error.message || 'Graph API lỗi không rõ khi gửi file',
+      errorCode: data.error.code ? `GRAPH_${data.error.code}` : 'GRAPH_ERROR',
+      errorSubcode: data.error.error_subcode || null,
+      fallbackToDom: outside24h,
+      reason: outside24h ? 'OUTSIDE_24H' : null,
+    };
+  }
+  return { success: true, messageId: data.message_id || null, recipientId: data.recipient_id || null };
+}
+
 function bareThreadId(threadId) {
   return String(threadId || '').includes(':') ? String(threadId).split(':').pop() : String(threadId || '');
 }
@@ -329,6 +395,7 @@ module.exports = {
   handlePageProfileScrapeResult,
   isPermanentPageTokenError,
   sendPageMessage,
+  sendPageAttachment,
   bareThreadId,
   PAGE_REPLY_WINDOW_MS,
   getLastCustomerMessageAt,

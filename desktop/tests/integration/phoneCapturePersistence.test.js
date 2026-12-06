@@ -152,7 +152,7 @@ test('does not persist candidates when no valid phone number is present', () => 
   assert.deepEqual(captures, []);
 }));
 
-test('getContactPhoneView reports selected phone, provenance and candidates', () => withDatabase((db) => {
+test('getContactPhoneView prioritizes newest phone at top and pushes older phone into candidates below', () => withDatabase((db) => {
   seedThread(db, { id: 't-9' });
   PhoneCaptureService.processIncomingMessage({
     threadId: 't-9', accountId: 'acct-1', messageId: 'mid.9a',
@@ -164,11 +164,29 @@ test('getContactPhoneView reports selected phone, provenance and candidates', ()
   }, { database: db });
 
   const view = PhoneCaptureService.getContactPhoneView('t-9', db);
-  assert.equal(view.phone, '0912345678');
+  assert.equal(view.phone, '0987654321');
   assert.equal(view.phone_source, 'message_capture');
-  assert.equal(view.phone_capture.message_id, 'mid.9a');
+  assert.equal(view.phone_capture.message_id, 'mid.9b');
   assert.equal(view.phone_candidates.length, 1);
-  assert.equal(view.phone_candidates[0].normalized_phone, '0987654321');
+  assert.equal(view.phone_candidates[0].normalized_phone, '0912345678');
+}));
+
+test('historical older phone backfilled later never overwrites newer phone at top', () => withDatabase((db) => {
+  seedThread(db, { id: 't-11' });
+  PhoneCaptureService.processIncomingMessage({
+    threadId: 't-11', accountId: 'acct-1', messageId: 'mid.11new',
+    content: 'Số mới của em: 0344168459', messageTimestampMs: 5000
+  }, { database: db });
+  PhoneCaptureService.processIncomingMessage({
+    threadId: 't-11', accountId: 'acct-1', messageId: 'mid.11old',
+    content: 'Số cũ năm ngoái: 0912345678', messageTimestampMs: 1000
+  }, { database: db });
+
+  const view = PhoneCaptureService.getContactPhoneView('t-11', db);
+  assert.equal(view.phone, '0344168459');
+  assert.equal(view.phone_capture.message_id, 'mid.11new');
+  assert.equal(view.phone_candidates.length, 1);
+  assert.equal(view.phone_candidates[0].normalized_phone, '0912345678');
 }));
 
 test('ContactPhoneCaptureRepository.setSelectionState rejects an invalid state', () => withDatabase((db) => {

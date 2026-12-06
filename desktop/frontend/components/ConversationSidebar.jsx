@@ -134,6 +134,23 @@ export default function ConversationSidebar({
       return `${thread.contact_name || ''} ${thread.nickname || ''} ${thread.phone || ''} ${thread.last_message || ''}`.toLowerCase().includes(query);
     });
 
+    // Khi lọc "Có số điện thoại", ưu tiên khách có SĐT mới nhất lên trên đầu, số cũ đẩy xuống dưới
+    if (appliedFilters.contactFields?.includes('phone')) {
+      const getPhonePriorityTs = (t) => {
+        const msgTs = Number(t?.phone_msg_ts || 0);
+        if (msgTs > 0) return msgTs;
+        const capTs = t?.phone_captured_at ? new Date(t.phone_captured_at).getTime() : 0;
+        if (Number.isFinite(capTs) && capTs > 0) return capTs;
+        const actTs = Number(t?.last_msg_ts || 0) || (t?.last_activity ? new Date(t.last_activity).getTime() : 0);
+        return Number.isFinite(actTs) ? actTs : 0;
+      };
+      const sortedByNewestPhone = [...visibleThreads].sort((a, b) => {
+        if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+        return getPhonePriorityTs(b) - getPhonePriorityTs(a);
+      });
+      return sortDueReminders(sortedByNewestPhone);
+    }
+
     // threads từ state đã được sortThreadsByActivity sẵn — chỉ cần ưu tiên hội thoại đến hạn nhắc
     return sortDueReminders(visibleThreads);
   }, [threads, dateRange, dateFilterIds, appliedFilters, activeTab, deferredSearchQuery]);

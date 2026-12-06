@@ -236,41 +236,6 @@ class QueueWorker {
       return { message, outcome: 'failed' };
     }
 
-    // Tin Page → Send API bằng Page Access Token (đường Graph API chính thức,
-    // thay cho dispatch qua extension CDP Business Suite đã ngừng sử dụng).
-    if (message.source_type === 'page_messenger') {
-      if (isRich) {
-        this.fail(message, 'PAGE_RICH_MESSAGE_NOT_SUPPORTED');
-        return { message, outcome: 'failed' };
-      }
-      if (typeof this.pageGraphSend !== 'function') {
-        this.fail(message, 'PAGE_GRAPH_SEND_NOT_CONFIGURED');
-        return { message, outcome: 'failed' };
-      }
-      let outcome = null;
-      let domDispatch = false;
-      try {
-        const r = await this.pageGraphSend(message);
-        if (r && r.dispatchedViaDom) {
-          // Đã bắn lệnh SEND_QUEUED_MESSAGE sang extension (luồng DOM Business
-          // Suite). Kết quả thật do extension báo qua QUEUED_MESSAGE_RESULT —
-          // giữ queue ở 'processing' như luồng personal qua extension.
-          outcome = 'dispatched';
-          domDispatch = true;
-        } else if (r && r.success) {
-          outcome = 'sent';
-          MessageQueueRepository.updateStatus(message.id, 'sent');
-        } else {
-          outcome = 'failed';
-          this.fail(message, (r && r.errorCode) || 'PAGE_SEND_FAILED');
-        }
-      } catch (error) {
-        this.fail(message, error.message || 'PAGE_SEND_FAILED');
-        outcome = 'failed';
-      }
-      return { message, outcome, domDispatch };
-    }
-
     let attachment = null;
     let attachmentManifest = null;
     try {
@@ -281,6 +246,33 @@ class QueueWorker {
       }
     } catch (error) {
       this.fail(message, error.message || 'ATTACHMENT_UNAVAILABLE');
+      return { message, outcome: 'failed' };
+    }
+
+    // Tin Page → Send API bằng Page Access Token (hỗ trợ cả text, ảnh, video, file qua Graph API multipart).
+    // Nếu không cấu hình pageGraphSend (chế độ unit test extension envelope) thì cho rơi tiếp xuống nhánh extension.
+    if (message.source_type === 'page_messenger' && typeof this.pageGraphSend === 'function') {
+      let outcome = null;
+      let domDispatch = false;
+      try {
+        const r = await this.pageGraphSend(message, { attachment, attachmentManifest, isRich });
+        if (r && r.dispatchedViaDom) {
+          outcome = 'dispatched';
+          domDispatch = true;
+        } else if (r && r.success) {
+          outcome = 'sent';
+          MessageQueueRepository.updateStatus(message.id, 'sent', null, database);
+        } else {
+          outcome = 'failed';
+          this.fail(message, (r && r.errorCode) || 'PAGE_SEND_FAILED');
+        }
+      } catch (error) {
+        this.fail(message, error.message || 'PAGE_SEND_FAILED');
+        outcome = 'failed';
+      }
+      return { message, outcome, domDispatch };
+    } else if (message.source_type === 'page_messenger' && !isRich) {
+      this.fail(message, 'PAGE_GRAPH_SEND_NOT_CONFIGURED');
       return { message, outcome: 'failed' };
     }
 

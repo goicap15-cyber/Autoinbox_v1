@@ -651,26 +651,41 @@ async function waitForMessengerAttachmentReady(tabId, attachmentOrManifest) {
             return (b.width * b.height) - (a.width * a.height);
           })[0] || null;
         const composerRect = composer?.getBoundingClientRect?.() || null;
+        const mainEl = composer?.closest?.('[role="main"]') || document.querySelector('div[role="main"]');
+        const mainRect = mainEl?.getBoundingClientRect?.() || null;
         const nearComposer = (element) => {
           if (!visible(element)) return false;
           if (!composerRect) return true;
           const rect = element.getBoundingClientRect();
           const centerX = rect.left + rect.width / 2;
+          const minX = mainRect && mainRect.width > 0 ? mainRect.left - 40 : composerRect.left - 160;
+          const maxX = mainRect && mainRect.width > 0 ? mainRect.right + 40 : window.innerWidth;
           return rect.bottom >= composerRect.top - 650 &&
-            rect.top <= composerRect.bottom + 120 &&
-            centerX >= composerRect.left - 120 &&
-            centerX <= composerRect.right + 120;
+            rect.top <= composerRect.bottom + 140 &&
+            centerX >= minX &&
+            centerX <= maxX;
+        };
+        const getControlLabel = (el) => {
+          if (!el) return '';
+          const parts = [
+            el.getAttribute?.('aria-label') || '',
+            el.getAttribute?.('title') || '',
+            el.querySelector?.('svg[aria-label]')?.getAttribute('aria-label') || '',
+            el.querySelector?.('[aria-label]')?.getAttribute('aria-label') || '',
+            el.querySelector?.('title')?.textContent || ''
+          ].map((s) => String(s || '').trim()).filter(Boolean);
+          return parts.join(' ').trim();
         };
         const isNotLikeControl = (el) => {
           if (!el) return false;
-          const combined = `${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''}`.toLowerCase();
+          const combined = getControlLabel(el).toLowerCase();
           return !/thích|like|cảm xúc|sticker|emoji|thả tim|biểu tượng|nhãn dán|icon|thumbs/i.test(combined);
         };
-        const SEND_ARIA_RE = /^(?:nhấn enter để gửi|press enter to send|gửi tin nhắn|send(?:\s+a)?\s+message|gửi|send)$/i;
-        let sendButton = [...document.querySelectorAll('button[aria-label], [role="button"][aria-label], button[title], [role="button"][title]')].find((element) => {
+        const SEND_ARIA_RE = /(?:nhấn|bấm)\s+(?:phím\s+)?enter\s+để\s+gửi|press\s+enter\s+to\s+send|gửi\s+tin\s+nhắn|send(?:\s+a)?\s+message|^(?:gửi|send)$/i;
+        let sendButton = [...document.querySelectorAll('button, [role="button"]')].find((element) => {
           if (!nearComposer(element) || element.disabled || element.getAttribute('aria-disabled') === 'true' || !isNotLikeControl(element)) return false;
-          const lbl = String(element.getAttribute('aria-label') || element.getAttribute('title') || '').trim();
-          return SEND_ARIA_RE.test(lbl);
+          const lbl = getControlLabel(element);
+          return Boolean(lbl) && SEND_ARIA_RE.test(lbl);
         });
         if (!sendButton) {
           sendButton = [...document.querySelectorAll('button, [role="button"]')].find((el) =>
@@ -680,20 +695,19 @@ async function waitForMessengerAttachmentReady(tabId, attachmentOrManifest) {
         }
         const busy = [...document.querySelectorAll('[role="progressbar"], [aria-busy="true"]')].filter(nearComposer).length;
         const uploadLabels = [...document.querySelectorAll('[aria-label]')]
-          .filter((element) => nearComposer(element) && /đang (?:tải|gửi)|uploading|processing video/i.test(element.getAttribute('aria-label') || '')).length;
+          .filter((element) => nearComposer(element) && /đang (?:tải|gửi|xử lý)|uploading|processing video/i.test(element.getAttribute('aria-label') || '')).length;
         const stagedVideoInput = expectVideo && [...document.querySelectorAll('input[type="file"]')].some((input) =>
           [...(input.files || [])].some((file) => String(file?.type || '').startsWith('video/'))
         );
         const removalChipRe = /(?:gỡ|xóa|xoá|remove|delete|discard).*(?:file|tệp|ảnh|hình|video|attachment|photo)|(?:file|tệp|ảnh|hình|video|attachment|photo).*(?:gỡ|xóa|xoá|remove|delete|discard)/i;
         const hasStagedPreview = [...document.querySelectorAll('img[src^="blob:"], video')].some(nearComposer) ||
-          [...document.querySelectorAll('button[aria-label], [role="button"][aria-label]')].some((el) =>
-            nearComposer(el) && removalChipRe.test(`${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''}`)
+          [...document.querySelectorAll('button, [role="button"]')].some((el) =>
+            nearComposer(el) && removalChipRe.test(getControlLabel(el))
           );
-        // The enabled composer Send control is Facebook's authoritative ready
-        // signal (replacing the default Like/thumbs-up button once media or text
-        // is staged). Include English "Press Enter to send" as well as Vietnamese.
+        // The enabled composer Send control OR a verified staged preview with
+        // zero upload/busy indicators confirms the attachment is ready to send.
         return {
-          ready: (Boolean(sendButton) || stagedVideoInput) && busy === 0 && (!expectVideo || uploadLabels === 0),
+          ready: (Boolean(sendButton) || hasStagedPreview || stagedVideoInput) && busy === 0 && uploadLabels === 0,
           send_found: Boolean(sendButton),
           has_staged_preview: Boolean(hasStagedPreview),
           staged_video_input: Boolean(stagedVideoInput),
@@ -710,11 +724,10 @@ async function waitForMessengerAttachmentReady(tabId, attachmentOrManifest) {
     readyStreak = lastState?.ready ? readyStreak + 1 : 0;
     if (lastState?.ready && !firstReadyAt) firstReadyAt = Date.now();
     if (!lastState?.ready) firstReadyAt = 0;
-    // Video: nút Gửi bật SỚM ngay khi file vừa staged, trong khi Facebook còn
-    // xử lý phía server (thanh tiến trình mount trễ hơn ~1-2s). Submit lúc đó
-    // là mất video. Yêu cầu trạng thái sẵn sàng TRỤ ĐỨNG 8s liên tục: đủ lâu
-    // để progressbar kịp hiện rồi biến mất = upload thật sự hoàn tất.
-    const dwellOk = !hasVideo || (firstReadyAt && Date.now() - firstReadyAt >= 8000);
+    // Video cần trụ 8s liên tục; ảnh khi chưa match send_found mà dựa trên
+    // has_staged_preview thì chờ trụ 1.2s để đảm bảo upload preview đã xong hẳn.
+    const requiredDwellMs = hasVideo ? 8000 : (lastState?.send_found ? 0 : 1200);
+    const dwellOk = requiredDwellMs === 0 || (firstReadyAt && Date.now() - firstReadyAt >= requiredDwellMs);
     if (readyStreak >= (hasVideo ? 2 : 1) && dwellOk) {
       sendToBackend('COMPOSER_DEBUG', { stage: 'attachment_ready', dwell_ms: firstReadyAt ? Date.now() - firstReadyAt : 0, timeout_ms: timeoutMs, byte_size: byteSize, has_video: hasVideo, ...lastState });
       return lastState;
@@ -3376,33 +3389,43 @@ async function snapshotPersonalOutgoingMediaIds(tabId) {
     func: () => {
       const main = document.querySelector('div[role="main"]');
       const mainRect = main?.getBoundingClientRect?.() || { left: 0, width: 0 };
-      return [...document.querySelectorAll('[data-message-id]')]
-        .filter((element) => {
-          const row = element.closest('[role="row"], [role="article"]') || element;
-          const mediaEl = row.querySelector('img, video');
-          if (!mediaEl) return false;
-          const label = `${row.getAttribute('aria-label') || ''} ${element.getAttribute('aria-label') || ''}`;
-          if (/(?:Bạn|You|sent by you|do Bạn gửi)(?::|\s|$)/i.test(label)) return true;
+      const ids = [];
+      const rows = [...(main || document).querySelectorAll('[data-message-id], [role="row"], [role="article"]')];
+      for (const element of rows) {
+        if (element.closest?.('form, footer, [contenteditable="true"], [role="textbox"], [role="complementary"]')) continue;
+        const row = element.closest('[role="row"], [role="article"]') || element;
+        const mediaEl = row.querySelector('img[src], video');
+        if (!mediaEl) continue;
+        const idEl = row.matches?.('[data-message-id]') ? row : row.querySelector?.('[data-message-id]');
+        const msgId = String(idEl?.getAttribute('data-message-id') || '');
+        const label = `${row.getAttribute('aria-label') || ''} ${idEl?.getAttribute('aria-label') || ''}`;
+        let isOut = /(?:Bạn|You|sent by you|do Bạn gửi)(?::|\s|$)/i.test(label);
+        if (!isOut && mainRect.width > 0) {
           const mRect = mediaEl.getBoundingClientRect?.();
-          if (mainRect.width > 0 && mRect && mRect.width >= 60) {
+          if (mRect && mRect.width >= 60) {
             const relCenter = (mRect.left + mRect.width / 2 - mainRect.left) / mainRect.width;
-            if (relCenter >= 0.55) return true;
+            if (relCenter >= 0.55) isOut = true;
           }
-          return false;
-        })
-        .map((element) => String(element.getAttribute('data-message-id') || ''))
-        .filter(Boolean);
+        }
+        if (!isOut) continue;
+        if (msgId) ids.push(msgId);
+        const srcSig = String(mediaEl.currentSrc || mediaEl.getAttribute('src') || mediaEl.getAttribute('poster') || '').slice(0, 140);
+        if (srcSig) ids.push(`media_src:${srcSig}`);
+      }
+      return [...new Set(ids)];
     }
   }).then((rows) => rows?.[0]?.result || []).catch(() => []);
 }
 
 async function confirmPersonalAttachmentFromRenderedBubble({ tabId, threadId, accountId, clientMessageId, mediaType, idsBefore = [] }) {
   const knownIds = new Set((idsBefore || []).map(String));
-  const deadline = Date.now() + (mediaType === 'video' ? 20000 : 10000);
+  const startedAt = Date.now();
+  const deadline = startedAt + (mediaType === 'video' ? 20000 : 10000);
   while (Date.now() < deadline) {
+    const allowSrcFallback = Date.now() - startedAt >= 2500;
     const result = await chrome.scripting.executeScript({
       target: { tabId },
-      func: (expectedType, excludedIds, rememberSeen) => {
+      func: (expectedType, excludedIds, rememberSeen, useSrcFallback) => {
         const excluded = new Set(excludedIds || []);
         if (rememberSeen && !window.__crmSeenAttachmentIds) {
           window.__crmSeenAttachmentIds = new Set(excluded);
@@ -3410,13 +3433,12 @@ async function confirmPersonalAttachmentFromRenderedBubble({ tabId, threadId, ac
         const seen = window.__crmSeenAttachmentIds;
         const main = document.querySelector('div[role="main"]');
         const mainRect = main?.getBoundingClientRect?.() || { left: 0, width: 0 };
-        const candidates = [...document.querySelectorAll('[role="row"], [role="article"], [data-message-id]')].reverse();
+        const candidates = [...(main || document).querySelectorAll('[role="row"], [role="article"], [data-message-id]')].reverse();
         for (const row of candidates) {
           if (row.closest?.('form, footer, [contenteditable="true"], [role="textbox"], [role="complementary"]')) continue;
           const idElement = row.matches?.('[data-message-id]') ? row : row.querySelector('[data-message-id]');
-          const messageId = String(idElement?.getAttribute('data-message-id') || '');
-          if (!messageId || excluded.has(messageId) || messageId.startsWith('pending_')) continue;
-          if (seen && seen.has(messageId)) continue;
+          const rawMessageId = String(idElement?.getAttribute('data-message-id') || '');
+          if (rawMessageId.startsWith('pending_')) continue;
           const outerRow = row.closest?.('[role="row"], [role="article"]') || row;
           const label = `${outerRow.getAttribute('aria-label') || ''} ${idElement?.getAttribute('aria-label') || ''}`;
           const labelSaysOutgoing = /(?:Bạn|You|sent by you|do Bạn gửi)(?::|\s|$)/i.test(label);
@@ -3441,12 +3463,23 @@ async function confirmPersonalAttachmentFromRenderedBubble({ tabId, threadId, ac
             }
           }
           if (!labelSaysOutgoing && !geometrySaysOutgoing) continue;
-          if (seen) seen.add(messageId);
+          const srcSig = String(targetMediaEl.currentSrc || targetMediaEl.getAttribute?.('src') || targetMediaEl.getAttribute?.('poster') || '').slice(0, 140);
+          const srcKey = srcSig ? `media_src:${srcSig}` : '';
+          let messageId = rawMessageId;
+          if (!messageId && useSrcFallback && srcKey && !excluded.has(srcKey) && !(seen && seen.has(srcKey))) {
+            messageId = `dom_confirmed_${expectedType}_${Date.now()}`;
+          }
+          if (!messageId || excluded.has(messageId) || (seen && seen.has(messageId))) continue;
+          if (srcKey && excluded.has(srcKey)) continue;
+          if (seen) {
+            seen.add(messageId);
+            if (srcKey) seen.add(srcKey);
+          }
           return { message_id: messageId, media_type: expectedType };
         }
         return null;
       },
-      args: [mediaType, [...knownIds], true]
+      args: [mediaType, [...knownIds], true, allowSrcFallback]
     }).then((rows) => rows?.[0]?.result || null).catch(() => null);
     if (result?.message_id) {
       sendToBackend('NEW_MESSAGE_RECEIVED', {
@@ -4885,24 +4918,35 @@ async function stageAttachmentViaFileChooser(tabId, point, attachmentOrList, { p
                 return (rb.width * rb.height) - (ra.width * ra.height);
               })[0] || null;
             const cr = composer?.getBoundingClientRect?.() || null;
+            const mainEl = composer?.closest?.('[role="main"]') || document.querySelector('div[role="main"]');
+            const mainRect = mainEl?.getBoundingClientRect?.() || null;
             const near = (el) => {
               if (!visible(el)) return false;
               if (!cr) return true;
               const r = el.getBoundingClientRect();
               const cx = r.left + r.width / 2;
-              return r.bottom >= cr.top - 650 && r.top <= cr.bottom + 120 && cx >= cr.left - 120 && cx <= cr.right + 120;
+              const minX = mainRect && mainRect.width > 0 ? mainRect.left - 40 : cr.left - 160;
+              const maxX = mainRect && mainRect.width > 0 ? mainRect.right + 40 : window.innerWidth;
+              return r.bottom >= cr.top - 650 && r.top <= cr.bottom + 140 && cx >= minX && cx <= maxX;
             };
+            const getLbl = (el) => [
+              el?.getAttribute?.('aria-label') || '',
+              el?.getAttribute?.('title') || '',
+              el?.querySelector?.('svg[aria-label]')?.getAttribute('aria-label') || '',
+              el?.querySelector?.('[aria-label]')?.getAttribute('aria-label') || '',
+              el?.querySelector?.('title')?.textContent || ''
+            ].map((s) => String(s || '').trim()).filter(Boolean).join(' ').trim();
             const blobImgs = [...document.querySelectorAll('img[src^="blob:"]')].filter(near).length;
             const videos = [...document.querySelectorAll('video')].filter(near).length;
             const remRe = /(?:gỡ|xóa|xoá|remove|delete|discard).*(?:file|tệp|ảnh|hình|video|attachment|photo)|(?:file|tệp|ảnh|hình|video|attachment|photo).*(?:gỡ|xóa|xoá|remove|delete|discard)/i;
-            const remChips = [...document.querySelectorAll('button[aria-label], [role="button"][aria-label]')].filter((el) =>
-              near(el) && remRe.test(`${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''}`)
+            const remChips = [...document.querySelectorAll('button, [role="button"]')].filter((el) =>
+              near(el) && remRe.test(getLbl(el))
             ).length;
-            const sendRe = /^(?:nhấn enter để gửi|press enter to send|gửi tin nhắn|send(?:\s+a)?\s+message|gửi|send)$/i;
-            const sendBtns = [...document.querySelectorAll('button[aria-label], [role="button"][aria-label], button[title], [role="button"][title]')].filter((el) => {
+            const sendRe = /(?:nhấn|bấm)\s+(?:phím\s+)?enter\s+để\s+gửi|press\s+enter\s+to\s+send|gửi\s+tin\s+nhắn|send(?:\s+a)?\s+message|^(?:gửi|send)$/i;
+            const sendBtns = [...document.querySelectorAll('button, [role="button"]')].filter((el) => {
               if (!near(el) || el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
-              const lbl = String(el.getAttribute('aria-label') || el.getAttribute('title') || '').trim();
-              return sendRe.test(lbl) && !/thích|like|sticker|emoji|thumbs/i.test(lbl);
+              const lbl = getLbl(el);
+              return Boolean(lbl) && sendRe.test(lbl) && !/thích|like|sticker|emoji|thumbs/i.test(lbl);
             }).length;
             const inputFiles = [...document.querySelectorAll('input[type="file"]')].reduce((sum, inp) => sum + (inp.files ? inp.files.length : 0), 0);
             return { blobImgs, videos, remChips, sendBtns, inputFiles };
@@ -5768,12 +5812,20 @@ async function typeAndSubmitComposer(tabId, content, mentions = null) {
   const clickResult = await chrome.scripting.executeScript({
     target: { tabId },
     func: async () => {
-      const SEND_ARIA_RE = /^(?:nhấn enter để gửi|press enter to send|gửi tin nhắn|send(?:\s+a)?\s+message|gửi|send)$/i;
+      const SEND_ARIA_RE = /(?:nhấn|bấm)\s+(?:phím\s+)?enter\s+để\s+gửi|press\s+enter\s+to\s+send|gửi\s+tin\s+nhắn|send(?:\s+a)?\s+message|^(?:gửi|send)$/i;
+      const getControlLabel = (el) => {
+        if (!el) return '';
+        return [
+          el.getAttribute?.('aria-label') || '',
+          el.getAttribute?.('title') || '',
+          el.querySelector?.('svg[aria-label]')?.getAttribute('aria-label') || '',
+          el.querySelector?.('[aria-label]')?.getAttribute('aria-label') || '',
+          el.querySelector?.('title')?.textContent || ''
+        ].map((s) => String(s || '').trim()).filter(Boolean).join(' ').trim();
+      };
       const isNotLikeButton = (el) => {
         if (!el) return false;
-        const label = (el.getAttribute('aria-label') || '').toLowerCase();
-        const title = (el.getAttribute('title') || '').toLowerCase();
-        const combined = label + ' ' + title;
+        const combined = getControlLabel(el).toLowerCase();
         if (/thích|like|cảm xúc|sticker|emoji|thả tim|biểu tượng|nhãn dán|icon|thumbs/i.test(combined)) return false;
         return true;
       };
@@ -5790,36 +5842,32 @@ async function typeAndSubmitComposer(tabId, content, mentions = null) {
       };
       const isReadySendButton = (el) => el && visible(el) && !el.disabled && el.getAttribute('aria-disabled') !== 'true' && isNotLikeButton(el);
       const findInScope = (scope) => {
-        const labelledCandidates = [...(scope.querySelectorAll?.('button[aria-label], [role="button"][aria-label], button[title], [role="button"][title]') || [])];
+        const labelledCandidates = [...(scope.querySelectorAll?.('button, [role="button"]') || [])];
         const labelled = labelledCandidates.find((el) => {
           if (!isReadySendButton(el)) return false;
-          const lbl = String(el.getAttribute('aria-label') || el.getAttribute('title') || '').trim();
-          return SEND_ARIA_RE.test(lbl);
+          const lbl = getControlLabel(el);
+          return Boolean(lbl) && SEND_ARIA_RE.test(lbl);
         });
         if (labelled) return labelled;
-        return [...(scope.querySelectorAll?.('button, [role="button"]') || [])]
+        return labelledCandidates
           .find((el) => isTextSendButton(el) && isReadySendButton(el)) || null;
       };
-      // Spec 040 T020: an unscoped document-wide search can match an
-      // unrelated "Gửi"/"Send"-labeled control elsewhere on Business Suite's
-      // page instead of the composer's own send button, silently clicking
-      // the wrong one while the real composer (with its staged files) is
-      // never submitted. Walk up from the currently-focused composer box
-      // (set by the previous executeScript call - focus persists across
-      // separate calls since it's page state) and search each ancestor's own
-      // subtree first, only falling back to a global search if none of them
-      // contain a matching control.
       const findSendButton = () => {
         let scope = document.activeElement;
-        for (let i = 0; scope && i < 8; i += 1) {
+        for (let i = 0; scope && i < 10; i += 1) {
           const found = findInScope(scope);
           if (found) return found;
           scope = scope.parentElement;
         }
+        const main = document.querySelector('div[role="main"]');
+        if (main) {
+          const mainFound = findInScope(main);
+          if (mainFound) return mainFound;
+        }
         return findInScope(document);
       };
       let sendButton = findSendButton();
-      for (let i = 0; !sendButton && i < 20; i += 1) {
+      for (let i = 0; !sendButton && i < 12; i += 1) {
         await new Promise((resolve) => setTimeout(resolve, 100));
         sendButton = findSendButton();
       }
@@ -5831,27 +5879,17 @@ async function typeAndSubmitComposer(tabId, content, mentions = null) {
       const buttonCenter = hasValidRect
         ? { x: sendRect.left + sendRect.width / 2, y: sendRect.top + sendRect.height / 2 }
         : null;
+      const btnLabel = getControlLabel(sendButton) || sendButton.getAttribute('aria-label');
       if (!textBefore) {
-        return { success: false, error: 'Attachment-only message requires trusted CDP click', button_center: buttonCenter, aria_label: sendButton.getAttribute('aria-label') };
+        return { success: false, error: 'Attachment-only message requires trusted CDP click', button_center: buttonCenter, aria_label: btnLabel };
       }
       sendButton.click();
       await new Promise((resolve) => setTimeout(resolve, 300));
-      // Spec 040 T020: confirmed live 2026-08-18 - a script-dispatched
-      // .click() on a real, correctly-matched send button can report success
-      // (the call itself never throws) while doing nothing at all - the
-      // composer was still sitting there as an untouched draft afterward,
-      // files and caption both still staged. This mirrors the exact reason
-      // the file-chooser needs a CDP-dispatched trusted mouse event instead
-      // of element.click() elsewhere in this file - Facebook's send control
-      // likely also requires a trusted event. Verify the composer actually
-      // emptied out before trusting this path; if not, report failure so the
-      // caller falls through to the CDP Enter fallback below, which is the
-      // one mechanism live-confirmed to actually submit in this state.
       const textAfter = (composerBefore?.innerText || composerBefore?.textContent || '').trim();
       if (textBefore && textAfter === textBefore) {
-        return { success: false, error: 'Bấm nút Gửi không xóa được nội dung composer (có thể click không phải trusted event)', aria_label: sendButton.getAttribute('aria-label'), button_center: buttonCenter };
+        return { success: false, error: 'Bấm nút Gửi không xóa được nội dung composer (có thể click không phải trusted event)', aria_label: btnLabel, button_center: buttonCenter };
       }
-      return { success: true, aria_label: sendButton.getAttribute('aria-label') };
+      return { success: true, aria_label: btnLabel };
     }
   });
 
@@ -5867,11 +5905,47 @@ async function typeAndSubmitComposer(tabId, content, mentions = null) {
     if (hasValidCenter) {
       cdpResult = await dispatchTrustedPointerClick(tabId, clickDetails.button_center);
       sendToBackend('COMPOSER_DEBUG', { stage: 'trusted_send_click', ...cdpResult, button_center: clickDetails.button_center });
-      // Exactly one trusted submit per attachment. Messenger keeps a normal
-      // Send control mounted after a successful media send, so using that as
-      // proof that the draft remained and pressing Enter again duplicated the
-      // image (and could poison the following text/video send).
-      sendToBackend('COMPOSER_DEBUG', { stage: 'trusted_send_single_dispatch', ...cdpResult });
+      await delay(450);
+      const stillStagedAfterClick = await chrome.scripting.executeScript({
+        target: { tabId },
+        func: () => {
+          const visible = (el) => {
+            const r = el?.getBoundingClientRect?.();
+            return Boolean(r && r.width > 0 && r.height > 0);
+          };
+          const composer = [...document.querySelectorAll('[contenteditable="true"], [role="textbox"]')]
+            .filter((el) => visible(el) && !/search|tìm kiếm/i.test(el.getAttribute('aria-label') || ''))
+            .sort((a, b) => (b.getBoundingClientRect().width * b.getBoundingClientRect().height) - (a.getBoundingClientRect().width * a.getBoundingClientRect().height))[0] || null;
+          if (!composer) return false;
+          const cr = composer.getBoundingClientRect();
+          const mainEl = composer.closest('[role="main"]') || document.querySelector('div[role="main"]');
+          const mr = mainEl?.getBoundingClientRect?.() || null;
+          const near = (el) => {
+            if (!visible(el)) return false;
+            const r = el.getBoundingClientRect();
+            const cx = r.left + r.width / 2;
+            const minX = mr && mr.width > 0 ? mr.left - 40 : cr.left - 160;
+            const maxX = mr && mr.width > 0 ? mr.right + 40 : window.innerWidth;
+            return r.bottom >= cr.top - 650 && r.top <= cr.bottom + 140 && cx >= minX && cx <= maxX;
+          };
+          const remRe = /(?:gỡ|xóa|xoá|remove|delete|discard).*(?:file|tệp|ảnh|hình|video|attachment|photo)|(?:file|tệp|ảnh|hình|video|attachment|photo).*(?:gỡ|xóa|xoá|remove|delete|discard)/i;
+          const hasRemoveBtn = [...document.querySelectorAll('button, [role="button"]')].some((el) => {
+            if (!near(el)) return false;
+            const lbl = `${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''} ${el.querySelector('svg[aria-label]')?.getAttribute('aria-label') || ''}`;
+            return remRe.test(lbl);
+          });
+          return hasRemoveBtn;
+        }
+      }).then((rows) => Boolean(rows?.[0]?.result)).catch(() => false);
+      if (stillStagedAfterClick) {
+        const focusResult = await refocusComposer(tabId);
+        if (focusResult?.success) {
+          cdpResult = await dispatchTrustedEnter(tabId);
+          sendToBackend('COMPOSER_DEBUG', { stage: 'trusted_send_enter_after_click_noop', ...cdpResult });
+        }
+      } else {
+        sendToBackend('COMPOSER_DEBUG', { stage: 'trusted_send_single_dispatch', ...cdpResult });
+      }
     } else {
       const focusResult = await refocusComposer(tabId);
       if (!focusResult?.success) {

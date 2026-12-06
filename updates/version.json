@@ -1,9 +1,9 @@
 {
-  "version": "1.0.55",
-  "releasedAt": "2026-12-06T10:13:23.495Z",
-  "notes": "Sửa dứt điểm lỗi gửi và đồng bộ ảnh/video trên Messenger cá nhân (cả chat thường và mã hóa đầu cuối E2EE).",
+  "version": "1.0.56",
+  "releasedAt": "2026-12-06T11:10:33.730Z",
+  "notes": "Sửa dứt điểm gửi ảnh/video phía mình trên cả Messenger cá nhân (kể cả E2EE) và Fanpage; bỏ nhãn Số mới/Số cũ và tự động ưu tiên SĐT mới nhất lên trên đầu, đẩy SĐT cũ xuống dưới.",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2479555,
-  "sha256": "506ecd96d74d0e7f1b62d397c56b127b97cf33c0311dab2321446f4ae1f5e7d4"
+  "sizeBytes": 2480845,
+  "sha256": "0c984322b12e56930b0601cdc5afeb65a65689aa795cbb3e7ffbdef7bbcaea42"
 }
