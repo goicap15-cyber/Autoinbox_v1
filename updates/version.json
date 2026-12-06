@@ -1,9 +1,9 @@
 {
-  "version": "1.0.52",
-  "releasedAt": "2026-12-06T04:24:35.340Z",
-  "notes": "Quét đủ SĐT cũ/mới trên Fanpage kèm phân loại, giới hạn 3 tab lấy token, ẩn mục Fanpage thừa, mở app tức thì và thêm Popup cảnh báo hết hạn Token",
+  "version": "1.0.53",
+  "releasedAt": "2026-12-06T06:32:57.416Z",
+  "notes": "Đồng bộ tức thì SĐT/Trạng thái lên cột Thông tin khách hàng và tối ưu chống lag toàn diện (tăng tốc tải danh sách chat gấp 40 lần)",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2468737,
-  "sha256": "5d0e11fd28e9ba5712e6ee8d61d039de4611b7d6c6350fc0458eae89ebb65b93"
+  "sizeBytes": 2470648,
+  "sha256": "3c0b52b10826f6190877c90b040b17a1190f078f5812ba780c696f23c25114ac"
 }

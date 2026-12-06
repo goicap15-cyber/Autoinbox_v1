@@ -41,12 +41,13 @@ class AssignmentManager {
 
   // Lấy danh sách hội thoại theo tab/filter
   getThreadsByFilter(userId, role, tab = 'ALL', sourceFilter = 'all', companyId = userId, companyRole = 'EMPLOYEE', username = '') {
+    const capTsMs = Date.now() + 60000;
     let query = `
       SELECT t.*, c.nickname, c.phone, c.phone_source, c.phone_captured_at, c.email, c.address, c.tags, c.lead_captured, c.avatar_url, c.profile_url,
         s.source_type, s.display_name AS source_name, s.status AS source_status, s.external_id AS source_external_id,
         s.created_at AS source_created_at, a.created_at AS account_created_at, pc_sel.message_timestamp_ms AS phone_msg_ts,
         c.status_id, ls.name AS status_name, ls.color AS status_color, r.due_at AS reminder_due_at, r.note AS reminder_note, r.status AS reminder_status, t.unread_manual,
-        lm.max_ts AS last_msg_ts
+        (SELECT MAX(m.timestamp_ms) FROM messages m WHERE m.thread_id = t.id AND m.timestamp_ms > 0 AND m.timestamp_ms <= ${capTsMs}) AS last_msg_ts
       FROM threads t
       LEFT JOIN accounts a ON a.id = t.account_id
       LEFT JOIN contacts c ON c.thread_id = t.id
@@ -54,10 +55,6 @@ class AssignmentManager {
       LEFT JOIN inbox_sources s ON s.id = t.source_id
       LEFT JOIN lead_statuses ls ON ls.id = c.status_id
       LEFT JOIN conversation_reminders r ON r.thread_id = t.id AND r.status = 'active'
-      LEFT JOIN (
-        SELECT thread_id, MAX(timestamp_ms) AS max_ts
-        FROM messages WHERE timestamp_ms > 0 AND timestamp_ms <= ${Date.now() + 60000} GROUP BY thread_id
-      ) lm ON lm.thread_id = t.id
     `;
     const params = [];
     const where = ['(a.id IS NOT NULL OR s.source_type = \'page_messenger\')'];
@@ -121,38 +118,51 @@ class AssignmentManager {
     // 2026-10-11: 12 thread bị bump trong 11 giây, gap tới 496 giờ; 2026-11-09:
     // 745/6088 thread 0 tin, 8 thread share 1 mốc bump hàng loạt).
     const sortStartOfTodayMs = new Date().setHours(0, 0, 0, 0);
-    query += ` ORDER BY CASE WHEN COALESCE(t.pinned, 0) = 1 THEN 0 ELSE 1 END ASC, CASE WHEN COALESCE(t.pinned, 0) = 1 THEN COALESCE(t.pinned_at, '9999') ELSE '' END DESC, CASE WHEN COALESCE(t.pinned, 0) = 1 THEN 0 WHEN COALESCE(lm.max_ts, 0) > 0 THEN 0 ELSE 1 END ASC, CASE WHEN COALESCE(t.pinned, 0) = 1 THEN 0 WHEN COALESCE(lm.max_ts, 0) > 0 AND (COALESCE(t.unread_manual, 0) = 1 OR (COALESCE(t.is_unread, 0) = 1 AND lm.max_ts >= ${sortStartOfTodayMs})) THEN 0 ELSE 1 END ASC, CASE WHEN COALESCE(t.pinned, 0) = 1 THEN 0 ELSE COALESCE(NULLIF(lm.max_ts, 0), CAST(strftime('%s', t.last_activity) AS INTEGER) * 1000) END DESC, t.id DESC`;
+    query += ` ORDER BY CASE WHEN COALESCE(t.pinned, 0) = 1 THEN 0 ELSE 1 END ASC, CASE WHEN COALESCE(t.pinned, 0) = 1 THEN COALESCE(t.pinned_at, '9999') ELSE '' END DESC, CASE WHEN COALESCE(t.pinned, 0) = 1 THEN 0 WHEN COALESCE(last_msg_ts, 0) > 0 THEN 0 ELSE 1 END ASC, CASE WHEN COALESCE(t.pinned, 0) = 1 THEN 0 WHEN COALESCE(last_msg_ts, 0) > 0 AND (COALESCE(t.unread_manual, 0) = 1 OR (COALESCE(t.is_unread, 0) = 1 AND last_msg_ts >= ${sortStartOfTodayMs})) THEN 0 ELSE 1 END ASC, CASE WHEN COALESCE(t.pinned, 0) = 1 THEN 0 ELSE COALESCE(NULLIF(last_msg_ts, 0), CAST(strftime('%s', t.last_activity) AS INTEGER) * 1000) END DESC, t.id DESC`;
     const rows = this.db.prepare(query).all(...params);
-    ConversationRepository.attachRealActivity(rows, this.db);
+    for (const row of rows) {
+      const maxTs = Number(row.last_msg_ts || 0);
+      if (maxTs > 0) {
+        row.last_msg_ts = maxTs;
+        row.last_activity = new Date(maxTs).toISOString();
+      }
+    }
 
-    // Preview kiểu Messenger: khi last_message là placeholder (sidebar sync
-    // không bóc được preview trong DOM mới), lấy nội dung tin mới nhất trong
-    // DB làm preview thay vì hiện "Chưa có tin nhắn".
+    // Preview kiểu Messenger: chỉ truy vấn đúng 1 tin mới nhất cho các thread thiếu preview
+    // và ghi bù vào bảng threads để các lần gọi sau tốn 0ms.
     const isPlaceholderPreview = (v) => {
       const s = String(v || '').trim();
       return !s || s === 'Chưa có tin nhắn';
     };
-    const needPreview = rows.filter((r) => isPlaceholderPreview(r.last_message));
+    const needPreview = rows.filter((r) => isPlaceholderPreview(r.last_message) && Number(r.last_msg_ts || 0) > 0);
     if (needPreview.length) {
-      const ids = needPreview.map((r) => String(r.id));
-      const slots = ids.map(() => '?').join(',');
-      const latest = this.db.prepare(`
-        SELECT thread_id, content, media_type FROM messages
-        WHERE thread_id IN (${slots})
-        ORDER BY COALESCE(timestamp_ms, 0) DESC, id DESC
-      `).all(...ids);
-      const latestByThread = new Map();
-      for (const m of latest) {
-        if (!latestByThread.has(m.thread_id)) latestByThread.set(m.thread_id, m);
-      }
+      const getLatestStmt = this.db.prepare(`
+        SELECT content, media_type FROM messages
+        WHERE thread_id = ?
+        ORDER BY timestamp_ms DESC, id DESC
+        LIMIT 1
+      `);
+      let healPreviewStmt = null;
+      try {
+        if (!this.db.readonly) {
+          healPreviewStmt = this.db.prepare('UPDATE threads SET last_message = ? WHERE id = ?');
+        }
+      } catch (_) {}
       for (const row of needPreview) {
-        const m = latestByThread.get(String(row.id));
+        const m = getLatestStmt.get(String(row.id));
         if (!m) continue;
+        let resolvedPreview = null;
         if (m.media_type && m.media_type !== 'text') {
           const label = { image: 'Ảnh', video: 'Video', voice: 'Voice', file: 'File', call: 'Cuộc gọi' }[m.media_type] || m.media_type;
-          row.last_message = `[${label}]`;
+          resolvedPreview = `[${label}]`;
         } else if (m.content) {
-          row.last_message = m.content;
+          resolvedPreview = String(m.content).slice(0, 200);
+        }
+        if (resolvedPreview) {
+          row.last_message = resolvedPreview;
+          if (healPreviewStmt) {
+            try { healPreviewStmt.run(resolvedPreview, String(row.id)); } catch (_) {}
+          }
         }
       }
     }

@@ -24,8 +24,52 @@ function createCrmResourcesController({
       if (!enterpriseAccess.canAccessThread(req.user, req.params.thread_id)) {
         return res.status(404).json({ error: 'Không tìm thấy hội thoại' });
       }
-      const contact = db.prepare('SELECT * FROM contacts WHERE thread_id=?').get(req.params.thread_id) || {};
-      const threadRow = db.prepare('SELECT contact_name, avatar_url FROM threads WHERE id = ?').get(req.params.thread_id);
+      let contact = db.prepare('SELECT * FROM contacts WHERE thread_id=?').get(req.params.thread_id) || {};
+      const threadRow = db.prepare('SELECT id, account_id, contact_name, avatar_url FROM threads WHERE id = ?').get(req.params.thread_id);
+      // Tự quét bù tức thì (<1ms) nếu hội thoại đang mở chưa có SĐT trong contacts nhưng có tin nhắn khách chứa số
+      if ((!contact.phone || !String(contact.phone).trim()) && threadRow) {
+        try {
+          const candidateMsgs = db.prepare(`
+            SELECT id, fb_message_id, content, timestamp_ms FROM messages
+            WHERE thread_id = ? AND is_outgoing = 0
+              AND content IS NOT NULL AND TRIM(content) != ''
+              AND (content GLOB '*[0-9０-９]*' OR LOWER(content) LIKE '%không%')
+            ORDER BY COALESCE(timestamp_ms, 0) DESC, id DESC
+            LIMIT 60
+          `).all(req.params.thread_id);
+          let newlyCaptured = false;
+          for (const m of candidateMsgs) {
+            const msgKey = (m.fb_message_id && String(m.fb_message_id).trim()) ? String(m.fb_message_id).trim() : `local_msg_${m.id}`;
+            const { createdCaptures } = PhoneCaptureService.processIncomingMessage({
+              threadId: req.params.thread_id,
+              accountId: threadRow.account_id ? String(threadRow.account_id) : null,
+              messageId: msgKey,
+              content: m.content,
+              messageTimestampMs: m.timestamp_ms,
+            }, { database: db });
+            if (createdCaptures && createdCaptures.length > 0) {
+              newlyCaptured = true;
+              try { GlobalPhoneAutomationService.applyCaptures(req.params.thread_id, createdCaptures, db); } catch (_) {}
+            }
+          }
+          if (newlyCaptured) {
+            contact = db.prepare('SELECT * FROM contacts WHERE thread_id=?').get(req.params.thread_id) || {};
+            const pv = PhoneCaptureService.getContactPhoneView(req.params.thread_id, db);
+            const statusPatch = GlobalPhoneAutomationService.getContactStatusPatch(req.params.thread_id, db) || {};
+            if (io) {
+              io.emit('CONTACT_UPDATED', {
+                thread_id: req.params.thread_id,
+                phone: pv.phone,
+                phone_category: pv.phone_category,
+                phone_category_label: pv.phone_category_label,
+                phone_source: pv.phone_source,
+                phone_captured_at: pv.phone_captured_at,
+                ...statusPatch,
+              });
+            }
+          }
+        } catch (_) {}
+      }
       const isPlaceholder = (v) => {
         const n = String(v || '').trim().toLocaleLowerCase('vi-VN');
         return !n || n === 'khách hàng' || n.startsWith('khách hàng (') || n === 'customer' || n === 'người dùng facebook' || n === 'facebook user';

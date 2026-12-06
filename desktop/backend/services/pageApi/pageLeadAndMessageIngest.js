@@ -498,21 +498,41 @@ async function refreshMessageMediaUrl(row, database = getDb()) {
 }
 
 async function backfillHistoricalContactLeads(io, database = getDb()) {
+  let lastScannedMsgId = 0;
+  try {
+    database.exec(`CREATE TABLE IF NOT EXISTS system_settings (key TEXT PRIMARY KEY, value TEXT, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)`);
+    const wm = database.prepare("SELECT value FROM system_settings WHERE key = 'lead_backfill_max_msg_id_v2'").get();
+    lastScannedMsgId = Math.max(0, Number.parseInt(String(wm?.value || '0'), 10) || 0);
+  } catch (_) {}
+
+  const maxIdRow = database.prepare('SELECT COALESCE(MAX(id), 0) AS max_id FROM messages').get();
+  const currentMaxMsgId = Number(maxIdRow?.max_id || 0);
+  if (currentMaxMsgId <= lastScannedMsgId) {
+    return { scanned: 0, filled: 0 };
+  }
+
   const rows = database.prepare(`
     SELECT DISTINCT m.thread_id AS thread_id, t.account_id AS account_id
     FROM messages m
     JOIN threads t ON t.id = m.thread_id
     LEFT JOIN inbox_sources s ON s.id = t.source_id
-    WHERE m.is_outgoing = 0
+    WHERE m.id > ?
+      AND m.is_outgoing = 0
       AND m.content IS NOT NULL AND TRIM(m.content) != ''
       AND (
         m.content GLOB '*[0-9０-９]*'
         OR m.content LIKE '%@%'
         OR LOWER(m.content) LIKE '%không%'
       )
-  `).all();
+  `).all(lastScannedMsgId);
   if (rows.length === 0) {
-    console.log('[PageLeads] Quét bù: không có hội thoại nào chứa ứng viên SĐT/email.');
+    try {
+      database.prepare(`
+        INSERT INTO system_settings (key, value, updated_at) VALUES ('lead_backfill_max_msg_id_v2', ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
+      `).run(String(currentMaxMsgId));
+    } catch (_) {}
+    console.log('[PageLeads] Quét bù: không có hội thoại mới nào chứa ứng viên SĐT/email.');
     return { scanned: 0, filled: 0 };
   }
   console.log(`[PageLeads] Quét bù lịch sử SĐT (Cũ & Mới): đang rà ${rows.length} hội thoại...`);
@@ -538,8 +558,6 @@ async function backfillHistoricalContactLeads(io, database = getDb()) {
       const stableMessageId = (m.fb_message_id && String(m.fb_message_id).trim())
         ? String(m.fb_message_id).trim()
         : `local_msg_${m.id}`;
-      // Không bắn socket trong lúc quét (tránh bão event) — bắn 1 CONTACT_UPDATED
-      // cho cả thread ở cuối; UI đang mở sẽ tự refetch thông tin khách hàng.
       const r = captureContactLeads({
         threadId: thread_id,
         accountId: account_id ? String(account_id) : null,
@@ -551,11 +569,29 @@ async function backfillHistoricalContactLeads(io, database = getDb()) {
     }
     if (threadFilled) {
       filled++;
-      if (io) io.emit('CONTACT_UPDATED', { thread_id });
+      if (io) {
+        const phoneView = PhoneCaptureService.getContactPhoneView(thread_id, database);
+        const statusPatch = GlobalPhoneAutomationService.getContactStatusPatch(thread_id, database) || {};
+        io.emit('CONTACT_UPDATED', {
+          thread_id,
+          phone: phoneView.phone,
+          phone_category: phoneView.phone_category,
+          phone_category_label: phoneView.phone_category_label,
+          phone_source: phoneView.phone_source,
+          phone_captured_at: phoneView.phone_captured_at,
+          ...statusPatch,
+        });
+      }
     }
     // Nhả event loop giữa các thread — không chặn watcher/backfill/UI
-    if (i % 15 === 14) await new Promise((r2) => setTimeout(r2, 25));
+    if (i % 8 === 7) await new Promise((r2) => setTimeout(r2, 35));
   }
+  try {
+    database.prepare(`
+      INSERT INTO system_settings (key, value, updated_at) VALUES ('lead_backfill_max_msg_id_v2', ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
+    `).run(String(currentMaxMsgId));
+  } catch (_) {}
   console.log(`[PageLeads] ✅ Quét bù xong: ${filled}/${rows.length} hội thoại có thêm SĐT/email cũ & mới.`);
   return { scanned: rows.length, filled };
 }

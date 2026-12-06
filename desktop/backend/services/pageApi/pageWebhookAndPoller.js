@@ -1019,7 +1019,7 @@ function startPageConversationWatcher(io, database = getDb(), intervalMs = 3500)
         SELECT id, external_id, display_name, owner_account_id FROM inbox_sources
         WHERE source_type = 'page_messenger' AND status = 'ACTIVE' AND access_token_encrypted IS NOT NULL
       `).all();
-      const WATCHER_CONCURRENCY = 8;
+      const WATCHER_CONCURRENCY = 4;
       let pageCursor = 0;
       const watcherWorker = async () => {
         while (pageCursor < sources.length) {

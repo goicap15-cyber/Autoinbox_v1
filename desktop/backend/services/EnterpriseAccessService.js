@@ -33,8 +33,21 @@ class EnterpriseAccessService {
   }
 
   canAccessThread(user, threadId) {
-    const row = this.db.prepare('SELECT account_id FROM threads WHERE id=?').get(String(threadId));
-    return Boolean(row && this.canAccessAccount(user, row.account_id));
+    if (!user) return false;
+    if (user.role === 'ADMIN') {
+      return Boolean(this.db.prepare('SELECT 1 FROM threads WHERE id=?').get(String(threadId)));
+    }
+    const row = this.db.prepare(`
+      SELECT t.account_id, s.owner_account_id
+      FROM threads t
+      LEFT JOIN inbox_sources s ON s.id = t.source_id
+      WHERE t.id = ?
+    `).get(String(threadId));
+    if (!row) return false;
+    return Boolean(
+      (row.account_id && this.canAccessAccount(user, row.account_id))
+      || (row.owner_account_id && this.canAccessAccount(user, row.owner_account_id))
+    );
   }
 
   listAccounts(user) {

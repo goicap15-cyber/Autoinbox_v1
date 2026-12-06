@@ -410,6 +410,8 @@ function createThreadMessagesSyncedWsHandler(ctx) {
                   phone: phoneView.phone,
                   phone_source: phoneView.phone_source,
                   phone_captured_at: phoneView.phone_captured_at,
+                  phone_category: phoneView.phone_category,
+                  phone_category_label: phoneView.phone_category_label,
                   phone_capture: phoneView.phone_capture,
                   phone_candidates: phoneView.phone_candidates
                 });

@@ -14,6 +14,36 @@ import {
   reconcileOutgoingTextEchoes,
 } from '../utils/messageStateHelpers.js';
 
+function isSameThreadRow(a, b) {
+  if (!a || !b) return false;
+  return (
+    a.id === b.id &&
+    a.thread_key === b.thread_key &&
+    a.last_msg_ts === b.last_msg_ts &&
+    a.last_activity === b.last_activity &&
+    a.last_message === b.last_message &&
+    a.is_unread === b.is_unread &&
+    a.unread_manual === b.unread_manual &&
+    a.unread_count === b.unread_count &&
+    a.pinned === b.pinned &&
+    a.pinned_at === b.pinned_at &&
+    a.status === b.status &&
+    a.status_id === b.status_id &&
+    a.status_name === b.status_name &&
+    a.status_color === b.status_color &&
+    a.phone === b.phone &&
+    a.phone_category === b.phone_category &&
+    a.contact_name === b.contact_name &&
+    a.nickname === b.nickname &&
+    a.avatar_url === b.avatar_url &&
+    a.reminder_due_at === b.reminder_due_at &&
+    a.reminder_status === b.reminder_status &&
+    a.archived_at === b.archived_at &&
+    a.inbox_folder === b.inbox_folder &&
+    a.tags === b.tags
+  );
+}
+
 const WAITING_REQUEST_REFRESH_MS = 15000;
 
 export function useSidebarThreads({
@@ -129,7 +159,30 @@ export function useSidebarThreads({
         || activeTabRef.current !== requestedTab
         || threadListRequestVersionRef.current !== requestVersion) return;
       const threadList = Array.isArray(data) ? data : [];
-      setThreads(sortThreadsByActivity(threadList.map(t => ({ ...t, thread_key: t.thread_key || (t.account_id ? `${t.account_id}:${t.id}` : String(t.id)) }))));
+      setThreads((prev) => {
+        const prevMap = new Map();
+        for (const item of prev) {
+          prevMap.set(String(item.thread_key || item.id), item);
+        }
+        let anyChanged = prev.length !== threadList.length;
+        const normalized = threadList.map((t) => {
+          const withKey = {
+            ...t,
+            thread_key: t.thread_key || (t.account_id ? `${t.account_id}:${t.id}` : String(t.id)),
+          };
+          const existing = prevMap.get(String(withKey.thread_key));
+          if (existing && isSameThreadRow(existing, withKey)) {
+            return existing;
+          }
+          anyChanged = true;
+          return withKey;
+        });
+        const sorted = sortThreadsByActivity(normalized);
+        if (!anyChanged && sorted.every((item, idx) => item === prev[idx])) {
+          return prev;
+        }
+        return sorted;
+      });
     } catch {
       if (activeTabRef.current === requestedTab && threadListRequestVersionRef.current === requestVersion) setThreads([]);
     }
@@ -160,7 +213,7 @@ export function useSidebarThreads({
     threadListRefreshTimerRef.current = setTimeout(() => {
       threadListRefreshTimerRef.current = null;
       loadThreadsRef.current();
-    }, 1500);
+    }, 2500);
   }, []);
 
   const handleToggleThreadPinned = useCallback(async (thread, nextPinned) => {
@@ -385,6 +438,10 @@ export function useSidebarThreads({
     const controller = new AbortController();
     const reconcileFromDatabase = () => {
       if (stopped || requestPending) return;
+      const curThread = threadsRef.current.find((t) => String(t.id) === threadIdStr);
+      if (isConnected && (curThread?.source_type === 'page_messenger' || String(curThread?.source_id || '').startsWith('src_page_'))) {
+        return;
+      }
       requestPending = true;
       fetch(`/api/threads/${encodeURIComponent(threadIdStr)}/messages`, { signal: controller.signal })
         .then((response) => response.json())
@@ -400,9 +457,9 @@ export function useSidebarThreads({
         .catch(() => {})
         .finally(() => { requestPending = false; });
     };
-    const timer = setInterval(reconcileFromDatabase, 4000);
+    const timer = setInterval(reconcileFromDatabase, 12000);
     return () => { stopped = true; clearInterval(timer); controller.abort(); };
-  }, [activeThreadId]);
+  }, [activeThreadId, isConnected]);
 
   useEffect(() => {
     if (!activeThreadId || !isConnected) return;
@@ -414,10 +471,10 @@ export function useSidebarThreads({
     const threadIdStr = String(activeThreadId);
     const requestVersion = (contactRequestVersionRef.current.get(threadIdStr) || 0) + 1;
     contactRequestVersionRef.current.set(threadIdStr, requestVersion);
-    fetch(`/api/contacts/${threadIdStr}`)
-      .then(r => r.json())
+    fetch(`/api/contacts/${encodeURIComponent(threadIdStr)}`)
+      .then(async (r) => (r.ok ? r.json().catch(() => null) : null))
       .then(data => {
-        if (contactRequestVersionRef.current.get(threadIdStr) !== requestVersion) return;
+        if (!data || contactRequestVersionRef.current.get(threadIdStr) !== requestVersion) return;
         setContacts(prev => ({ ...prev, [threadIdStr]: { thread_id: threadIdStr, ...data } }));
         // The thread list can arrive before the contact/avatar lookup. Promote
         // the durable contact avatar into the active thread as soon as it is

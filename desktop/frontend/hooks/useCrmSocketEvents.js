@@ -62,7 +62,7 @@ export function useCrmSocketEvents({
       }
       refreshThreadListThrottled();
       const openTid = String(activeThreadIdRef.current || '');
-      if (openTid && (!data?.thread_id || String(data.thread_id) === openTid || String(openTid).endsWith(':' + String(data.thread_id)))) {
+      if (openTid && data?.thread_id && (String(data.thread_id) === openTid || String(openTid).endsWith(':' + String(data.thread_id)))) {
         fetch(`/api/threads/${encodeURIComponent(openTid)}/messages`)
           .then((r) => r.json())
           .then((msgs) => {
@@ -644,6 +644,15 @@ export function useCrmSocketEvents({
         ...prev,
         [tidStr]: { ...prev[tidStr], thread_id: tidStr, ...contactPatch }
       }));
+      if (tidStr === String(activeThreadIdRef.current || '') && phone === undefined) {
+        fetch(`/api/contacts/${encodeURIComponent(tidStr)}`)
+          .then((r) => (r.ok ? r.json().catch(() => null) : null))
+          .then((data) => {
+            if (!data) return;
+            setContacts((prev) => ({ ...prev, [tidStr]: { thread_id: tidStr, ...data } }));
+          })
+          .catch(() => {});
+      }
     });
 
     socket.on('PAGE_PROFILE_SCRAPE_FAILED', (payload = {}) => {

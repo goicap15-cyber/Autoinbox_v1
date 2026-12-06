@@ -407,6 +407,19 @@ export default function App() {
     thread_id: String(activeThreadId),
     source_type: selectedThread.source_type || 'personal_messenger',
     ...storedContact,
+    phone: storedContact.phone || selectedThread.phone || null,
+    phone_source: storedContact.phone_source || selectedThread.phone_source || null,
+    phone_captured_at: storedContact.phone_captured_at || selectedThread.phone_captured_at || null,
+    phone_category: storedContact.phone_category || selectedThread.phone_category || null,
+    phone_category_label: storedContact.phone_category_label || selectedThread.phone_category_label || null,
+    email: storedContact.email || selectedThread.email || null,
+    address: storedContact.address || selectedThread.address || null,
+    tags: storedContact.tags !== undefined ? storedContact.tags : selectedThread.tags,
+    status_id: storedContact.status_id !== undefined && storedContact.status_id !== null
+      ? storedContact.status_id
+      : (selectedThread.status_id ?? null),
+    lead_captured: storedContact.lead_captured !== undefined ? storedContact.lead_captured : (selectedThread.lead_captured ?? 0),
+    profile_url: storedContact.profile_url || selectedThread.profile_url || null,
     name: resolvedActiveContactName,
     contact_name: resolvedActiveContactName,
     nickname: storedContact.nickname || selectedThread.nickname || null,
@@ -419,12 +432,16 @@ export default function App() {
     reminder_note: selectedThread.reminder_note,
   } : null;
 
-  // Vào hội thoại: tải list thành viên nhóm đã lưu + nhờ extension quét panel
-  // "Thành viên trong đoạn chat" nếu tab Messenger đang mở đúng thread đó
-  // (kết quả về qua socket THREAD_MEMBERS).
+  // Vào hội thoại cá nhân/nhóm: tải list thành viên nhóm đã lưu + nhờ extension quét panel
+  // (bỏ qua hoàn toàn với hội thoại Fanpage 1-1 để tránh tốn request & đánh thức Chrome thừa).
   useEffect(() => {
     const tid = String(activeThreadId || '');
     if (!tid) { setThreadMembers({ threadId: null, list: [] }); return; }
+    const curThread = threadsRef.current.find((t) => String(t.id) === tid);
+    if (curThread?.source_type === 'page_messenger' || String(curThread?.source_id || '').startsWith('src_page_')) {
+      setThreadMembers({ threadId: tid, list: [] });
+      return;
+    }
     let cancelled = false;
     setThreadMembers({ threadId: tid, list: [] });
     fetch('/api/threads/' + encodeURIComponent(tid) + '/members')

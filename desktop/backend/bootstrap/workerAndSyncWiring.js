@@ -36,9 +36,9 @@ function startBackgroundWorkers(ctx) {
   const { enqueueCampaignMessage } = messageDeliveryHelpers;
 
   // Bật poller đọc sự kiện webhook từ cầu nối hosting (webhook.php) cho Page API
-  pageApiService.startBridgePolling(io, db, 1500);
-  // Tự động đồng bộ hội thoại page 2s/lần
-  pageApiService.startPageConversationWatcher(io, db, 2000);
+  pageApiService.startBridgePolling(io, db, 2000);
+  // Tự động đồng bộ hội thoại page dự phòng mỗi 5s/lần (giảm tải CPU & mạng nhưng vẫn bắt tức thì qua webhook + watcher)
+  pageApiService.startPageConversationWatcher(io, db, 5000);
   // Re-subscribe webhook fields mọi page có token
   pageApiService.resubscribeAllPages(db).catch(() => {});
   // Kiểm tra sức khỏe Token Fanpage thực tế (tự hồi phục trang còn sống & bắn cảnh báo trang hết hạn thật)
@@ -52,10 +52,17 @@ function startBackgroundWorkers(ctx) {
   }, 15 * 60 * 1000);
   if (typeof tokenHealthTimer.unref === 'function') tokenHealthTimer.unref();
 
-  // Quét sâu lịch sử 1 lần cho các Fanpage đang ACTIVE để không bỏ sót SĐT cũ trước khi cài app,
-  // sau đó quét bù SĐT/email (Cũ & Mới) vào hồ sơ khách hàng.
+  // Quét bù SĐT/email (Cũ & Mới) cho dữ liệu hiện có trong DB (chỉ quét phần tin mới từ watermark)
+  setTimeout(() => {
+    pageApiService.backfillHistoricalContactLeads(io, db).catch((err) => {
+      console.error('[PageLeads] Quét bù lịch sử lỗi:', err.message);
+    });
+  }, 7000);
+
+  // Kéo sâu lịch sử nền êm ái (1 Page mỗi 1.5s, không bắn bão socket giữa chừng) cho các Page mới chưa quét sâu
   setTimeout(() => {
     (async () => {
+      let anySynced = false;
       try {
         db.exec(`CREATE TABLE IF NOT EXISTS system_settings (key TEXT PRIMARY KEY, value TEXT, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)`);
         const activePages = db.prepare(`
@@ -66,25 +73,27 @@ function startBackgroundWorkers(ctx) {
           const doneKey = `deep_page_lead_backfill_v1:${p.id}`;
           const alreadyDone = db.prepare('SELECT value FROM system_settings WHERE key = ?').get(doneKey);
           if (alreadyDone?.value === '1') continue;
-          const res = await pageApiService.backfillConversations(p.id, io, { convLimit: 250, deepHistory: true }, db);
+          const res = await pageApiService.backfillConversations(p.id, null, { convLimit: 120, deepHistory: true }, db);
           if (res?.ok) {
+            anySynced = true;
             db.prepare(`
               INSERT INTO system_settings (key, value, updated_at) VALUES (?, '1', CURRENT_TIMESTAMP)
               ON CONFLICT(key) DO UPDATE SET value = '1', updated_at = CURRENT_TIMESTAMP
             `).run(doneKey);
           }
-          await new Promise((r) => setTimeout(r, 150));
+          await new Promise((r) => setTimeout(r, 1500));
         }
       } catch (deepErr) {
         console.warn('[PageLeads] Deep page backfill lỗi:', deepErr?.message || deepErr);
       }
-      try {
-        await pageApiService.backfillHistoricalContactLeads(io, db);
-      } catch (err) {
-        console.error('[PageLeads] Quét bù lịch sử lỗi:', err.message);
+      if (anySynced) {
+        try {
+          await pageApiService.backfillHistoricalContactLeads(io, db);
+          if (io) io.emit('THREAD_LIST_UPDATED', { reason: 'deep_page_lead_backfill_done' });
+        } catch (_) {}
       }
     })();
-  }, 9000);
+  }, 25000);
 
   queueWorker.configure({
     database: db,
