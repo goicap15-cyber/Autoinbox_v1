@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const os = require('os');
-const { spawnSync } = require('child_process');
+const { spawnSync, execFile } = require('child_process');
 const WebSocket = require('ws');
 const Database = require('better-sqlite3');
 const { APP_DATA_ROOT } = require('../utils/appDataRoot');
@@ -92,23 +92,21 @@ function createAccountProfileHelpers({
           try { ageMs = Date.now() - fs.statSync(dirPath).mtimeMs; } catch (_) { continue; }
         }
         if (ageMs < PENDING_SWEEP_MIN_AGE_MS) continue;
-        try {
-          const findPs = `Get-CimInstance Win32_Process -Filter "Name = 'chrome.exe'" -ErrorAction SilentlyContinue | Where-Object { ($_.CommandLine -replace '\\','/') -like '*${entry.name.replace(/'/g, "''")}*' } | ForEach-Object { Write-Output $_.ProcessId }`;
-          const encodedFind = Buffer.from(findPs, 'utf16le').toString('base64');
-          const found = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encodedFind], { timeout: 15000, windowsHide: true, encoding: 'utf8' });
-          const chromePids = String(found.stdout || '')
-            .split(/\r?\n/)
-            .map((line) => Number.parseInt(line.trim(), 10))
-            .filter((p) => Number.isInteger(p) && p > 0);
-          const stillAlive = closeChromePidsGracefullySync(chromePids, 3000);
-          for (const pid of stillAlive) {
-            spawnSync('taskkill.exe', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, encoding: 'utf8' });
-          }
-          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 800);
-          fs.rmSync(dirPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 500 });
-          removed++;
-          console.log(`[ProfileCleanup] Đã xóa profile pending bỏ hoang: ${entry.name}`);
-        } catch (_) {}
+        const entryName = entry.name;
+        const findPs = `Get-CimInstance Win32_Process -Filter "Name = 'chrome.exe'" -ErrorAction SilentlyContinue | Where-Object { ($_.CommandLine -replace '\\','/') -like '*${entryName.replace(/'/g, "''")}*' } | ForEach-Object { & taskkill.exe /PID $_.ProcessId /T /F 2>$null | Out-Null }`;
+        const encodedFind = Buffer.from(findPs, 'utf16le').toString('base64');
+        execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encodedFind], {
+          timeout: 15000,
+          windowsHide: true,
+        }, () => {
+          setTimeout(() => {
+            try {
+              fs.rmSync(dirPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 500 });
+              console.log(`[ProfileCleanup] Đã xóa profile pending bỏ hoang: ${entryName}`);
+            } catch (_) {}
+          }, 800);
+        });
+        removed++;
       }
     } catch (_) {}
     if (removed) console.log(`[ProfileCleanup] Sweep hoàn tất: ${removed} profile pending rác.`);

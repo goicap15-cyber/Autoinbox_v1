@@ -41,12 +41,50 @@ function startBackgroundWorkers(ctx) {
   pageApiService.startPageConversationWatcher(io, db, 2000);
   // Re-subscribe webhook fields mọi page có token
   pageApiService.resubscribeAllPages(db).catch(() => {});
-  // Quét bù SĐT/email cho tin Page CŨ đã nằm trong data
+  // Kiểm tra sức khỏe Token Fanpage thực tế (tự hồi phục trang còn sống & bắn cảnh báo trang hết hạn thật)
   setTimeout(() => {
-    pageApiService.backfillHistoricalContactLeads(io, db).catch((err) => {
-      console.error('[PageLeads] Quét bù lịch sử lỗi:', err.message);
+    pageApiService.verifyAllPageTokensHealth(io, db).catch((err) => {
+      console.warn('[PageApi] Kiểm tra token khởi động lỗi:', err?.message || err);
     });
-  }, 15000);
+  }, 2200);
+  const tokenHealthTimer = setInterval(() => {
+    pageApiService.verifyAllPageTokensHealth(io, db).catch(() => {});
+  }, 15 * 60 * 1000);
+  if (typeof tokenHealthTimer.unref === 'function') tokenHealthTimer.unref();
+
+  // Quét sâu lịch sử 1 lần cho các Fanpage đang ACTIVE để không bỏ sót SĐT cũ trước khi cài app,
+  // sau đó quét bù SĐT/email (Cũ & Mới) vào hồ sơ khách hàng.
+  setTimeout(() => {
+    (async () => {
+      try {
+        db.exec(`CREATE TABLE IF NOT EXISTS system_settings (key TEXT PRIMARY KEY, value TEXT, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)`);
+        const activePages = db.prepare(`
+          SELECT id, external_id FROM inbox_sources
+          WHERE source_type = 'page_messenger' AND status = 'ACTIVE' AND access_token_encrypted IS NOT NULL
+        `).all();
+        for (const p of activePages) {
+          const doneKey = `deep_page_lead_backfill_v1:${p.id}`;
+          const alreadyDone = db.prepare('SELECT value FROM system_settings WHERE key = ?').get(doneKey);
+          if (alreadyDone?.value === '1') continue;
+          const res = await pageApiService.backfillConversations(p.id, io, { convLimit: 250, deepHistory: true }, db);
+          if (res?.ok) {
+            db.prepare(`
+              INSERT INTO system_settings (key, value, updated_at) VALUES (?, '1', CURRENT_TIMESTAMP)
+              ON CONFLICT(key) DO UPDATE SET value = '1', updated_at = CURRENT_TIMESTAMP
+            `).run(doneKey);
+          }
+          await new Promise((r) => setTimeout(r, 150));
+        }
+      } catch (deepErr) {
+        console.warn('[PageLeads] Deep page backfill lỗi:', deepErr?.message || deepErr);
+      }
+      try {
+        await pageApiService.backfillHistoricalContactLeads(io, db);
+      } catch (err) {
+        console.error('[PageLeads] Quét bù lịch sử lỗi:', err.message);
+      }
+    })();
+  }, 9000);
 
   queueWorker.configure({
     database: db,

@@ -36,7 +36,7 @@ let startupError = null;
 let backendReady = false;
 let openExternalWarned = false;
 
-function isBackendPortBusy(port, timeoutMs = 5000) {
+function isBackendPortBusy(port, timeoutMs = 600) {
   const startedAt = Date.now();
   return new Promise((resolve) => {
     const attempt = () => {
@@ -45,11 +45,11 @@ function isBackendPortBusy(port, timeoutMs = 5000) {
         socket.removeAllListeners();
         socket.destroy();
         if (busy || Date.now() - startedAt >= timeoutMs) resolve(busy);
-        else setTimeout(attempt, 400);
+        else setTimeout(attempt, 180);
       };
       socket.once('connect', () => done(true));
       socket.once('error', () => done(false));
-      socket.setTimeout(1200, () => done(false));
+      socket.setTimeout(500, () => done(false));
       socket.connect(port, '127.0.0.1');
     };
     attempt();
@@ -93,27 +93,46 @@ function waitForBackend(url, expectedInstanceToken, timeoutMs = 45000) {
         reject(startupError || new Error(`Backend did not become ready within ${timeoutMs}ms`));
         return;
       }
-      setTimeout(probe, 300);
+      setTimeout(probe, 80);
     };
     probe();
   });
 }
 
-async function createWindow() {
+const SPLASH_DATA_URL = 'data:text/html;charset=utf-8,' + encodeURIComponent(`<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><style>
+html,body{margin:0;height:100%;background:#0f172a;color:#e2e8f0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:flex;align-items:center;justify-content:center;user-select:none}
+.box{display:flex;flex-direction:column;align-items:center;gap:14px}
+.logo{width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#2563eb,#3b82f6);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;color:#fff;box-shadow:0 10px 28px rgba(37,99,235,.35)}
+.spin{width:22px;height:22px;border:2.5px solid rgba(148,163,184,.25);border-top-color:#3b82f6;border-radius:50%;animation:s .7s linear infinite}
+.txt{font-size:13px;color:#94a3b8;font-weight:500}
+@keyframes s{to{transform:rotate(360deg)}}
+</style></head><body><div class="box"><div class="logo">FB</div><div class="spin"></div><div class="txt">Đang mở EasyChat…</div></div></body></html>`);
+
+function ensureInstantShellWindow() {
+  if (mainWindow && !mainWindow.isDestroyed()) return mainWindow;
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
     minWidth: 1000,
     minHeight: 650,
     title: 'EasyChat',
+    backgroundColor: '#0f172a',
     autoHideMenuBar: true,
-    show: false,
+    show: true,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
       preload: path.join(__dirname, 'preload.js')
     }
   });
+  mainWindow.loadURL(SPLASH_DATA_URL).catch(() => {});
+  mainWindow.focus();
+  return mainWindow;
+}
+
+async function createWindow() {
+  ensureInstantShellWindow();
 
   // Set standard Chrome User-Agent for popup windows (Google OAuth GIS)
   mainWindow.webContents.session.webRequest.onBeforeSendHeaders((details, callback) => {
@@ -153,7 +172,15 @@ async function createWindow() {
   try {
     await waitForBackend('http://127.0.0.1:5050/api/health', instanceToken);
     appendDesktopLog('[startup] Backend ready; loading CRM UI.');
-    await mainWindow.loadURL('http://127.0.0.1:5050?desktop=1');
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.once('dom-ready', () => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.show();
+          mainWindow.focus();
+        }
+      });
+      await mainWindow.loadURL('http://127.0.0.1:5050?desktop=1');
+    }
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.show();
       mainWindow.focus();
@@ -220,6 +247,9 @@ app.whenReady().then(async () => {
   }
   app.userAgentFallback = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 FB-CRM-Desktop';
   appendDesktopLog(`[startup] app=${app.getVersion()} packaged=${app.isPackaged} resources=${process.resourcesPath}`);
+  // Hiện ngay cửa sổ giao diện khởi động (<0.3s) trước khi nạp module backend nặng
+  ensureInstantShellWindow();
+  await new Promise((r) => setTimeout(r, 10));
   // Start Backend Express/WebSocket Server (ưu tiên bản hot-update nếu đã tải về)
   try {
     const hotUpdateDir = process.resourcesPath ? path.join(process.resourcesPath, 'hot-update') : '';
@@ -307,6 +337,12 @@ app.on('window-all-closed', () => {
 app.on('before-quit', () => {
   if (cleanupStarted) return;
   cleanupStarted = true;
+  try {
+    app.releaseSingleInstanceLock();
+  } catch (_) {}
+  try {
+    backendRuntime?.server?.close?.();
+  } catch (_) {}
   try {
     backendRuntime?.stopManagedProcesses?.();
   } catch (err) {

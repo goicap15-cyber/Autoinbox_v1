@@ -1,5 +1,6 @@
 const db = require('../database/db');
 const ConversationRepository = require('../repositories/ConversationRepository');
+const PhoneCaptureService = require('./PhoneCaptureService');
 
 class AssignmentManager {
   constructor(database = db) {
@@ -41,13 +42,15 @@ class AssignmentManager {
   // Lấy danh sách hội thoại theo tab/filter
   getThreadsByFilter(userId, role, tab = 'ALL', sourceFilter = 'all', companyId = userId, companyRole = 'EMPLOYEE', username = '') {
     let query = `
-      SELECT t.*, c.nickname, c.phone, c.email, c.address, c.tags, c.lead_captured, c.avatar_url, c.profile_url,
+      SELECT t.*, c.nickname, c.phone, c.phone_source, c.phone_captured_at, c.email, c.address, c.tags, c.lead_captured, c.avatar_url, c.profile_url,
         s.source_type, s.display_name AS source_name, s.status AS source_status, s.external_id AS source_external_id,
+        s.created_at AS source_created_at, a.created_at AS account_created_at, pc_sel.message_timestamp_ms AS phone_msg_ts,
         c.status_id, ls.name AS status_name, ls.color AS status_color, r.due_at AS reminder_due_at, r.note AS reminder_note, r.status AS reminder_status, t.unread_manual,
         lm.max_ts AS last_msg_ts
       FROM threads t
       LEFT JOIN accounts a ON a.id = t.account_id
       LEFT JOIN contacts c ON c.thread_id = t.id
+      LEFT JOIN contact_phone_captures pc_sel ON pc_sel.id = c.phone_capture_id
       LEFT JOIN inbox_sources s ON s.id = t.source_id
       LEFT JOIN lead_statuses ls ON ls.id = c.status_id
       LEFT JOIN conversation_reminders r ON r.thread_id = t.id AND r.status = 'active'
@@ -151,6 +154,22 @@ class AssignmentManager {
         } else if (m.content) {
           row.last_message = m.content;
         }
+      }
+    }
+    for (const row of rows) {
+      if (row.phone && String(row.phone).trim()) {
+        const age = PhoneCaptureService.classifyPhoneAge({
+          messageTimestampMs: row.phone_msg_ts,
+          capturedAt: row.phone_captured_at,
+          sourceCreatedAt: row.source_created_at,
+          accountCreatedAt: row.account_created_at,
+          phoneSource: row.phone_source,
+        });
+        row.phone_category = age.category;
+        row.phone_category_label = age.label;
+      } else {
+        row.phone_category = null;
+        row.phone_category_label = null;
       }
     }
     return rows;

@@ -17,6 +17,54 @@ const { findPhoneNumbers, RULE_VERSION, INTL_RULE_VERSION } = require('../utils/
 const { resolveInternalThreadId } = require('../utils/threadIdResolver');
 const ContactPhoneCaptureRepository = require('../repositories/ContactPhoneCaptureRepository');
 
+function parseDbTimestampMs(value) {
+  if (!value) return 0;
+  if (typeof value === 'number' && Number.isFinite(value)) return value > 0 ? value : 0;
+  const raw = String(value).trim();
+  if (!raw) return 0;
+  if (/^\d{10,13}$/.test(raw)) {
+    const n = Number(raw);
+    return raw.length === 10 ? n * 1000 : n;
+  }
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(raw) ? `${raw}Z` : raw;
+  const parsed = Date.parse(normalized);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+function classifyPhoneAge({
+  messageTimestampMs = 0,
+  capturedAt = null,
+  sourceCreatedAt = null,
+  accountCreatedAt = null,
+  isSuperseded = false,
+  phoneSource = null,
+} = {}) {
+  if (phoneSource === 'manual') {
+    return { category: 'manual', label: 'Nhập tay' };
+  }
+  if (isSuperseded) {
+    return { category: 'old', label: 'Số cũ' };
+  }
+  const todayStartMs = new Date().setHours(0, 0, 0, 0);
+  const baselineMs = parseDbTimestampMs(sourceCreatedAt) || parseDbTimestampMs(accountCreatedAt) || 0;
+  const msgTs = Number(messageTimestampMs) > 0
+    ? Number(messageTimestampMs)
+    : parseDbTimestampMs(capturedAt);
+
+  if (msgTs <= 0) {
+    return phoneSource === 'legacy'
+      ? { category: 'old', label: 'Số cũ' }
+      : { category: 'new', label: 'Số mới' };
+  }
+
+  // Số khách nhắn trong ngày hôm nay hoặc sau khi kết nối Page/tài khoản vào CRM -> Số mới.
+  // Số có sẵn trong lịch sử tin nhắn từ các ngày trước khi cài/kết nối Page -> Số cũ.
+  if (msgTs >= todayStartMs || (baselineMs > 0 && msgTs >= baselineMs - 5 * 60 * 1000)) {
+    return { category: 'new', label: 'Số mới' };
+  }
+  return { category: 'old', label: 'Số cũ' };
+}
+
 class PhoneCaptureService {
   /**
    * @param {object} params
@@ -106,20 +154,95 @@ class PhoneCaptureService {
     const contact = database.prepare(
       'SELECT phone, phone_source, phone_capture_id, phone_captured_at FROM contacts WHERE thread_id = ?'
     ).get(threadId);
+    let threadOrigin = null;
+    try {
+      threadOrigin = database.prepare(`
+        SELECT s.created_at AS source_created_at, a.created_at AS account_created_at
+        FROM threads t
+        LEFT JOIN inbox_sources s ON s.id = t.source_id
+        LEFT JOIN accounts a ON a.id = t.account_id
+        WHERE t.id = ?
+      `).get(threadId);
+    } catch (_) {}
+
     const allCaptures = ContactPhoneCaptureRepository.listForThread(threadId, database);
+    const maxCaptureTs = allCaptures.reduce(
+      (maxTs, item) => Math.max(maxTs, Number(item.message_timestamp_ms) || parseDbTimestampMs(item.detected_at)),
+      0
+    );
+
+    const annotateCapture = (capture) => {
+      if (!capture) return null;
+      const capTs = Number(capture.message_timestamp_ms) || parseDbTimestampMs(capture.detected_at);
+      const hasNewerDistinctPhone = allCaptures.some(
+        (other) => other.normalized_phone !== capture.normalized_phone
+          && (Number(other.message_timestamp_ms) || parseDbTimestampMs(other.detected_at)) > capTs + 1000
+      );
+      const age = classifyPhoneAge({
+        messageTimestampMs: capture.message_timestamp_ms,
+        capturedAt: capture.detected_at,
+        sourceCreatedAt: threadOrigin?.source_created_at,
+        accountCreatedAt: threadOrigin?.account_created_at,
+        isSuperseded: hasNewerDistinctPhone,
+        phoneSource: 'message_capture',
+      });
+      return {
+        ...capture,
+        phone_category: age.category,
+        phone_category_label: age.label,
+      };
+    };
+
+    const annotatedAll = allCaptures.map(annotateCapture);
     const selectedCapture = contact && contact.phone_capture_id
-      ? allCaptures.find((c) => c.id === contact.phone_capture_id) || null
+      ? annotatedAll.find((c) => c.id === contact.phone_capture_id) || null
       : null;
-    const candidates = allCaptures.filter((c) => c.normalized_phone !== (contact ? contact.phone : null));
+
+    // Deduplicate candidate phones by normalized_phone (keep latest capture per number)
+    const seenCandidatePhones = new Set();
+    if (contact?.phone) seenCandidatePhones.add(String(contact.phone));
+    const candidates = [];
+    for (const c of annotatedAll) {
+      if (!c || seenCandidatePhones.has(String(c.normalized_phone))) continue;
+      seenCandidatePhones.add(String(c.normalized_phone));
+      candidates.push(c);
+    }
+
+    let primaryCategory = null;
+    let primaryCategoryLabel = null;
+    if (contact && contact.phone) {
+      if (selectedCapture) {
+        primaryCategory = selectedCapture.phone_category;
+        primaryCategoryLabel = selectedCapture.phone_category_label;
+      } else {
+        const primaryTs = parseDbTimestampMs(contact.phone_captured_at);
+        const isSuperseded = primaryTs > 0 && maxCaptureTs > primaryTs + 1000 && candidates.length > 0;
+        const age = classifyPhoneAge({
+          messageTimestampMs: primaryTs,
+          capturedAt: contact.phone_captured_at,
+          sourceCreatedAt: threadOrigin?.source_created_at,
+          accountCreatedAt: threadOrigin?.account_created_at,
+          isSuperseded,
+          phoneSource: contact.phone_source,
+        });
+        primaryCategory = age.category;
+        primaryCategoryLabel = age.label;
+      }
+    }
 
     return {
       phone: contact ? contact.phone : null,
       phone_source: contact ? contact.phone_source : null,
       phone_captured_at: contact ? contact.phone_captured_at : null,
+      phone_category: primaryCategory,
+      phone_category_label: primaryCategoryLabel,
       phone_capture: selectedCapture,
       phone_candidates: candidates
     };
   }
 }
+
+PhoneCaptureService.classifyPhoneAge = classifyPhoneAge;
+PhoneCaptureService.parseDbTimestampMs = parseDbTimestampMs;
 
 module.exports = PhoneCaptureService;

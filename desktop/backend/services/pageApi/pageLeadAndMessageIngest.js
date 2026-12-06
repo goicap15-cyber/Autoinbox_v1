@@ -90,6 +90,8 @@ function captureContactLeads({ threadId, accountId, messageId, content, timestam
         phone: phoneView.phone,
         phone_source: phoneView.phone_source,
         phone_captured_at: phoneView.phone_captured_at,
+        phone_category: phoneView.phone_category,
+        phone_category_label: phoneView.phone_category_label,
         phone_capture: phoneView.phone_capture,
         phone_candidates: phoneView.phone_candidates
       });
@@ -168,6 +170,8 @@ function captureLeadInfoFromGraph(threadId, source, messageId, text, tsMs, datab
       phone: phoneView.phone,
       phone_source: phoneView.phone_source,
       phone_captured_at: phoneView.phone_captured_at,
+      phone_category: phoneView.phone_category,
+      phone_category_label: phoneView.phone_category_label,
       phone_capture: phoneView.phone_capture,
       phone_candidates: phoneView.phone_candidates
     });
@@ -498,38 +502,48 @@ async function backfillHistoricalContactLeads(io, database = getDb()) {
     SELECT DISTINCT m.thread_id AS thread_id, t.account_id AS account_id
     FROM messages m
     JOIN threads t ON t.id = m.thread_id
-    JOIN inbox_sources s ON s.id = t.source_id
-    LEFT JOIN contacts c ON c.thread_id = m.thread_id
-    WHERE s.source_type = 'page_messenger'
-      AND m.is_outgoing = 0
-      AND m.fb_message_id IS NOT NULL
+    LEFT JOIN inbox_sources s ON s.id = t.source_id
+    WHERE m.is_outgoing = 0
       AND m.content IS NOT NULL AND TRIM(m.content) != ''
-      AND (c.phone IS NULL OR c.phone = '' OR c.email IS NULL OR c.email = '')
+      AND (
+        m.content GLOB '*[0-9０-９]*'
+        OR m.content LIKE '%@%'
+        OR LOWER(m.content) LIKE '%không%'
+      )
   `).all();
   if (rows.length === 0) {
-    console.log('[PageLeads] Quét bù: không có thread page nào cần điền SĐT/email.');
+    console.log('[PageLeads] Quét bù: không có hội thoại nào chứa ứng viên SĐT/email.');
     return { scanned: 0, filled: 0 };
   }
-  console.log(`[PageLeads] Quét bù lịch sử: ${rows.length} thread cần rà...`);
+  console.log(`[PageLeads] Quét bù lịch sử SĐT (Cũ & Mới): đang rà ${rows.length} hội thoại...`);
 
   let filled = 0;
   for (let i = 0; i < rows.length; i++) {
     const { thread_id, account_id } = rows[i];
+    // Quét từ tin mới nhất lùi về tin cũ nhất để SĐT mới nhất được chọn làm số chính
+    // (nếu chưa có), đồng thời mọi SĐT cũ hơn đều được lưu đầy đủ vào contact_phone_captures ("Số cũ").
     const msgs = database.prepare(`
-      SELECT fb_message_id, content, timestamp_ms FROM messages
+      SELECT id, fb_message_id, content, timestamp_ms FROM messages
       WHERE thread_id = ? AND is_outgoing = 0
-        AND fb_message_id IS NOT NULL
         AND content IS NOT NULL AND TRIM(content) != ''
-      ORDER BY COALESCE(timestamp_ms, 0) ASC, id ASC
+        AND (
+          content GLOB '*[0-9０-９]*'
+          OR content LIKE '%@%'
+          OR LOWER(content) LIKE '%không%'
+        )
+      ORDER BY COALESCE(timestamp_ms, 0) DESC, id DESC
     `).all(thread_id);
     let threadFilled = false;
     for (const m of msgs) {
+      const stableMessageId = (m.fb_message_id && String(m.fb_message_id).trim())
+        ? String(m.fb_message_id).trim()
+        : `local_msg_${m.id}`;
       // Không bắn socket trong lúc quét (tránh bão event) — bắn 1 CONTACT_UPDATED
       // cho cả thread ở cuối; UI đang mở sẽ tự refetch thông tin khách hàng.
       const r = captureContactLeads({
         threadId: thread_id,
         accountId: account_id ? String(account_id) : null,
-        messageId: m.fb_message_id,
+        messageId: stableMessageId,
         content: m.content,
         timestampMs: m.timestamp_ms
       }, null, database);
@@ -540,9 +554,9 @@ async function backfillHistoricalContactLeads(io, database = getDb()) {
       if (io) io.emit('CONTACT_UPDATED', { thread_id });
     }
     // Nhả event loop giữa các thread — không chặn watcher/backfill/UI
-    if (i % 10 === 9) await new Promise((r2) => setTimeout(r2, 50));
+    if (i % 15 === 14) await new Promise((r2) => setTimeout(r2, 25));
   }
-  console.log(`[PageLeads] ✅ Quét bù xong: ${filled}/${rows.length} thread đã điền SĐT/email vào thông tin khách hàng.`);
+  console.log(`[PageLeads] ✅ Quét bù xong: ${filled}/${rows.length} hội thoại có thêm SĐT/email cũ & mới.`);
   return { scanned: rows.length, filled };
 }
 

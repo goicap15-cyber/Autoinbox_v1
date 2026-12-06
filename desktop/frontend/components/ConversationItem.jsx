@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BellRing, BellOff, Clock3, Archive, Check, Mail, MailOpen, Pin, PinOff, X } from 'lucide-react';
+import { BellRing, BellOff, Clock3, Archive, Check, Mail, MailOpen, Pin, PinOff, X, Phone } from 'lucide-react';
 import { getStatusBadgeStyle } from '../utils/color.js';
 import { getReminderDueAriaLabel, getReminderDueState, reminderBellKey } from '../utils/reminderPresentation.js';
 import { isThreadActiveToday, normalizeThreadTimestamp } from '../utils/threadActivity.js';
@@ -226,6 +226,20 @@ function ConversationItem({ thread, isSelected, onSelect, accounts = [], inboxSo
             )}
             {thread.archived_at && (<span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium bg-[var(--color-bg-surface)] text-[var(--color-text-muted)]" title="Đã lưu trữ"><Archive size={11} /> Lưu</span>)}
             {thread.status_name && (<span className="text-xs px-2 py-0.5 rounded-full font-medium truncate max-w-[100px]" style={getStatusBadgeStyle(thread.status_color)} title={thread.status_name}>{thread.status_name}</span>)}
+            {thread.phone && String(thread.phone).trim() && (
+              <span
+                className={
+                  'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold border ' +
+                  (thread.phone_category === 'old'
+                    ? 'bg-amber-500/12 text-amber-600 dark:text-amber-400 border-amber-500/25'
+                    : 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 border-emerald-500/25')
+                }
+                title={`SĐT: ${thread.phone} (${thread.phone_category_label || (thread.phone_category === 'old' ? 'Số cũ' : 'Số mới')})`}
+              >
+                <Phone size={10} strokeWidth={2.3} />
+                <span>{thread.phone_category === 'old' ? 'Số cũ' : thread.phone_category === 'manual' ? 'SĐT' : 'Số mới'}</span>
+              </span>
+            )}
             {(showAccountName || thread.source_id) && (
               <span className={'inline-flex max-w-[210px] items-center gap-1.5 truncate rounded-full px-2 py-0.5 text-[11px] font-bold ' + sourceClass} title={`${sourceLabel} · ID ${thread.account_id || source?.external_id || ''}`}>
                 <span className="relative flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-full text-[9px] font-extrabold text-white" style={{ backgroundColor: accountColor }}>

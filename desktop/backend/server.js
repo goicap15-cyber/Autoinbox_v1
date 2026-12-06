@@ -352,15 +352,21 @@ function startServer() {
       console.log(`[Server] WebSocket ws://localhost:${PORT}`);
       resolve({ port: Number(PORT), pid: process.pid });
 
-      // Chạy dọn dữ liệu & khởi động worker ngay nhịp kế tiếp sau khi mở cổng 5050
-      // để cửa sổ EasyChat hiện lên tức thì (<1-2s) thay vì treo ngầm 15-25s ở Task Manager.
+      // Chia nhỏ tác vụ khởi động sang các nhịp sau khi giao diện chính đã tải xong
+      // để không khóa luồng chính (Node event loop) lúc cửa sổ EasyChat vừa mở lên.
       setTimeout(() => {
-        try { cleanupOrphanAccountsAndProfiles(ctx); } catch (e) { console.warn('[Startup] cleanupOrphan error:', e?.message); }
-        try { healUnreadAndActivityTimestamps(ctx); } catch (e) { console.warn('[Startup] healUnread error:', e?.message); }
-        try { runStartupDataCleanup(ctx); } catch (e) { console.warn('[Startup] dataCleanup error:', e?.message); }
         try { startBackgroundWorkers(ctx); } catch (e) { console.warn('[Startup] workers error:', e?.message); }
         try { desktopMobileSync.startDesktopCloudSyncDaemon(db); } catch (_) {}
-      }, 150);
+      }, 900);
+      setTimeout(() => {
+        try { healUnreadAndActivityTimestamps(ctx); } catch (e) { console.warn('[Startup] healUnread error:', e?.message); }
+      }, 2800);
+      setTimeout(() => {
+        try { cleanupOrphanAccountsAndProfiles(ctx); } catch (e) { console.warn('[Startup] cleanupOrphan error:', e?.message); }
+      }, 3800);
+      setTimeout(() => {
+        try { runStartupDataCleanup(ctx); } catch (e) { console.warn('[Startup] dataCleanup error:', e?.message); }
+      }, 4800);
     };
     server.once('error', onError);
     server.once('listening', onListening);

@@ -42,6 +42,7 @@ module.exports = {
   startBridgePolling: webhookPoller.startBridgePolling,
   startPageConversationWatcher: webhookPoller.startPageConversationWatcher,
   watchPageConversations: webhookPoller.watchPageConversations,
+  verifyAllPageTokensHealth: webhookPoller.verifyAllPageTokensHealth,
   stopPageConversationWatcher: webhookPoller.stopPageConversationWatcher,
   stopBridgePolling: webhookPoller.stopBridgePolling,
   backfillHistoricalContactLeads: leadIngest.backfillHistoricalContactLeads,

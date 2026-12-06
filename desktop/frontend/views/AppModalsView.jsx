@@ -10,6 +10,8 @@ import PaymentModal from '../components/PaymentModal.jsx';
 import LicenseManagerModal from '../components/LicenseManagerModal.jsx';
 import AppUpdateModal from '../components/AppUpdateModal.jsx';
 import IncomingCallModal from '../components/IncomingCallModal.jsx';
+import ExpiredPageTokensModal from '../components/ExpiredPageTokensModal.jsx';
+import PageSelectorModal from '../components/PageSelectorModal.jsx';
 import { PERMISSIONS, hasPermission } from '../utils/permissions.js';
 
 export default function AppModalsView({
@@ -40,6 +42,13 @@ export default function AppModalsView({
   incomingCallInfo,
   setIncomingCallInfo,
   onAnswerIncomingCall,
+  accounts = [],
+  expiredPagesAlertList = [],
+  showExpiredPagesModal = false,
+  onDismissExpiredPagesModal,
+  quickPageSelectorAccount = null,
+  setQuickPageSelectorAccount,
+  onRefreshExpiredPagesCheck,
 }) {
   return (
     <>
@@ -133,6 +142,39 @@ export default function AppModalsView({
         onSelectThread={(tid) => setActiveThreadId(tid)}
         onAnswerCall={onAnswerIncomingCall}
       />
+      {showExpiredPagesModal && expiredPagesAlertList.length > 0 && !quickPageSelectorAccount && activeModal !== 'accounts' && (
+        <ExpiredPageTokensModal
+          expiredPages={expiredPagesAlertList}
+          accounts={accounts}
+          onClose={onDismissExpiredPagesModal}
+          onOpenAccountManager={() => {
+            onDismissExpiredPagesModal?.();
+            setActiveModal('accounts');
+          }}
+          onOpenPageSelectorForAccount={(acc) => {
+            onDismissExpiredPagesModal?.();
+            setQuickPageSelectorAccount?.(acc);
+          }}
+        />
+      )}
+      {quickPageSelectorAccount && (
+        <PageSelectorModal
+          account={quickPageSelectorAccount}
+          socket={socket}
+          onSourcesChanged={() => {
+            loadInboxSources();
+            loadThreads();
+            onRefreshExpiredPagesCheck?.();
+          }}
+          onClose={() => {
+            setQuickPageSelectorAccount?.(null);
+            loadInboxSources();
+            loadAccounts();
+            loadThreads();
+            onRefreshExpiredPagesCheck?.();
+          }}
+        />
+      )}
     </>
   );
 }

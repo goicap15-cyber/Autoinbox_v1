@@ -65,7 +65,7 @@ function startPageSetup(appId, pageIds, uid, webhookUrl) {
   return { job };
 }
 
-const MAX_PARALLEL_TOKEN_TABS = 10;
+const MAX_PARALLEL_TOKEN_TABS = 3;
 
 async function enableTabFocusEmulation(tab) {
   try {
@@ -262,16 +262,16 @@ async function runPageSetup(job, uid) {
     throw new Error('App chưa kết nối trang Facebook nào. Hãy bấm "Connect" trong Chrome (mục 2. Generate access tokens) để kết nối trang, rồi chạy lại.');
   }
 
-  // Mở song song tối đa 10 tab (vd chọn 10 page -> mở 10 tab, chọn 20 page -> mở 10 tab chia nhau chạy cuốn chiếu)
+  // Mở song song tối đa 3 tab (chọn tất cả page -> chỉ chạy cuốn chiếu 3 tab một lần để tránh nặng/văng Chrome)
   const desiredTabs = Math.min(MAX_PARALLEL_TOKEN_TABS, targets.length);
   const workerTabs = [page];
   if (desiredTabs > 1 && job.browser) {
-    setStatus(job, 'opening_tabs', `Đang mở ${desiredTabs} tab song song để lấy token cho ${targets.length} trang…`);
+    setStatus(job, 'opening_tabs', `Đang mở ${desiredTabs} tab song song để lấy token cuốn chiếu cho ${targets.length} trang…`);
     const liveCookies = await page.cookies('https://www.facebook.com', 'https://developers.facebook.com').catch(() => []);
     const workerCookies = liveCookies.length ? liveCookies : sessionCookies;
     const extraTabs = await Promise.all(
       Array.from({ length: desiredTabs - 1 }, (_, i) =>
-        openPageSetupWorkerTab(job, browser, workerCookies, (i + 1) * 120).catch((e) => {
+        openPageSetupWorkerTab(job, browser, workerCookies, (i + 1) * 350).catch((e) => {
           try { DEPS.log(`[pages] Không mở được tab phụ #${i + 2}: ${e?.message || e}`); } catch (_) {}
           return null;
         })

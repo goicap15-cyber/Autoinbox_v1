@@ -1628,12 +1628,122 @@ if ($processedCount -eq 0) {
 
   stopAllAccountProcesses() {
     const accountIds = [...new Set(this.processes.keys())];
-    let stopped = 0;
+    const targetPids = new Set();
     for (const accountId of accountIds) {
-      if (this.stopAccountProcess(accountId)) stopped += 1;
+      this.cancelScheduledHides(String(accountId));
+      const procInfo = this.processes.get(accountId);
+      if (procInfo?.pid) targetPids.add(Number(procInfo.pid));
     }
-    console.log(`[ProcessManager] Stopped ${stopped}/${accountIds.length} managed Chrome process trees.`);
-    return stopped;
+    this.processes.clear();
+    if (this.displayOpQueues) this.displayOpQueues.clear();
+
+    const pidList = [...targetPids].filter((p) => Number.isInteger(p) && p > 0);
+    if (!pidList.length) return 0;
+
+    if (process.platform === 'win32') {
+      // Đóng toàn bộ Chrome gộp 1 lần ở tiến trình nền độc lập (detached + unref)
+      // để khi tắt EasyChat, cổng 5050 và tiến trình chính thoát ngay lập tức (<50ms)
+      // thay vì treo ngầm 15-25s chờ từng tài khoản đóng tuần tự.
+      const psScript = `
+Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class BatchGraceClose {
+  public delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr lp);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint t, out IntPtr r);
+}' -ErrorAction SilentlyContinue
+$rawTargets = @(${pidList.join(',')})
+$targets = New-Object 'System.Collections.Generic.HashSet[uint32]'
+foreach ($p in $rawTargets) {
+  if (Get-Process -Id $p -ErrorAction SilentlyContinue) { [void]$targets.Add([uint32]$p) }
+}
+if ($targets.Count -gt 0) {
+  $cb = [BatchGraceClose+EnumProc]{
+    param($h, $l)
+    $procId = [uint32]0
+    [void][BatchGraceClose]::GetWindowThreadProcessId($h, [ref]$procId)
+    if ($targets.Contains($procId) -and [BatchGraceClose]::IsWindowVisible($h)) {
+      $res = [IntPtr]::Zero
+      [void][BatchGraceClose]::SendMessageTimeout($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero, 0x000A, 800, [ref]$res)
+    }
+    return $true
+  }
+  [void][BatchGraceClose]::EnumWindows($cb, [IntPtr]::Zero)
+  Start-Sleep -Milliseconds 700
+  foreach ($p in $targets) {
+    if (Get-Process -Id $p -ErrorAction SilentlyContinue) {
+      & taskkill.exe /PID $p /T /F 2>$null | Out-Null
+    }
+  }
+}`;
+      const encoded = Buffer.from(psScript, 'utf16le').toString('base64');
+      try {
+        const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], {
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: true,
+        });
+        child.unref();
+      } catch (_) {
+        for (const pid of pidList) {
+          try { spawnSync('taskkill.exe', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }); } catch (__) {}
+        }
+      }
+    } else {
+      for (const pid of pidList) {
+        try { process.kill(-pid, 'SIGTERM'); } catch (_) {
+          try { process.kill(pid, 'SIGTERM'); } catch (__) {}
+        }
+      }
+    }
+    console.log(`[ProcessManager] Triggered fast batch shutdown for ${pidList.length} managed Chrome process tree(s).`);
+    return pidList.length;
+  }
+
+  stopOrphanedManagedChromeProfilesAsync(allowedProfileDirs = []) {
+    if (process.platform !== 'win32') return Promise.resolve(0);
+    const profilesRoot = path.resolve(APP_DATA_ROOT, 'profiles');
+    const allowed = allowedProfileDirs
+      .filter(Boolean)
+      .map((profileDir) => path.resolve(profileDir));
+    const escapePs = (value) => String(value).replace(/'/g, "''");
+    const allowedLiteral = allowed.map((profileDir) => `'${escapePs(profileDir)}'`).join(',');
+    const chromeExecutable = this.getInteractiveSetupChromeExecutable();
+    const psScript = `
+$profilesRoot = [IO.Path]::GetFullPath('${escapePs(profilesRoot)}').TrimEnd('\\') + '\\'
+$managedChrome = [IO.Path]::GetFullPath('${escapePs(chromeExecutable)}')
+$allowed = @(${allowedLiteral}) | ForEach-Object { [IO.Path]::GetFullPath($_).TrimEnd('\\') }
+$roots = Get-CimInstance Win32_Process -Filter "Name = 'chrome.exe'" -ErrorAction SilentlyContinue | Where-Object {
+  $_.ExecutablePath -and [IO.Path]::GetFullPath($_.ExecutablePath) -eq $managedChrome -and $_.CommandLine -match '--user-data-dir='
+}
+foreach ($proc in $roots) {
+  $match = [regex]::Match($proc.CommandLine, '--user-data-dir=(?:"([^"]+)"|([^ ]+))')
+  if (-not $match.Success) { continue }
+  $rawProfile = if ($match.Groups[1].Success) { $match.Groups[1].Value } else { $match.Groups[2].Value }
+  $profile = [IO.Path]::GetFullPath($rawProfile).TrimEnd('\\')
+  $insideManagedRoot = ($profile + '\\').StartsWith($profilesRoot, [StringComparison]::OrdinalIgnoreCase)
+  $isAllowed = $allowed | Where-Object { $_.Equals($profile, [StringComparison]::OrdinalIgnoreCase) }
+  if ($insideManagedRoot -and -not $isAllowed) {
+    & taskkill.exe /PID $proc.ProcessId /T /F 2>$null | Out-Null
+    Write-Output $proc.ProcessId
+  }
+}`;
+    const encoded = Buffer.from(psScript, 'utf16le').toString('base64');
+    return new Promise((resolve) => {
+      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], {
+        windowsHide: true,
+        timeout: 20000,
+      }, (_err, stdout) => {
+        const orphanPids = String(stdout || '')
+          .split(/\r?\n/)
+          .map((line) => Number.parseInt(line.trim(), 10))
+          .filter((p) => Number.isInteger(p) && p > 0);
+        if (orphanPids.length) {
+          console.log(`[ProcessManager] Stopped ${orphanPids.length} orphaned managed Chrome profile(s) asynchronously.`);
+        }
+        resolve(orphanPids.length);
+      });
+    });
   }
 
   stopOrphanedManagedChromeProfiles(allowedProfileDirs = []) {

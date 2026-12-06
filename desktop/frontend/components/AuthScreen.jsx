@@ -112,6 +112,14 @@ export default function AuthScreen({ onAuthenticated }) {
 
   useEffect(() => {
     if (mode === 'forgot' || isElectron) return;
+    if (typeof document !== 'undefined' && !document.getElementById('google-gsi-client-script')) {
+      const script = document.createElement('script');
+      script.id = 'google-gsi-client-script';
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.defer = true;
+      document.head.appendChild(script);
+    }
     let cancelled = false;
     let retryTimer = null;
     const renderGoogleButton = () => {

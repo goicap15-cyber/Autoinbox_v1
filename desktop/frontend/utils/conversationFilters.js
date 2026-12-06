@@ -8,7 +8,7 @@ export const SOURCE_TYPE_KEYS = {
 const KNOWN_SOURCE_TYPE_KEYS = new Set(Object.values(SOURCE_TYPE_KEYS));
 const WORKFLOW_STATES = new Set(['UNPROCESSED', 'ASSIGNED', 'COMPLETED']);
 const REMINDER_STATES = new Set(['due', 'today', 'future', 'none']);
-const CONTACT_FIELDS = new Set(['phone', 'email', 'address']);
+const CONTACT_FIELDS = new Set(['phone', 'phone_new', 'phone_old', 'email', 'address']);
 const ARCHIVE_SCOPES = new Set(['inbox', 'archived', 'all']);
 const ACTIVITY_TYPES = new Set(['all', 'today', 'last7', 'last30', 'range']);
 const QUICK_FILTERS = new Set(['due', 'unread', 'vip', 'needs_work']);
@@ -196,7 +196,15 @@ function parseTags(rawTags) {
   }
 }
 
-function hasContactField(thread, field) { return Boolean(String(thread?.[field] || '').trim()); }
+function hasContactField(thread, field) {
+  if (field === 'phone_new') {
+    return Boolean(String(thread?.phone || '').trim()) && thread?.phone_category !== 'old';
+  }
+  if (field === 'phone_old') {
+    return Boolean(String(thread?.phone || '').trim()) && thread?.phone_category === 'old';
+  }
+  return Boolean(String(thread?.[field] || '').trim());
+}
 function parseTime(value) { const timestamp = new Date(value).getTime(); return Number.isFinite(timestamp) ? timestamp : null; }
 function isSameLocalDay(timestamp, now) {
   const a = new Date(timestamp); const b = new Date(now);

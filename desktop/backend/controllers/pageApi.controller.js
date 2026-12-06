@@ -234,6 +234,44 @@ function createPageApiController(ctx) {
     res.json({ success: ok });
   }
 
+  let lastExpiredCheckAt = 0;
+  let inFlightHealthCheck = null;
+
+  async function listExpiredPages(req, res) {
+    try {
+      const now = Date.now();
+      if (now - lastExpiredCheckAt > 60 * 1000 && typeof pageApiService.verifyAllPageTokensHealth === 'function') {
+        if (!inFlightHealthCheck) {
+          inFlightHealthCheck = pageApiService.verifyAllPageTokensHealth(io, db)
+            .catch(() => {})
+            .finally(() => {
+              lastExpiredCheckAt = Date.now();
+              inFlightHealthCheck = null;
+            });
+        }
+        await inFlightHealthCheck;
+      }
+      const allowedAccountIds = enterpriseAccess.listAccounts(req.user).map((a) => String(a.id));
+      if (!allowedAccountIds.length) {
+        return res.json({ success: true, expired_pages: [] });
+      }
+      const placeholders = allowedAccountIds.map(() => '?').join(',');
+      const expiredPages = db.prepare(`
+        SELECT s.id AS source_id, s.external_id AS page_id, s.display_name, s.avatar_url,
+               s.owner_account_id, s.status, a.name AS owner_account_name
+        FROM inbox_sources s
+        LEFT JOIN accounts a ON a.id = s.owner_account_id
+        WHERE s.source_type = 'page_messenger'
+          AND s.status = 'TOKEN_EXPIRED'
+          AND s.owner_account_id IN (${placeholders})
+        ORDER BY COALESCE(a.name, s.owner_account_id, '') ASC, COALESCE(s.display_name, s.external_id) ASC
+      `).all(...allowedAccountIds);
+      return res.json({ success: true, expired_pages: expiredPages });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err?.message || 'Không thể kiểm tra trạng thái token Fanpage' });
+    }
+  }
+
   function listPageTokens(req, res) {
     const rows = db.prepare(`
       SELECT id, external_id, display_name, avatar_url, status, access_token_encrypted
@@ -279,8 +317,11 @@ function createPageApiController(ctx) {
         });
       }
       if (src) {
-        pageApiService.backfillConversations(src.id, io, { convLimit: 50 })
-          .then((r) => console.log(`[PAGE_TOKEN] Backfill page ${pageId}: ${JSON.stringify(r).slice(0, 200)}`))
+        pageApiService.backfillConversations(src.id, io, { convLimit: 250, deepHistory: true })
+          .then((r) => {
+            console.log(`[PAGE_TOKEN] Backfill page ${pageId}: ${JSON.stringify(r).slice(0, 200)}`);
+            return pageApiService.backfillHistoricalContactLeads(io, db);
+          })
           .catch((e) => console.warn(`[PAGE_TOKEN] Backfill page ${pageId} lỗi: ${e.message}`));
       }
       return src?.id || null;
@@ -349,9 +390,10 @@ function createPageApiController(ctx) {
     }
     const results = [];
     for (const s of sources) {
-      const r = await pageApiService.backfillConversations(s.id, io);
+      const r = await pageApiService.backfillConversations(s.id, io, { convLimit: 250, deepHistory: true });
       results.push({ page_id: s.external_id, name: s.display_name, ...r });
     }
+    pageApiService.backfillHistoricalContactLeads(io, db).catch(() => {});
     res.json({ success: true, results });
   }
 
@@ -391,6 +433,7 @@ function createPageApiController(ctx) {
     setChromeVisibility,
     submitPassword,
     listPageTokens,
+    listExpiredPages,
     importTokens,
     registerInput,
     resendSms,

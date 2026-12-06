@@ -108,8 +108,53 @@ export default function App() {
   const [activeCampaignId, setActiveCampaignId] = useState(null);
   const [campaignRefreshVersion, setCampaignRefreshVersion] = useState(0);
   const [incomingCallInfo, setIncomingCallInfo] = useState(null);
+  const [expiredPagesAlertList, setExpiredPagesAlertList] = useState([]);
+  const [showExpiredPagesModal, setShowExpiredPagesModal] = useState(false);
+  const [quickPageSelectorAccount, setQuickPageSelectorAccount] = useState(null);
+  const dismissedExpiredPageIdsRef = useRef(new Set());
   const accountsRef = useRef([]);
   const threadsRef = useRef(threads);
+
+  const applyExpiredPagesList = useCallback((pages) => {
+    const safeList = Array.isArray(pages) ? pages : [];
+    setExpiredPagesAlertList(safeList);
+    const activeExpiredIds = new Set(safeList.map((p) => String(p.page_id || p.external_id || '')).filter(Boolean));
+    for (const oldId of [...dismissedExpiredPageIdsRef.current]) {
+      if (!activeExpiredIds.has(oldId)) {
+        dismissedExpiredPageIdsRef.current.delete(oldId);
+      }
+    }
+    if (safeList.length === 0) {
+      setShowExpiredPagesModal(false);
+      return;
+    }
+    const hasUnseenExpired = safeList.some((p) => {
+      const pid = String(p.page_id || p.external_id || '');
+      return pid && !dismissedExpiredPageIdsRef.current.has(pid);
+    });
+    if (hasUnseenExpired) {
+      setShowExpiredPagesModal(true);
+    }
+  }, []);
+
+  const refreshExpiredPagesCheck = useCallback(async () => {
+    try {
+      const res = await fetch('/api/page-api/expired-pages');
+      if (!res.ok) return;
+      const data = await res.json().catch(() => null);
+      if (data?.success && Array.isArray(data.expired_pages)) {
+        applyExpiredPagesList(data.expired_pages);
+      }
+    } catch (_) {}
+  }, [applyExpiredPagesList]);
+
+  const handleDismissExpiredPagesModal = useCallback(() => {
+    for (const p of expiredPagesAlertList) {
+      const pid = String(p.page_id || p.external_id || '');
+      if (pid) dismissedExpiredPageIdsRef.current.add(pid);
+    }
+    setShowExpiredPagesModal(false);
+  }, [expiredPagesAlertList]);
 
   const resetWorkspaceOnUserChange = useCallback(() => {
     setThreads([]);
@@ -123,6 +168,10 @@ export default function App() {
     setSelectedCampaignThreadIds([]);
     setCampaignSelectionMode(false);
     setActiveCampaignId(null);
+    setExpiredPagesAlertList([]);
+    setShowExpiredPagesModal(false);
+    setQuickPageSelectorAccount(null);
+    dismissedExpiredPageIdsRef.current.clear();
   }, []);
 
   const {
@@ -230,7 +279,18 @@ export default function App() {
     setIncomingCallInfo,
     setAccountSyncing,
     setCampaignRefreshVersion,
+    onExpiredPagesAlert: () => {
+      refreshExpiredPagesCheck();
+    },
   });
+
+  useEffect(() => {
+    if (!sessionUser || !licenseStatus?.isLicensed) return undefined;
+    const timer = setTimeout(() => {
+      refreshExpiredPagesCheck();
+    }, 2800);
+    return () => clearTimeout(timer);
+  }, [sessionUser, licenseStatus?.isLicensed, refreshExpiredPagesCheck]);
 
   useEffect(() => {
     const handler = (e) => {
@@ -637,6 +697,13 @@ export default function App() {
         incomingCallInfo={incomingCallInfo}
         setIncomingCallInfo={setIncomingCallInfo}
         onAnswerIncomingCall={handleAnswerIncomingCall}
+        accounts={accounts}
+        expiredPagesAlertList={expiredPagesAlertList}
+        showExpiredPagesModal={showExpiredPagesModal}
+        onDismissExpiredPagesModal={handleDismissExpiredPagesModal}
+        quickPageSelectorAccount={quickPageSelectorAccount}
+        setQuickPageSelectorAccount={setQuickPageSelectorAccount}
+        onRefreshExpiredPagesCheck={refreshExpiredPagesCheck}
       />
 
       {/* FULL LOCK OVERLAY IF NOT LICENSED */}

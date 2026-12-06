@@ -18,6 +18,7 @@ function createPageApiRouter(ctx) {
   router.post('/api/page-api/chrome-visibility', ctrl.setChromeVisibility);
   router.post('/api/page-api/submit-password', ctrl.submitPassword);
   router.get('/api/page-api/page-tokens', ctrl.listPageTokens);
+  router.get('/api/page-api/expired-pages', ctrl.listExpiredPages);
   router.post('/api/page-api/import-tokens', ctrl.importTokens);
   router.post('/api/page-api/register-input', ctrl.registerInput);
   router.post('/api/page-api/resend-sms', ctrl.resendSms);

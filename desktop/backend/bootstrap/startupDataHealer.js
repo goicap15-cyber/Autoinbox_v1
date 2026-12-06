@@ -27,8 +27,11 @@ function cleanupOrphanAccountsAndProfiles(ctx) {
 
   const allowedProfileDirs = db.prepare('SELECT id, profile_dir FROM accounts WHERE profile_dir IS NOT NULL').all()
     .map(({ id, profile_dir }) => processManager.resolveAccountProfileDir(profile_dir, id));
-  processManager.stopOrphanedManagedChromeProfiles(allowedProfileDirs);
-  sweepAbandonedPendingProfiles();
+  if (typeof processManager.stopOrphanedManagedChromeProfilesAsync === 'function') {
+    processManager.stopOrphanedManagedChromeProfilesAsync(allowedProfileDirs).catch(() => {});
+  } else {
+    processManager.stopOrphanedManagedChromeProfiles(allowedProfileDirs);
+  }
 }
 
 function healUnreadAndActivityTimestamps(ctx) {

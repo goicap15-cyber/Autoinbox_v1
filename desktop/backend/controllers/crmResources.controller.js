@@ -40,7 +40,13 @@ function createCrmResourcesController({
         contact.avatar_url = threadRow.avatar_url;
       }
       const phoneView = PhoneCaptureService.getContactPhoneView(req.params.thread_id, db);
-      return res.json({ ...contact, phone_candidates: phoneView.phone_candidates, phone_capture: phoneView.phone_capture });
+      return res.json({
+        ...contact,
+        phone_category: phoneView.phone_category,
+        phone_category_label: phoneView.phone_category_label,
+        phone_candidates: phoneView.phone_candidates,
+        phone_capture: phoneView.phone_capture,
+      });
     },
 
     updateContact(req, res) {
@@ -64,6 +70,8 @@ function createCrmResourcesController({
       io.emit('CONTACT_UPDATED', {
         thread_id: req.params.thread_id,
         phone: contact.phone,
+        phone_category: contact.phone_category || null,
+        phone_category_label: contact.phone_category_label || null,
         tags: contact.tags,
         status_id: contact.status_id,
         status_name: contact.status_name || null,

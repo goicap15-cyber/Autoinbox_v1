@@ -50,6 +50,7 @@ export function useCrmSocketEvents({
   setIncomingCallInfo,
   setAccountSyncing,
   setCampaignRefreshVersion,
+  onExpiredPagesAlert,
 }) {
   useEffect(() => {
     if (!socket) return;
@@ -612,7 +613,7 @@ export function useCrmSocketEvents({
     });
 
     socket.on('CONTACT_UPDATED', (contactUpdate = {}) => {
-      const { thread_id, avatar_url, name, nickname, phone, email, status_id, status_name, status_color, phone_source, phone_captured_at, profile_url } = contactUpdate;
+      const { thread_id, avatar_url, name, nickname, phone, phone_category, phone_category_label, email, status_id, status_name, status_color, phone_source, phone_captured_at, profile_url } = contactUpdate;
       if (thread_id == null) return;
       const tidStr = String(thread_id);
       const contactPatch = {
@@ -621,6 +622,8 @@ export function useCrmSocketEvents({
         ...(name ? { name } : {}),
         ...(nickname !== undefined ? { nickname } : {}),
         ...(phone ? { phone } : {}),
+        ...(phone_category !== undefined ? { phone_category } : {}),
+        ...(phone_category_label !== undefined ? { phone_category_label } : {}),
         ...(email ? { email } : {}),
         ...(status_id !== undefined ? { status_id, status_name: status_name || null, status_color: status_color || null } : {}),
         ...(phone_source !== undefined ? { phone_source } : {}),
@@ -632,6 +635,9 @@ export function useCrmSocketEvents({
         ...(profile_url ? { profile_url } : {}),
         ...(name ? { contact_name: name } : {}),
         ...(nickname !== undefined ? { nickname } : {}),
+        ...(phone ? { phone } : {}),
+        ...(phone_category !== undefined ? { phone_category } : {}),
+        ...(phone_category_label !== undefined ? { phone_category_label } : {}),
         ...(status_id !== undefined ? { status_id, status_name: status_name || null, status_color: status_color || null } : {})
       } : t));
       setContacts(prev => ({
@@ -647,9 +653,20 @@ export function useCrmSocketEvents({
     });
 
     socket.on('INBOX_SOURCES_UPDATED', (payload = {}) => {
+      loadInboxSources();
+      if (payload?.status === 'TOKEN_EXPIRED' && typeof onExpiredPagesAlert === 'function') {
+        onExpiredPagesAlert(payload);
+      }
       try {
         window.dispatchEvent(new CustomEvent('crm:refresh-capabilities', { detail: payload }));
       } catch (_) {}
+    });
+
+    socket.on('PAGE_TOKENS_EXPIRED_ALERT', (payload = {}) => {
+      loadInboxSources();
+      if (typeof onExpiredPagesAlert === 'function') {
+        onExpiredPagesAlert(payload);
+      }
     });
 
     // spec 035: merges the server's fully-resolved phone/provenance/candidate
@@ -657,8 +674,14 @@ export function useCrmSocketEvents({
     // the background cache correct for whenever the operator switches to it,
     // and never overwrites a manual/legacy value since the server itself
     // already refused to change `phone` in that case.
-    socket.on('PHONE_CAPTURED', ({ thread_id, phone, phone_source, phone_captured_at, phone_capture, phone_candidates }) => {
+    socket.on('PHONE_CAPTURED', ({ thread_id, phone, phone_source, phone_captured_at, phone_category, phone_category_label, phone_capture, phone_candidates }) => {
       const tidStr = String(thread_id);
+      setThreads(prev => prev.map(t => String(t.id) === tidStr ? {
+        ...t,
+        ...(phone ? { phone } : {}),
+        ...(phone_category !== undefined ? { phone_category } : {}),
+        ...(phone_category_label !== undefined ? { phone_category_label } : {}),
+      } : t));
       setContacts(prev => ({
         ...prev,
         [tidStr]: {
@@ -667,6 +690,8 @@ export function useCrmSocketEvents({
           phone,
           phone_source,
           phone_captured_at,
+          phone_category,
+          phone_category_label,
           phone_capture,
           phone_candidates
         }
@@ -861,6 +886,8 @@ export function useCrmSocketEvents({
       socket.off('INBOX_SOURCE_REMOVED');
       socket.off('INBOX_SOURCE_STATUS_CHANGED');
       socket.off('INBOX_SOURCE_UPDATED');
+      socket.off('INBOX_SOURCES_UPDATED');
+      socket.off('PAGE_TOKENS_EXPIRED_ALERT');
       socket.off('CAMPAIGN_UPDATED', handleCampaignEvent);
       socket.off('CAMPAIGN_RECIPIENT_UPDATED', handleCampaignEvent);
       socket.off('CAMPAIGN_AUDIT_EVENT', handleCampaignEvent);

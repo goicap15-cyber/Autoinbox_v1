@@ -71,7 +71,8 @@ async function backfillConversations(sourceId, io, options = {}, database = getD
       .run(accountId, source.id);
     source.owner_account_id = accountId;
   }
-  const convLimit = Number(options.convLimit || 35);
+  const convLimit = Math.max(10, Number(options.convLimit || 200));
+  const deepHistory = options.deepHistory !== false;
 
   if (accountId) {
     database.prepare(
@@ -99,21 +100,36 @@ async function backfillConversations(sourceId, io, options = {}, database = getD
   if (!sub.ok) console.warn(`[PageApi] Backfill tiếp tục dù subscribe lỗi: ${sub.reason}`);
 
   try {
-    const convData = await graphGet(`${pageId}/conversations`, {
-      fields: 'id,participants,updated_time,message_count,snippet,link',
-      limit: String(convLimit),
-      access_token: token,
-    }, database);
-    if (convData.error) {
-      if (isPermanentPageTokenError(convData.error)) {
-        markPageTokenExpired(source, convData.error.message, io, database);
-      } else {
-        console.warn(`[PageApi] Backfill hội thoại lỗi page=${pageId}:`, convData.error.message);
+    const convItems = [];
+    let nextAfter = null;
+    const maxPages = Math.max(1, Math.ceil(convLimit / 100));
+    for (let pageIdx = 0; pageIdx < maxPages && convItems.length < convLimit; pageIdx++) {
+      const pageSize = Math.min(100, convLimit - convItems.length);
+      const convParams = {
+        fields: 'id,participants,updated_time,message_count,snippet,link',
+        limit: String(pageSize),
+        access_token: token,
+      };
+      if (nextAfter) convParams.after = nextAfter;
+      const convData = await graphGet(`${pageId}/conversations`, convParams, database);
+      if (convData.error) {
+        if (pageIdx === 0) {
+          if (isPermanentPageTokenError(convData.error)) {
+            markPageTokenExpired(source, convData.error.message, io, database);
+          } else {
+            console.warn(`[PageApi] Backfill hội thoại lỗi page=${pageId}:`, convData.error.message);
+          }
+          return { ok: false, reason: convData.error.message };
+        }
+        break;
       }
-      return { ok: false, reason: convData.error.message };
+      const batch = Array.isArray(convData.data) ? convData.data : [];
+      if (batch.length === 0) break;
+      convItems.push(...batch);
+      nextAfter = convData.paging?.cursors?.after || null;
+      if (!convData.paging?.next || !nextAfter) break;
     }
 
-    const convItems = Array.isArray(convData.data) ? convData.data : [];
     const preparedConvs = [];
     for (const conv of convItems) {
       const participant = (conv.participants?.data || []).find((p) => String(p.id) !== pageId);
@@ -155,32 +171,49 @@ async function backfillConversations(sourceId, io, options = {}, database = getD
             const existingStats = database.prepare(
               'SELECT COUNT(*) AS cnt, MAX(COALESCE(timestamp_ms, 0)) AS max_ts FROM messages WHERE thread_id = ?'
             ).get(thread.id);
-            if (Number(existingStats?.cnt || 0) >= 5 && Number(existingStats?.max_ts || 0) >= updatedMs - 2000) {
+            const threadMeta = database.prepare('SELECT history_completed FROM threads WHERE id = ?').get(thread.id);
+            if (
+              Number(threadMeta?.history_completed || 0) === 1
+              && Number(existingStats?.cnt || 0) >= 5
+              && Number(existingStats?.max_ts || 0) >= updatedMs - 2000
+            ) {
               convCount++;
               continue;
             }
           }
-          const msgData = await graphGet(`${conv.id}/messages`, {
-            fields: GRAPH_MESSAGE_FIELDS,
-            limit: '50',
-            access_token: token,
-          }, database);
-          if (msgData.error) continue;
+          const allConvMsgs = [];
+          let msgAfter = null;
+          let reachedAllHistory = false;
+          const maxMsgPages = deepHistory ? 2 : 1;
+          for (let mp = 0; mp < maxMsgPages; mp++) {
+            const msgParams = {
+              fields: GRAPH_MESSAGE_FIELDS,
+              limit: deepHistory ? '100' : '50',
+              access_token: token,
+            };
+            if (msgAfter) msgParams.after = msgAfter;
+            const msgData = await graphGet(`${conv.id}/messages`, msgParams, database);
+            if (msgData.error) break;
+            const batchMsgs = Array.isArray(msgData.data) ? msgData.data : [];
+            allConvMsgs.push(...batchMsgs);
+            msgAfter = msgData.paging?.cursors?.after || null;
+            reachedAllHistory = !msgData.paging?.next || !msgAfter;
+            if (reachedAllHistory || batchMsgs.length === 0) break;
+          }
+          if (allConvMsgs.length === 0 && msgAfter === null && !reachedAllHistory) continue;
 
-          for (const msg of (msgData.data || []).reverse()) {
+          for (const msg of allConvMsgs.reverse()) {
             await enrichAttachmentUrls(msg, token, database);
             const inserted = insertGraphMessage(thread.id, source, msg, database, { markUnread: false, io });
             if (inserted != null) insertedNew++;
             else if (backfillMediaUrlOnExistingRow(msg, database)) insertedNew++;
           }
-          const nextAfterCursor = msgData.paging?.cursors?.after || null;
-          const reachedAllHistory = !msgData.paging?.next;
           database.prepare(`
             UPDATE threads
             SET sync_cursor = COALESCE(?, sync_cursor),
                 history_completed = CASE WHEN ? = 1 THEN 1 ELSE history_completed END
             WHERE id = ?
-          `).run(nextAfterCursor, reachedAllHistory ? 1 : 0, thread.id);
+          `).run(msgAfter, reachedAllHistory ? 1 : 0, thread.id);
           alignPageThreadFromStoredMessages(thread.id, database);
           convCount++;
         } catch (convErr) {
@@ -743,7 +776,22 @@ function clearPageBackoff(sourceId) {
   pageWatcherBackoff.delete(sourceId);
 }
 
-function markPageTokenExpired(source, errorMessage, io, database) {
+function listExpiredPageSourcesPayload(database = getDb()) {
+  try {
+    return database.prepare(`
+      SELECT s.id AS source_id, s.external_id AS page_id, s.display_name, s.avatar_url,
+             s.owner_account_id, s.status, a.name AS owner_account_name
+      FROM inbox_sources s
+      LEFT JOIN accounts a ON a.id = s.owner_account_id
+      WHERE s.source_type = 'page_messenger' AND s.status = 'TOKEN_EXPIRED'
+      ORDER BY COALESCE(a.name, s.owner_account_id, '') ASC, COALESCE(s.display_name, s.external_id) ASC
+    `).all();
+  } catch (_) {
+    return [];
+  }
+}
+
+function markPageTokenExpired(source, errorMessage, io, database = getDb()) {
   try {
     InboxSourceService.updateSourceStatus(source.id, 'TOKEN_EXPIRED', database);
   } catch (err) {
@@ -760,8 +808,83 @@ function markPageTokenExpired(source, errorMessage, io, database) {
       page_id: String(source.external_id),
       status: 'TOKEN_EXPIRED',
       reason: errorMessage || 'Token không hợp lệ',
+      expired_pages: listExpiredPageSourcesPayload(database),
     });
   }
+}
+
+async function verifyAllPageTokensHealth(io, database = getDb()) {
+  const candidates = database.prepare(`
+    SELECT id, external_id, display_name, owner_account_id, status, access_token_encrypted
+    FROM inbox_sources
+    WHERE source_type = 'page_messenger' AND status IN ('ACTIVE', 'TOKEN_EXPIRED')
+  `).all();
+  if (!candidates.length) return { checked: 0, healed: 0, expired: 0 };
+
+  let cursor = 0;
+  let healed = 0;
+  let newlyExpired = 0;
+  const healedSourceIds = [];
+  const CONCURRENCY = 6;
+
+  const worker = async () => {
+    while (cursor < candidates.length) {
+      const row = candidates[cursor++];
+      const token = row.access_token_encrypted
+        ? InboxSourceService.getDecryptedToken(row.id, database)
+        : null;
+      if (!token) {
+        if (row.status !== 'TOKEN_EXPIRED') {
+          InboxSourceService.updateSourceStatus(row.id, 'TOKEN_EXPIRED', database);
+          newlyExpired++;
+        }
+        continue;
+      }
+      try {
+        const res = await graphGet(`${row.external_id}/conversations`, {
+          limit: '1',
+          fields: 'id',
+          access_token: token,
+        }, database);
+        if (res && res.error) {
+          if (isPermanentPageTokenError(res.error) && row.status !== 'TOKEN_EXPIRED') {
+            InboxSourceService.updateSourceStatus(row.id, 'TOKEN_EXPIRED', database);
+            clearPageBackoff(row.id);
+            newlyExpired++;
+          }
+        } else if (row.status === 'TOKEN_EXPIRED') {
+          InboxSourceService.updateSourceStatus(row.id, 'ACTIVE', database);
+          clearPageBackoff(row.id);
+          healed++;
+          healedSourceIds.push(row.id);
+        }
+      } catch (_) {
+        // Lỗi mạng tạm thời -> giữ nguyên trạng thái hiện tại, không báo giả hết hạn token
+      }
+    }
+  };
+
+  await Promise.all(
+    Array.from({ length: Math.min(CONCURRENCY, candidates.length) }, () => worker())
+  );
+
+  const expiredPages = listExpiredPageSourcesPayload(database);
+  if (io && (healed > 0 || newlyExpired > 0)) {
+    io.emit('INBOX_SOURCE_STATUS_CHANGED', { healed, newly_expired: newlyExpired });
+  }
+  if (io) {
+    io.emit('PAGE_TOKENS_EXPIRED_ALERT', {
+      checked: true,
+      expired_pages: expiredPages,
+    });
+  }
+  if (healedSourceIds.length > 0) {
+    console.log(`[PageApi] ✅ Đã tự khôi phục trạng thái ACTIVE cho ${healedSourceIds.length} Fanpage có token còn sống.`);
+    for (const sid of healedSourceIds) {
+      backfillConversations(sid, io, { convLimit: 200, deepHistory: true }, database).catch(() => {});
+    }
+  }
+  return { checked: candidates.length, healed, expired: expiredPages.length };
 }
 
 async function watchPageConversations(source, io, database, opts = {}) {
@@ -938,6 +1061,7 @@ module.exports = {
   watchPageConversations,
   startPageConversationWatcher,
   stopPageConversationWatcher,
+  verifyAllPageTokensHealth,
   isPageBackedOff,
   recordTransientPageError,
   clearPageBackoff,

@@ -697,13 +697,6 @@ export default function AccountManagerModal({ onClose, onSourcesChanged, onFaceb
               vsSelected={vsSelected}
             />
 
-            <ConnectedPagesSection
-              genericPageName={genericPageName}
-              handleDisconnectSource={handleDisconnectSource}
-              inboxSources={inboxSources}
-              isCompanyAdmin={isCompanyAdmin}
-            />
-
             <AccountCardList
               accountActionError={accountActionError}
               accounts={accounts}

@@ -1,9 +1,9 @@
 {
-  "version": "1.0.51",
-  "releasedAt": "2026-12-06T02:54:10.811Z",
-  "notes": "Sửa triệt để nhận tin nhắn Fanpage realtime, tối ưu mở hội thoại Page tức thì và khóa đồng bộ hội thoại cá nhân đúng 1 lần",
+  "version": "1.0.52",
+  "releasedAt": "2026-12-06T04:24:35.340Z",
+  "notes": "Quét đủ SĐT cũ/mới trên Fanpage kèm phân loại, giới hạn 3 tab lấy token, ẩn mục Fanpage thừa, mở app tức thì và thêm Popup cảnh báo hết hạn Token",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2459216,
-  "sha256": "81c2558ce84bc25c66cf580ebe2c8c969ff5be72fce4d529a338cad5df913b1b"
+  "sizeBytes": 2468737,
+  "sha256": "5d0e11fd28e9ba5712e6ee8d61d039de4611b7d6c6350fc0458eae89ebb65b93"
 }
