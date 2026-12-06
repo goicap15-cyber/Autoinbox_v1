@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import AppSidebar from './components/AppSidebar.jsx';
 import ConversationSidebar from './components/ConversationSidebar.jsx';
 import ChatHeader from './components/ChatHeader.jsx';
@@ -301,20 +301,28 @@ export default function App() {
     return () => window.removeEventListener('keydown', handler);
   }, []);
 
-  const selectedCampaignThreads = threads.filter((thread) => (
-    selectedCampaignThreadIds.some((threadId) => String(threadId) === String(thread.id))
-  ));
+  const selectedCampaignThreads = useMemo(() => (
+    selectedCampaignThreadIds.length === 0
+      ? []
+      : threads.filter((thread) => (
+          selectedCampaignThreadIds.some((threadId) => String(threadId) === String(thread.id))
+        ))
+  ), [threads, selectedCampaignThreadIds]);
 
-  const selectedThreadFromList = activeThreadId ? (
-    threads.find(t => String(t.id) === String(activeThreadId)) || threads.find(t => t.id === activeThreadId)
-  ) : null;
+  const selectedThreadFromList = useMemo(() => (
+    activeThreadId
+      ? (threads.find(t => String(t.id) === String(activeThreadId)) || threads.find(t => t.id === activeThreadId))
+      : null
+  ), [threads, activeThreadId]);
   const selectedThreadContact = activeThreadId ? contacts[String(activeThreadId)] : null;
   // Contact data is the durable avatar source. A later sidebar/thread refresh
   // must never replace it with an empty value and make the UI fall back to L.
-  const selectedThread = selectedThreadFromList ? {
-    ...selectedThreadFromList,
-    ...(selectedThreadContact?.avatar_url ? { avatar_url: selectedThreadContact.avatar_url } : {})
-  } : null;
+  const selectedThread = useMemo(() => (
+    selectedThreadFromList ? {
+      ...selectedThreadFromList,
+      ...(selectedThreadContact?.avatar_url ? { avatar_url: selectedThreadContact.avatar_url } : {})
+    } : null
+  ), [selectedThreadFromList, selectedThreadContact?.avatar_url]);
   const activeMessages = activeThreadId ? (messages[String(activeThreadId)] || []) : [];
 
   const {
@@ -601,7 +609,6 @@ export default function App() {
       <div className="chat-area bg-[var(--color-bg-app)] flex flex-col h-full">
         {activeThreadId && selectedThread ? (
           <div
-            key={'chat-thread-' + String(activeThreadId)}
             className="chat-thread flex flex-col h-full flex-1 min-h-0 relative"
             data-active-thread-id={String(activeThreadId)}
           >
@@ -649,7 +656,6 @@ export default function App() {
               />
             ) : (
               <MessageComposer
-                key={String(activeThreadId)}
                 onSendMessage={handleSendMessage}
                 onStageAttachment={handleStageAttachment}
                 onDiscardAttachment={handleDiscardAttachment}

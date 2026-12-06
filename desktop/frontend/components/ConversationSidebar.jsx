@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useDeferredValue } from 'react';
 import { Search, Edit, Filter, Megaphone, RefreshCw, X, ScanSearch }  from 'lucide-react';
 import ConversationFilters from './ConversationFilters.jsx';
 import ConversationItem from './ConversationItem.jsx';
@@ -14,7 +14,7 @@ import {
 import { sortDueReminders } from '../utils/reminderPresentation.js';
 import { isThreadActiveToday, sortThreadsByActivity } from '../utils/threadActivity.js';
 
-const THREAD_RENDER_BATCH_SIZE = 80;
+const THREAD_RENDER_BATCH_SIZE = 40;
 
 const ConversationThreadList = React.memo(function ConversationThreadList({
   threads, resetKey, activeThreadId, onSelectThread, accounts, inboxSources,
@@ -113,28 +113,30 @@ export default function ConversationSidebar({
     ? `Bộ lọc (${activeFilterCount} điều kiện đang bật)`
     : 'Bộ lọc';
 
-  const filteredThreads = useMemo(() => {
-    const visibleThreads = threads.filter((thread) => {
-    const hasDateRange = Boolean(dateRange && (dateRange.from || dateRange.to));
-    if (hasDateRange && dateFilterIds && !dateFilterIds.has(String(thread.id))) return false;
-    if (!matchesConversationFilters(thread, appliedFilters)) return false;
-    const isMessageRequest = ['MESSAGE_REQUEST_SPAM', 'MESSAGE_REQUEST_POSSIBLE'].includes(String(thread.inbox_folder || 'INBOX'));
-    if (activeTab === 'WAITING' && !isMessageRequest) return false;
-    if (activeTab !== 'WAITING' && isMessageRequest) return false;
-    if (activeTab === 'ASSIGNED' && thread.status !== 'ASSIGNED') return false;
-    const normalizedLeadStatus = String(thread.status_name || '').trim().toLowerCase();
-    const hasProgressedLeadStatus = Boolean(normalizedLeadStatus) && !['mới', 'chưa xử lý', 'chưa đặt'].includes(normalizedLeadStatus);
-    if (activeTab === 'UNPROCESSED' && (thread.status !== 'UNPROCESSED' || !isThreadActiveToday(thread) || hasProgressedLeadStatus)) return false;
-    if (activeTab === 'COMPLETED' && thread.status !== 'COMPLETED') return false;
+  const deferredSearchQuery = useDeferredValue(searchQuery);
 
-    const query = searchQuery.trim().toLowerCase();
-    if (!query) return true;
-    return `${thread.contact_name || ''} ${thread.last_message || ''}`.toLowerCase().includes(query);
+  const filteredThreads = useMemo(() => {
+    const query = deferredSearchQuery.trim().toLowerCase();
+    const hasDateRange = Boolean(dateRange && (dateRange.from || dateRange.to));
+    const visibleThreads = threads.filter((thread) => {
+      if (hasDateRange && dateFilterIds && !dateFilterIds.has(String(thread.id))) return false;
+      if (!matchesConversationFilters(thread, appliedFilters)) return false;
+      const isMessageRequest = ['MESSAGE_REQUEST_SPAM', 'MESSAGE_REQUEST_POSSIBLE'].includes(String(thread.inbox_folder || 'INBOX'));
+      if (activeTab === 'WAITING' && !isMessageRequest) return false;
+      if (activeTab !== 'WAITING' && isMessageRequest) return false;
+      if (activeTab === 'ASSIGNED' && thread.status !== 'ASSIGNED') return false;
+      const normalizedLeadStatus = String(thread.status_name || '').trim().toLowerCase();
+      const hasProgressedLeadStatus = Boolean(normalizedLeadStatus) && !['mới', 'chưa xử lý', 'chưa đặt'].includes(normalizedLeadStatus);
+      if (activeTab === 'UNPROCESSED' && (thread.status !== 'UNPROCESSED' || !isThreadActiveToday(thread) || hasProgressedLeadStatus)) return false;
+      if (activeTab === 'COMPLETED' && thread.status !== 'COMPLETED') return false;
+
+      if (!query) return true;
+      return `${thread.contact_name || ''} ${thread.nickname || ''} ${thread.phone || ''} ${thread.last_message || ''}`.toLowerCase().includes(query);
     });
 
-    // Keep view membership intact, then promote due conversations with stable order.
-    return sortDueReminders(sortThreadsByActivity(visibleThreads));
-  }, [threads, dateRange, dateFilterIds, appliedFilters, activeTab, searchQuery]);
+    // threads từ state đã được sortThreadsByActivity sẵn — chỉ cần ưu tiên hội thoại đến hạn nhắc
+    return sortDueReminders(visibleThreads);
+  }, [threads, dateRange, dateFilterIds, appliedFilters, activeTab, deferredSearchQuery]);
 
   const availableTagOptions = useMemo(() => getAvailableTagOptions(threads), [threads]);
   const threadListResetKey = useMemo(() => JSON.stringify([

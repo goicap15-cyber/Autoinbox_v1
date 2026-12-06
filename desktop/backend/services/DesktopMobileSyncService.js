@@ -6,8 +6,8 @@ const { execFile } = require('child_process');
 const InboxSourceService = require('./InboxSourceService');
 const pageApiService = require('./PageApiService');
 const licenseChecker = require('./LicenseChecker');
-const enterpriseAccess = require('./EnterpriseAccessService');
-const assignmentManager = require('./AssignmentManager');
+const { EnterpriseAccessService } = require('./EnterpriseAccessService');
+const { AssignmentManager } = require('./AssignmentManager');
 
 const LICENSE_SERVER_BASE_URL = (process.env.LICENSE_SERVER_URL || 'https://genblackmmoonline.online/license_server').replace(/\/$/, '');
 const SYNC_REPO_URL = 'https://github.com/itadsup1-boop/CRM_FB_Mobile.git';
@@ -96,9 +96,11 @@ function buildDesktopSyncSnapshot(db, { username, licenseKey } = {}) {
   } catch (_) {}
 
   let accounts = [];
+  const scopedEnterpriseAccess = new EnterpriseAccessService(db);
+  const scopedAssignmentManager = new AssignmentManager(db);
   try {
     if (userRow) {
-      const visible = enterpriseAccess.listAccounts(userRow) || [];
+      const visible = scopedEnterpriseAccess.listAccounts(userRow) || [];
       accounts = visible.map((a) => ({
         id: String(a.id),
         name: a.name,
@@ -148,7 +150,7 @@ function buildDesktopSyncSnapshot(db, { username, licenseKey } = {}) {
   try {
     let rawVisibleThreads = [];
     if (userRow) {
-      rawVisibleThreads = assignmentManager.getThreadsByFilter(
+      rawVisibleThreads = scopedAssignmentManager.getThreadsByFilter(
         userRow.id,
         userRow.role,
         'ALL',
@@ -169,15 +171,12 @@ function buildDesktopSyncSnapshot(db, { username, licenseKey } = {}) {
         WHERE t.archived_at IS NULL
           AND t.account_id IN (${visibleAccountIds.map(() => '?').join(',')})
         ORDER BY COALESCE(t.pinned, 0) DESC, t.last_activity DESC
-        LIMIT 600
+        LIMIT 300
       `).all(...visibleAccountIds);
     }
 
-    // Per-source fair selection: guarantee up to 25 newest threads from EVERY visible
-    // personal account & EVERY Fanpage (so accounts with fewer/older threads like Lê Văn Khang's Pages
-    // are never crowded out), then top up to 400 total threads by pinned DESC, last_activity DESC.
-    const PER_SOURCE_GUARANTEE = 25;
-    const MAX_TOTAL_THREADS = 400;
+    const PER_SOURCE_GUARANTEE = 10;
+    const MAX_TOTAL_THREADS = 120;
     const bySource = new Map();
     for (const row of rawVisibleThreads) {
       const srcKey = row.source_id ? String(row.source_id) : `personal:${String(row.account_id || '')}`;
@@ -255,8 +254,8 @@ function buildDesktopSyncSnapshot(db, { username, licenseKey } = {}) {
              reply_to_text, created_at
       FROM messages
       WHERE thread_id = ?
-      ORDER BY COALESCE(sequence_order, id) DESC, id DESC
-      LIMIT 35
+      ORDER BY id DESC
+      LIMIT 20
     `);
     const getContactStmt = db.prepare('SELECT * FROM contacts WHERE thread_id = ?');
 
@@ -336,13 +335,13 @@ function pushSnapshotToGitHubCloudBranch(snapshot, username, licenseKey) {
       fs.mkdirSync(snapDir, { recursive: true });
 
       const payloadStr = JSON.stringify(snapshot);
-      fs.writeFileSync(path.join(snapDir, `${syncHash}.json`), payloadStr, 'utf8');
-      fs.writeFileSync(path.join(snapDir, `user_${userHash}.json`), payloadStr, 'utf8');
 
       const runGit = (args) => new Promise((res) => {
-        execFile('git', args, { cwd: tmpDir, timeout: 25000 }, (err) => res(!err));
+        execFile('git', args, { cwd: tmpDir, timeout: 25000, windowsHide: true }, (err) => res(!err));
       });
       (async () => {
+        await fs.promises.writeFile(path.join(snapDir, `${syncHash}.json`), payloadStr, 'utf8');
+        await fs.promises.writeFile(path.join(snapDir, `user_${userHash}.json`), payloadStr, 'utf8');
         if (!fs.existsSync(path.join(tmpDir, '.git'))) {
           await runGit(['init']);
           await runGit(['remote', 'add', 'origin', SYNC_REPO_URL]);
@@ -404,17 +403,29 @@ async function pushDesktopSnapshotToCloud(db, { username, licenseKey } = {}) {
 }
 
 let backgroundSyncStarted = false;
+let lastExportedStateSig = '';
+function getDbChangeSig(db) {
+  try {
+    const r = db.prepare('SELECT COALESCE(MAX(id), 0) AS mid, (SELECT COUNT(*) FROM threads) AS tcnt FROM messages').get();
+    return `${r?.mid || 0}:${r?.tcnt || 0}`;
+  } catch (_) {
+    return String(Date.now());
+  }
+}
+
 function startDesktopCloudSyncDaemon(db) {
   if (backgroundSyncStarted) return;
   backgroundSyncStarted = true;
 
-  // Initial snapshot push 6 seconds after Desktop startup
-  setTimeout(() => {
+  // Initial snapshot push 35 seconds after Desktop startup (after UI is completely idle)
+  const initTimer = setTimeout(() => {
+    lastExportedStateSig = getDbChangeSig(db);
     pushDesktopSnapshotToCloud(db).catch(() => {});
-  }, 6000);
+  }, 35000);
+  if (initTimer.unref) initTimer.unref();
 
-  // Poll Central License Server every 4 seconds for real-time Mobile sync requests
-  setInterval(async () => {
+  // Poll Central License Server every 15 seconds for explicit Mobile sync requests
+  const pollTimer = setInterval(async () => {
     const { username, licenseKey } = getActiveDesktopIdentity(db);
     if (!username) return;
     try {
@@ -426,15 +437,21 @@ function startDesktopCloudSyncDaemon(db) {
       });
       const data = await resp.json().catch(() => ({}));
       if (data?.sync_requested) {
+        lastExportedStateSig = getDbChangeSig(db);
         await pushDesktopSnapshotToCloud(db, { username, licenseKey });
       }
     } catch (_) {}
-  }, 4000);
+  }, 15000);
+  if (pollTimer.unref) pollTimer.unref();
 
-  // Periodic auto-snapshot every 45 seconds so Cloud is always fresh
-  setInterval(() => {
+  // Periodic auto-snapshot every 120 seconds ONLY when DB actually has new messages/threads
+  const snapTimer = setInterval(() => {
+    const nextSig = getDbChangeSig(db);
+    if (nextSig === lastExportedStateSig) return;
+    lastExportedStateSig = nextSig;
     pushDesktopSnapshotToCloud(db).catch(() => {});
-  }, 45000);
+  }, 120000);
+  if (snapTimer.unref) snapTimer.unref();
 }
 
 module.exports = {

@@ -4,6 +4,7 @@ const fs = require('fs');
 const http = require('http');
 const net = require('net');
 const crypto = require('crypto');
+const { fork } = require('child_process');
 const Module = require('module');
 
 // Cho phép gói hot-update nằm ngoài app.asar nạp trực tiếp node_modules bên trong app.asar
@@ -31,6 +32,7 @@ const hasSingleInstanceLock = app.requestSingleInstanceLock();
 
 let mainWindow = null;
 let backendRuntime = null;
+let backendChild = null;
 let cleanupStarted = false;
 let startupError = null;
 let backendReady = false;
@@ -281,31 +283,89 @@ app.whenReady().then(async () => {
       } catch (_) {}
     }
 
+    let targetServerEntry = '';
     if (useHotUpdate) {
-      console.log('[Electron] Loading hot-updated server from resources/hot-update/dist/server/index.js');
-      appendDesktopLog(`[startup] Loading hot-update server: ${hotUpdateServer}`);
-      backendRuntime = require(hotUpdateServer);
+      console.log('[Electron] Spawning isolated hot-updated server from resources/hot-update/dist/server/index.js');
+      appendDesktopLog(`[startup] Spawning hot-update server: ${hotUpdateServer}`);
+      targetServerEntry = hotUpdateServer;
     } else if (fs.existsSync(distServer)) {
-      console.log('[Electron] Loading compiled server from dist/server/index.js');
-      backendRuntime = require(distServer);
+      console.log('[Electron] Spawning isolated compiled server from dist/server/index.js');
+      targetServerEntry = distServer;
     } else if (fs.existsSync(srcServer)) {
-      console.log('[Electron] Loading server from desktop/backend/index.js');
-      backendRuntime = require(srcServer);
+      console.log('[Electron] Spawning isolated server from desktop/backend/index.js');
+      targetServerEntry = srcServer;
+    }
+
+    if (targetServerEntry) {
+      const workerBootstrap = path.join(__dirname, 'backendWorkerBootstrap.js');
+      const dataRoot = app.isPackaged
+        ? path.join(app.getPath('userData'), 'data')
+        : path.join(appRoot, 'data');
+      await new Promise((resolveStart) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          resolveStart();
+        };
+        const child = fork(workerBootstrap, [], {
+          env: {
+            ...process.env,
+            CRM_INSTANCE_TOKEN: instanceToken,
+            CRM_BACKEND_ENTRY: targetServerEntry,
+            CRM_DATA_ROOT: dataRoot,
+            CRM_RESOURCES_PATH: process.resourcesPath || '',
+            CRM_IS_PACKAGED: app.isPackaged ? '1' : '0',
+          },
+          stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+          windowsHide: true,
+        });
+        backendChild = child;
+        child.stdout?.on('data', (chunk) => {
+          try { process.stdout.write(chunk); } catch (_) {}
+        });
+        child.stderr?.on('data', (chunk) => {
+          const text = String(chunk || '');
+          try { process.stderr.write(chunk); } catch (_) {}
+          if (!backendReady && /EADDRINUSE|Error:/i.test(text)) {
+            appendDesktopLog(`[backend-stderr] ${text.trim().slice(0, 500)}`);
+          }
+        });
+        child.on('message', (msg) => {
+          if (!msg || typeof msg !== 'object') return;
+          if (msg.type === 'CRM_BACKEND_READY') {
+            backendReady = true;
+            finish();
+          } else if (msg.type === 'CRM_BACKEND_ERROR') {
+            startupError = new Error(String(msg.error || 'Backend worker failed to start'));
+            appendDesktopLog(`[backend-worker] ${startupError.message}`);
+            finish();
+          } else if (msg.type === 'CRM_RELAUNCH_AFTER_UPDATE') {
+            cleanupStarted = true;
+            try { app.releaseSingleInstanceLock(); } catch (_) {}
+            try { child.send({ type: 'CRM_SHUTDOWN' }); } catch (_) {}
+            setTimeout(() => {
+              const relaunchArgs = process.argv.slice(1).filter((a) => a !== '--relaunch-after-update');
+              relaunchArgs.push('--relaunch-after-update');
+              app.relaunch({ args: relaunchArgs });
+              app.exit(0);
+            }, 250);
+          }
+        });
+        child.once('exit', (code) => {
+          if (!backendReady && code !== 0 && !startupError) {
+            startupError = new Error(`Backend worker exited early with code ${code}`);
+          }
+          finish();
+        });
+        // Không chặn mở luồng waitForBackend quá 1.2s — waitForBackend sẽ tiếp tục probe /api/health
+        setTimeout(finish, 1200);
+      });
     }
   } catch (err) {
     startupError = err;
     appendDesktopLog(`[backend] ${err?.stack || err?.message || err}`);
     console.error('[Electron] Error starting backend server:', err.message);
-  }
-
-  if (!startupError && backendRuntime?.startupPromise) {
-    try {
-      await backendRuntime.startupPromise;
-      backendReady = true;
-    } catch (err) {
-      startupError = err;
-      appendDesktopLog(`[backend-listen] ${err?.stack || err?.message || err}`);
-    }
   }
 
   createWindow();
@@ -340,6 +400,11 @@ app.on('before-quit', () => {
   try {
     app.releaseSingleInstanceLock();
   } catch (_) {}
+  if (backendChild && backendChild.connected) {
+    try {
+      backendChild.send({ type: 'CRM_SHUTDOWN' });
+    } catch (_) {}
+  }
   try {
     backendRuntime?.server?.close?.();
   } catch (_) {}

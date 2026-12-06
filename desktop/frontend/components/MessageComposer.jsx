@@ -18,6 +18,8 @@ const mentionAvatarUrl = (url) => {
   return s.startsWith('/api/') || /^https?:/i.test(s) ? s : `/api/avatars/${s}`;
 };
 
+let cachedQuickTemplates = null;
+
 // Vùng mention đang mở: '@' ở đầu dòng hoặc sau khoảng trắng, không có
 // khoảng trắng giữa '@' và con trỏ. Trả về null khi không có mention.
 const scanMention = (text, caret) => {
@@ -50,8 +52,8 @@ export default function MessageComposer({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
   const [showTemplates, setShowTemplates] = useState(false);
-  const [templates, setTemplates] = useState([]);
-  const [templatesLoaded, setTemplatesLoaded] = useState(false);
+  const [templates, setTemplates] = useState(() => cachedQuickTemplates || []);
+  const [templatesLoaded, setTemplatesLoaded] = useState(() => Boolean(cachedQuickTemplates));
   const [templateLoadError, setTemplateLoadError] = useState(null);
   const [isAddingTemplate, setIsAddingTemplate] = useState(false);
   const [newTemplateContent, setNewTemplateContent] = useState('');
@@ -76,13 +78,19 @@ export default function MessageComposer({
   // extension đổi "@Tên" thành chip mention xanh thật bên Messenger.
   const pickedMentionsRef = useRef([]);
 
-  const loadTemplates = useCallback(async () => {
+  const loadTemplates = useCallback(async (force = false) => {
+    if (!force && cachedQuickTemplates !== null) {
+      setTemplates(cachedQuickTemplates);
+      setTemplatesLoaded(true);
+      return;
+    }
     try {
       setTemplateLoadError(null);
       const res = await fetch('/api/quick-templates');
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data)) {
+          cachedQuickTemplates = data;
           setTemplates(data);
           setTemplateLoadError(null);
         } else {
@@ -103,6 +111,25 @@ export default function MessageComposer({
     loadTemplates();
   }, [loadTemplates]);
 
+  // Đặt lại ô nhập & đính kèm khi chuyển hội thoại mà không phải hủy/dựng lại cả cây DOM MessageComposer
+  const activeComposerThreadId = activeContact?.thread_id ? String(activeContact.thread_id) : '';
+  const prevComposerThreadIdRef = useRef(activeComposerThreadId);
+  useEffect(() => {
+    if (prevComposerThreadIdRef.current === activeComposerThreadId) return;
+    prevComposerThreadIdRef.current = activeComposerThreadId;
+    setInputText('');
+    setAttachment(null);
+    setError(null);
+    setMention(null);
+    setMentionIndex(0);
+    setShowEmojiPicker(false);
+    setShowTemplates(false);
+    pickedMentionsRef.current = [];
+    if (textareaRef.current) {
+      textareaRef.current.style.height = '36px';
+    }
+  }, [activeComposerThreadId]);
+
   const handleCreateTemplate = async (e) => {
     e?.preventDefault();
     const content = newTemplateContent.trim();
@@ -117,7 +144,11 @@ export default function MessageComposer({
       });
       const data = await res.json();
       if (res.ok && data.template) {
-        setTemplates((prev) => [...prev, data.template]);
+        setTemplates((prev) => {
+          const next = [...prev, data.template];
+          cachedQuickTemplates = next;
+          return next;
+        });
         setNewTemplateContent('');
         setIsAddingTemplate(false);
       } else {
@@ -141,7 +172,11 @@ export default function MessageComposer({
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error || 'Không thể xóa mẫu câu');
       }
-      setTemplates((prev) => prev.filter((t) => t.id !== id));
+      setTemplates((prev) => {
+        const next = prev.filter((t) => t.id !== id);
+        cachedQuickTemplates = next;
+        return next;
+      });
     } catch (err) {
       setError(err.message || 'Lỗi khi xóa mẫu câu');
     } finally {

@@ -29,6 +29,7 @@ files:
   - .env
   - desktop/electron/electron.js
   - desktop/electron/preload.js
+  - desktop/electron/backendWorkerBootstrap.js
   - data/.gitkeep
   - node_modules/**/*
   - package.json

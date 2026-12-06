@@ -30,7 +30,7 @@ export default function MessageList({ messages = [], activeThread, onSyncThread,
   const scrollTimerRef = useRef(null);
   const syncWasActiveRef = useRef(false);
   const localSyncTimeoutRef = useRef(null);
-  const [visibleMessageCount, setVisibleMessageCount] = useState(120);
+  const [visibleMessageCount, setVisibleMessageCount] = useState(48);
   // Wheel lên của operator gần nhất - dùng phân biệt với scrollTop bị trình
   // duyệt clamp khi nội dung co lại giữa chừng render (không phải thao tác user).
   const pendingUserWheelUpRef = useRef(false);
@@ -77,7 +77,7 @@ export default function MessageList({ messages = [], activeThread, onSyncThread,
     if (!container || !threadId || previousThreadIdRef.current === threadId) return;
 
     previousThreadIdRef.current = threadId;
-    setVisibleMessageCount(120);
+    setVisibleMessageCount(48);
     previousMessageIdsRef.current = allDisplayMessages.map(messageIdentity);
     jumpStateRef.current = { done: false, attempts: 0 };
     pendingDeltaRef.current = 0;

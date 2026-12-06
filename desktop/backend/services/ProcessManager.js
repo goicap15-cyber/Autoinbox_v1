@@ -245,6 +245,45 @@ if ($match) { Write-Output "MATCH $match" }
   return Number.isInteger(matchPid) && matchPid > 0 ? matchPid : null;
 }
 
+function findBundledChromePidByProfileAsync(profileDir, chromeExecutable) {
+  if (process.platform !== 'win32' || !profileDir || !chromeExecutable) return Promise.resolve(null);
+  const normalizedProfile = path.resolve(profileDir).replace(/\\/g, '/').replace(/'/g, "''");
+  const normalizedExecutable = path.resolve(chromeExecutable).replace(/\\/g, '/').replace(/'/g, "''");
+  const psScript = `
+$profile = '${normalizedProfile}'
+$expectedExecutable = '${normalizedExecutable}'
+$profileProcesses = Get-CimInstance Win32_Process -Filter "Name = 'chrome.exe'" -ErrorAction SilentlyContinue |
+  Where-Object { ($_.CommandLine -replace '\\','/') -like "*$profile*" }
+$mismatchedRoots = $profileProcesses | Where-Object {
+  $_.ExecutablePath -and (($_.ExecutablePath -replace '\\','/') -ne $expectedExecutable)
+}
+foreach ($proc in $mismatchedRoots) {
+  & taskkill.exe /PID $proc.ProcessId /T /F 2>$null | Out-Null
+}
+$match = $profileProcesses | Where-Object {
+  $_.ExecutablePath -and (($_.ExecutablePath -replace '\\','/') -eq $expectedExecutable)
+} | Select-Object -First 1 -ExpandProperty ProcessId
+if ($match) { Write-Output "MATCH $match" }
+`;
+  const encoded = Buffer.from(psScript, 'utf16le').toString('base64');
+  return new Promise((resolve) => {
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], {
+      windowsHide: true,
+      timeout: 7000,
+    }, (_err, stdout) => {
+      let matchPid = null;
+      for (const line of String(stdout || '').split(/\r?\n/)) {
+        const m = line.trim().match(/^MATCH\s+(\d+)$/);
+        if (m) {
+          matchPid = Number.parseInt(m[1], 10);
+          break;
+        }
+      }
+      resolve(Number.isInteger(matchPid) && matchPid > 0 ? matchPid : null);
+    });
+  });
+}
+
 // Chrome cache bản unpacked extension trong profile (Extensions/ + Preferences)
 // và khôi phục bản cached khi khởi động lại - kể cả khi file trên đĩa đã là bản
 // mới. Hệ quả: sau khi update app, Chrome của tài khoản vẫn chạy extension cũ
@@ -838,25 +877,13 @@ class ProcessManager {
     const absExtPath = path.resolve(this.extensionPath).replace(/\\/g, '/');
     const absProfileDir = path.resolve(profileDir).replace(/\\/g, '/');
 
-    const runningProfilePid = findBundledChromePidByProfile(absProfileDir, chromeExecutable);
+    const runningProfilePid = await findBundledChromePidByProfileAsync(absProfileDir, chromeExecutable);
     if (runningProfilePid && forceExtensionReload) {
       console.log(`[ProcessManager] Chrome profile ${accountId} is alive but its extension is offline; stopping PID ${runningProfilePid}.`);
       if (process.platform === 'win32') {
-        const stillAlive = closeChromePidsGracefullySync([runningProfilePid], 3000);
-        let killError = null;
-        for (const pid of stillAlive) {
-          const result = spawnSync('taskkill.exe', ['/PID', String(pid), '/T', '/F'], {
-            windowsHide: true,
-            encoding: 'utf8'
-          });
-          if (result.error || (result.status !== 0 && result.status !== 128)) {
-            killError = result.error?.message || result.stderr || result.stdout || `taskkill exit ${result.status}`;
-          }
-        }
-        if (killError) {
-          console.error(`[ProcessManager] Could not restart Chrome profile ${accountId}:`, killError);
-          return false;
-        }
+        await new Promise((resolve) => {
+          execFile('taskkill.exe', ['/PID', String(runningProfilePid), '/T', '/F'], { windowsHide: true, timeout: 6000 }, () => resolve());
+        });
       }
     } else if (runningProfilePid) {
       this.processes.set(accountId, {

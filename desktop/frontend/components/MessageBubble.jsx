@@ -28,6 +28,8 @@ function IncomingAvatar({ url, initial, color, threadId, size = 'md' }) {
         key={`${threadId || ''}:${source}`}
         src={source}
         alt=""
+        loading="lazy"
+        decoding="async"
         className={`${sizeClass} rounded-full object-cover border border-[var(--color-border)] shadow-sm`}
         onError={() => setFailed(true)}
       />
@@ -91,7 +93,7 @@ function renderRichContent(text) {
   return parts;
 }
 
-export default function MessageBubble({ msg, activeThread, onRetry, isLastSeenByCustomer = false }) {
+function MessageBubble({ msg, activeThread, onRetry, isLastSeenByCustomer = false }) {
   const [isTimePinned, setIsTimePinned] = useState(false);
   // is_outgoing flag la nguon chan ly chinh. sender_type 'staff'/'ai' chi la go y phu
   // - KHONG duoc dung standalone vi khach hang cung co the bi gan sender_type sai boi extension.
@@ -416,3 +418,5 @@ export default function MessageBubble({ msg, activeThread, onRetry, isLastSeenBy
     </div>
   );
 }
+
+export default React.memo(MessageBubble);

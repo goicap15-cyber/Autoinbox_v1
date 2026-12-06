@@ -37,6 +37,8 @@ function getGitCredentialToken() {
 }
 
 function isElectronPackaged() {
+  if (process.env.CRM_IS_PACKAGED === '1') return true;
+  if (process.env.CRM_IS_PACKAGED === '0') return false;
   try {
     const electron = require('electron');
     return !!(electron && electron.app && electron.app.isPackaged);
@@ -46,6 +48,9 @@ function isElectronPackaged() {
 }
 
 function getResourcesPath() {
+  if (process.env.CRM_RESOURCES_PATH && fs.existsSync(process.env.CRM_RESOURCES_PATH)) {
+    return process.env.CRM_RESOURCES_PATH;
+  }
   if (process.resourcesPath && fs.existsSync(process.resourcesPath)) {
     return process.resourcesPath;
   }
@@ -585,6 +590,12 @@ class AppUpdaterService {
             }
           } catch (_) {}
           setTimeout(() => {
+            if (typeof process.send === 'function') {
+              try {
+                process.send({ type: 'CRM_RELAUNCH_AFTER_UPDATE' });
+                return;
+              } catch (_) {}
+            }
             try {
               const electron = require('electron');
               if (electron && electron.app && typeof electron.app.relaunch === 'function') {

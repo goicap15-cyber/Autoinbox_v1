@@ -353,20 +353,33 @@ function startServer() {
       resolve({ port: Number(PORT), pid: process.pid });
 
       // Chia nhỏ tác vụ khởi động sang các nhịp sau khi giao diện chính đã tải xong
-      // để không khóa luồng chính (Node event loop) lúc cửa sổ EasyChat vừa mở lên.
+      // và đánh dấu hoàn tất dọn dữ liệu 1 lần theo phiên bản để không quét lặp 70.000 tin nhắn mỗi lần mở app.
       setTimeout(() => {
         try { startBackgroundWorkers(ctx); } catch (e) { console.warn('[Startup] workers error:', e?.message); }
         try { desktopMobileSync.startDesktopCloudSyncDaemon(db); } catch (_) {}
       }, 900);
       setTimeout(() => {
-        try { healUnreadAndActivityTimestamps(ctx); } catch (e) { console.warn('[Startup] healUnread error:', e?.message); }
-      }, 2800);
-      setTimeout(() => {
         try { cleanupOrphanAccountsAndProfiles(ctx); } catch (e) { console.warn('[Startup] cleanupOrphan error:', e?.message); }
-      }, 3800);
+      }, 6000);
       setTimeout(() => {
-        try { runStartupDataCleanup(ctx); } catch (e) { console.warn('[Startup] dataCleanup error:', e?.message); }
-      }, 4800);
+        try {
+          db.exec('CREATE TABLE IF NOT EXISTS system_settings (key TEXT PRIMARY KEY, value TEXT, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)');
+          const doneRow = db.prepare("SELECT value FROM system_settings WHERE key = 'startup_healer_done_v54'").get();
+          if (doneRow?.value === '1') return;
+          healUnreadAndActivityTimestamps(ctx);
+          setTimeout(() => {
+            try { runStartupDataCleanup(ctx); } catch (e) { console.warn('[Startup] dataCleanup error:', e?.message); }
+            try {
+              db.prepare(`
+                INSERT INTO system_settings (key, value, updated_at) VALUES ('startup_healer_done_v54', '1', CURRENT_TIMESTAMP)
+                ON CONFLICT(key) DO UPDATE SET value = '1', updated_at = CURRENT_TIMESTAMP
+              `).run();
+            } catch (_) {}
+          }, 1500);
+        } catch (e) {
+          console.warn('[Startup] healCheck error:', e?.message);
+        }
+      }, 35000);
     };
     server.once('error', onError);
     server.once('listening', onListening);

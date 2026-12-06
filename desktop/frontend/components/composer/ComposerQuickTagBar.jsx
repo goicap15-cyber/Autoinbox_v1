@@ -15,8 +15,10 @@ const QUICK_PALETTE = [
   '#14B8A6', '#F97316', '#6366F1', '#0EA5E9',
 ];
 
+let cachedLeadTagRows = null;
+
 export default function ComposerQuickTagBar({ activeContact, onSaveContact }) {
-  const [tagDefs, setTagDefs] = useState([]);
+  const [tagDefs, setTagDefs] = useState(() => cachedLeadTagRows || []);
   const [saving, setSaving] = useState(false);
   const [optimisticTags, setOptimisticTags] = useState(null);
   const [addingNew, setAddingNew] = useState(false);
@@ -25,18 +27,28 @@ export default function ComposerQuickTagBar({ activeContact, onSaveContact }) {
   const [errorMsg, setErrorMsg] = useState('');
   const inputRef = useRef(null);
 
-  const loadTagDefs = useCallback(() => {
+  const loadTagDefs = useCallback((force = false) => {
+    if (!force && cachedLeadTagRows !== null) {
+      setTagDefs(cachedLeadTagRows);
+      return;
+    }
     fetch('/api/lead-tags')
       .then((res) => (res.ok ? res.json() : []))
       .then((rows) => {
-        if (Array.isArray(rows)) setTagDefs(rows);
+        if (Array.isArray(rows)) {
+          cachedLeadTagRows = rows;
+          setTagDefs(rows);
+        }
       })
       .catch(() => {});
   }, []);
 
   useEffect(() => {
-    loadTagDefs();
-    const onTagsUpdated = () => loadTagDefs();
+    loadTagDefs(false);
+    const onTagsUpdated = () => {
+      cachedLeadTagRows = null;
+      loadTagDefs(true);
+    };
     window.addEventListener('crm:lead-tags-updated', onTagsUpdated);
     return () => window.removeEventListener('crm:lead-tags-updated', onTagsUpdated);
   }, [loadTagDefs]);

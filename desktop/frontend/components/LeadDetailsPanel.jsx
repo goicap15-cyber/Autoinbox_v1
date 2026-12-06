@@ -31,6 +31,8 @@ import LeadReminderSection from './leadDetails/LeadReminderSection.jsx';
 import LeadTagEditor from './leadDetails/LeadTagEditor.jsx';
 import { LeadNotesPreview, LeadNotesAndHistoryTabs } from './leadDetails/LeadNotesAndHistoryTab.jsx';
 
+let cachedPanelLeadTags = null;
+
 export default function LeadDetailsPanel({ contactInfo, onSaveContact, onExportLeads, onCloseDrawer, leadStatuses = [], onCreateLeadStatus, onDeleteLeadStatus, onSetReminder, onCompleteReminder, onCancelReminder, onArchiveThread }) {
   const [activeTab, setActiveTab] = useState('INFO');
   const [profileCopied, setProfileCopied] = useState(false);
@@ -48,28 +50,40 @@ export default function LeadDetailsPanel({ contactInfo, onSaveContact, onExportL
   useEffect(() => { newTagColorRef.current = newTagColor; }, [newTagColor]);
   useEffect(() => {
     let cancelled = false;
-    const fetchLeadTags = () => {
+    const applyRows = (rows) => {
+      if (cancelled || !Array.isArray(rows)) return;
+      const map = {};
+      DEFAULT_LEAD_TAGS.forEach((def) => {
+        map[def.name.toLowerCase()] = { bg: def.color, text: def.text_color || '#FFFFFF' };
+      });
+      rows.forEach((row) => {
+        map[String(row.name || '').toLowerCase()] = {
+          bg: row.color || '#6366F1',
+          text: row.text_color || '#FFFFFF'
+        };
+      });
+      setTagColors(map);
+      setTagDefs(rows);
+    };
+    const fetchLeadTags = (force = false) => {
+      if (!force && cachedPanelLeadTags !== null) {
+        applyRows(cachedPanelLeadTags);
+        return;
+      }
       fetch('/api/lead-tags').then((r) => (r.ok ? r.json() : [])).then((rows) => {
-        if (cancelled || !Array.isArray(rows)) return;
-        const map = {};
-        DEFAULT_LEAD_TAGS.forEach((def) => {
-          map[def.name.toLowerCase()] = { bg: def.color, text: def.text_color || '#FFFFFF' };
-        });
-        rows.forEach((row) => {
-          map[String(row.name || '').toLowerCase()] = {
-            bg: row.color || '#6366F1',
-            text: row.text_color || '#FFFFFF'
-          };
-        });
-        setTagColors(map);
-        setTagDefs(rows);
+        if (Array.isArray(rows)) cachedPanelLeadTags = rows;
+        applyRows(rows);
       }).catch(() => {});
     };
-    fetchLeadTags();
-    window.addEventListener('crm:lead-tags-updated', fetchLeadTags);
+    fetchLeadTags(false);
+    const onUpdated = () => {
+      cachedPanelLeadTags = null;
+      fetchLeadTags(true);
+    };
+    window.addEventListener('crm:lead-tags-updated', onUpdated);
     return () => {
       cancelled = true;
-      window.removeEventListener('crm:lead-tags-updated', fetchLeadTags);
+      window.removeEventListener('crm:lead-tags-updated', onUpdated);
     };
   }, []);
   const [nickname, setNickname] = useState('');
