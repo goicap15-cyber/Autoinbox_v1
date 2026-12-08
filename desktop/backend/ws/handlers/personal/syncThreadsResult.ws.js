@@ -3,6 +3,10 @@ const path = require('path');
 const crypto = require('crypto');
 const WebSocket = require('ws');
 const { sanitizeLog, syncDebug } = require('../../../runtime/runtimeContext');
+const {
+  isSidebarMediaAttachmentSummary,
+  sidebarMediaSummaryLabel,
+} = require('../../../utils/textFilter');
 
 function createSyncThreadsResultWsHandler(ctx) {
   const {
@@ -77,6 +81,7 @@ function createSyncThreadsResultWsHandler(ctx) {
     ensureThreadRecord,
   } = messageDeliveryHelpers;
   let lastUnchangedHintLogAt = 0;
+  const lastRawSidebarMediaSig = new Map();
   return async function handle(msg, ws) {
     switch (msg.type) {
         case 'SYNC_THREADS_RESULT': {
@@ -186,28 +191,39 @@ function createSyncThreadsResultWsHandler(ctx) {
                 // Preview RAW từ sidebar trước khi bị thay bằng tin cũ trong DB:
                 // tin ảnh/video thuần cho preview rỗng, cleanLastMsg dưới đây sẽ
                 // lấy lại text cũ trong DB nên KHÔNG dùng được cho phát hiện media.
+                const rawUntrimmedLastMsg = String(t.last_message || '').replace(/\s+/g, ' ').trim();
                 const rawSidebarPreview = cleanMessageText(t.last_message);
-                let cleanLastMsg = cleanMessageText(t.last_message);
+                const liveMediaSummaryLabel = sidebarMediaSummaryLabel(rawUntrimmedLastMsg);
+                let cleanLastMsg = rawSidebarPreview;
                 if (!cleanLastMsg || isSystemOrMetadataText(cleanLastMsg) || cleanLastMsg === 'Đang tải...') {
-                  const dbMsgs = db.prepare(`
-                    SELECT content, media_url FROM messages
-                    WHERE thread_id = ?
-                    ORDER BY timestamp_ms DESC, created_at DESC, id DESC
-                    LIMIT 10
-                  `).all(existingInternalThreadId);
+                  if (liveMediaSummaryLabel && (isFreshRowTimeText(t.row_time_text) || Number(t.is_unread) === 1)) {
+                    cleanLastMsg = liveMediaSummaryLabel;
+                  } else {
+                    const dbMsgs = db.prepare(`
+                      SELECT content, media_url, media_type, attachment_id FROM messages
+                      WHERE thread_id = ?
+                      ORDER BY timestamp_ms DESC, created_at DESC, id DESC
+                      LIMIT 10
+                    `).all(existingInternalThreadId);
 
-                  // A media message with no caption is a valid "last message" too -
-                  // preview it as [Ảnh] instead of falling through to an older text
-                  // message or "Chưa có tin nhắn".
-                  const validInDb = dbMsgs.find(m => {
-                    if (m.media_url) return true;
-                    const c = cleanMessageText(m.content);
-                    return c && !isSystemOrMetadataText(c) && c !== 'Đang tải...';
-                  });
+                    // A media message with no caption is a valid "last message" too -
+                    // preview it as [Ảnh]/[Video] instead of falling through to an older text
+                    // message or "Chưa có tin nhắn".
+                    const validInDb = dbMsgs.find(m => {
+                      if (m.media_url || m.attachment_id || (m.media_type && m.media_type !== 'text')) return true;
+                      const c = cleanMessageText(m.content);
+                      return c && !isSystemOrMetadataText(c) && c !== 'Đang tải...';
+                    });
 
-                  cleanLastMsg = validInDb
-                    ? (cleanMessageText(validInDb.content) || (validInDb.media_url ? '[Ảnh]' : ''))
-                    : 'Chưa có tin nhắn';
+                    const dbMediaLabel = validInDb
+                      ? (String(validInDb.media_type || '').toLowerCase() === 'video'
+                        ? '[Video]'
+                        : ((validInDb.media_url || validInDb.attachment_id || validInDb.media_type === 'image') ? '[Ảnh]' : ''))
+                      : '';
+                    cleanLastMsg = validInDb
+                      ? (cleanMessageText(validInDb.content) || dbMediaLabel)
+                      : (liveMediaSummaryLabel || 'Chưa có tin nhắn');
+                  }
                 }
 
                 // Phải tính TRƯỚC isChangedIncomingSidebarPreview: bypass
@@ -247,7 +263,7 @@ function createSyncThreadsResultWsHandler(ctx) {
                 const incomingPreviewChanged = isChangedIncomingSidebarPreview({
                   previousThread: normalizedPreviousThread,
                   incomingThread: t,
-                  cleanLastMessage: cleanLastMsg,
+                  cleanLastMessage: rawSidebarPreview,
                   isActivitySummary,
                   hasRecentMatchingOutbound,
                   rowFresh,
@@ -280,8 +296,13 @@ function createSyncThreadsResultWsHandler(ctx) {
                   t.is_unread,
                   hasTodayRealIncoming
                 );
-                const unreadFlippedToRead = prevHintWasUnread && Number(t.is_unread) === 0;
-                const userReadOnFb = t.user_read_on_fb === true || unreadFlippedToRead;
+                const recentBgMediaHintAt = Math.max(
+                  mediaHintLastSeen.get(`${account_id}:${existingInternalThreadId}`) || 0,
+                  mediaHintLastSeen.get(`${account_id}:${threadId}`) || 0
+                );
+                const unreadClearedByBackgroundSync = recentBgMediaHintAt > 0 && (Date.now() - recentBgMediaHintAt) < 90 * 1000;
+                const unreadFlippedToRead = prevHintWasUnread && Number(t.is_unread) === 0 && !unreadClearedByBackgroundSync;
+                const userReadOnFb = (t.user_read_on_fb === true && !unreadClearedByBackgroundSync) || unreadFlippedToRead;
 
                 if (Number(syncUnread) === 1) {
                   if (newestRealMessage && !rowFresh && !unreadFlippedToIncoming) {
@@ -303,7 +324,8 @@ function createSyncThreadsResultWsHandler(ctx) {
                 // PREVIEW_BUBBLE gắn unread cho thread rác, CRM ngập "chưa
                 // đọc" sai. Thread hệ thống CHƯA có tin khách thật: bỏ unread
                 // + reset cờ manual để tự heal các cờ rác ghi từ build trước.
-                const systemNotice = isSystemConversationNotice(rawSidebarPreview);
+                const systemNotice = isSystemConversationNotice(rawUntrimmedLastMsg)
+                  || isSystemConversationNotice(rawSidebarPreview);
                 if (systemNotice) {
                   const hasRealIncoming = db.prepare(`
                     SELECT 1 FROM messages
@@ -328,7 +350,8 @@ function createSyncThreadsResultWsHandler(ctx) {
                   const nm = String(name || '').toLowerCase().replace(/\s+/g, ' ').trim();
                   return !!pv && !!nm && pv === nm;
                 })();
-                const activityNotification = isSidebarActivityNotification(rawSidebarPreview)
+                const activityNotification = isSidebarActivityNotification(rawUntrimmedLastMsg)
+                  || isSidebarActivityNotification(rawSidebarPreview)
                   || t.preview_is_outgoing === true
                   || nameEchoPreview;
                 if (activityNotification && Number(t.is_unread) === 1) {
@@ -402,21 +425,34 @@ function createSyncThreadsResultWsHandler(ctx) {
                 const mediaHintKey = `${account_id}:${canonicalThreadId}`;
                 const mediaHintLastAt = mediaHintLastSeen.get(mediaHintKey) || 0;
                 if (mediaHintLastSeen.size > 600) mediaHintLastSeen.clear();
+                if (lastRawSidebarMediaSig.size > 1200) lastRawSidebarMediaSig.clear();
+                const isMediaActivitySummary = isSidebarMediaAttachmentSummary(rawUntrimmedLastMsg)
+                  && !isSidebarActivityNotification(rawUntrimmedLastMsg);
+                const rawMediaSig = `${rawUntrimmedLastMsg}\u0001${String(t.row_time_text || '')}\u0001${String(t.row_media_thumb || '')}`;
+                const prevRawMediaSig = lastRawSidebarMediaSig.get(mediaHintKey);
+                const rawMediaSigChanged = prevRawMediaSig !== undefined && prevRawMediaSig !== rawMediaSig;
+                lastRawSidebarMediaSig.set(mediaHintKey, rawMediaSig);
+                const rowIsStaleForMedia = isStaleRowTimeText(t.row_time_text);
+                const hasFreshMediaTrigger = unreadFlippedToIncoming
+                  || rowFreshNew
+                  || (rawMediaSigChanged && (Number(t.is_unread) === 1 || rowFresh || isMediaActivitySummary))
+                  || (rowFresh && Number(t.is_unread) === 1 && Date.now() - mediaHintLastAt > 15 * 1000);
                 if (!incomingPreviewChanged
-                  && (!rawSidebarPreview || isActivitySummary || (isSystemOrMetadataText(rawSidebarPreview) && !systemNotice))
+                  && (!rawSidebarPreview || isMediaActivitySummary || (isSystemOrMetadataText(rawSidebarPreview) && !systemNotice && !isSidebarActivityNotification(rawSidebarPreview)))
                   && t.preview_is_outgoing !== true
-                  && (Number(t.is_unread) === 1 || t.is_like === true || isActivitySummary)
-                  && (unreadFlippedToIncoming || rowFresh || isActivitySummary)
-                  && Date.now() - mediaHintLastAt > 10 * 1000) {
-                  const recentRealIncoming = db.prepare(`
+                  && !rowIsStaleForMedia
+                  && (Number(t.is_unread) === 1 || (isMediaActivitySummary && (rowFresh || rawMediaSigChanged)))
+                  && hasFreshMediaTrigger
+                  && Date.now() - mediaHintLastAt > 3500) {
+                  const skipBecauseAlreadyStored = !unreadFlippedToIncoming && !rowFreshNew && !rawMediaSigChanged && Boolean(db.prepare(`
                     SELECT 1 FROM messages
                     WHERE thread_id = ? AND is_outgoing = 0
                       AND media_type IN ('image', 'video')
                       AND fb_message_id NOT LIKE 'sidebar_preview_%'
                       AND timestamp_ms >= ?
                     LIMIT 1
-                  `).get(existingInternalThreadId, Date.now() - 12 * 1000);
-                  if (!recentRealIncoming) {
+                  `).get(existingInternalThreadId, Date.now() - 15 * 1000));
+                  if (!skipBecauseAlreadyStored) {
                     mediaHintLastSeen.set(mediaHintKey, Date.now());
                     changedUnreadThreads.push({
                       account_id,
@@ -430,7 +466,7 @@ function createSyncThreadsResultWsHandler(ctx) {
                       media_only_hint: true,
                       row_time_text: t.row_time_text || null,
                       row_fresh: rowFresh,
-                      unread_flipped: unreadFlippedToIncoming
+                      unread_flipped: unreadFlippedToIncoming || rawMediaSigChanged
                     });
                   }
                 }

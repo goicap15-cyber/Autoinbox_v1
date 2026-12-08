@@ -814,7 +814,7 @@
         ];
         for (const vk of videoKeys) {
           const val = obj[vk];
-          if (typeof val === 'string' && /^https?:\/\//i.test(val) && !val.includes('/rsrc.php')) {
+          if (typeof val === 'string' && /^(?:https?:\/\/|blob:https?:\/\/)/i.test(val) && !val.includes('/rsrc.php')) {
             if (!foundVideo) foundVideo = val;
           }
         }
@@ -826,9 +826,9 @@
         ];
         for (const pk of posterKeys) {
           const pval = obj[pk];
-          if (typeof pval === 'string' && /^https?:\/\//i.test(pval)) {
+          if (typeof pval === 'string' && /^(?:https?:\/\/|blob:https?:\/\/)/i.test(pval)) {
             if (!foundPoster && !pval.includes('/emoji.php') && !pval.includes('/rsrc.php')) foundPoster = pval;
-          } else if (pval && typeof pval === 'object' && typeof pval.uri === 'string' && /^https?:\/\//i.test(pval.uri)) {
+          } else if (pval && typeof pval === 'object' && typeof pval.uri === 'string' && /^(?:https?:\/\/|blob:https?:\/\/)/i.test(pval.uri)) {
             if (!foundPoster && !pval.uri.includes('/emoji.php') && !pval.uri.includes('/rsrc.php')) foundPoster = pval.uri;
           }
         }
@@ -867,9 +867,10 @@
   function resolveVideoForMessageNode(msgNode) {
     if (!msgNode) return { videoUrl: null, posterUrl: null };
     const videoEl = msgNode.querySelector('video') || msgNode;
-    const directSrc = (videoEl.currentSrc && /^https?:\/\//i.test(videoEl.currentSrc))
+    const isUsableVideoSrc = (u) => typeof u === 'string' && /^(?:https?:\/\/|blob:https?:\/\/)/i.test(u);
+    const directSrc = isUsableVideoSrc(videoEl.currentSrc)
       ? videoEl.currentSrc
-      : ((videoEl.src && /^https?:\/\//i.test(videoEl.src)) ? videoEl.src : (videoEl.getAttribute && videoEl.getAttribute('src') && /^https?:\/\//i.test(videoEl.getAttribute('src')) ? videoEl.getAttribute('src') : null));
+      : (isUsableVideoSrc(videoEl.src) ? videoEl.src : (videoEl.getAttribute && isUsableVideoSrc(videoEl.getAttribute('src')) ? videoEl.getAttribute('src') : null));
     if (directSrc) {
       return { videoUrl: directSrc, posterUrl: videoEl.poster || videoEl.getAttribute?.('poster') || null };
     }
@@ -886,13 +887,13 @@
       const thumbImg = msgNode.querySelector('img[src]:not([src*="/emoji.php"]):not([src*="/rsrc.php"])');
       if (thumbImg) {
         const src = thumbImg.currentSrc || thumbImg.getAttribute('src');
-        if (src && /^https?:\/\//i.test(src)) res.posterUrl = src;
+        if (isUsableVideoSrc(src)) res.posterUrl = src;
       }
       if (!res.posterUrl) {
         const bgEls = msgNode.querySelectorAll('[style*="background-image"]');
         for (const bg of bgEls) {
           const m = (bg.getAttribute('style') || '').match(/background-image\s*:\s*url\((['"]?)([^'")]+)\1\)/i);
-          if (m && /^https?:\/\//i.test(m[2])) {
+          if (m && isUsableVideoSrc(m[2])) {
             res.posterUrl = m[2];
             break;
           }

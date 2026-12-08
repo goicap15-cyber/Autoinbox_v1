@@ -148,23 +148,21 @@ function createThreadMessagesSyncedWsHandler(ctx) {
                   console.warn(`[HISTORY_SYNC_RETRY_SKIPPED] thread=${thread_id} reason=extension_not_ready`);
                   return;
                 }
-                const threadRow = db.prepare('SELECT thread_url, contact_name FROM threads WHERE id = ?').get(thread_id);
+                const threadRow = db.prepare('SELECT external_thread_id, thread_url, contact_name FROM threads WHERE id = ?').get(thread_id);
                 const pageSource = ConversationRepository.getThreadSource(thread_id);
-                extWs.send(JSON.stringify({
-                  type: 'SYNC_THREAD_MESSAGES',
-                  data: {
-                    account_id,
-                    thread_id,
-                    thread_url: threadRow?.thread_url || null,
-                    page_id: pageSource?.pageId || null,
-                    mode,
-                    cursor,
-                    contact_name: threadRow?.contact_name || null,
-                    reason: 'history_retry',
-                    allow_navigation: true
-                  }
-                }));
-                console.log(`[WS] Retry sync tin nhắn cho thread ${thread_id} (account ${account_id}) mode=${mode}`);
+                InboxSyncScheduler.enqueueThreadSync({
+                  account_id,
+                  thread_id,
+                  external_thread_id: threadRow?.external_thread_id || thread_id,
+                  thread_url: threadRow?.thread_url || null,
+                  page_id: pageSource?.pageId || null,
+                  contact_name: threadRow?.contact_name || null,
+                  reason: 'history_retry',
+                  priority: 'normal',
+                  sync_mode: mode,
+                  allow_navigation: true
+                });
+                console.log(`[WS] Enqueued retry sync tin nhắn cho thread ${thread_id} (account ${account_id}) mode=${mode}`);
               }, LOCK_WINDOW_REASONS.has(reason) ? LOCK_WINDOW_BACKOFF_MS : null, LOCK_WINDOW_REASONS.has(reason));
               if (!scheduled) {
                 console.log(`[WS] Không retry điều hướng thread ${thread_id} (reason=${reason}, đã hết lượt); chờ click/yêu cầu mới.`);
@@ -506,7 +504,17 @@ function createThreadMessagesSyncedWsHandler(ctx) {
               return candidateTime >= (Number(currentLatest.timestamp_ms) || 0) ? candidate : currentLatest;
             }, null);
             if (latest) {
-              ConversationRepository.alignThreadActivity(thread_id, latest.content, Number(latest.timestamp_ms));
+              const latestText = String(latest.content || '').trim();
+              const latestMediaType = String(latest.media_type || '').toLowerCase();
+              const latestPreview = latestText
+                || (latestMediaType === 'video'
+                  ? '[Video]'
+                  : ((latestMediaType === 'image' || latest.media_url || latest.attachment_id)
+                    ? '[Ảnh]'
+                    : (latestMediaType === 'audio'
+                      ? '[Âm thanh]'
+                      : (latestMediaType === 'file' ? '[Tệp đính kèm]' : null))));
+              ConversationRepository.alignThreadActivity(thread_id, latestPreview, Number(latest.timestamp_ms));
             }
 
             if (deltaIds.length === 0) {
@@ -530,6 +538,12 @@ function createThreadMessagesSyncedWsHandler(ctx) {
               authoritative: true,
               sync_status: resolvedSyncStatus
             });
+            if (deltaIds.length > 0) {
+              io.emit('THREAD_LIST_UPDATED', {
+                thread_id: String(thread_id),
+                account_id: account_id || null
+              });
+            }
           } else {
              // Empty messages list but no error means we might have reached the end or just no new messages
              if (checkpoint) {

@@ -699,3 +699,68 @@ test('2026-12-08 v1.0.59: personal Messenger customer Like (SVG, sticker ID, off
   assert.match(sidebarObsSrc, /is_like:\s*isSidebarLike/);
 });
 
+test('2026-12-08 v1.0.61: background incoming image & video sync for non-active threads without manual opening', () => {
+  const fs = require('fs');
+  const backendFilter = require('../../backend/utils/textFilter');
+  const { getTestDatabase } = require('../helpers/testDatabase');
+  const ConversationRepository = require('../../backend/repositories/ConversationRepository');
+
+  // 1. Attachment summaries vs stale missed-call/reaction notifications
+  assert.equal(backendFilter.isSidebarMediaAttachmentSummary('Bảo Long sent a video'), true);
+  assert.equal(backendFilter.isSidebarMediaAttachmentSummary('Nguyễn Bảo Long sent a photo.'), true);
+  assert.equal(backendFilter.isSidebarMediaAttachmentSummary('Khách đã gửi một ảnh'), true);
+  assert.equal(backendFilter.isSidebarMediaAttachmentSummary('Khách đã gửi 2 video'), true);
+  assert.equal(backendFilter.sidebarMediaSummaryLabel('Bảo Long sent a video'), '[Video]');
+  assert.equal(backendFilter.sidebarMediaSummaryLabel('Nguyễn Bảo Long sent a photo'), '[Ảnh]');
+  assert.equal(backendFilter.sidebarMediaSummaryLabel('Khách đã gửi một tin nhắn thoại'), '[Âm thanh]');
+
+  assert.equal(backendFilter.isSidebarMediaAttachmentSummary('You missed an audio call from Toản'), false);
+  assert.equal(backendFilter.isSidebarMediaAttachmentSummary('You missed a call from Khang'), false);
+  assert.equal(backendFilter.isSidebarMediaAttachmentSummary('to your message'), false);
+  assert.equal(backendFilter.isSidebarMediaAttachmentSummary('Reacted 😂 to your message'), false);
+  assert.equal(backendFilter.isSidebarMediaAttachmentSummary('Lê Văn Khang sent you a message'), false);
+
+  // 2. alignThreadActivity never blanks last_message with "" and updates [Ảnh] -> [Video] on same second
+  const db = getTestDatabase(':memory:');
+  try {
+    db.prepare('INSERT INTO accounts (id, name, profile_dir) VALUES (?, ?, ?)').run('acc1', 'Lê Văn Khang', '/unused');
+    ConversationRepository.upsertThread({
+      id: '1411372724455599',
+      account_id: 'acc1',
+      contact_name: 'Nguyễn Bảo Long',
+      last_message: 'Dmsmmx'
+    }, db);
+    const ts = Date.now();
+    ConversationRepository.alignThreadActivity('1411372724455599', '', ts, db);
+    assert.equal(db.prepare('SELECT last_message FROM threads WHERE id = ?').get('1411372724455599').last_message, 'Dmsmmx');
+
+    ConversationRepository.alignThreadActivity('1411372724455599', '[Ảnh]', ts, db);
+    assert.equal(db.prepare('SELECT last_message FROM threads WHERE id = ?').get('1411372724455599').last_message, '[Ảnh]');
+
+    // Same-second upgrade from [Ảnh] to [Video]
+    ConversationRepository.alignThreadActivity('1411372724455599', '[Video]', ts, db);
+    assert.equal(db.prepare('SELECT last_message FROM threads WHERE id = ?').get('1411372724455599').last_message, '[Video]');
+  } finally {
+    db.close();
+  }
+
+  // 3. Extension & WS background media sync pipeline guards
+  const sidebarObsSrc = fs.readFileSync('desktop/extension/sidebarActivityObserver.js', 'utf8');
+  const injectedSrc = fs.readFileSync('desktop/extension/injected.js', 'utf8');
+  const contentSrc = fs.readFileSync('desktop/extension/content.js', 'utf8');
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  const syncThreadsSrc = fs.readFileSync('desktop/backend/ws/handlers/personal/syncThreadsResult.ws.js', 'utf8');
+  const syncedHandlerSrc = fs.readFileSync('desktop/backend/ws/handlers/personal/threadMessagesSynced.ws.js', 'utf8');
+
+  assert.match(sidebarObsSrc, /MEDIA_SUMMARY_LINE_RE/);
+  assert.match(sidebarObsSrc, /row_media_thumb:\s*rowMediaThumb/);
+  assert.match(injectedSrc, /blob:https\?:\\\/\\\//);
+  assert.match(contentSrc, /data-crm-video-url/);
+  assert.match(bgSrc, /baseReason !== 'sidebar_incoming'/);
+  assert.match(bgSrc, /\['ondemand_initial', 'ondemand_viewport', 'ondemand_older', 'incremental', 'initial'\]\.includes\(mode\)/);
+  assert.match(syncThreadsSrc, /isSidebarMediaAttachmentSummary\(rawUntrimmedLastMsg\)/);
+  assert.match(syncThreadsSrc, /unreadClearedByBackgroundSync/);
+  assert.match(syncedHandlerSrc, /reason:\s*'history_retry'/);
+  assert.match(syncedHandlerSrc, /THREAD_LIST_UPDATED/);
+});
+

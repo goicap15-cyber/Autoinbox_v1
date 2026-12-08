@@ -1,9 +1,9 @@
 {
-  "version": "1.0.60",
-  "releasedAt": "2026-12-08T06:51:15.139Z",
-  "notes": "v1.0.60: Tách bạch triệt để Hội thoại và Tin nhắn chờ (extension, backend, realtime UI)",
+  "version": "1.0.61",
+  "releasedAt": "2026-12-08T08:22:35.855Z",
+  "notes": "v1.0.61: Tự động đồng bộ ảnh và video nền của khách khác không cần mở hội thoại",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2497344,
-  "sha256": "22ad8fba0abbb180ce2fc08f0bfa1f55e8b0b0311f34bd74d08f229f172fd21c"
+  "sizeBytes": 2499949,
+  "sha256": "e9d2aa04fabdaa2b52cc22051a80a572f7421e9563e9e2d7276d444abc0fc7ad"
 }

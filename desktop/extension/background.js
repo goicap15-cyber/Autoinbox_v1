@@ -2286,6 +2286,7 @@ function relaySidebarActivityThreads(threads, origin, observedAt = 0) {
     is_like: thread.is_like === true,
     preview_is_outgoing: thread.preview_is_outgoing === true,
     row_time_text: thread.row_time_text || '',
+    row_media_thumb: thread.row_media_thumb || '',
     avatar_url: thread.avatar_url || null,
     avatar_base64: null,
     thread_url: thread.thread_url || null,
@@ -2293,7 +2294,7 @@ function relaySidebarActivityThreads(threads, origin, observedAt = 0) {
     source_type: 'personal_messenger',
     inbox_folder: 'INBOX'
   }));
-  const relaySig = lightweightThreads.map((t) => `${t.thread_id}|${t.is_unread ? 1 : 0}|${t.user_read_on_fb ? 1 : 0}|${t.last_message || ''}|${t.row_time_text || ''}`).join('\n');
+  const relaySig = lightweightThreads.map((t) => `${t.thread_id}|${t.is_unread ? 1 : 0}|${t.user_read_on_fb ? 1 : 0}|${t.last_message || ''}|${t.row_time_text || ''}|${t.row_media_thumb || ''}`).join('\n');
   const prevRelay = lastHintRelaySig.get(user_id);
   if (prevRelay && prevRelay.sig === relaySig && Date.now() - prevRelay.at < 2500) return false;
   lastHintRelaySig.set(user_id, { sig: relaySig, at: Date.now() });
@@ -2628,11 +2629,28 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       // History navigation mounts old call rows as if they were newly added
       // DOM nodes. Never let that surface feed the realtime call scanner: the
       // canonical history pass below persists those rows with Facebook IDs.
+      const rawMidStr = String(message.data?.fb_message_id || '').replace(/__bubble_\d+$/, '').replace(/_media(?:_\d+)?$/, '');
+      const hasRealNativeMid = Boolean(rawMidStr) && !/^(?:dom_|pending_|history_)/.test(rawMidStr);
       const isHydratedBlobMedia = String(message.data?.source || '') === 'dom_video_hydration'
-        && Boolean(message.data?.fb_message_id)
-        && !/^(?:dom_|pending_|history_)/.test(String(message.data?.fb_message_id || ''))
+        && hasRealNativeMid
         && String(message.data?.media_url || '').startsWith('data:');
-      const mayForward = isHydratedBlobMedia
+      const isFreshHistoryIncomingMedia = senderRole === 'history'
+        && isExplicitIncoming
+        && hasRealNativeMid
+        && ['image', 'video'].includes(String(message.data?.media_type || '').toLowerCase())
+        && /^(?:https?:\/\/|data:(?:image|video)\/)/i.test(String(message.data?.media_url || ''))
+        && (() => {
+          const sfMatch = rawMidStr.match(/(?:@(?:msgr|g\.us)\.|^)(\d{15,21})$/);
+          if (sfMatch) {
+            try {
+              const sfTs = Number(BigInt(sfMatch[1]) >> 22n);
+              if (sfTs > 1577836800000) return (Date.now() - sfTs) <= 15 * 60 * 1000;
+            } catch (_) {}
+          }
+          const msgTs = Number(message.data?.timestamp_ms || 0);
+          return msgTs > 0 && (Date.now() - msgTs) <= 15 * 60 * 1000;
+        })();
+      const mayForward = (isHydratedBlobMedia || isFreshHistoryIncomingMedia)
         ? (senderRole !== 'requests' && senderRole !== 'request_action')
         : (isCallLog
           ? FbCrmMessengerTabRoles.canForwardCallRealtime(senderRole)
@@ -9759,11 +9777,11 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
   // but only during the 30s click window, otherwise threads the operator never
   // clicks would never sync their messages (images/videos included).
   const isUserDrivenReason = ['crm_navigation', 'crm_scroll_older', 'crm_scroll_viewport'].includes(baseReason);
-  // 2026-10-02: sidebar_incoming KHONG bypass khoa nua - job bat ky thread
-  // khac se skip (server retry sau khi lock het han). Tin chu van vao DB qua
-  // duong preview, chi media doi. Neu cho bypass nhu build40 thi tab history
-  // nhay sang thread khach ngay khi operator vua click user khac.
-  if (!_history_tab_id && !page_id && !isUserDrivenReason
+  // Tab 'chat' phục vụ hội thoại operator đang xem (crm_navigation), còn tab
+  // 'history' độc lập phục vụ đồng bộ nền (sidebar_incoming). Không khóa
+  // sidebar_incoming trên tab 'history' khi operator đang xem hội thoại khác,
+  // nếu không ảnh/video của khách khác sẽ không thể tự đồng bộ nền.
+  if (!_history_tab_id && !page_id && !isUserDrivenReason && baseReason !== 'sidebar_incoming'
     && userNavigationLockThreadId
     && Date.now() < userNavigationLockUntil
     && userNavigationLockThreadId !== String(thread_id || '')) {
@@ -10009,12 +10027,12 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
   // sync so a blank CRM conversation does not require sending a message before
   // Facebook creates its first message rows.
   let previousActiveTabId = null;
-  if (!page_id && ['ondemand_initial', 'ondemand_viewport', 'ondemand_older'].includes(mode)) {
-    setPersonalSyncBusy(65000);
+  if (!page_id && ['ondemand_initial', 'ondemand_viewport', 'ondemand_older', 'incremental', 'initial'].includes(mode)) {
+    setPersonalSyncBusy(mode === 'incremental' ? 20000 : 65000);
     const [activeTab] = await chrome.tabs.query({ active: true, windowId: tab.windowId }).catch(() => []);
     if (activeTab?.id && activeTab.id !== tab.id) previousActiveTabId = activeTab.id;
     await chrome.tabs.update(tab.id, { active: true }).catch(() => null);
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await new Promise((resolve) => setTimeout(resolve, mode === 'incremental' ? 350 : 250));
   }
 
   // Facebook ignores synthetic WheelEvent for its virtualized history list.
@@ -11294,10 +11312,51 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           }
           return false;
         };
+        if (mode === 'incremental' || mode === 'initial' || mode === 'ondemand_initial') {
+          const bottomScroller = findHistoryScroller(mainContainer);
+          if (bottomScroller && bottomScroller.scrollHeight > bottomScroller.clientHeight + 32) {
+            bottomScroller.scrollTop = bottomScroller.scrollHeight;
+            bottomScroller.dispatchEvent(new Event('scroll', { bubbles: true }));
+          }
+        }
         if (!historyHasTimeEvidence() || !historyHasSenderLabelEvidence()) {
           for (hydrationWaitRounds = 1; hydrationWaitRounds <= 15; hydrationWaitRounds += 1) {
             await new Promise((resolve) => setTimeout(resolve, 300));
             if (historyHasTimeEvidence() && historyHasSenderLabelEvidence()) break;
+          }
+        }
+        // Khi khách vừa gửi ảnh/video E2EE ở đáy khung chat, React mount khung
+        // bubble/spinner trước rồi mới giải mã WebCrypto ra blob:/data-crm-video-url.
+        // Chờ tối đa ~2.4s nếu các row cuối còn media chưa kịp gắn src/blob.
+        if (mode === 'incremental' || mode === 'initial' || mode === 'ondemand_initial') {
+          const tailNeedsMediaHydration = () => {
+            const root = historyHydrationRoot();
+            if (!root) return false;
+            const tailRows = collectMessageRows(root).slice(-6);
+            for (const tr of tailRows) {
+              if (tr.querySelector('[role="progressbar"], svg[aria-label="Loading"], svg[aria-label*="Đang tải" i]')) return true;
+              for (const vid of tr.querySelectorAll('video')) {
+                const vs = vid.currentSrc || vid.src || vid.getAttribute('src') || vid.getAttribute('data-crm-video-url') || '';
+                if (!vs) return true;
+              }
+              const hasPlayBtn = Array.from(tr.querySelectorAll('[role="button"][aria-label], button[aria-label]')).some((b) => {
+                const lbl = String(b.getAttribute('aria-label') || '').trim();
+                return /^(?:(?:phát|mở|xem|play|open|watch)\s+video\b|(?:phát|play)$)/i.test(lbl) && !/call|gọi/i.test(lbl);
+              });
+              if (hasPlayBtn) {
+                const stampedV = tr.getAttribute('data-crm-video-url') || tr.querySelector('[data-crm-video-url]')?.getAttribute('data-crm-video-url') || '';
+                const hasThumb = Boolean(tr.querySelector('img[src]'));
+                if (!stampedV && !hasThumb) return true;
+              }
+              for (const im of tr.querySelectorAll('img[src^="blob:"]')) {
+                if (!im.complete || im.naturalWidth === 0) return true;
+              }
+            }
+            return false;
+          };
+          for (let mediaWait = 0; mediaWait < 8 && tailNeedsMediaHydration(); mediaWait += 1) {
+            await new Promise((resolve) => setTimeout(resolve, 300));
+            hydrationWaitRounds += 1;
           }
         }
         harvestMountedRows(messageLog);
@@ -11418,9 +11477,19 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           });
           const mediaElement = videoElement || photoElements[0] || null;
           const mediaAnchor = row.querySelector('a[href*="fbcdn"], a[href*=".mp4"], a[href*="video"]');
+          const stampedFiberVideoUrl = row.getAttribute('data-crm-video-url')
+            || nativeIdEl?.getAttribute('data-crm-video-url')
+            || row.querySelector('[data-crm-video-url]')?.getAttribute('data-crm-video-url')
+            || null;
+          const stampedFiberPosterUrl = row.getAttribute('data-crm-poster-url')
+            || nativeIdEl?.getAttribute('data-crm-poster-url')
+            || row.querySelector('[data-crm-poster-url]')?.getAttribute('data-crm-poster-url')
+            || null;
           const videoPoster = videoElement?.poster || videoElement?.getAttribute?.('poster')
+            || stampedFiberPosterUrl
             || ((videoElement || semanticVideoElement) && photoElements[0] ? (photoElements[0].currentSrc || photoElements[0].src || null) : null);
-          const rawMediaUrl = mediaElement?.currentSrc || mediaElement?.src
+          const rawMediaUrl = stampedFiberVideoUrl
+            || mediaElement?.currentSrc || mediaElement?.src
             || mediaElement?.querySelector?.('source[src]')?.src
             || mediaAnchor?.href || videoPoster || null;
           const mediaUrl = rawMediaUrl && !String(rawMediaUrl).startsWith('blob:')
@@ -11429,7 +11498,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           const mediaBlobUrl = String(rawMediaUrl || '').startsWith('blob:')
             ? String(rawMediaUrl)
             : (String(videoPoster || '').startsWith('blob:') ? String(videoPoster) : null);
-          const isVideoMessage = Boolean(videoElement || semanticVideoElement)
+          const isVideoMessage = Boolean(videoElement || semanticVideoElement || stampedFiberVideoUrl)
             || /\.mp4(?:\?|$)|video/i.test(String(mediaUrl || ''));
           const mediaType = isVideoMessage ? 'video' : ((mediaUrl || mediaBlobUrl) ? 'image' : null);
 

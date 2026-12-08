@@ -155,7 +155,8 @@
       const expandedText = rawChunks.join('\n')
         .replace(/((?:Tin nhắn chưa đọc|Unread messages?)\s*:)/giu, '\n$1\n')
         .replace(/\s*[·•]\s*(trả\s*lời\s*\??|reply\s*\??|follow\s*-?\s*up\s*\??)/giu, '\n$1\n')
-        .replace(/\s*[·•]\s*((?:\d+\s*(?:giây|phút|giờ|ngày|tuần|tháng|năm|s|m|h|d|w|y|min|mins|hr|hrs|wk|yr)(?:\s*(?:trước|ago))?|bây giờ|just now|vừa xong|vài giây|a few seconds ago|hôm qua|yesterday|thứ\s+[a-zà-ỹ]+|chủ\s+nhật|\d{1,2}:\d{2}))(?=\s|$|\n|[·•])/giu, '\n$1\n');
+        .replace(/\s*[·•]\s*((?:\d+\s*(?:giây|phút|giờ|ngày|tuần|tháng|năm|s|m|h|d|w|y|min|mins|hr|hrs|wk|yr)(?:\s*(?:trước|ago))?|bây giờ|just now|vừa xong|vài giây|a few seconds ago|hôm qua|yesterday|thứ\s+[a-zà-ỹ]+|chủ\s+nhật|\d{1,2}:\d{2}))(?=\s|$|\n|[·•])/giu, '\n$1\n')
+        .replace(/\.\s*((?:\d{1,2}\s*(?:giây|phút|giờ|ngày|tuần|s|m|h|d|w|min|mins|hr|hrs|wk)(?:\s*(?:trước|ago))?|bây\s+giờ|just\s+now|vừa\s+xong))(?=\s|$|\n)/giu, '.\n$1\n');
 
       const lines = [];
       let summaryNameHint = '';
@@ -184,10 +185,11 @@
         ? cleanedName
         : `Khách hàng (${threadId.slice(0, 8)})`;
 
+      const MEDIA_SUMMARY_LINE_RE = /(?:sent|shared|đã\s+gửi|đã\s+chia\s+sẻ)\s+(?:you\s+)?(?:a\s+|an\s+|one\s+|một\s+|\d+\s+)?(?:photos?|images?|videos?|attachments?|stickers?|gifs?|voice\s+messages?|audio|files?|ảnh|bức\s+ảnh|tệp|tập\s+tin|nhãn\s+dán|tin\s+nhắn\s+thoại|file)/iu;
       const timeLine = [...lines].reverse().find((line) => TIME_LINE_RE.test(line)) || '';
       let lastMessage = [...lines].reverse().find((line) => (
         line !== name
-        && CLEAN_SIDEBAR_NAME(line) !== name
+        && (MEDIA_SUMMARY_LINE_RE.test(line) || CLEAN_SIDEBAR_NAME(line) !== name)
         && line.length >= 1
         && line.length < 200
         && !TIME_LINE_RE.test(line)
@@ -231,8 +233,21 @@
         }
       }
 
+      let rowMediaThumb = '';
+      for (const imgEl of row.querySelectorAll('img[src]')) {
+        if (imgEl.closest('svg')) continue;
+        const ir = imgEl.getBoundingClientRect ? imgEl.getBoundingClientRect() : null;
+        const iw = Number(ir?.width || imgEl.width || 0);
+        const ih = Number(ir?.height || imgEl.height || 0);
+        if (iw > 0 && ih > 0 && iw >= 14 && iw <= 44 && ih >= 14 && ih <= 44) {
+          const isrc = String(imgEl.currentSrc || imgEl.getAttribute('src') || '');
+          if (isrc && !isrc.includes('/emoji.php') && !isrc.includes('/rsrc.php')) {
+            rowMediaThumb = hash(isrc);
+          }
+        }
+      }
       const fpPreview = String(lastMessage || '').replace(/(?:đang soạn|đang nhập|typing)\S*/gi, '').slice(0, 120);
-      rows.push(`${threadId}|${unread ? 1 : 0}|${userReadOnFb ? 1 : 0}|${name.slice(0, 48)}|${fpPreview}|${timeLine.slice(0, 16)}`);
+      rows.push(`${threadId}|${unread ? 1 : 0}|${userReadOnFb ? 1 : 0}|${name.slice(0, 48)}|${fpPreview}|${timeLine.slice(0, 16)}|${rowMediaThumb}`);
       threads.push({
         thread_id: threadId,
         name: name.slice(0, 80),
@@ -242,6 +257,7 @@
         user_read_on_fb: userReadOnFb,
         preview_is_outgoing: /(?:^|[^\p{L}])(?:Bạn|Tôi|You)\s*:/iu.test(lastMessage) || /^(?:Bạn đã gửi|You (?:sent|shared))/iu.test(lastMessage),
         row_time_text: timeLine.slice(0, 24),
+        row_media_thumb: rowMediaThumb,
         thread_url: (() => { try { return new URL(href, location.origin).toString(); } catch (_) { return href; } })(),
         is_e2ee: /\/messages\/(?:e2ee\/)?t\//i.test(href)
       });

@@ -297,7 +297,8 @@ function createThreadQueryMethods(ConversationRepository) {
   },
 
     touchThread(threadId, lastMessage, database = getDefaultDb()) {
-    database.prepare('UPDATE threads SET last_message = COALESCE(?, last_message), last_activity = CURRENT_TIMESTAMP WHERE id = ?').run(lastMessage, threadId);
+    const cleanMessage = (typeof lastMessage === 'string' && lastMessage.trim()) ? lastMessage.trim() : null;
+    database.prepare('UPDATE threads SET last_message = COALESCE(?, last_message), last_activity = CURRENT_TIMESTAMP WHERE id = ?').run(cleanMessage, threadId);
   },
 
     attachRealActivity(rows, database = getDefaultDb()) {
@@ -322,22 +323,24 @@ function createThreadQueryMethods(ConversationRepository) {
     touchThreadFromHistory(threadId, lastMessage, observedTimestampMs, database = getDefaultDb()) {
     const timestampMs = Number(observedTimestampMs || 0);
     if (!Number.isFinite(timestampMs) || timestampMs <= 0) return false;
+    const cleanMessage = (typeof lastMessage === 'string' && lastMessage.trim()) ? lastMessage.trim() : null;
     const thread = database.prepare('SELECT last_activity FROM threads WHERE id = ?').get(threadId);
     if (!thread) return false;
     const currentTimestampMs = Date.parse(thread.last_activity || '') || 0;
     if (currentTimestampMs >= timestampMs) return false;
     database.prepare('UPDATE threads SET last_message = COALESCE(?, last_message), last_activity = ? WHERE id = ?')
-      .run(lastMessage, new Date(timestampMs).toISOString(), threadId);
+      .run(cleanMessage, new Date(timestampMs).toISOString(), threadId);
     return true;
   },
 
     alignThreadActivity(threadId, lastMessage, observedTimestampMs, database = getDefaultDb()) {
     const rawMs = Number(observedTimestampMs || 0);
     if (!Number.isFinite(rawMs) || rawMs <= 0) return false;
+    const cleanMessage = (typeof lastMessage === 'string' && lastMessage.trim()) ? lastMessage.trim() : null;
     // last_activity lưu precision GIÂY (định dạng CURRENT_TIMESTAMP) — làm tròn
     // ts quan sát về giây để so sánh khớp, tránh re-write lặp mỗi chu kỳ poll.
     const timestampMs = Math.floor(rawMs / 1000) * 1000;
-    const thread = database.prepare('SELECT last_activity FROM threads WHERE id = ?').get(threadId);
+    const thread = database.prepare('SELECT last_activity, last_message FROM threads WHERE id = ?').get(threadId);
     if (!thread) return false;
     const currentText = String(thread.last_activity || '');
     let currentTimestampMs = 0;
@@ -348,9 +351,14 @@ function createThreadQueryMethods(ConversationRepository) {
         ? (Date.parse(currentText + 'Z') || 0)
         : (Date.parse(currentText) || 0);
     }
-    if (timestampMs > currentTimestampMs || currentTimestampMs - timestampMs > 5 * 60 * 1000) {
+    const timeNeedsUpdate = timestampMs > currentTimestampMs || currentTimestampMs - timestampMs > 5 * 60 * 1000;
+    const previewNeedsUpdate = Boolean(cleanMessage && timestampMs >= currentTimestampMs && String(thread.last_message || '') !== cleanMessage);
+    if (timeNeedsUpdate || previewNeedsUpdate) {
+      const nextActivity = timeNeedsUpdate
+        ? new Date(timestampMs).toISOString().slice(0, 19).replace('T', ' ')
+        : thread.last_activity;
       database.prepare('UPDATE threads SET last_message = COALESCE(?, last_message), last_activity = ? WHERE id = ?')
-        .run(lastMessage, new Date(timestampMs).toISOString().slice(0, 19).replace('T', ' '), threadId);
+        .run(cleanMessage, nextActivity, threadId);
       return true;
     }
     return false;

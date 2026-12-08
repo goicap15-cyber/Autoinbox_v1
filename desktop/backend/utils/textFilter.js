@@ -381,11 +381,26 @@ function cleanMessageText(rawText) {
 
 // Sidebar rows use prose summaries for attachments/calls. They are useful as
 // a signal to fetch the changed thread, but they are not chat-message text.
+function isSidebarMediaAttachmentSummary(text) {
+  const value = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!value) return false;
+  return /^(?:Bạn đã gửi|You (?:sent|shared))\s+(?:(?:một|1|\d+|an?|one)\s+)?(?:ảnh|photo|photos|image|images|video|videos|tệp|file|files|sticker|GIF|tin nhắn thoại|voice message|audio|attachment|attachments)\.?$/iu.test(value)
+    || /^(?:(?:Bạn|Tôi|You|.{1,80})\s+)?(?:đã gửi(?:\s+cho\s+bạn)?|sent(?:\s+you)?|shared)\s+(?:(?:một|\d+|an?|one)\s+)?(?:ảnh|bức ảnh|photo|photos|image|images|video|videos|tệp|file|files|tập tin|nhãn dán|sticker|GIF|tin nhắn thoại|file âm thanh|voice message|audio|attachment|attachments)(?:\s+đính kèm)?\.?$/iu.test(value);
+}
+
+function sidebarMediaSummaryLabel(text) {
+  const value = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!isSidebarMediaAttachmentSummary(value)) return '';
+  if (/\b(?:video|videos)\b/iu.test(value)) return '[Video]';
+  if (/(?:tin nhắn thoại|file âm thanh|voice message|\baudio\b)/iu.test(value)) return '[Âm thanh]';
+  if (/(?:tệp|tập tin|\bfiles?\b|\battachments?\b)/iu.test(value)) return '[Tệp đính kèm]';
+  return '[Ảnh]';
+}
+
 function isSidebarActivitySummary(text) {
   const value = String(text || '').replace(/\s+/g, ' ').trim();
   if (!value) return false;
-  return /^(?:Bạn đã gửi|You (?:sent|shared))\s+(?:(?:một|1|an?|one)\s+)?(?:ảnh|photo|image|video|tệp|file|sticker|GIF)\.?$/iu.test(value)
-    || /^(?:(?:Bạn|Tôi|You|.{1,80})\s+)?(?:đã gửi|sent|shared)\s+(?:(?:một|\d+|an?|one)\s+)?(?:ảnh|bức ảnh|photo|photos|image|images|video|videos|tệp|file|files|tập tin|nhãn dán|sticker|GIF|tin nhắn thoại|file âm thanh|voice message|audio)(?:\s+đính kèm)?\.?$/iu.test(value)
+  return isSidebarMediaAttachmentSummary(value)
     || /^(?:Unread\s*|Chưa\s+đọc\s*)?[^\n]{1,80}\s+(?:sent\s+you\s+a\s+message|sent\s+a\s+message|đã\s+gửi\s+(?:một\s+)?tin\s+nhắn(?:\s+cho\s+bạn)?)(?:\s*:\s*["“][\s\S]*["”])?\.?(?:\s*\d+\s*[smhdwy])?$/iu.test(value)
     || /^(?:Cuộc gọi nhỡ|Missed call|(?:You|Bạn)\s+missed\s+(?:an?\s+)?(?:audio\s+|video\s+|voice\s+)?call(?:\s+from\s+.+)?|.{1,60}\s+missed\s+(?:an?\s+|your\s+)?(?:audio\s+|video\s+|voice\s+)?call|Bạn\s+đã\s+bỏ\s+lỡ(?:\s+một)?\s+cuộc\s+gọi[\s\S]*)\.?$/iu.test(value)
     || /^(?:(?:.{1,80}\s+)?reacted\b[\s\S]*\bto\s+your\s+message|to\s+your\s+message|(?:.{1,80}\s+)?đã\s+bày\s+tỏ\s+cảm\s+xúc[\s\S]*|về\s+tin\s+nhắn\s+của\s+bạn)\.?$/iu.test(value);
@@ -592,6 +607,8 @@ module.exports = {
   isSystemOrMetadataText,
   isSystemConversationNotice,
   cleanMessageText,
+  isSidebarMediaAttachmentSummary,
+  sidebarMediaSummaryLabel,
   isSidebarActivitySummary,
   isSidebarActivityNotification,
   isCallCardChromeText,

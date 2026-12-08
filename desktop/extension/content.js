@@ -1408,10 +1408,20 @@
           }
         }
         if (posterImg) seenMediaEls.add(posterImg);
-        const posterSrc = posterImg ? (posterImg.currentSrc || posterImg.getAttribute('src') || '') : '';
-        const directMp4 = /^https?:\/\/.*\.mp4(?:\?|$)/i.test(href) ? href : null;
+        const fiberStampedVideo = messageRow.getAttribute?.('data-crm-video-url')
+          || messageRow.querySelector?.('[data-crm-video-url]')?.getAttribute?.('data-crm-video-url')
+          || '';
+        const fiberStampedPoster = messageRow.getAttribute?.('data-crm-poster-url')
+          || messageRow.querySelector?.('[data-crm-poster-url]')?.getAttribute?.('data-crm-poster-url')
+          || '';
+        const posterSrc = posterImg ? (posterImg.currentSrc || posterImg.getAttribute('src') || '') : fiberStampedPoster;
+        const directMp4 = /^https?:\/\/.*\.mp4(?:\?|$)/i.test(href)
+          ? href
+          : (/^https?:\/\//i.test(fiberStampedVideo) ? fiberStampedVideo : null);
         const itemUrl = directMp4 || (/^(?:https?:\/\/|data:image\/)/i.test(posterSrc) ? posterSrc : null);
-        const itemBlobUrl = !itemUrl && /^blob:/i.test(posterSrc) ? posterSrc : null;
+        const itemBlobUrl = /^blob:/i.test(fiberStampedVideo)
+          ? fiberStampedVideo
+          : (!itemUrl && /^blob:/i.test(posterSrc) ? posterSrc : null);
         if (!mediaUrl && itemUrl) mediaUrl = itemUrl;
         if (!videoBlobSource && itemBlobUrl) videoBlobSource = itemBlobUrl;
         mediaItems.push({
