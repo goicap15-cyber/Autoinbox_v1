@@ -764,3 +764,69 @@ test('2026-12-08 v1.0.61: background incoming image & video sync for non-active 
   assert.match(syncedHandlerSrc, /THREAD_LIST_UPDATED/);
 });
 
+test('2026-12-08 v1.0.62: prevents unread badge revival after clicking thread and persists/validates LIVE vs DIE Facebook cookies silently', async () => {
+  const fs = require('fs');
+  const { getTestDatabase } = require('../helpers/testDatabase');
+  const AccountCookieSessionService = require('../../backend/services/AccountCookieSessionService');
+
+  // 1. Unread revival guards in sidebarActivityObserver.js, syncThreadsResult.ws.js, and threads.controller.js
+  const sidebarObsSrc = fs.readFileSync('desktop/extension/sidebarActivityObserver.js', 'utf8');
+  const syncThreadsSrc = fs.readFileSync('desktop/backend/ws/handlers/personal/syncThreadsResult.ws.js', 'utf8');
+  const threadsCtrlSrc = fs.readFileSync('desktop/backend/controllers/threads.controller.js', 'utf8');
+  const processMgrSrc = fs.readFileSync('desktop/backend/services/ProcessManager.js', 'utf8');
+
+  assert.match(sidebarObsSrc, /if \(isCurrentOpenThread\) return false;/);
+  assert.match(syncThreadsSrc, /currentManualState === -1/);
+  assert.match(syncThreadsSrc, /unread_flipped:\s*genuineIncomingFlipAfterRead/);
+  assert.doesNotMatch(syncThreadsSrc, /const rawMediaSig = `\$\{rawUntrimmedLastMsg\}\\u0001\$\{String\(t\.row_time_text/);
+  assert.match(threadsCtrlSrc, /state\.mediaHintLastSeen\.delete/);
+  assert.match(processMgrSrc, /windowsHide:\s*Boolean\(startHidden\)/);
+  assert.match(processMgrSrc, /AccountCookieSessionService\.injectCookiesIntoBrowser/);
+
+  // 2. AccountCookieSessionService save/load + LIVE vs DIE detection
+  const db = getTestDatabase(':memory:');
+  try {
+    db.prepare('INSERT INTO accounts (id, name, profile_dir, status) VALUES (?, ?, ?, ?)').run(
+      '100066325187762',
+      'Lê Văn Khang',
+      '/unused',
+      'ACTIVE'
+    );
+
+    const futureExp = Math.floor(Date.now() / 1000) + 86400 * 30;
+    const savedOk = AccountCookieSessionService.saveAccountCookies(db, '100066325187762', [
+      { name: 'c_user', value: '100066325187762', domain: '.facebook.com', expires: futureExp },
+      { name: 'xs', value: '44%3AliveSecretToken%3A2%3A1700000000', domain: '.facebook.com', expires: futureExp },
+      { name: 'datr', value: 'datrTokenValue', domain: '.facebook.com', expires: futureExp },
+    ]);
+    assert.equal(savedOk, true);
+
+    const loaded = AccountCookieSessionService.loadSavedAccountCookies(db, '100066325187762');
+    assert.equal(Array.isArray(loaded), true);
+    assert.equal(loaded.length, 3);
+    assert.equal(AccountCookieSessionService.getCookieMeta(db, '100066325187762').status, 'LIVE');
+
+    // Mismatched UID or expired xs cookie -> rejected / DIE
+    assert.equal(
+      AccountCookieSessionService.saveAccountCookies(db, '100066325187762', [
+        { name: 'c_user', value: '999999999', domain: '.facebook.com', expires: futureExp },
+        { name: 'xs', value: '44%3AwrongUid', domain: '.facebook.com', expires: futureExp },
+      ]),
+      false
+    );
+
+    const expiredProbe = await AccountCookieSessionService.probeCookiesLiveHttp('100066325187762', [
+      { name: 'c_user', value: '100066325187762', domain: '.facebook.com', expires: Math.floor(Date.now() / 1000) - 3600 },
+      { name: 'xs', value: '44%3Aexpired', domain: '.facebook.com', expires: Math.floor(Date.now() / 1000) - 3600 },
+    ]);
+    assert.equal(expiredProbe.live, false);
+    assert.equal(expiredProbe.status, 'DIE');
+
+    AccountCookieSessionService.markAccountCookieDie(db, '100066325187762', 'SESSION_EXPIRED', false);
+    assert.equal(AccountCookieSessionService.getCookieMeta(db, '100066325187762').status, 'DIE');
+    assert.equal(db.prepare('SELECT status FROM accounts WHERE id = ?').get('100066325187762').status, 'DISCONNECTED');
+  } finally {
+    db.close();
+  }
+});
+

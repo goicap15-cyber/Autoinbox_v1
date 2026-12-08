@@ -1,9 +1,9 @@
 {
-  "version": "1.0.61",
-  "releasedAt": "2026-12-08T08:22:35.855Z",
-  "notes": "v1.0.61: Tự động đồng bộ ảnh và video nền của khách khác không cần mở hội thoại",
+  "version": "1.0.62",
+  "releasedAt": "2026-12-08T09:31:33.691Z",
+  "notes": "v1.0.62: Chặn hồi sinh chấm chưa đọc và lưu/nạp Cookie Live chạy ngầm không bung Chrome, tự phân biệt Cookie Die",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2499949,
-  "sha256": "e9d2aa04fabdaa2b52cc22051a80a572f7421e9563e9e2d7276d444abc0fc7ad"
+  "sizeBytes": 2509228,
+  "sha256": "4825127a147c6b4d0baefdb83fd2183bc186d79b3cd82ed97ce9e884f836f337"
 }

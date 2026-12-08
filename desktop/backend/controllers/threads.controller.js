@@ -114,7 +114,7 @@ function createThreadsController(ctx) {
     try {
       const rawId = String(req.params.id || '').trim();
       const row = db.prepare(`
-        SELECT id, is_unread, unread_manual FROM threads
+        SELECT id, account_id, external_thread_id, is_unread, unread_manual FROM threads
         WHERE id = ? OR external_thread_id = ? OR id LIKE '%:' || ?
         ORDER BY CASE WHEN id = ? THEN 0 ELSE 1 END
         LIMIT 1
@@ -125,9 +125,20 @@ function createThreadsController(ctx) {
       const next = desired === null ? (Number(row.is_unread) ? 0 : 1) : (desired ? 1 : 0);
       const nextManual = next ? 1 : -1;
       if (next === 0) {
+        const nowMs = Date.now();
         if (!globalThis.__CRM_OPERATOR_READ_AT__) globalThis.__CRM_OPERATOR_READ_AT__ = new Map();
-        globalThis.__CRM_OPERATOR_READ_AT__.set(id, Date.now());
-        globalThis.__CRM_OPERATOR_READ_AT__.set(rawId, Date.now());
+        globalThis.__CRM_OPERATOR_READ_AT__.set(id, nowMs);
+        globalThis.__CRM_OPERATOR_READ_AT__.set(rawId, nowMs);
+        if (row.external_thread_id) {
+          globalThis.__CRM_OPERATOR_READ_AT__.set(String(row.external_thread_id), nowMs);
+        }
+        if (row.account_id && state?.mediaHintLastSeen) {
+          state.mediaHintLastSeen.delete(`${row.account_id}:${id}`);
+          state.mediaHintLastSeen.delete(`${row.account_id}:${rawId}`);
+          if (row.external_thread_id) {
+            state.mediaHintLastSeen.delete(`${row.account_id}:${row.external_thread_id}`);
+          }
+        }
       }
       db.prepare('UPDATE threads SET is_unread = ?, unread_manual = ? WHERE id = ? OR external_thread_id = ?').run(next, nextManual, id, rawId);
       io.emit('THREAD_UNREAD_CHANGED', { thread_id: id, is_unread: next, unread_manual: nextManual });

@@ -4,6 +4,7 @@ const WebSocket = require('ws');
 const { encryptToken } = require('../utils/tokenEncryption');
 const { isValidBase32Secret, normalizeBase32Secret } = require('../utils/totp');
 const SessionBundleImportService = require('../services/SessionBundleImportService');
+const AccountCookieSessionService = require('../services/AccountCookieSessionService');
 
 function createAccountsController(ctx) {
   const {
@@ -29,6 +30,7 @@ function createAccountsController(ctx) {
     pendingAccountOwners,
     completedPendingSetups,
     domReplaySuppressUntil,
+    cookieRefreshRequests,
   } = state;
 
   const {
@@ -37,6 +39,9 @@ function createAccountsController(ctx) {
     markerOwnerUserId,
     completeNewAccountBootstrapSync,
     deleteChromeProfileDir,
+    loadSavedAccountCookies,
+    readCookiesFromProfileDisk,
+    getAccountCookieMeta,
   } = accountProfileHelpers;
 
   const isFbAccountAdmin = (user) => enterpriseAccess.isCompanyAdmin(user)
@@ -56,11 +61,65 @@ function createAccountsController(ctx) {
       (async () => {
         for (const acc of accounts) {
           const statusUpper = String(acc?.status || '').toUpperCase();
-          if (!acc || !['ACTIVE', 'DISCONNECTED'].includes(statusUpper) || !acc.profile_dir) continue;
+          if (!acc || !['ACTIVE', 'DISCONNECTED'].includes(statusUpper)) continue;
           const accountId = String(acc.id);
           if (extensionConnections.has(accountId) || processManager.getStatus(accountId) === 'RUNNING') continue;
+
           const resolvedProfileDir = processManager.resolveAccountProfileDir(acc.profile_dir, accountId);
-          if (!processManager.hasValidFacebookProfile(resolvedProfileDir)) continue;
+          let savedCookies = typeof loadSavedAccountCookies === 'function'
+            ? loadSavedAccountCookies(accountId)
+            : AccountCookieSessionService.loadSavedAccountCookies(db, accountId);
+          if ((!savedCookies || !savedCookies.length) && typeof readCookiesFromProfileDisk === 'function') {
+            savedCookies = readCookiesFromProfileDisk(accountId);
+          }
+          const hasSavedPassword = Boolean(acc.fb_password_encrypted && String(acc.fb_password_encrypted).trim());
+          const cookieMeta = AccountCookieSessionService.getCookieMeta(db, accountId);
+
+          // Tài khoản đã bị đánh dấu Cookie DIE trước đó (và không có mật khẩu tự đăng nhập):
+          // không mở Chrome mù quáng khi khởi động app, giữ trạng thái DIE để nhắc lấy cookie mới.
+          if (statusUpper === 'DISCONNECTED' && cookieMeta.status === 'DIE' && !hasSavedPassword) {
+            continue;
+          }
+
+          if (!savedCookies || !savedCookies.length) {
+            if (!hasSavedPassword) {
+              AccountCookieSessionService.markAccountCookieDie(db, accountId, 'NO_SAVED_COOKIE', false);
+              if (statusUpper === 'ACTIVE') {
+                io.emit('ACCOUNT_COOKIE_STATUS_CHANGED', {
+                  account_id: accountId,
+                  account_name: acc.name || accountId,
+                  cookie_status: 'DIE',
+                  reason: 'NO_SAVED_COOKIE',
+                });
+              }
+              continue;
+            }
+          } else {
+            const probe = await AccountCookieSessionService.probeCookiesLiveHttp(accountId, savedCookies, {
+              profileDir: resolvedProfileDir,
+            });
+            if (!probe.live && !hasSavedPassword) {
+              console.warn(`[AUTO_RECONNECT] Cookie DIE cho account ${accountId} (${probe.reason}) -> đánh dấu cần lấy cookie mới.`);
+              AccountCookieSessionService.markAccountCookieDie(db, accountId, probe.reason, probe.isCheckpoint);
+              io.emit('ACCOUNT_STATUS_CHANGED', {
+                account_id: accountId,
+                status: probe.isCheckpoint ? 'CHECKPOINT' : 'DISCONNECTED',
+                cookie_status: 'DIE',
+              });
+              io.emit('ACCOUNT_COOKIE_STATUS_CHANGED', {
+                account_id: accountId,
+                account_name: acc.name || accountId,
+                cookie_status: 'DIE',
+                reason: probe.reason,
+                is_checkpoint: probe.isCheckpoint,
+              });
+              continue;
+            }
+            AccountCookieSessionService.setCookieMeta(db, accountId, {
+              status: 'LIVE',
+              reason: probe.reason || 'STARTUP_COOKIE_LIVE',
+            });
+          }
 
           const requestedAt = Date.now();
           try {
@@ -69,17 +128,32 @@ function createAccountsController(ctx) {
             const started = await processManager.startAccountProcess(accountId, null, {
               forceExtensionReload: forceReload,
               startHidden: true,
+              savedCookies,
             });
             if (!started) {
               backgroundAfterConnectRequests.delete(accountId);
+              const lastSession = processManager.getLastSessionState?.(accountId);
+              if (lastSession && !lastSession.live) {
+                io.emit('ACCOUNT_STATUS_CHANGED', {
+                  account_id: accountId,
+                  status: lastSession.isCheckpoint ? 'CHECKPOINT' : 'DISCONNECTED',
+                  cookie_status: 'DIE',
+                });
+                io.emit('ACCOUNT_COOKIE_STATUS_CHANGED', {
+                  account_id: accountId,
+                  account_name: acc.name || accountId,
+                  cookie_status: 'DIE',
+                  reason: lastSession.reason || 'COOKIE_REJECTED_BY_FB',
+                  is_checkpoint: Boolean(lastSession.isCheckpoint),
+                });
+              }
               continue;
             }
-            for (const delayMs of [3000, 10000, 30000]) {
+            for (const delayMs of [1500, 6000, 20000]) {
               await new Promise((resolve) => setTimeout(resolve, delayMs));
               if (backgroundAfterConnectRequests.get(accountId) !== requestedAt) break;
-              if (!extensionConnections.has(accountId)) continue;
               const hideResult = await processManager.hideAccountProcess(accountId);
-              if (hideResult?.success) {
+              if (hideResult?.success && extensionConnections.has(accountId)) {
                 backgroundAfterConnectRequests.delete(accountId);
                 io.emit('ACCOUNT_DISPLAY_CHANGED', {
                   account_id: accountId,
@@ -93,7 +167,7 @@ function createAccountsController(ctx) {
             backgroundAfterConnectRequests.delete(accountId);
             console.warn(`[AUTO_RECONNECT] Lỗi tự kết nối account ${accountId}:`, err.message);
           }
-          await new Promise((resolve) => setTimeout(resolve, 1200));
+          await new Promise((resolve) => setTimeout(resolve, 900));
         }
       })();
     }, 300);
@@ -140,13 +214,24 @@ function createAccountsController(ctx) {
           break;
         }
       }
+      const cookieMeta = typeof getAccountCookieMeta === 'function'
+        ? getAccountCookieMeta(accIdStr)
+        : AccountCookieSessionService.getCookieMeta(db, accIdStr);
+      const isConnectedNow = isPersonalConnected || isPageConnected;
+      const effectiveCookieStatus = isConnectedNow
+        ? 'LIVE'
+        : (acc.status === 'CHECKPOINT' ? 'DIE' : (cookieMeta?.status || 'UNKNOWN'));
       const { fb_password_encrypted, fb_2fa_secret_encrypted, ...safeAcc } = acc;
       return {
         ...safeAcc,
         fb_login_id: acc.fb_login_id || null,
         has_saved_password: Boolean(fb_password_encrypted && String(fb_password_encrypted).trim()),
         has_saved_2fa: Boolean(fb_2fa_secret_encrypted && String(fb_2fa_secret_encrypted).trim()),
-        is_extension_connected: isPersonalConnected || isPageConnected,
+        cookie_status: effectiveCookieStatus,
+        cookie_reason: cookieMeta?.reason || null,
+        cookie_updated_at: cookieMeta?.updated_at || null,
+        has_saved_cookies: Boolean(cookieMeta?.has_saved_cookies),
+        is_extension_connected: isConnectedNow,
         is_chrome_running: processManager.getStatus(acc.id) === 'RUNNING',
         chrome_display_mode: processManager.getDisplayMode(acc.id)
       };
@@ -197,16 +282,48 @@ function createAccountsController(ctx) {
       return res.json({ success: true, already_connected: true });
     }
 
-    const success = await processManager.startAccountProcess(accountId, null, { forceExtensionReload: true });
+    const cookieMeta = AccountCookieSessionService.getCookieMeta(db, accountId);
+    const savedCookies = AccountCookieSessionService.loadSavedAccountCookies(db, accountId);
+    const hasLiveSavedCookie = Boolean(savedCookies && savedCookies.length && cookieMeta.status !== 'DIE');
+    const runHidden = startInBackground || hasLiveSavedCookie;
+    if (runHidden) {
+      backgroundAfterConnectRequests.set(accountId, Date.now());
+    }
+
+    const success = await processManager.startAccountProcess(accountId, null, {
+      forceExtensionReload: true,
+      startHidden: runHidden,
+      savedCookies: hasLiveSavedCookie ? savedCookies : null,
+    });
     if (!success) {
       backgroundAfterConnectRequests.delete(accountId);
+      const lastSession = processManager.getLastSessionState?.(accountId);
+      if (lastSession && !lastSession.live) {
+        // Cookie đã die khi người dùng chủ động bấm Kết nối -> mở ngay Chrome hiển thị để lấy cookie mới cho nick đó
+        if (cookieRefreshRequests) cookieRefreshRequests.set(accountId, Date.now());
+        const isCp = Boolean(lastSession.isCheckpoint);
+        const reopened = await processManager.startAccountProcess(accountId, null, {
+          forceExtensionReload: true,
+          startHidden: false,
+          clearCookiesForReharvest: !isCp,
+          initialUrl: isCp ? 'https://www.facebook.com/checkpoint/' : 'https://www.facebook.com/login/',
+        });
+        if (reopened) {
+          return res.json({
+            success: true,
+            cookie_refresh_opened: true,
+            cookie_status: 'DIE',
+            message: 'Cookie cũ đã hết hạn — đã mở Chrome để lấy cookie mới cho tài khoản này.',
+          });
+        }
+      }
       return res.json({
         success: false,
         error: `Không thể mở Chrome: ${processManager.lastLaunchError || 'Không rõ nguyên nhân'}`
       });
     }
 
-    if (startInBackground && extensionConnections.has(accountId)) {
+    if (runHidden && extensionConnections.has(accountId)) {
       processManager.hideAccountProcess(accountId).then((result) => {
         if (result?.success) {
           io.emit('ACCOUNT_DISPLAY_CHANGED', {
@@ -218,7 +335,50 @@ function createAccountsController(ctx) {
       });
     }
 
-    res.json({ success: true, page_windows_requested: 0 });
+    res.json({ success: true, hidden_cookie_login: runHidden, page_windows_requested: 0 });
+  }
+
+  async function refreshAccountCookie(req, res) {
+    if (!enterpriseAccess.canAccessAccount(req.user, req.params.id)) {
+      return res.status(404).json({ success: false, error: 'Không tìm thấy tài khoản Facebook' });
+    }
+    const accountId = String(req.params.id);
+    const accRow = db.prepare('SELECT id, name, status FROM accounts WHERE id = ?').get(accountId);
+    const isCheckpoint = String(accRow?.status || '').toUpperCase() === 'CHECKPOINT';
+
+    backgroundAfterConnectRequests.delete(accountId);
+    if (backgroundAfterConnectTimers.has(accountId)) {
+      clearTimeout(backgroundAfterConnectTimers.get(accountId));
+      backgroundAfterConnectTimers.delete(accountId);
+    }
+    if (cookieRefreshRequests) {
+      cookieRefreshRequests.set(accountId, Date.now());
+    }
+    processManager.stopAccountProcess(accountId);
+
+    const success = await processManager.startAccountProcess(accountId, null, {
+      forceExtensionReload: true,
+      startHidden: false,
+      clearCookiesForReharvest: !isCheckpoint,
+      initialUrl: isCheckpoint ? 'https://www.facebook.com/checkpoint/' : 'https://www.facebook.com/login/',
+    });
+    if (!success) {
+      if (cookieRefreshRequests) cookieRefreshRequests.delete(accountId);
+      return res.status(500).json({
+        success: false,
+        error: `Không thể mở Chrome lấy cookie mới: ${processManager.lastLaunchError || 'Lỗi không xác định'}`,
+      });
+    }
+    io.emit('ACCOUNT_DISPLAY_CHANGED', {
+      account_id: accountId,
+      chrome_display_mode: 'VISIBLE',
+      is_chrome_running: true,
+    });
+    return res.json({
+      success: true,
+      account_id: accountId,
+      cookie_refresh_opened: true,
+    });
   }
 
   function stopAccount(req, res) {
@@ -533,6 +693,7 @@ function createAccountsController(ctx) {
   return {
     listAccounts,
     startAccount,
+    refreshAccountCookie,
     stopAccount,
     reloadExtensions,
     openAccountWindow,

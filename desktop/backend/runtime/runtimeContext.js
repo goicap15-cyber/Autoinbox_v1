@@ -75,6 +75,7 @@ function createRuntimeState() {
   const rowTimePrevSeen = new Map();
   const linkImageSentAt = new Map();
   const pendingDispatchProbes = new Map();
+  const cookieRefreshRequests = new Map();
   const dispatchStallWatchdog = new DispatchStallWatchdog({
     stallLimit: Number(process.env.FB_CRM_DISPATCH_STALL_LIMIT || 20)
   });
@@ -121,6 +122,7 @@ function createRuntimeState() {
     rowTimePrevSeen,
     linkImageSentAt,
     pendingDispatchProbes,
+    cookieRefreshRequests,
     dispatchStallWatchdog,
     wireLinkPreviewImageBridge,
   };

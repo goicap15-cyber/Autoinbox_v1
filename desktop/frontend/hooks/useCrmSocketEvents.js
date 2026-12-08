@@ -792,8 +792,18 @@ export function useCrmSocketEvents({
       });
     });
 
-    socket.on('ACCOUNT_STATUS_CHANGED', ({ status }) => {
-      if (status === 'CHECKPOINT') setHasCheckpoint(true);
+    socket.on('ACCOUNT_STATUS_CHANGED', ({ status, cookie_status }) => {
+      if (status === 'CHECKPOINT' || cookie_status === 'DIE') setHasCheckpoint(true);
+      loadAccounts();
+    });
+
+    socket.on('ACCOUNT_COOKIE_STATUS_CHANGED', ({ account_id, cookie_status }) => {
+      if (cookie_status === 'DIE') setHasCheckpoint(true);
+      setAccounts((prev) => prev.map((a) => (
+        String(a.id) === String(account_id)
+          ? { ...a, cookie_status }
+          : a
+      )));
       loadAccounts();
     });
 
@@ -959,6 +969,7 @@ export function useCrmSocketEvents({
       socket.off('EXTENSION_CONNECTION_CHANGED');
       socket.off('MESSAGE_UNSENT');
       socket.off('ACCOUNT_STATUS_CHANGED');
+      socket.off('ACCOUNT_COOKIE_STATUS_CHANGED');
       socket.off('ACCOUNT_REMOVED');
       socket.off('FACEBOOK_SYNC_STARTED');
       socket.off('AI_PAUSED');

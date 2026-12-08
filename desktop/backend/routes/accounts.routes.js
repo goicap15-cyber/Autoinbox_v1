@@ -14,6 +14,7 @@ function createAccountsRouter(ctx) {
   router.post('/api/accounts/vietseeding/list-accounts', ctrl.listVietSeedingAccounts);
   router.post('/api/accounts/vietseeding/import', ctrl.startVietSeedingImport);
   router.post('/api/accounts/:id/start', ctrl.startAccount);
+  router.post('/api/accounts/:id/refresh-cookie', ctrl.refreshAccountCookie);
   router.post('/api/accounts/:id/stop', ctrl.stopAccount);
   router.post('/api/accounts/:id/open', ctrl.openAccountWindow);
   router.post('/api/accounts/:id/background', ctrl.backgroundAccountWindow);

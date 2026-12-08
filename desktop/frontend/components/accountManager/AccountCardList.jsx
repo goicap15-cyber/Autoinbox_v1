@@ -8,11 +8,13 @@ export default function AccountCardList({
   displayActionId,
   handleChromeDisplayChange,
   handleDeleteAccount,
+  handleRefreshCookie,
   handleStartChrome,
   inboxSources,
   isCompanyAdmin,
   loading,
   onAccountsUpdated,
+  refreshingCookieId,
   setSelectedAccountForPages,
   startingId,
 }) {
@@ -116,14 +118,21 @@ export default function AccountCardList({
           {accounts.map((acc) => {
             const isCheckpoint = acc.status === 'CHECKPOINT';
             const isConnected = acc.is_extension_connected === true;
+            const isCookieDie = !isConnected && (acc.cookie_status === 'DIE' || isCheckpoint);
+            const isCookieLive = isConnected || acc.cookie_status === 'LIVE';
             const isChromeVisible = acc.is_chrome_running === true && acc.chrome_display_mode === 'VISIBLE';
             const isChangingDisplay = displayActionId === String(acc.id);
+            const isRefreshingThisCookie = refreshingCookieId === acc.id;
             const isEditingCreds = editingCredsId === acc.id;
             return (
               <div
                 key={acc.id}
                 className={`p-3.5 rounded-lg border ${
-                  isCheckpoint ? 'bg-slate-950 border-red-500/40' : 'bg-slate-950 border-slate-800'
+                  isCheckpoint
+                    ? 'bg-slate-950 border-red-500/40'
+                    : isCookieDie
+                    ? 'bg-slate-950 border-amber-500/40'
+                    : 'bg-slate-950 border-slate-800'
                 }`}
               >
                 <div className="flex items-start gap-3 min-w-0">
@@ -155,9 +164,25 @@ export default function AccountCardList({
                       >
                         {isConnected ? 'Đã kết nối' : 'Chưa kết nối'}
                       </span>
+                      {isCookieLive && (
+                        <span
+                          className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/25"
+                          title="Cookie đã lưu còn sống — tự động nạp ngầm khi mở lại app mà không cần mở Chrome"
+                        >
+                          Cookie Live
+                        </span>
+                      )}
+                      {isCookieDie && (
+                        <span
+                          className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-amber-500/15 text-amber-300 border border-amber-500/35"
+                          title="Cookie đã hết hạn hoặc Facebook ngắt kết nối — hãy bấm Lấy cookie mới"
+                        >
+                          Cookie Die · Cần lấy mới
+                        </span>
+                      )}
                       {acc.is_chrome_running && (
                         <span className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-sky-500/10 text-sky-400 border border-sky-500/20">
-                          Chrome đang chạy
+                          {isChromeVisible ? 'Chrome hiển thị' : 'Đang chạy ngầm'}
                         </span>
                       )}
                       {acc.has_saved_password && (
@@ -243,28 +268,45 @@ export default function AccountCardList({
                       )}
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => handleStartChrome(acc.id)}
-                      disabled={startingId === acc.id || deletingId === acc.id || isChangingDisplay || isConnected}
-                      title={isConnected ? 'Tài khoản đã kết nối — không cần mở lại Chrome' : undefined}
-                      className={`px-3 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors border disabled:opacity-50 ${
-                        isCheckpoint
-                          ? 'bg-red-600 hover:bg-red-500 text-white border-red-500'
-                          : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700/60'
-                      }`}
-                    >
-                      {startingId === acc.id ? <RefreshCw size={13} className="animate-spin" /> : <ExternalLink size={13} />}
-                      <span>
-                        {startingId === acc.id
-                          ? 'Đang kết nối...'
-                          : isConnected
-                          ? 'Đã kết nối'
-                          : isCompanyAdmin
-                          ? 'Kết nối Facebook'
-                          : 'Kết nối'}
-                      </span>
-                    </button>
+                    {isCookieDie && handleRefreshCookie ? (
+                      <button
+                        type="button"
+                        onClick={() => handleRefreshCookie(acc.id)}
+                        disabled={isRefreshingThisCookie || startingId === acc.id || deletingId === acc.id || isChangingDisplay}
+                        title="Cookie cũ đã hết hạn — mở Chrome đăng nhập lại nick này để lưu cookie mới và tự ẩn chạy ngầm"
+                        className={`px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors border disabled:opacity-50 ${
+                          isCheckpoint
+                            ? 'bg-red-600 hover:bg-red-500 text-white border-red-500'
+                            : 'bg-amber-600 hover:bg-amber-500 text-white border-amber-500'
+                        }`}
+                      >
+                        {isRefreshingThisCookie ? <RefreshCw size={13} className="animate-spin" /> : <ExternalLink size={13} />}
+                        <span>{isRefreshingThisCookie ? 'Đang mở lấy cookie...' : 'Lấy cookie mới'}</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleStartChrome(acc.id)}
+                        disabled={startingId === acc.id || deletingId === acc.id || isChangingDisplay || isConnected}
+                        title={isConnected ? 'Tài khoản đã kết nối ngầm bằng Cookie Live' : 'Nạp cookie đã lưu và kết nối ngầm'}
+                        className={`px-3 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors border disabled:opacity-50 ${
+                          isCheckpoint
+                            ? 'bg-red-600 hover:bg-red-500 text-white border-red-500'
+                            : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700/60'
+                        }`}
+                      >
+                        {startingId === acc.id ? <RefreshCw size={13} className="animate-spin" /> : <ExternalLink size={13} />}
+                        <span>
+                          {startingId === acc.id
+                            ? 'Đang nạp cookie...'
+                            : isConnected
+                            ? 'Đã kết nối'
+                            : isCompanyAdmin
+                            ? 'Kết nối Facebook'
+                            : 'Kết nối'}
+                        </span>
+                      </button>
+                    )}
                     {isCompanyAdmin && (
                       <button
                         type="button"

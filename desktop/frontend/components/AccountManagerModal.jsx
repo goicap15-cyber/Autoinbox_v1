@@ -12,6 +12,7 @@ export default function AccountManagerModal({ onClose, onSourcesChanged, onFaceb
   const genericPageName = /^Page \d+$/i;
   const [loading, setLoading] = useState(true);
   const [startingId, setStartingId] = useState(null);
+  const [refreshingCookieId, setRefreshingCookieId] = useState(null);
   const [displayActionId, setDisplayActionId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [accountToDelete, setAccountToDelete] = useState(null);
@@ -172,11 +173,16 @@ export default function AccountManagerModal({ onClose, onSourcesChanged, onFaceb
       setPendingKey(null);
       setInitialAccountIds(null);
     };
+    const handleCookieStatus = () => {
+      loadAccounts();
+    };
     socket.on('ACCOUNT_STATUS_CHANGED', handleAccountStatus);
+    socket.on('ACCOUNT_COOKIE_STATUS_CHANGED', handleCookieStatus);
     socket.on('EXTENSION_CONNECTION_CHANGED', handleExtensionConnection);
     socket.on('ACCOUNT_LINK_FAILED', handleAccountLinkFailed);
     return () => {
       socket.off('ACCOUNT_STATUS_CHANGED', handleAccountStatus);
+      socket.off('ACCOUNT_COOKIE_STATUS_CHANGED', handleCookieStatus);
       socket.off('EXTENSION_CONNECTION_CHANGED', handleExtensionConnection);
       socket.off('ACCOUNT_LINK_FAILED', handleAccountLinkFailed);
     };
@@ -417,17 +423,35 @@ export default function AccountManagerModal({ onClose, onSourcesChanged, onFaceb
 
   const handleStartChrome = async (accountId) => {
     setStartingId(accountId);
+    setAccountActionError('');
     onFacebookSyncStart?.(accountId, true);
     try {
       const res = await fetch(`/api/accounts/${accountId}/start`, { method: 'POST' });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.success) throw new Error(data.error || 'Không thể mở Chrome');
+      if (!res.ok || !data.success) throw new Error(data.error || 'Không thể kết nối tài khoản');
       await loadAccounts();
     } catch (error) {
       onFacebookSyncStart?.(accountId, false);
-      setAccountActionError(error.message || 'Không thể mở Chrome');
+      setAccountActionError(error.message || 'Không thể kết nối tài khoản');
     } finally {
       setStartingId(null);
+    }
+  };
+
+  const handleRefreshCookie = async (accountId) => {
+    setRefreshingCookieId(accountId);
+    setAccountActionError('');
+    onFacebookSyncStart?.(accountId, true);
+    try {
+      const res = await fetch(`/api/accounts/${encodeURIComponent(accountId)}/refresh-cookie`, { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'Không thể mở Chrome để lấy cookie mới');
+      await loadAccounts();
+    } catch (error) {
+      onFacebookSyncStart?.(accountId, false);
+      setAccountActionError(error.message || 'Không thể mở Chrome để lấy cookie mới');
+    } finally {
+      setRefreshingCookieId(null);
     }
   };
 
@@ -704,11 +728,13 @@ export default function AccountManagerModal({ onClose, onSourcesChanged, onFaceb
               displayActionId={displayActionId}
               handleChromeDisplayChange={handleChromeDisplayChange}
               handleDeleteAccount={handleDeleteAccount}
+              handleRefreshCookie={handleRefreshCookie}
               handleStartChrome={handleStartChrome}
               inboxSources={inboxSources}
               isCompanyAdmin={isCompanyAdmin}
               loading={loading}
               onAccountsUpdated={loadAccounts}
+              refreshingCookieId={refreshingCookieId}
               setSelectedAccountForPages={setSelectedAccountForPages}
               startingId={startingId}
             />

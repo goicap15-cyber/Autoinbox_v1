@@ -140,7 +140,7 @@ export function useSidebarThreads({
       const accountList = await crmApi.fetchAccounts();
       setAccounts(accountList);
       accountsRef.current = accountList;
-      setHasCheckpoint(accountList.some((a) => a.status === 'CHECKPOINT'));
+      setHasCheckpoint(accountList.some((a) => a.status === 'CHECKPOINT' || a.cookie_status === 'DIE'));
     } catch (e) {
       console.warn('Failed to load accounts:', e);
       setAccounts([]);
@@ -172,8 +172,15 @@ export function useSidebarThreads({
         }
         let anyChanged = prev.length !== threadList.length;
         const normalized = threadList.map((t) => {
+          const tidStr = String(t.id);
+          const recentReadAt = (typeof window !== 'undefined' && window.__CRM_RECENT_READ_THREADS__)
+            ? (window.__CRM_RECENT_READ_THREADS__.get(tidStr) || 0)
+            : 0;
+          const forceRead = tidStr === String(activeThreadIdRef.current || '')
+            || (recentReadAt > 0 && (Date.now() - recentReadAt) < 12000);
           const withKey = {
             ...t,
+            ...(forceRead ? { is_unread: 0, unread_manual: -1, unread_count: 0 } : {}),
             thread_key: t.thread_key || (t.account_id ? `${t.account_id}:${t.id}` : String(t.id)),
           };
           const existing = prevMap.get(String(withKey.thread_key))

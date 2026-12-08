@@ -123,11 +123,14 @@ function createAccountSessionWsHandler(ctx) {
     domReplaySuppressUntil,
     pendingCookieRequests,
     pendingDispatchProbes,
+    cookieRefreshRequests,
     pageProfileFetchLastRequestedAt,
   } = state;
   const {
     markerOwnerUserId,
     saveAccountCookies,
+    getCookiesViaCdp,
+    readCookiesFromProfileDisk,
     scheduleNewAccountBootstrapSync,
   } = accountProfileHelpers;
   const ownProfileFetchLastRequestedAt = new Map();
@@ -221,7 +224,13 @@ function createAccountSessionWsHandler(ctx) {
           const cookies = Array.isArray(msg.data?.cookies) ? msg.data.cookies : [];
           const cUser = cookies.find((c) => c && c.name === 'c_user')?.value || ws.accountId;
           if (cUser && cookies.length) {
-            saveAccountCookies(cUser, cookies);
+            if (saveAccountCookies(cUser, cookies)) {
+              io.emit('ACCOUNT_COOKIE_STATUS_CHANGED', {
+                account_id: String(cUser),
+                cookie_status: 'LIVE',
+                reason: 'FB_COOKIES_SAVED',
+              });
+            }
           }
           const waiter = pendingCookieRequests.get(cookieReqId);
           if (waiter) {
@@ -327,13 +336,38 @@ function createAccountSessionWsHandler(ctx) {
           }
           extensionConnections.set(String(account_id), ws);
           if (!isSameConnection && ws.readyState === WebSocket.OPEN) {
-            setTimeout(() => {
+            const accIdStr = String(account_id);
+            const harvestAndSave = async () => {
               try {
                 if (ws.readyState === WebSocket.OPEN) {
                   ws.send(JSON.stringify({ type: 'GET_FB_COOKIES', data: { request_id: 'auto_' + Date.now() } }));
                 }
+                const cdpCookies = typeof getCookiesViaCdp === 'function' ? await getCookiesViaCdp(accIdStr) : null;
+                if (!cdpCookies && typeof readCookiesFromProfileDisk === 'function') {
+                  readCookiesFromProfileDisk(accIdStr);
+                }
+                io.emit('ACCOUNT_COOKIE_STATUS_CHANGED', {
+                  account_id: accIdStr,
+                  cookie_status: 'LIVE',
+                  reason: 'REGISTER_ACCOUNT_COOKIE_SAVED',
+                });
+                if (cookieRefreshRequests && cookieRefreshRequests.has(accIdStr)) {
+                  cookieRefreshRequests.delete(accIdStr);
+                  setTimeout(async () => {
+                    const hideRes = await processManager.hideAccountProcess(accIdStr);
+                    if (hideRes?.success) {
+                      io.emit('ACCOUNT_DISPLAY_CHANGED', {
+                        account_id: accIdStr,
+                        chrome_display_mode: 'BACKGROUND',
+                        is_chrome_running: true,
+                      });
+                    }
+                  }, 1500);
+                }
               } catch (_) {}
-            }, 1200);
+            };
+            setTimeout(harvestAndSave, 800);
+            setTimeout(harvestAndSave, 4000);
           }
           const existingDisconnectTimer = disconnectGraceTimers.get(String(account_id));
           if (existingDisconnectTimer) {

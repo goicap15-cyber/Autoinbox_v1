@@ -79,8 +79,15 @@
       return false;
     }
 
+    const activePathThreadId = extractThreadId(location.pathname);
+    const isCurrentOpenThread = Boolean(
+      (activePathThreadId && activePathThreadId === threadId)
+      || row.getAttribute?.('aria-current') === 'page'
+      || row.querySelector?.('[aria-current="page"]')
+    );
+
     if (row.querySelector('[data-testid="unread-count"], .unread')) return true;
-    if (/(?:Tin nhắn chưa đọc|Unread messages?)\s*:/iu.test(String(row.innerText || row.textContent || ''))) {
+    if (!isCurrentOpenThread && /(?:Tin nhắn chưa đọc|Unread messages?)\s*:/iu.test(String(row.innerText || row.textContent || ''))) {
       return true;
     }
 
@@ -89,10 +96,14 @@
       if (!label) continue;
       if (/^(?:đánh dấu(?: là)? chưa đọc|mark as unread)$/i.test(label)) return false;
       if (/^(?:đánh dấu(?: là)? đã đọc|mark as read)$/i.test(label)) return true;
-      if (!/đánh dấu|mark as/i.test(label) && /chưa đọc|unread|tin nhắn mới|new message/i.test(label)) {
+      if (!isCurrentOpenThread && !/đánh dấu|mark as/i.test(label) && /chưa đọc|unread|tin nhắn mới|new message/i.test(label)) {
         return true;
       }
     }
+
+    // Hội thoại đang mở trực tiếp trên tab này có nền/chấm highlight xanh của
+    // Messenger cho dòng active — không được nhận nhầm thành chấm chưa đọc.
+    if (isCurrentOpenThread) return false;
 
     const rowRect = row.getBoundingClientRect ? row.getBoundingClientRect() : null;
     for (const el of row.querySelectorAll('div, span, i')) {

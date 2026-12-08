@@ -210,47 +210,18 @@ function createAccountProfileHelpers({
     console.log(`[NEW_ACCOUNT_BOOTSTRAP_SYNC] account=${key} completed`);
   }
 
+  const AccountCookieSessionService = require('../services/AccountCookieSessionService');
+
   function saveAccountCookies(accountId, cookies) {
-    try {
-      const accId = String(accountId || '').trim();
-      if (!/^[0-9]+$/.test(accId) || !Array.isArray(cookies) || !cookies.length) return false;
-      const hasCUser = cookies.some((c) => c && c.name === 'c_user' && String(c.value || '').trim());
-      const hasXs = cookies.some((c) => c && c.name === 'xs' && String(c.value || '').trim());
-      if (!hasCUser || !hasXs) return false;
-      const normalized = cookies.map((c) => ({
-        name: c.name,
-        value: String(c.value ?? ''),
-        domain: c.domain || '.facebook.com',
-        path: c.path || '/',
-        expires: Number(c.expires || c.expirationDate || 0),
-        secure: c.secure !== false,
-        httpOnly: Boolean(c.httpOnly)
-      }));
-      db.exec('CREATE TABLE IF NOT EXISTS page_api_config (key TEXT PRIMARY KEY, value TEXT, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)');
-      db.prepare(`
-        INSERT INTO page_api_config (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
-        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
-      `).run('fb_cookies:' + accId, JSON.stringify(normalized));
-      return true;
-    } catch (e) {
-      console.warn('[PageApi] Không lưu được cookie cache:', e.message);
-      return false;
-    }
+    return AccountCookieSessionService.saveAccountCookies(db, accountId, cookies);
   }
 
   function loadSavedAccountCookies(accountId) {
-    try {
-      const accId = String(accountId || '').trim();
-      const row = db.prepare('SELECT value FROM page_api_config WHERE key = ?').get('fb_cookies:' + accId);
-      if (!row || !row.value) return null;
-      const cookies = JSON.parse(row.value);
-      if (!Array.isArray(cookies) || !cookies.length) return null;
-      const hasCUser = cookies.some((c) => c && c.name === 'c_user' && String(c.value || '').trim());
-      const hasXs = cookies.some((c) => c && c.name === 'xs' && String(c.value || '').trim());
-      return (hasCUser && hasXs) ? cookies : null;
-    } catch (_) {
-      return null;
-    }
+    return AccountCookieSessionService.loadSavedAccountCookies(db, accountId);
+  }
+
+  function getAccountCookieMeta(accountId) {
+    return AccountCookieSessionService.getCookieMeta(db, accountId);
   }
 
   async function getCookiesViaCdp(accountId) {
@@ -558,6 +529,7 @@ function createAccountProfileHelpers({
     completeNewAccountBootstrapSync,
     saveAccountCookies,
     loadSavedAccountCookies,
+    getAccountCookieMeta,
     getCookiesViaCdp,
     readCookiesFromProfileDisk,
     requestExtensionCookies,

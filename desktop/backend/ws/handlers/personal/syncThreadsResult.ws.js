@@ -428,30 +428,57 @@ function createSyncThreadsResultWsHandler(ctx) {
                 if (lastRawSidebarMediaSig.size > 1200) lastRawSidebarMediaSig.clear();
                 const isMediaActivitySummary = isSidebarMediaAttachmentSummary(rawUntrimmedLastMsg)
                   && !isSidebarActivityNotification(rawUntrimmedLastMsg);
-                const rawMediaSig = `${rawUntrimmedLastMsg}\u0001${String(t.row_time_text || '')}\u0001${String(t.row_media_thumb || '')}`;
+                // KHÔNG đưa row_time_text (1m -> 2m -> 3m) vào rawMediaSig: nhãn giờ
+                // già đi theo thời gian sẽ làm sig đổi mỗi phút và đánh thức lại
+                // MEDIA_HINT/unread sau khi người dùng đã bấm đọc hội thoại.
+                const rawMediaSig = `${rawUntrimmedLastMsg}\u0001${String(t.row_media_thumb || '')}`;
                 const prevRawMediaSig = lastRawSidebarMediaSig.get(mediaHintKey);
                 const rawMediaSigChanged = prevRawMediaSig !== undefined && prevRawMediaSig !== rawMediaSig;
+                const prevMediaThumb = prevRawMediaSig !== undefined ? (prevRawMediaSig.split('\u0001')[1] || '') : '';
+                const thumbChangedToNew = Boolean(
+                  prevRawMediaSig !== undefined
+                  && t.row_media_thumb
+                  && String(t.row_media_thumb) !== prevMediaThumb
+                );
                 lastRawSidebarMediaSig.set(mediaHintKey, rawMediaSig);
                 const rowIsStaleForMedia = isStaleRowTimeText(t.row_time_text);
-                const hasFreshMediaTrigger = unreadFlippedToIncoming
-                  || rowFreshNew
-                  || (rawMediaSigChanged && (Number(t.is_unread) === 1 || rowFresh || isMediaActivitySummary))
-                  || (rowFresh && Number(t.is_unread) === 1 && Date.now() - mediaHintLastAt > 15 * 1000);
+                const currentManualState = Number(
+                  db.prepare('SELECT unread_manual FROM threads WHERE id = ?').get(existingInternalThreadId)?.unread_manual || 0
+                );
+                const operatorReadAt = Number(
+                  globalThis.__CRM_OPERATOR_READ_AT__?.get(String(canonicalThreadId))
+                  || globalThis.__CRM_OPERATOR_READ_AT__?.get(String(existingInternalThreadId))
+                  || globalThis.__CRM_OPERATOR_READ_AT__?.get(String(threadId))
+                  || 0
+                );
+                const recentlyClickedReadByOperator = operatorReadAt > 0 && (Date.now() - operatorReadAt) < 15 * 1000;
+                const genuineIncomingFlipAfterRead = unreadFlippedToIncoming
+                  || thumbChangedToNew
+                  || (rowFreshNew && !recentlyClickedReadByOperator);
+                const hasFreshMediaTrigger = currentManualState === -1
+                  ? genuineIncomingFlipAfterRead
+                  : (
+                    unreadFlippedToIncoming
+                    || rowFreshNew
+                    || (rawMediaSigChanged && (Number(t.is_unread) === 1 || rowFresh || isMediaActivitySummary))
+                    || (rowFresh && Number(t.is_unread) === 1 && Date.now() - mediaHintLastAt > 15 * 1000)
+                  );
                 if (!incomingPreviewChanged
+                  && !recentlyClickedReadByOperator
                   && (!rawSidebarPreview || isMediaActivitySummary || (isSystemOrMetadataText(rawSidebarPreview) && !systemNotice && !isSidebarActivityNotification(rawSidebarPreview)))
                   && t.preview_is_outgoing !== true
                   && !rowIsStaleForMedia
                   && (Number(t.is_unread) === 1 || (isMediaActivitySummary && (rowFresh || rawMediaSigChanged)))
                   && hasFreshMediaTrigger
                   && Date.now() - mediaHintLastAt > 3500) {
-                  const skipBecauseAlreadyStored = !unreadFlippedToIncoming && !rowFreshNew && !rawMediaSigChanged && Boolean(db.prepare(`
+                  const skipBecauseAlreadyStored = !unreadFlippedToIncoming && !rowFreshNew && !thumbChangedToNew && Boolean(db.prepare(`
                     SELECT 1 FROM messages
                     WHERE thread_id = ? AND is_outgoing = 0
                       AND media_type IN ('image', 'video')
                       AND fb_message_id NOT LIKE 'sidebar_preview_%'
                       AND timestamp_ms >= ?
                     LIMIT 1
-                  `).get(existingInternalThreadId, Date.now() - 15 * 1000));
+                  `).get(existingInternalThreadId, Date.now() - 90 * 1000));
                   if (!skipBecauseAlreadyStored) {
                     mediaHintLastSeen.set(mediaHintKey, Date.now());
                     changedUnreadThreads.push({
@@ -466,7 +493,7 @@ function createSyncThreadsResultWsHandler(ctx) {
                       media_only_hint: true,
                       row_time_text: t.row_time_text || null,
                       row_fresh: rowFresh,
-                      unread_flipped: unreadFlippedToIncoming || rawMediaSigChanged
+                      unread_flipped: genuineIncomingFlipAfterRead
                     });
                   }
                 }

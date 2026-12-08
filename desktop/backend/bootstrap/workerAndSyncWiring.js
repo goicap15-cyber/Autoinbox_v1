@@ -430,7 +430,10 @@ function startBackgroundWorkers(ctx) {
           try {
             backgroundAfterConnectRequests.set(accountId, requestedAt);
             const forceReload = !processManager.wasLaunchedByThisRun(accountId);
-            const started = await processManager.startAccountProcess(accountId, null, { forceExtensionReload: forceReload });
+            const started = await processManager.startAccountProcess(accountId, null, {
+              forceExtensionReload: forceReload,
+              startHidden: true,
+            });
             if (!started) {
               backgroundAfterConnectRequests.delete(accountId);
               continue;

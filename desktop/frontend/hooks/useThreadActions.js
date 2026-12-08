@@ -284,18 +284,24 @@ export function useThreadActions({
 
   const handleSelectThread = useCallback((threadId) => {
     const clickedThread = threads.find((thread) => String(thread.id) === String(threadId));
-    if (clickedThread) {
-      const tidStr = String(clickedThread.id || threadId);
+    const tidStr = String(clickedThread?.id || threadId || '');
+    if (tidStr) {
+      if (typeof window !== 'undefined') {
+        if (!window.__CRM_RECENT_READ_THREADS__) window.__CRM_RECENT_READ_THREADS__ = new Map();
+        window.__CRM_RECENT_READ_THREADS__.set(tidStr, Date.now());
+      }
       setThreads((prev) => sortThreadsByActivity(prev.map((t) => (String(t.id) === tidStr
         ? { ...t, is_unread: 0, unread_manual: -1, unread_count: 0 }
         : t))));
-      fetch('/api/threads/' + encodeURIComponent(String(threadId)) + '/unread', {
+      fetch('/api/threads/' + encodeURIComponent(tidStr) + '/unread', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ unread: 0 })
       }).catch(() => {});
     }
-    requestThreadNavigation(clickedThread);
+    if (clickedThread) {
+      requestThreadNavigation(clickedThread);
+    }
   }, [threads, requestThreadNavigation]);
 
   const handleStartCall = useCallback((callType = 'audio') => {

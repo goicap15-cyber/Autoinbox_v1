@@ -1,11 +1,11 @@
 const childProcess = require('child_process');
 const { spawn, exec, execFile, spawnSync } = childProcess;
 
-async function launchWithVisibleSpawn(fn) {
+async function launchWithWindowVisibility(fn, startHidden = false) {
   const origSpawn = childProcess.spawn;
-  childProcess.spawn = function visibleChromeSpawn(cmd, spawnArgs, opts) {
+  childProcess.spawn = function chromeWindowSpawn(cmd, spawnArgs, opts) {
     if (opts && typeof opts === 'object' && /chrome/i.test(String(cmd || ''))) {
-      opts = { ...opts, windowsHide: false };
+      opts = { ...opts, windowsHide: Boolean(startHidden) };
     }
     return origSpawn.call(this, cmd, spawnArgs, opts);
   };
@@ -547,7 +547,7 @@ class ProcessManager {
     } catch (_) {}
   }
 
-  async spawnDirectChromeWithExtension(nativeProfileDir, nativeExtPath, initialUrl) {
+  async spawnDirectChromeWithExtension(nativeProfileDir, nativeExtPath, initialUrl, options = {}) {
     this.refreshResourcePaths();
     const bundledExe = resolveChromePath({
       repoRoot: resolveBinRoot(),
@@ -563,8 +563,12 @@ class ProcessManager {
 
     await this.cleanupFailedCandidateProfileLock(nativeProfileDir, bundledExe);
 
+    const rawArgs = this.getCommonChromeArgs(nativeProfileDir);
+    const commonArgs = options?.startHidden
+      ? [...rawArgs.filter((a) => a !== '--start-maximized'), '--window-position=-32000,-32000', '--window-size=1280,800']
+      : rawArgs;
     const args = [
-      ...this.getCommonChromeArgs(),
+      ...commonArgs,
       '--enable-unsafe-extension-debugging',
       `--user-data-dir=${nativeProfileDir}`,
       `--disable-extensions-except=${nativeExtPath}`,
@@ -575,7 +579,7 @@ class ProcessManager {
     const child = spawn(bundledExe, args, {
       detached: true,
       stdio: 'ignore',
-      windowsHide: false
+      windowsHide: Boolean(options?.startHidden)
     });
 
     await new Promise((resolve, reject) => {
@@ -752,7 +756,10 @@ class ProcessManager {
             `--load-extension=${nativeExtPath}`,
             '--remote-debugging-port=0',
             'about:blank'
-          ], { detached: true, stdio: 'ignore', windowsHide: false });
+          ], { detached: true, stdio: 'ignore', windowsHide: Boolean(options?.startHidden) });
+          if (options?.startHidden && directChild?.pid) {
+            hideChromeWindowFromScreen(directChild.pid, nativeProfileDir).catch(() => {});
+          }
           let wsUrl = null;
           const dl = Date.now() + 12000;
           while (Date.now() < dl) {
@@ -781,7 +788,7 @@ class ProcessManager {
           const launchArgs = cand.mode === 'flag'
             ? [...baseArgs, '--enable-unsafe-extension-debugging', `--disable-extensions-except=${nativeExtPath}`, `--load-extension=${nativeExtPath}`]
             : [...baseArgs, '--enable-unsafe-extension-debugging'];
-          browser = await launchWithVisibleSpawn(() => puppeteer.launch({
+          browser = await launchWithWindowVisibility(() => puppeteer.launch({
             executablePath: cand.exe,
             headless: false,
             pipe: cand.pipe !== false,
@@ -790,7 +797,15 @@ class ProcessManager {
             defaultViewport: null,
             enableExtensions: true,
             args: launchArgs
-          }));
+          }), Boolean(options?.startHidden));
+          if (options?.startHidden) {
+            const hiddenPid = browser?.process?.()?.pid;
+            if (hiddenPid) {
+              hideChromeWindowFromScreen(hiddenPid, nativeProfileDir).catch(() => {});
+              setTimeout(() => hideChromeWindowFromScreen(hiddenPid, nativeProfileDir).catch(() => {}), 180);
+              setTimeout(() => hideChromeWindowFromScreen(hiddenPid, nativeProfileDir).catch(() => {}), 800);
+            }
+          }
           if (cand.mode === 'cdp') {
             await browser.installExtension(nativeExtPath);
           }
@@ -836,11 +851,19 @@ class ProcessManager {
     this.hideTimers.set(key, [...(this.hideTimers.get(key) || []), timer]);
   }
 
-  // Khởi chạy Chrome Portable hiển thị cho tài khoản FB
+  getLastSessionState(accountId) {
+    if (!this.lastSessionStates) return null;
+    return this.lastSessionStates.get(String(accountId || '')) || null;
+  }
+
+  // Khởi chạy Chrome Portable cho tài khoản FB (hỗ trợ chạy ngầm 100% không hiện cửa sổ + nạp cookie đã lưu)
   async startAccountProcess(accountId, customProfileDir = null, options = {}) {
     this.lastLaunchError = null;
+    this.isShuttingDownAll = false;
+    if (!this.lastSessionStates) this.lastSessionStates = new Map();
     this.refreshResourcePaths();
     const forceExtensionReload = options?.forceExtensionReload === true;
+    const startHidden = options?.startHidden === true;
     if (this.processes.has(accountId)) {
       const existing = this.processes.get(accountId);
       const isAlive = existing.pid &&
@@ -849,11 +872,13 @@ class ProcessManager {
         console.log(`[ProcessManager] Extension account ${accountId} offline; restarting its managed Chrome to reload the extension.`);
         this.stopAccountProcess(accountId);
       } else if (isAlive) {
-        existing.displayMode = 'VISIBLE';
-        this.unhideWindow(accountId);
-        // 2026-10-02: Chrome song sot qua lan restart app co the thieu tab
-        // Messenger ca nhan (bi dong o phien truoc) - mo ngay qua DevTools
-        // thay cho cho extension SW boot + register roi moi tu tao (cham).
+        if (startHidden) {
+          existing.displayMode = 'BACKGROUND';
+          this.hideAccountProcess(accountId).catch(() => {});
+        } else {
+          existing.displayMode = 'VISIBLE';
+          this.unhideWindow(accountId);
+        }
         await this.ensureMessagesTabOnRunningProfile(existing.profileDir);
         console.log(`[ProcessManager] Tài khoản ${accountId} đã đang chạy (PID ${existing.pid}).`);
         return true;
@@ -863,16 +888,17 @@ class ProcessManager {
       }
     }
 
+    let db = null;
     let profileDir = customProfileDir;
-    if (!profileDir) {
-      try {
-        const db = require('../database/db');
+    try {
+      db = require('../database/db');
+      if (!profileDir) {
         const acc = db.prepare('SELECT profile_dir FROM accounts WHERE id = ?').get(accountId);
         if (acc?.profile_dir) {
           profileDir = resolveAccountProfileDir(acc.profile_dir, accountId);
         }
-      } catch (e) {}
-    }
+      }
+    } catch (e) {}
 
     profileDir = resolveAccountProfileDir(profileDir, accountId);
 
@@ -900,9 +926,13 @@ class ProcessManager {
         profileDir: absProfileDir,
         pid: runningProfilePid,
         status: 'RUNNING',
-        displayMode: 'VISIBLE'
+        displayMode: startHidden ? 'BACKGROUND' : 'VISIBLE'
       });
-      this.unhideWindow(accountId);
+      if (startHidden) {
+        this.hideAccountProcess(accountId).catch(() => {});
+      } else {
+        this.unhideWindow(accountId);
+      }
       await this.ensureMessagesTabOnRunningProfile(absProfileDir);
       console.log(`[ProcessManager] Dùng lại Chrome đang chạy cho account ${accountId} (PID ${runningProfilePid}).`);
       return true;
@@ -912,7 +942,10 @@ class ProcessManager {
     // ghi đè Preferences khi tắt, ghi trước sẽ bị xóa mất.
     suppressCrashRestoreBubble(profileDir);
 
-    console.log(`[ProcessManager] Khởi chạy Chrome Stable + tự cài extension cho account ${accountId} (Profile: ${absProfileDir})...`);
+    const AccountCookieSessionService = require('./AccountCookieSessionService');
+    const targetUrl = options?.initialUrl || 'https://www.facebook.com/messages/';
+
+    console.log(`[ProcessManager] Khởi chạy Chrome (${startHidden ? 'BACKGROUND/COOKIE' : 'VISIBLE'}) cho account ${accountId} (Profile: ${absProfileDir})...`);
     try {
       const browser = await this.launchBrowserWithExtension(absProfileDir, absExtPath, options);
       const child = browser.process();
@@ -932,30 +965,57 @@ class ProcessManager {
         profileDir: absProfileDir,
         pid: child.pid,
         status: 'RUNNING',
-        displayMode: options?.startHidden ? 'BACKGROUND' : 'VISIBLE',
-        // 2026-09-30: đánh dấu Chrome do chính server run này khởi tạo - lần
-        // auto-reconnect (+4s) KHÔNG được force-kill nó (trước đây kill rồi
-        // mở lại 13 tab => spike CPU/RAM gấp đôi lúc khởi động).
+        displayMode: startHidden ? 'BACKGROUND' : 'VISIBLE',
         launchedByThisRun: true
       });
-      if (options?.startHidden) {
-        this.hideAccountProcess(accountId).catch(() => {});
+      if (startHidden) {
+        await this.hideAccountProcess(accountId).catch(() => {});
       }
 
       const pages = await browser.pages();
       const page = pages[0] || await browser.newPage();
-      // 2026-10-02: KHONG doi tab Messenger load xong moi mo batch tab Page -
-      // goto facebook tren may yeu co the mat 10-30s lam tab Page xuat hien
-      // muon theo. Chay song song: batch Page bat dau ngay (van theo dot
-      // 3 tab/4s nen toi da 4 tab tai cung luc), goto chiu gioi han 8s.
-      const messagesLoad = page.goto('https://www.facebook.com/messages/', { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
 
-      // Đã tắt batch mở tab Business Suite lúc khởi động (2026-10-08): ~25 tab
-      // BS tải đồng thời = spike CPU/RAM làm máy đơ. Tab Page chỉ mở khi
-      // bấm nút thủ công (openBusinessTabForPage).
+      if (options?.clearCookiesForReharvest === true) {
+        try {
+          const cdp = await page.createCDPSession();
+          await cdp.send('Network.clearBrowserCookies').catch(() => {});
+          await cdp.detach().catch(() => {});
+        } catch (_) {}
+      } else if (options?.skipSavedCookieInjection !== true) {
+        const cookiesToInject = Array.isArray(options?.savedCookies) && options.savedCookies.length
+          ? options.savedCookies
+          : (db ? AccountCookieSessionService.loadSavedAccountCookies(db, accountId) : null);
+        if (cookiesToInject && cookiesToInject.length) {
+          const injectedCount = await AccountCookieSessionService.injectCookiesIntoBrowser(browser, cookiesToInject);
+          console.log(`[ProcessManager] 🍪 Đã nạp ${injectedCount}/${cookiesToInject.length} cookie đã lưu cho account ${accountId}.`);
+        }
+      }
+
+      const messagesLoad = page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
       await Promise.race([messagesLoad, new Promise((resolve) => setTimeout(resolve, 8000))]);
 
-      console.log(`[ProcessManager] Chrome Stable [PID ${child.pid}] đã tự cài extension cho account ${accountId}.`);
+      if (options?.clearCookiesForReharvest !== true) {
+        const sessionState = await AccountCookieSessionService.verifyBrowserSessionAndHarvestCookies(
+          browser,
+          page,
+          db,
+          accountId,
+          { allowCredentialRelogin: options?.allowCredentialRelogin !== false }
+        );
+        this.lastSessionStates.set(String(accountId), sessionState);
+        if (!sessionState.live) {
+          console.warn(`[ProcessManager] ⚠️ Cookie của account ${accountId} đã DIE (${sessionState.reason})!`);
+          if (db) {
+            AccountCookieSessionService.markAccountCookieDie(db, accountId, sessionState.reason, sessionState.isCheckpoint);
+          }
+          if (startHidden) {
+            this.stopAccountProcess(accountId);
+            return false;
+          }
+        }
+      }
+
+      console.log(`[ProcessManager] Chrome Stable [PID ${child.pid}] đã sẵn sàng cho account ${accountId}.`);
       return true;
     } catch (err) {
       const primaryErr = this.lastLaunchError || err?.message || String(err);
@@ -964,7 +1024,8 @@ class ProcessManager {
         const direct = await this.spawnDirectChromeWithExtension(
           path.resolve(profileDir),
           path.resolve(this.extensionPath),
-          'https://www.facebook.com/messages/'
+          targetUrl,
+          { startHidden }
         );
         direct.child.on('exit', () => {
           const entry = this.processes.get(accountId);
@@ -978,9 +1039,12 @@ class ProcessManager {
           profileDir: absProfileDir,
           pid: direct.pid,
           status: 'RUNNING',
-          displayMode: 'VISIBLE',
+          displayMode: startHidden ? 'BACKGROUND' : 'VISIBLE',
           launchedByThisRun: true
         });
+        if (startHidden) {
+          this.hideAccountProcess(accountId).catch(() => {});
+        }
         this.lastLaunchError = null;
         return true;
       } catch (fallbackErr) {
@@ -1663,6 +1727,7 @@ if ($processedCount -eq 0) {
   }
 
   stopAllAccountProcesses() {
+    this.isShuttingDownAll = true;
     const accountIds = [...new Set(this.processes.keys())];
     const targetPids = new Set();
     for (const accountId of accountIds) {

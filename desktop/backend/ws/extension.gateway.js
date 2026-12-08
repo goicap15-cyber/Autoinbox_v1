@@ -85,15 +85,87 @@ function registerExtensionGateway(ctx) {
         InboxSyncScheduler.unregisterAccount(ws.accountId);
         domReplaySuppressUntil.delete(ws.accountId);
         const closingAccountId = String(ws.accountId);
+        if (processManager.isShuttingDownAll) {
+          return;
+        }
         const existingTimer = disconnectGraceTimers.get(closingAccountId);
         if (existingTimer) clearTimeout(existingTimer);
         const graceMs = processManager.getStatus(closingAccountId) === 'RUNNING' ? 15000 : 3000;
-        const timer = setTimeout(() => {
+        const timer = setTimeout(async () => {
           disconnectGraceTimers.delete(closingAccountId);
+          if (processManager.isShuttingDownAll) return;
           const currentWs = extensionConnections.get(closingAccountId);
           if (currentWs && currentWs.readyState === WebSocket.OPEN) return;
-          db.prepare("UPDATE accounts SET status='DISCONNECTED' WHERE id=?").run(closingAccountId);
-          io.emit('ACCOUNT_STATUS_CHANGED', { account_id: closingAccountId, status: 'DISCONNECTED' });
+
+          const AccountCookieSessionService = require('../services/AccountCookieSessionService');
+          const accRow = db.prepare('SELECT id, name, profile_dir FROM accounts WHERE id = ?').get(closingAccountId);
+          const isChromeRunning = processManager.getStatus(closingAccountId) === 'RUNNING';
+          let cookieDieDetected = false;
+          let isCheckpoint = false;
+          let dieReason = 'FB_DISCONNECTED';
+
+          if (isChromeRunning) {
+            const attached = processManager.getAttachedBrowser(closingAccountId);
+            if (attached) {
+              try {
+                // Đánh thức MV3 worker nếu chỉ là ngủ tạm thời
+                const worker = await processManager.findCrmExtensionWorker(attached, 1500);
+                if (worker) {
+                  await worker.evaluate(() => {
+                    try { if (typeof connectWebSocket === 'function') connectWebSocket(); } catch (_) {}
+                  }).catch(() => {});
+                  await new Promise((r) => setTimeout(r, 1500));
+                  const reconnectedWs = extensionConnections.get(closingAccountId);
+                  if (reconnectedWs && reconnectedWs.readyState === WebSocket.OPEN) return;
+                }
+                const pages = await attached.pages().catch(() => []);
+                const page = pages.find((p) => /facebook\.com|messenger\.com/i.test(String(p.url() || ''))) || pages[0];
+                if (page) {
+                  const check = await AccountCookieSessionService.verifyBrowserSessionAndHarvestCookies(
+                    attached,
+                    page,
+                    db,
+                    closingAccountId,
+                    { allowCredentialRelogin: true }
+                  );
+                  if (!check.live) {
+                    cookieDieDetected = true;
+                    isCheckpoint = Boolean(check.isCheckpoint);
+                    dieReason = check.reason || 'COOKIE_EXPIRED';
+                  }
+                }
+              } catch (_) {}
+            }
+          }
+
+          if (!cookieDieDetected && accRow) {
+            const savedCookies = AccountCookieSessionService.loadSavedAccountCookies(db, closingAccountId);
+            const resolvedProfile = processManager.resolveAccountProfileDir(accRow.profile_dir, closingAccountId);
+            const probe = await AccountCookieSessionService.probeCookiesLiveHttp(closingAccountId, savedCookies, { profileDir: resolvedProfile });
+            if (!probe.live) {
+              cookieDieDetected = true;
+              isCheckpoint = Boolean(probe.isCheckpoint);
+              dieReason = probe.reason || 'COOKIE_DIE';
+            }
+          }
+
+          if (cookieDieDetected) {
+            AccountCookieSessionService.markAccountCookieDie(db, closingAccountId, dieReason, isCheckpoint);
+            if (isChromeRunning && processManager.getDisplayMode(closingAccountId) === 'BACKGROUND') {
+              processManager.stopAccountProcess(closingAccountId);
+            }
+            const nextStatus = isCheckpoint ? 'CHECKPOINT' : 'DISCONNECTED';
+            io.emit('ACCOUNT_STATUS_CHANGED', { account_id: closingAccountId, status: nextStatus, cookie_status: 'DIE' });
+            io.emit('ACCOUNT_COOKIE_STATUS_CHANGED', {
+              account_id: closingAccountId,
+              account_name: accRow?.name || closingAccountId,
+              cookie_status: 'DIE',
+              reason: dieReason,
+              is_checkpoint: isCheckpoint,
+            });
+          } else {
+            io.emit('ACCOUNT_STATUS_CHANGED', { account_id: closingAccountId, status: 'ACTIVE', cookie_status: 'LIVE' });
+          }
           io.emit('EXTENSION_CONNECTION_CHANGED', { account_id: closingAccountId, is_connected: false });
         }, graceMs);
         if (typeof timer.unref === 'function') timer.unref();
