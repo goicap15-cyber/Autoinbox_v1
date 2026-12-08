@@ -466,8 +466,10 @@
     const midMatch = raw.match(/^mid\.\$([A-Za-z0-9_-]{20,44})$/);
     if (midMatch) {
       try {
-        const b64 = midMatch[1].replace(/-/g, '+').replace(/_/g, '/');
-        const bin = atob(b64);
+        const clean = midMatch[1].replace(/-/g, '+').replace(/_/g, '/').replace(/[^A-Za-z0-9+/]/g, '');
+        const usableLen = clean.length % 4 === 1 ? clean.length - 1 : clean.length;
+        const padded = clean.slice(0, usableLen) + '='.repeat((4 - (usableLen % 4)) % 4);
+        const bin = atob(padded);
         if (bin.length >= 16) {
           let last8 = 0n;
           for (let i = bin.length - 8; i < bin.length; i++) {
@@ -1088,11 +1090,79 @@
   }
 
 
-  const CHAT_INFO_DRAWER_MARKER_SELECTOR = '[aria-label*="Thành viên trong đoạn chat" i], [aria-label*="Chat members" i], [aria-label*="Thành viên nhóm" i], [aria-label*="Group members" i], [aria-label*="Thông tin về đoạn chat" i], [aria-label*="Conversation information" i], [aria-label*="Chi tiết cuộc trò chuyện" i], [aria-label*="Tùy chỉnh đoạn chat" i], [aria-label*="Customize chat" i], [aria-label*="File phương tiện" i], [aria-label*="Media, files and links" i], [aria-label*="Quyền riêng tư và hỗ trợ" i], [aria-label*="Privacy and support" i]';
+  const CHAT_INFO_DRAWER_MARKER_SELECTOR = '[aria-label*="Thành viên trong đoạn chat" i], [aria-label*="Chat members" i], [aria-label*="Thành viên nhóm" i], [aria-label*="Group members" i], [aria-label*="Thông tin về đoạn chat" i], [aria-label*="Conversation information" i], [aria-label*="Chat info" i], [aria-label*="Chi tiết cuộc trò chuyện" i], [aria-label*="Tùy chỉnh đoạn chat" i], [aria-label*="Customize chat" i], [aria-label*="File phương tiện" i], [aria-label*="Media, files and links" i], [aria-label*="Quyền riêng tư và hỗ trợ" i], [aria-label*="Privacy and support" i], [aria-label*="Privacy & support" i]';
+  const CHAT_INFO_ACCORDION_TEXT_RE = /^(?:Chat info|Conversation information|Customize chat|Media,?\s*files and links|Privacy\s*(?:&|and)\s*support|Thông tin về đoạn chat|Chi tiết cuộc trò chuyện|Tùy chỉnh đoạn chat|File phương tiện,?\s*file và liên kết|Quyền riêng tư và hỗ trợ)$/i;
 
   function hasChatInfoDrawerMarkers(container) {
     if (!container?.querySelector) return false;
-    return Boolean(container.querySelector(CHAT_INFO_DRAWER_MARKER_SELECTOR));
+    if (container.querySelector(CHAT_INFO_DRAWER_MARKER_SELECTOR)) return true;
+    const hasMessagesOrComposer = Boolean(
+      container.querySelector('[data-message-id], [data-scope="messages_table"], [role="log"], [role="textbox"], [contenteditable="true"]')
+    );
+    if (hasMessagesOrComposer) return false;
+    const headings = container.querySelectorAll('span[dir="auto"], div[dir="auto"], h2, h3, h4, [role="button"] span');
+    let matchedCount = 0;
+    for (let i = 0; i < headings.length && i < 80; i++) {
+      const txt = String(headings[i].textContent || '').trim();
+      if (txt.length >= 8 && txt.length <= 45 && CHAT_INFO_ACCORDION_TEXT_RE.test(txt)) {
+        matchedCount += 1;
+        if (matchedCount >= 1) return true;
+      }
+    }
+    return false;
+  }
+
+  function getChatColumnDirectionRect(mainEl, preferredLogEl) {
+    const baseEl = (preferredLogEl && preferredLogEl !== mainEl) ? preferredLogEl : mainEl;
+    const rawRect = baseEl?.getBoundingClientRect?.();
+    if (!rawRect || rawRect.width <= 0) return rawRect;
+    if (preferredLogEl && preferredLogEl !== mainEl && rawRect.width < (mainEl?.getBoundingClientRect?.()?.width || 0) - 120) {
+      return rawRect;
+    }
+    const mainRect = mainEl?.getBoundingClientRect?.() || rawRect;
+    let clampedRight = rawRect.right;
+    if (mainEl) {
+      const composerEl = mainEl.querySelector('[role="textbox"], [contenteditable="true"]');
+      const composerContainer = composerEl?.closest?.('form') || composerEl;
+      if (composerContainer) {
+        let colProbe = composerContainer;
+        while (colProbe && colProbe.parentElement && colProbe.parentElement !== mainEl) {
+          const pr = colProbe.parentElement.getBoundingClientRect?.();
+          if (pr && pr.width > 240 && pr.width < mainRect.width - 140) {
+            colProbe = colProbe.parentElement;
+          } else if (pr && pr.width >= mainRect.width - 40) {
+            break;
+          } else {
+            colProbe = colProbe.parentElement;
+          }
+        }
+        const colRect = colProbe?.getBoundingClientRect?.();
+        if (colRect && colRect.width >= 240 && colRect.right < mainRect.right - 140 && colRect.right > rawRect.left + 220) {
+          clampedRight = Math.min(clampedRight, colRect.right);
+        }
+      }
+      for (const child of Array.from(mainEl.querySelectorAll('[role="complementary"], aside, div'))) {
+        if (child === mainEl) continue;
+        const cr = child.getBoundingClientRect?.();
+        if (!cr || cr.width < 180 || cr.height < 200) continue;
+        if (cr.left < mainRect.left + 240 || cr.left >= clampedRight) continue;
+        if (child.querySelector?.('[data-message-id], [role="textbox"], [contenteditable="true"]')) continue;
+        if (child.matches?.('[role="complementary"], aside') || hasChatInfoDrawerMarkers(child)) {
+          clampedRight = Math.min(clampedRight, cr.left);
+        }
+      }
+    }
+    if (clampedRight < rawRect.right && clampedRight > rawRect.left + 180) {
+      return {
+        left: rawRect.left,
+        right: clampedRight,
+        top: rawRect.top,
+        bottom: rawRect.bottom,
+        width: clampedRight - rawRect.left,
+        height: rawRect.height
+      };
+    }
+    return rawRect;
   }
 
   function isInsideChatInfoDrawer(el, boundaryRoot) {
@@ -1344,15 +1414,42 @@
       const isLargePhoto = Boolean(src && !isSmallAvatarOrIcon && !isExternalLinkCardImg && ((width >= 76 && height >= 76) || isBlobAttachmentImg));
       if (isOpenPhotoAlt || isLargePhoto) {
         seenMediaEls.add(img);
-        // If a <video> in this same row lacked poster/url, attach this poster image to the video item instead of duplicating as photo
-        const unhydratedVidItem = isVideoMessage ? mediaItems.find((m) => m.mediaType === 'video' && !m.mediaUrl && !m.blobUrl) : null;
         const itemUrl = /^(?:https?:\/\/|data:image\/)/i.test(src) ? src : null;
         const itemBlobUrl = !itemUrl && /^blob:/i.test(src) ? src : null;
-        if (unhydratedVidItem) {
-          unhydratedVidItem.mediaUrl = itemUrl;
-          unhydratedVidItem.blobUrl = itemBlobUrl;
-          if (!mediaUrl && itemUrl) mediaUrl = itemUrl;
-          if (!videoBlobSource && itemBlobUrl) videoBlobSource = itemBlobUrl;
+        // If a <video> in this same row exists, check if this <img> is the video's poster/overlay thumbnail
+        if (isVideoMessage) {
+          const matchingVidItem = mediaItems.find((m) => {
+            if (m.mediaType !== 'video') return false;
+            if (!m.mediaUrl && !m.blobUrl) return true;
+            const vr = m.element?.getBoundingClientRect?.();
+            if (!vr || !rect || vr.width <= 0 || rect.width <= 0) return true;
+            const overlapX = Math.max(0, Math.min(vr.right, rect.right) - Math.max(vr.left, rect.left));
+            const overlapY = Math.max(0, Math.min(vr.bottom, rect.bottom) - Math.max(vr.top, rect.top));
+            const minArea = Math.max(1, Math.min(vr.width * vr.height, rect.width * rect.height));
+            return (overlapX * overlapY) / minArea >= 0.45;
+          });
+          if (matchingVidItem) {
+            if (!matchingVidItem.mediaUrl && itemUrl) matchingVidItem.mediaUrl = itemUrl;
+            if (!matchingVidItem.blobUrl && itemBlobUrl) matchingVidItem.blobUrl = itemBlobUrl;
+            if (!mediaUrl && itemUrl) mediaUrl = itemUrl;
+            if (!videoBlobSource && itemBlobUrl) videoBlobSource = itemBlobUrl;
+            continue;
+          }
+        }
+        // Deduplicate layered <img> elements (e.g. E2EE blurred backdrop + foreground image of the same single photo)
+        const overlappingImgItem = mediaItems.find((m) => {
+          if (m.mediaType !== 'image') return false;
+          if ((itemUrl && m.mediaUrl === itemUrl) || (itemBlobUrl && m.blobUrl === itemBlobUrl)) return true;
+          const mr = m.element?.getBoundingClientRect?.();
+          if (!mr || !rect || mr.width <= 0 || rect.width <= 0) return false;
+          const overlapX = Math.max(0, Math.min(mr.right, rect.right) - Math.max(mr.left, rect.left));
+          const overlapY = Math.max(0, Math.min(mr.bottom, rect.bottom) - Math.max(mr.top, rect.top));
+          const minArea = Math.max(1, Math.min(mr.width * mr.height, rect.width * rect.height));
+          return (overlapX * overlapY) / minArea >= 0.55;
+        });
+        if (overlappingImgItem) {
+          if (!overlappingImgItem.mediaUrl && itemUrl) overlappingImgItem.mediaUrl = itemUrl;
+          if (!overlappingImgItem.blobUrl && itemBlobUrl) overlappingImgItem.blobUrl = itemBlobUrl;
           continue;
         }
         isPhotoMessage = true;
@@ -1527,7 +1624,7 @@
         const logEl = messageRow.closest?.('[role="log"], [role="grid"]')
           || mainEl?.querySelector?.('[role="log"], [role="grid"]')
           || mainEl;
-        const logRect = logEl?.getBoundingClientRect?.();
+        const logRect = getChatColumnDirectionRect(mainEl, logEl);
 
         const hasContactAvatar = (contactNameStr ? !!(
           Array.from(messageRow.querySelectorAll('img[alt], div[role="img"][aria-label], img[aria-label]')).some(el => {
@@ -1606,7 +1703,7 @@
       const logEl = messageRow.closest?.('[role="log"], [role="grid"]')
         || mainEl?.querySelector?.('[role="log"], [role="grid"]')
         || mainEl;
-      const mainRect = logEl?.getBoundingClientRect?.();
+      const mainRect = getChatColumnDirectionRect(mainEl, logEl);
       if (mainRect?.width > 0) {
         let sawDecisiveLeft = false;
         let sawDecisiveRight = false;

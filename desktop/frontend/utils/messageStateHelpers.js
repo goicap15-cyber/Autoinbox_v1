@@ -1,4 +1,5 @@
 import {
+  extractBareSnowflakeId,
   extractSnowflakeTimestampMs,
   messageTime,
   sortMessagesChronologically,
@@ -89,12 +90,13 @@ const mergeMessagesWithoutReordering = (existing = [], incoming = []) => {
     const previous = result[matchedIndex];
     const incomingStatus = String(message?.delivery_status || message?.status || '').toLowerCase();
     const incomingIsTerminalSuccess = ['sent', 'delivered', 'read'].includes(incomingStatus);
+    const mergedAttachmentId = message.attachment_id || previous.attachment_id;
     result[matchedIndex] = {
       ...previous,
       ...message,
       client_message_id: message.client_message_id || previous.client_message_id,
-      attachment_id: message.attachment_id || previous.attachment_id,
-      local_media_path: message.local_media_path || previous.local_media_path,
+      attachment_id: mergedAttachmentId,
+      local_media_path: mergedAttachmentId ? null : (message.local_media_path || previous.local_media_path),
       media_url: previous.attachment_id ? (previous.media_url || message.media_url) : (message.media_url || previous.media_url),
       status: incomingIsTerminalSuccess
         ? incomingStatus
@@ -200,10 +202,17 @@ const reconcileOutgoingTextEchoes = (items = []) => {
     if (!isPlainText(message)) {
       const messageAt = messageTime(message);
       const mediaType = String(message?.media_type || 'image').toLowerCase();
+      const stripSuffix = (v) => String(v || '').replace(/_media(?:_\d+)?$/, '').replace(/__bubble_\d+$/, '').trim();
+      const msgCleanFb = stripSuffix(message?.fb_message_id);
+      const msgBareSf = extractBareSnowflakeId(msgCleanFb);
       const mediaMatchIndex = result.findIndex((candidate) => {
         if (!isOutgoing(candidate) || isPlainText(candidate)) return false;
         const candMediaType = String(candidate?.media_type || 'image').toLowerCase();
         if (candMediaType !== mediaType) return false;
+        const candCleanFb = stripSuffix(candidate?.fb_message_id);
+        const candBareSf = extractBareSnowflakeId(candCleanFb);
+        if (candCleanFb.startsWith('mid.') && msgCleanFb.startsWith('mid.') && candCleanFb !== msgCleanFb) return false;
+        if (candBareSf && msgBareSf && candBareSf !== msgBareSf) return false;
         const asymmetricClientEcho = Boolean(candidate.client_message_id || candidate.attachment_id)
           !== Boolean(message.client_message_id || message.attachment_id);
         if (!asymmetricClientEcho) return false;
@@ -222,14 +231,15 @@ const reconcileOutgoingTextEchoes = (items = []) => {
       const preferredFbId = (domFbId && !domFbId.startsWith('pending_') && !domFbId.includes('__bubble_'))
         ? domFbId
         : (crmFbId || domFbId);
+      const mergedAttId = crmRow.attachment_id || domRow.attachment_id;
       result[mediaMatchIndex] = {
         ...domRow,
         ...crmRow,
         id: crmRow.id ?? domRow.id,
         client_message_id: crmRow.client_message_id || domRow.client_message_id,
-        attachment_id: crmRow.attachment_id || domRow.attachment_id,
+        attachment_id: mergedAttId,
         media_url: crmRow.media_url || domRow.media_url,
-        local_media_path: crmRow.local_media_path || domRow.local_media_path,
+        local_media_path: mergedAttId ? null : (crmRow.local_media_path || domRow.local_media_path),
         fb_message_id: preferredFbId,
         timestamp_ms: extractSnowflakeTimestampMs(preferredFbId) || crmRow.timestamp_ms || domRow.timestamp_ms,
         ui_render_key: previous.ui_render_key || message.ui_render_key,

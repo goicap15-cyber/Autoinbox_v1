@@ -1,9 +1,9 @@
 {
-  "version": "1.0.56",
-  "releasedAt": "2026-12-06T11:10:33.730Z",
-  "notes": "Sửa dứt điểm gửi ảnh/video phía mình trên cả Messenger cá nhân (kể cả E2EE) và Fanpage; bỏ nhãn Số mới/Số cũ và tự động ưu tiên SĐT mới nhất lên trên đầu, đẩy SĐT cũ xuống dưới.",
+  "version": "1.0.57",
+  "releasedAt": "2026-12-08T02:39:03.349Z",
+  "notes": "Sửa nhân bản hội thoại trên cột trái, gộp vỏ hội thoại E2EE trùng và chuẩn hóa thứ tự đồng bộ tin nhắn text, icon Like, ảnh, video theo mili-giây thực",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2480845,
-  "sha256": "0c984322b12e56930b0601cdc5afeb65a65689aa795cbb3e7ffbdef7bbcaea42"
+  "sizeBytes": 2488233,
+  "sha256": "6bbf2eb2cbc225bf996d7b824e0b8461e0e8ac5996816303cece890ff0940a78"
 }

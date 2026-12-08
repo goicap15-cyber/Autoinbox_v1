@@ -29,6 +29,7 @@ const SYSTEM_PATTERNS = [
   // thành tin của khách mỗi lần initial sweep mở thread (reproduce 2026-10-07).
   /^Messages and calls are secured with end-to-end encryption\.?$/i,
   /^Messages and calls are end-to-end encrypted\.?$/i,
+  /^This chat is now (?:secured with )?end-to-end encrypt(?:ed|ion)\.?$/i,
   /^Bạn đang phản hồi bình luận của người dùng về bài viết trên\b/i,
   /^You are replying to a user(?:'s)? comment on a post on\b/i,
   /^[^\n]{1,80}\s+đã trả lời một quảng cáo\.?$/i,
@@ -158,7 +159,10 @@ const SYSTEM_PATTERNS = [
   // hình học (2026-10-03) bắt cả chấm của chúng -> CRM ngập thread rác ở
   // đầu danh sách chưa đọc. Không bao giờ là tin khách.
   /^Các bạn hiện đã được kết nối trên Messenger\.?$/i,
+  /^Các bạn hiện đã là bạn bè\.?$/i,
   /^Bạn và .{1,60} hiện đã là bạn bè\.?$/i,
+  /^You(?:'re| are) now connected on Messenger\.?$/i,
+  /^You(?:'re| are) now friends with .{1,80}\.?$/i,
   /^.{1,60} đã gọi cho bạn\.?$/i,
   /^Cuộc gọi (?:thoại|video) đã kết thúc\.?$/i,
   /^.{1,60} đã rời khỏi nhóm\.?$/i,
@@ -263,7 +267,10 @@ const FB_SENDER_LABEL_FRAGMENT_PATTERNS = [
 // tin nhắn thông thường.
 const SYSTEM_CONVERSATION_NOTICE_PATTERNS = [
   /^Các bạn hiện đã được kết nối trên Messenger\.?$/i,
+  /^Các bạn hiện đã là bạn bè\.?$/i,
   /^Bạn và .{1,60} hiện đã là bạn bè\.?$/i,
+  /^You(?:'re| are) now connected on Messenger\.?$/i,
+  /^You(?:'re| are) now friends with .{1,80}\.?$/i,
   /^.{1,60} đã gọi cho bạn\.?$/i,
   /^Cuộc gọi (?:thoại|video) đã kết thúc\.?$/i,
   /^.{1,60} đã rời khỏi nhóm\.?$/i,
@@ -273,6 +280,7 @@ const SYSTEM_CONVERSATION_NOTICE_PATTERNS = [
   // cần nhận ra nó để gỡ unread sai cho thread chưa có tin khách thật.
   /^Messages and calls are secured with end-to-end encryption\.?$/i,
   /^Messages and calls are end-to-end encrypted\.?$/i,
+  /^This chat is now (?:secured with )?end-to-end encrypt(?:ed|ion)\.?$/i,
   /^Bạn đang phản hồi bình luận của người dùng về bài viết trên\b/i,
   /^You are replying to a user(?:'s)? comment on a post on\b/i,
   /^[^\n]{1,80}\s+đã trả lời một quảng cáo\.?$/i,

@@ -113,8 +113,12 @@ export function useCrmSocketEvents({
         const currentMsgs = prev[tidStr] || [];
         let updated;
         const newIsMedia = !!(newMsg.attachment_id || newMsg.media_url || (newMsg.media_type && newMsg.media_type !== 'text'));
+        const stripMediaSuffix = (v) => String(v || '').replace(/_media(?:_\d+)?$/, '').replace(/__bubble_\d+$/, '').trim();
+        const incomingFbClean = stripMediaSuffix(newMsg.fb_message_id);
+        const incomingAlreadyOwned = Boolean(incomingFbClean && currentMsgs.some((m) => stripMediaSuffix(m.fb_message_id) === incomingFbClean));
         const optimisticIdx = currentMsgs.findIndex((message) => {
           if (!newMsg.is_outgoing || !message.is_outgoing || !message.client_message_id) return false;
+          if (newMsg.client_message_id && message.client_message_id !== newMsg.client_message_id) return false;
           // A local bubble may already be marked sent by the provisional numeric
           // confirmation before Messenger emits its final mid.* observation.
           // Keep correlating it for a short arrival window so the final event
@@ -124,7 +128,12 @@ export function useCrmSocketEvents({
           if (!isRecentLocal) return false;
           const localFbId = String(message.fb_message_id || '');
           const incomingFbId = String(newMsg.fb_message_id || '');
-          if (incomingFbId.startsWith('mid.') && localFbId.startsWith('mid.') && incomingFbId !== localFbId) return false;
+          const localFbClean = stripMediaSuffix(localFbId);
+          if (incomingFbClean.startsWith('mid.') && localFbClean.startsWith('mid.') && incomingFbClean !== localFbClean) return false;
+          const localBareSf = extractBareSnowflakeId(localFbClean);
+          const incomingBareSf = extractBareSnowflakeId(incomingFbClean);
+          if (localBareSf && incomingBareSf && localBareSf !== incomingBareSf) return false;
+          if (incomingAlreadyOwned && localFbClean !== incomingFbClean && !(localBareSf && localBareSf === incomingBareSf)) return false;
           const existingIsMedia = !!(message.attachment_id || message.media_url || (message.media_type && message.media_type !== 'text'));
           const incomingMediaType = String(newMsg.media_type || '').toLowerCase();
           const existingMediaType = String(message.media_type || '').toLowerCase();
@@ -135,18 +144,17 @@ export function useCrmSocketEvents({
           // Text can be intentionally sent twice. Only a still-pending local
           // bubble may absorb its own DOM confirmation; a sent text is final.
           const localDelivery = String(message.delivery_status || message.status || '').toLowerCase();
-          const localBareSf = extractBareSnowflakeId(localFbId);
-          const incomingBareSf = extractBareSnowflakeId(incomingFbId);
           const sameBareSnowflake = Boolean(localBareSf && incomingBareSf && localBareSf === incomingBareSf);
           const localHasProvisionalId = !localFbId
             || localFbId.startsWith('pending_')
-            || (/^\d+$/.test(localFbId) && incomingFbId.includes('@msgr.'));
-          const awaitingTextConfirmation = ['pending', 'sending', 'queued', 'awaiting_confirmation'].includes(localDelivery)
+            || localFbId.startsWith('dom_')
+            || (/^\d+$/.test(localFbClean) && (incomingFbClean.includes('@msgr.') || incomingFbClean.startsWith('mid.')));
+          const awaitingConfirmation = ['pending', 'sending', 'queued', 'awaiting_confirmation'].includes(localDelivery)
             || localHasProvisionalId
             || sameBareSnowflake;
           return newIsMedia
-            ? existingIsMedia && sameAttachment && sameMediaType
-            : awaitingTextConfirmation && !existingIsMedia && String(message.content || '') === String(newMsg.content || '');
+            ? awaitingConfirmation && existingIsMedia && sameAttachment && sameMediaType
+            : awaitingConfirmation && !existingIsMedia && String(message.content || '') === String(newMsg.content || '');
         });
         if (newMsg.client_message_id) {
           const existsIdx = currentMsgs.findIndex(m =>
@@ -154,12 +162,13 @@ export function useCrmSocketEvents({
             (newMsg.original_client_message_id && m.client_message_id === newMsg.original_client_message_id)
           );
           if (existsIdx >= 0) {
+            const existingAttId = newMsg.attachment_id || currentMsgs[existsIdx].attachment_id;
             updated = [...currentMsgs];
             updated[existsIdx] = {
               ...currentMsgs[existsIdx],
               ...newMsg,
-              attachment_id: newMsg.attachment_id || currentMsgs[existsIdx].attachment_id,
-              local_media_path: newMsg.local_media_path || currentMsgs[existsIdx].local_media_path,
+              attachment_id: existingAttId,
+              local_media_path: existingAttId ? null : (newMsg.local_media_path || currentMsgs[existsIdx].local_media_path),
               media_url: currentMsgs[existsIdx].attachment_id
                 ? (currentMsgs[existsIdx].media_url || newMsg.media_url)
                 : (newMsg.media_url || currentMsgs[existsIdx].media_url),
@@ -172,12 +181,13 @@ export function useCrmSocketEvents({
               status: newMsg.status || newMsg.delivery_status || 'sent'
             };
           } else if (optimisticIdx >= 0) {
+            const existingAttId = newMsg.attachment_id || currentMsgs[optimisticIdx].attachment_id;
             updated = [...currentMsgs];
             updated[optimisticIdx] = {
               ...currentMsgs[optimisticIdx],
               ...newMsg,
-              attachment_id: newMsg.attachment_id || currentMsgs[optimisticIdx].attachment_id,
-              local_media_path: newMsg.local_media_path || currentMsgs[optimisticIdx].local_media_path,
+              attachment_id: existingAttId,
+              local_media_path: existingAttId ? null : (newMsg.local_media_path || currentMsgs[optimisticIdx].local_media_path),
               media_url: currentMsgs[optimisticIdx].attachment_id
                 ? (currentMsgs[optimisticIdx].media_url || newMsg.media_url)
                 : (newMsg.media_url || currentMsgs[optimisticIdx].media_url),
@@ -204,13 +214,14 @@ export function useCrmSocketEvents({
           ));
           const mergeIdx = existsIdx >= 0 ? existsIdx : optimisticIdx;
           if (mergeIdx >= 0) {
+            const existingAttId = newMsg.attachment_id || currentMsgs[mergeIdx]?.attachment_id;
             updated = [...currentMsgs];
             updated[mergeIdx] = {
               ...currentMsgs[mergeIdx],
               ...newMsg,
               client_message_id: newMsg.client_message_id || currentMsgs[mergeIdx]?.client_message_id,
-              attachment_id: newMsg.attachment_id || currentMsgs[mergeIdx]?.attachment_id,
-              local_media_path: newMsg.local_media_path || currentMsgs[mergeIdx]?.local_media_path,
+              attachment_id: existingAttId,
+              local_media_path: existingAttId ? null : (newMsg.local_media_path || currentMsgs[mergeIdx]?.local_media_path),
               media_url: currentMsgs[mergeIdx]?.attachment_id
                 ? (currentMsgs[mergeIdx]?.media_url || newMsg.media_url)
                 : (newMsg.media_url || currentMsgs[mergeIdx]?.media_url),
@@ -246,16 +257,34 @@ export function useCrmSocketEvents({
         return { ...prev, [tidStr]: updated };
       });
 
+      const formatNewMessagePreview = (msg) => {
+        const text = String(msg?.content || '').trim();
+        if (text) return text;
+        const mType = String(msg?.media_type || '').toLowerCase();
+        if (mType === 'video') return '[Video]';
+        if (mType === 'voice' || mType === 'audio') return '[Tin nhắn thoại]';
+        if (mType === 'call') return 'Cuộc gọi';
+        if (mType === 'file') return '[Tệp]';
+        if (mType === 'image' || msg?.attachment_id || msg?.media_url || msg?.local_media_path) return '[Ảnh]';
+        return '';
+      };
+
       setThreads(prev => {
-        const msgAccStr = String(newMsg.account_id || '');
-        const msgThreadKey = newMsg.thread_key || (msgAccStr ? `${msgAccStr}:${tidStr}` : null);
+        const summary = newMsg.thread_summary;
+        const msgAccStr = String(newMsg.account_id || summary?.account_id || '');
+        const targetIdStr = String(summary?.id || tidStr);
+        const msgThreadKey = newMsg.thread_key || (msgAccStr ? `${msgAccStr}:${targetIdStr}` : null);
+        const previewLabel = formatNewMessagePreview(newMsg);
         const idx = prev.findIndex(t => {
           if (msgThreadKey && String(t.thread_key || '') === String(msgThreadKey)) return true;
-          return String(t.id) === tidStr && (!msgAccStr || String(t.account_id || '') === msgAccStr);
+          const sameId = String(t.id) === tidStr || String(t.id) === targetIdStr;
+          if (!sameId) return false;
+          const tAcc = String(t.account_id || '');
+          return !msgAccStr || !tAcc || tAcc === msgAccStr;
         });
         if (idx >= 0) {
           const updated = [...prev];
-          const isViewingThisThread = String(activeThreadIdRef.current) === tidStr;
+          const isViewingThisThread = String(activeThreadIdRef.current) === tidStr || String(activeThreadIdRef.current) === targetIdStr;
           const sfTs = extractSnowflakeTimestampMs(newMsg.fb_message_id);
           const nextMsgTs = sfTs || Number(newMsg.timestamp_ms) || Date.parse(newMsg.created_at || '') || Date.now();
           const prevMsgTs = Number(updated[idx].last_msg_ts) || 0;
@@ -265,8 +294,9 @@ export function useCrmSocketEvents({
           updated[idx] = {
             ...updated[idx],
             ...(['source_id','source_type','source_name','source_status'].reduce((acc, key) => (newMsg[key] ? { ...acc, [key]: newMsg[key] } : acc), {})),
+            account_id: updated[idx].account_id || msgAccStr || undefined,
             thread_key: msgThreadKey || updated[idx].thread_key,
-            last_message: isNewestMsg ? (newMsg.content || updated[idx].last_message) : updated[idx].last_message,
+            last_message: isNewestMsg ? (previewLabel || updated[idx].last_message) : updated[idx].last_message,
             last_activity: isNewestMsg ? (new Date(nextMsgTs).toISOString()) : updated[idx].last_activity,
             last_msg_ts: Math.max(prevMsgTs, nextMsgTs),
             is_unread: nextUnread,
@@ -275,13 +305,13 @@ export function useCrmSocketEvents({
           };
           return sortThreadsByActivity(updated);
         }
-        const summary = newMsg.thread_summary;
         if (summary?.id) {
+          const summaryIdStr = String(summary.id);
           return sortThreadsByActivity([{
             ...summary,
-            id: String(summary.id),
-            thread_key: newMsg.thread_key || (summary.account_id ? `${summary.account_id}:${summary.id}` : String(summary.id)),
-            last_message: newMsg.content ?? summary.last_message,
+            id: summaryIdStr,
+            thread_key: newMsg.thread_key || (summary.account_id ? `${summary.account_id}:${summaryIdStr}` : summaryIdStr),
+            last_message: previewLabel || summary.last_message || null,
             last_activity: newMsg.created_at || summary.last_activity || new Date().toISOString(),
             // Tin vừa đến chứng tỏ hội thoại CÓ tin — thiếu last_msg_ts sẽ bị
             // tầng "chưa có tin nhắn" của sort sập nhầm xuống đáy list.
@@ -500,18 +530,30 @@ export function useCrmSocketEvents({
           if (m.is_outgoing) {
             const syncedIsMedia = !!(m.attachment_id || m.media_url || (m.media_type && m.media_type !== 'text'));
             const syncedAt = Number(m.timestamp_ms) || Date.parse(m.created_at || '') || 0;
+            const syncedFbClean = String(m.fb_message_id || '').replace(/_media(?:_\d+)?$/, '').replace(/__bubble_\d+$/, '').trim();
+            const syncedBareSf = extractBareSnowflakeId(syncedFbClean);
+            const syncedMediaType = String(m.media_type || '').toLowerCase();
             const optimistic = existing
               .filter((candidate) => {
               if (!candidate.is_outgoing || !candidate.client_message_id) return false;
-              const candidatePending = candidate.status === 'sending' || candidate.delivery_status === 'pending' || String(candidate.fb_message_id || '').startsWith('pending_');
-              const candidateUsesTemporaryId = !String(candidate.fb_message_id || '').startsWith('mid.');
+              const candFbClean = String(candidate.fb_message_id || '').replace(/_media(?:_\d+)?$/, '').replace(/__bubble_\d+$/, '').trim();
+              const candBareSf = extractBareSnowflakeId(candFbClean);
+              if (candFbClean.startsWith('mid.') && syncedFbClean.startsWith('mid.') && candFbClean !== syncedFbClean) return false;
+              if (candBareSf && syncedBareSf && candBareSf !== syncedBareSf) return false;
+              const candidatePending = candidate.status === 'sending' || candidate.delivery_status === 'pending' || candFbClean.startsWith('pending_');
+              const candidateUsesTemporaryId = !candFbClean.startsWith('mid.') && !candFbClean.includes('@msgr.');
               // Composer dispatch can mark the durable CRM attachment as sent
-              // before Facebook exposes its permanent mid.$ id. It is still
+              // before Facebook exposes its permanent mid.$ / @msgr. id. It is still
               // the same optimistic bubble and must be eligible for folding.
               if (!candidatePending && !candidateUsesTemporaryId) return false;
               if (reconciledOptimisticClients.has(String(candidate.client_message_id))) return false;
               const candidateIsMedia = !!(candidate.attachment_id || candidate.media_url || candidate.local_media_path || (candidate.media_type && candidate.media_type !== 'text'));
               if (candidateIsMedia !== syncedIsMedia) return false;
+              if (syncedIsMedia) {
+                const candMediaType = String(candidate.media_type || '').toLowerCase();
+                if (syncedMediaType && candMediaType && syncedMediaType !== candMediaType) return false;
+                if (m.attachment_id && candidate.attachment_id && String(m.attachment_id) !== String(candidate.attachment_id)) return false;
+              }
               const candidateAt = Number(candidate.timestamp_ms) || Date.parse(candidate.created_at || '') || 0;
               if (syncedAt && candidateAt && Math.abs(syncedAt - candidateAt) > 120000) return false;
               return syncedIsMedia || String(candidate.content || '') === String(m.content || '');
@@ -519,17 +561,21 @@ export function useCrmSocketEvents({
               .sort((left, right) => {
                 const leftAt = Number(left.timestamp_ms) || Date.parse(left.created_at || '') || 0;
                 const rightAt = Number(right.timestamp_ms) || Date.parse(right.created_at || '') || 0;
-                return Math.abs(syncedAt - leftAt) - Math.abs(syncedAt - rightAt);
+                return (leftAt - rightAt) || (Number(left.id) || 0) - (Number(right.id) || 0);
               })[0];
             if (optimistic) {
+              const mergedAttId = m.attachment_id || optimistic.attachment_id;
               key = `client_${optimistic.client_message_id}`;
               reconciledOptimisticClients.add(String(optimistic.client_message_id));
               reconciledMessage = {
                 ...optimistic,
                 ...m,
+                attachment_id: mergedAttId,
                 client_message_id: optimistic.client_message_id,
-                local_media_path: m.local_media_path || optimistic.local_media_path,
-                media_url: m.media_url || optimistic.media_url,
+                local_media_path: mergedAttId ? null : (m.local_media_path || optimistic.local_media_path),
+                media_url: optimistic.attachment_id
+                  ? (optimistic.media_url || m.media_url)
+                  : (m.media_url || optimistic.media_url),
                 // An authoritative history snapshot owns the final Messenger
                 // DOM position. Live confirmations still keep the optimistic
                 // bubble stationary until that canonical snapshot arrives.

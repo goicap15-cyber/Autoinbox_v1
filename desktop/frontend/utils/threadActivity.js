@@ -29,8 +29,104 @@ export function hasRealThreadMessage(thread) {
   if (!preview) return false;
   if (/^(?:chưa có tin nhắn|no messages yet)$/i.test(preview)) return false;
   if (/tin nhắn và cuộc gọi được bảo mật bằng tính năng mã hóa đầu cuối/i.test(preview)) return false;
+  if (/^messages and calls are (?:secured with )?end-to-end encrypt/i.test(preview)) return false;
   if (/^this is the official chat with meta business support/i.test(preview)) return false;
+  if (/^(?:các bạn hiện đã (?:được kết nối trên messenger|là bạn bè)|bạn và .+ hiện đã là bạn bè|you(?:'re| are) now (?:connected on messenger|friends with .+))\.?$/i.test(preview)) return false;
   return true;
+}
+
+export function canonicalThreadIdentityKey(thread) {
+  const idStr = String(thread?.id ?? '').trim();
+  if (!idStr) return '';
+  if (thread?.source_id) return `src:${String(thread.source_id)}:${idStr}`;
+  if (thread?.account_id) return `acc:${String(thread.account_id)}:${idStr}`;
+  const rawKey = String(thread?.thread_key || '').trim();
+  if (rawKey && rawKey.endsWith(`:${idStr}`)) return `acc:${rawKey}`;
+  return `id:${idStr}`;
+}
+
+function isEmptyPreviewValue(value) {
+  const s = String(value || '').trim();
+  return !s || /^(?:chưa có tin nhắn|no messages yet)$/i.test(s);
+}
+
+function mergeDuplicateThreadPair(primary, secondary) {
+  const primaryTs = Math.max(Number(primary?.last_msg_ts) || 0, 0);
+  const secondaryTs = Math.max(Number(secondary?.last_msg_ts) || 0, 0);
+  const primaryAct = threadActivityTime(primary);
+  const secondaryAct = threadActivityTime(secondary);
+  const newer = (secondaryTs > primaryTs || (secondaryTs === primaryTs && secondaryAct > primaryAct))
+    ? secondary
+    : primary;
+  const older = newer === primary ? secondary : primary;
+  const bestLastMsg = !isEmptyPreviewValue(newer?.last_message)
+    ? newer.last_message
+    : (!isEmptyPreviewValue(older?.last_message) ? older.last_message : (newer?.last_message ?? older?.last_message ?? null));
+  const mergedAcc = newer?.account_id || older?.account_id;
+  const mergedId = String(newer?.id ?? older?.id ?? '');
+  return {
+    ...older,
+    ...newer,
+    id: mergedId,
+    account_id: mergedAcc ?? newer?.account_id ?? older?.account_id,
+    source_id: newer?.source_id ?? older?.source_id,
+    thread_key: mergedAcc ? `${mergedAcc}:${mergedId}` : (newer?.thread_key || older?.thread_key || mergedId),
+    contact_name: (newer?.contact_name && newer.contact_name !== 'Khách hàng') ? newer.contact_name : (older?.contact_name || newer?.contact_name),
+    avatar_url: newer?.avatar_url || older?.avatar_url || null,
+    phone: newer?.phone || older?.phone || null,
+    status_id: newer?.status_id ?? older?.status_id ?? null,
+    status_name: newer?.status_name ?? older?.status_name ?? null,
+    status_color: newer?.status_color ?? older?.status_color ?? null,
+    last_message: bestLastMsg,
+    last_msg_ts: Math.max(primaryTs, secondaryTs) || newer?.last_msg_ts || older?.last_msg_ts,
+    last_activity: secondaryAct > primaryAct ? secondary.last_activity : primary.last_activity,
+  };
+}
+
+export function dedupeThreadsByIdentity(threads = []) {
+  if (!Array.isArray(threads) || threads.length <= 1) return Array.isArray(threads) ? threads : [];
+  const result = [];
+  const indexByFullKey = new Map();
+  const indexByBareId = new Map();
+
+  for (const thread of threads) {
+    if (!thread || thread.id == null) continue;
+    const idStr = String(thread.id).trim();
+    if (!idStr) continue;
+    const fullKey = canonicalThreadIdentityKey(thread);
+    let existingIdx = fullKey ? indexByFullKey.get(fullKey) : undefined;
+
+    if (existingIdx === undefined) {
+      const bareMatches = indexByBareId.get(idStr);
+      if (bareMatches && bareMatches.length > 0) {
+        const incomingAcc = String(thread.account_id || '').trim();
+        const incomingSrc = String(thread.source_id || '').trim();
+        existingIdx = bareMatches.find((idx) => {
+          const cand = result[idx];
+          const candAcc = String(cand?.account_id || '').trim();
+          const candSrc = String(cand?.source_id || '').trim();
+          if (incomingSrc && candSrc) return incomingSrc === candSrc;
+          if (!incomingAcc || !candAcc) return true;
+          return incomingAcc === candAcc;
+        });
+      }
+    }
+
+    if (existingIdx !== undefined) {
+      const merged = mergeDuplicateThreadPair(result[existingIdx], thread);
+      result[existingIdx] = merged;
+      const mergedKey = canonicalThreadIdentityKey(merged);
+      if (mergedKey) indexByFullKey.set(mergedKey, existingIdx);
+    } else {
+      const newIdx = result.length;
+      result.push(thread);
+      if (fullKey) indexByFullKey.set(fullKey, newIdx);
+      const list = indexByBareId.get(idStr) || [];
+      list.push(newIdx);
+      indexByBareId.set(idStr, list);
+    }
+  }
+  return result;
 }
 
 // "Mới trong ngày": last_activity từ 00:00 giờ máy hôm nay — quy tắc
@@ -77,7 +173,7 @@ function hasThreadMessages(thread) {
 
 // Ghim -> có tin nhắn trong DB -> chưa đọc -> hoạt động gần nhất.
 export function sortThreadsByActivity(threads = []) {
-  return threads
+  return dedupeThreadsByIdentity(threads)
     .map((thread, index) => ({ thread, index }))
     .sort((left, right) => {
       const leftPinned = isThreadPinned(left.thread);

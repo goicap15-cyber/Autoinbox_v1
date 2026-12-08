@@ -54,7 +54,12 @@ class AssignmentManager {
       LEFT JOIN contact_phone_captures pc_sel ON pc_sel.id = c.phone_capture_id
       LEFT JOIN inbox_sources s ON s.id = t.source_id
       LEFT JOIN lead_statuses ls ON ls.id = c.status_id
-      LEFT JOIN conversation_reminders r ON r.thread_id = t.id AND r.status = 'active'
+      LEFT JOIN conversation_reminders r ON r.id = (
+        SELECT r2.id FROM conversation_reminders r2
+        WHERE r2.thread_id = t.id AND r2.status = 'active'
+        ORDER BY r2.due_at ASC, r2.id DESC
+        LIMIT 1
+      )
     `;
     const params = [];
     const where = ['(a.id IS NOT NULL OR s.source_type = \'page_messenger\')'];
@@ -166,7 +171,42 @@ class AssignmentManager {
         }
       }
     }
-    return rows;
+
+    // Ẩn các hội thoại cá nhân vỏ rỗng (0 tin nhắn trong DB) khi:
+    // 1) Chỉ là thông báo kết bạn / kết nối Messenger hệ thống ("You're now friends with...", "You're now connected on Messenger", "Facebook user" rỗng), HOẶC
+    // 2) Là vỏ UID cũ (/messages/t/<uid>) hoặc vỏ E2EE rỗng bị trùng tên khách trên cùng tài khoản với một hội thoại ĐÃ CÓ tin nhắn thật (vd Nguyễn Bảo Long: UID 100034206860298 0 tin vs E2EE 1411372724455599 20 tin).
+    const activePersonalNamesByAcc = new Set();
+    for (const row of rows) {
+      const isPage = row.source_type === 'page_messenger' || String(row.source_id || '').startsWith('src_page_');
+      if (isPage) continue;
+      if (Number(row.last_msg_ts || 0) > 0) {
+        const normName = String(row.contact_name || '').trim().toLocaleLowerCase('vi-VN');
+        if (normName && normName !== 'khách hàng' && normName !== 'facebook user' && normName !== 'người dùng facebook') {
+          activePersonalNamesByAcc.add(`${String(row.account_id || '')}::${normName}`);
+        }
+      }
+    }
+
+    const SYSTEM_SHELL_PREVIEW_RE = /^(?:các bạn hiện đã (?:được kết nối trên messenger|là bạn bè)|bạn và .{1,80} hiện đã là bạn bè|you(?:'re| are) now (?:connected on messenger|friends with .{1,80})|this chat is now (?:secured with )?end-to-end encrypt(?:ed|ion)\.?|messages and calls are (?:secured with )?end-to-end encrypt(?:ed|ion)\.?|this is the official chat with meta business support\b.*)$/i;
+    const filteredRows = rows.filter((row) => {
+      if (Number(row.pinned || 0) === 1) return true;
+      const isPage = row.source_type === 'page_messenger' || String(row.source_id || '').startsWith('src_page_');
+      if (isPage) return true;
+      if (Number(row.last_msg_ts || 0) > 0) return true;
+
+      const preview = String(row.last_message || '').trim();
+      const normName = String(row.contact_name || '').trim().toLocaleLowerCase('vi-VN');
+      if (SYSTEM_SHELL_PREVIEW_RE.test(preview)) return false;
+      if ((normName === 'facebook user' || normName === 'người dùng facebook') && isPlaceholderPreview(preview)) {
+        return false;
+      }
+      if (normName && activePersonalNamesByAcc.has(`${String(row.account_id || '')}::${normName}`)) {
+        return false;
+      }
+      return true;
+    });
+
+    return filteredRows;
   }
 }
 

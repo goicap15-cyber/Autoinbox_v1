@@ -174,6 +174,28 @@ function createMessageIngestMethods(ConversationRepository) {
         // Một message ID gốc của Facebook KHÔNG BAO GIỜ vừa là câu chữ vừa là nhãn dán 👍.
         const bubbleFamilyBaseId = String(stableId || '').replace(/__bubble_\d+$/, '');
         const isBubbleLeafId = /__bubble_\d+$/.test(String(stableId || ''));
+        // Chặn nhân bản __bubble_1..N cho tin thuần ảnh/video không có caption chữ
+        // khi row gốc (base hoặc base_media) đã tồn tại trong cùng hội thoại hoặc cùng batch.
+        if (isBubbleLeafId && bubbleFamilyBaseId.length >= 10 && !content && ['image', 'video'].includes(String(mediaType || '').toLowerCase())) {
+          const batchHasBaseMedia = batchBaseIds.has(bubbleFamilyBaseId) || batchBaseIds.has(`${bubbleFamilyBaseId}_media`)
+            || messages.some((other) => {
+              const oid = String(other?.fb_message_id || other?.messageId || '');
+              return (oid === bubbleFamilyBaseId || oid === `${bubbleFamilyBaseId}_media`) && oid !== stableId;
+            });
+          const dbHasBaseMedia = !batchHasBaseMedia && Boolean(
+            database.prepare(`
+              SELECT 1 FROM messages
+              WHERE thread_id = ?
+                AND (fb_message_id = ? OR fb_message_id = ? || '_media')
+                AND media_type = ?
+              LIMIT 1
+            `).get(threadId, bubbleFamilyBaseId, bubbleFamilyBaseId, mediaType)
+          );
+          if (batchHasBaseMedia || dbHasBaseMedia) {
+            result.skippedCount += 1;
+            continue;
+          }
+        }
         if (bubbleFamilyBaseId && bubbleFamilyBaseId.length >= 10) {
           if (content === '👍' && isBubbleLeafId) {
             const batchHasNonThumbSibling = messages.some((other) => {
@@ -582,8 +604,9 @@ function createMessageIngestMethods(ConversationRepository) {
                   existing = database.prepare('SELECT content, media_type, media_url, timestamp_ms, timestamp_source, created_at, is_outgoing, sender_role, sequence_order, direction_status, sender_name FROM messages WHERE fb_message_id = ?').get(stableId);
                 }
               } else if (mediaType !== 'text' || mediaUrl) {
+                const targetMediaType = mediaType !== 'text' ? String(mediaType).toLowerCase() : 'image';
                 const mediaCandidate = database.prepare(`
-                  SELECT id, fb_message_id, client_message_id, created_at, timestamp_ms FROM messages
+                  SELECT id, fb_message_id, client_message_id, created_at, timestamp_ms, media_type FROM messages
                   WHERE thread_id = ? AND is_outgoing = 1
                     AND (attachment_id IS NOT NULL OR client_message_id IS NOT NULL)
                     AND (
@@ -593,9 +616,10 @@ function createMessageIngestMethods(ConversationRepository) {
                       OR (fb_message_id GLOB '[0-9]*' AND fb_message_id NOT LIKE '%@msgr.%')
                     )
                     AND (attachment_id IS NOT NULL OR (media_type IS NOT NULL AND media_type != 'text'))
+                    AND (media_type IS NULL OR media_type = 'text' OR LOWER(media_type) = ?)
                     AND datetime(created_at) >= datetime('now', '-180 seconds')
-                  ORDER BY id DESC LIMIT 1
-                `).get(threadId);
+                  ORDER BY id ASC LIMIT 1
+                `).get(threadId, targetMediaType);
                 if (mediaCandidate) {
                   try {
                     const OutboundConfirmationService = require('../../services/OutboundConfirmationService');

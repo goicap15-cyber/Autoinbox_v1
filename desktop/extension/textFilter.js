@@ -26,6 +26,7 @@ function isBareVietnamMobileText(text) {
     // thành tin của khách mỗi lần initial sweep mở thread (reproduce 2026-10-07).
     /^Messages and calls are secured with end-to-end encryption\.?$/i,
     /^Messages and calls are end-to-end encrypted\.?$/i,
+    /^This chat is now (?:secured with )?end-to-end encrypt(?:ed|ion)\.?$/i,
     // Nhãn phân cách thời gian dạng tắt khi Messenger UI tiếng Anh ("9w",
     // "2d", "5h", "3m", "9 secs"...) - separator/call duration, không phải tin nhắn
     // (reproduce 2026-10-07: "9w" thành bubble rác trong hội thoại).
@@ -121,6 +122,11 @@ function isBareVietnamMobileText(text) {
     /^(?:drive\.google\.com|docs\.google\.com|Google Docs|Google Drive|youtube\.com|youtu\.be|facebook\.com|fb\.watch|tiktok\.com|vt\.tiktok\.com|instagram\.com|zalo\.me|shopee\.vn|lazada\.vn|tiki\.vn|maps\.app\.goo\.gl|goo\.gl|bit\.ly)$/i,
 
     /^Bạn đã phản hồi ghi chú của (?:họ|họ\.|họ\.?)$/i,
+    /^Các bạn hiện đã được kết nối trên Messenger\.?$/i,
+    /^Các bạn hiện đã là bạn bè\.?$/i,
+    /^Bạn và .{1,60} hiện đã là bạn bè\.?$/i,
+    /^You(?:'re| are) now connected on Messenger\.?$/i,
+    /^You(?:'re| are) now friends with .{1,80}\.?$/i,
     /^Bạn đã trả lời tin của .+\.$/i,
     // Header trích dẫn reply của Messenger: bubble quote render "Bạn đã trả
     // lời {tên người được reply}" (EN "You replied to {name}") trong row tin

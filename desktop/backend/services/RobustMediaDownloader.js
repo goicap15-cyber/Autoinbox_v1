@@ -94,6 +94,17 @@ class RobustMediaDownloader {
     }
   }
 
+  detectExtensionFromBuffer(buffer) {
+    if (!Buffer.isBuffer(buffer) || buffer.length < 12) return null;
+    if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return '.jpg';
+    if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) return '.png';
+    if (buffer[0] === 0x47 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x38) return '.gif';
+    if (buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP') return '.webp';
+    if (buffer.toString('ascii', 4, 8) === 'ftyp') return '.mp4';
+    if (buffer[0] === 0x1a && buffer[1] === 0x45 && buffer[2] === 0xdf && buffer[3] === 0xa3) return '.webm';
+    return null;
+  }
+
   saveDataUrlMedia(threadId, dataUrl, mediaType = 'image') {
     try {
       const raw = String(dataUrl || '');
@@ -104,8 +115,9 @@ class RobustMediaDownloader {
       const mime = String(match[1] || '').trim().toLowerCase();
       const buffer = Buffer.from(match[2], 'base64');
       if (!buffer || buffer.length === 0) return null;
+      const magicExt = this.detectExtensionFromBuffer(buffer);
       const fallbackExt = { image: '.jpg', video: '.mp4', voice: '.mp3', file: '.dat' }[mediaType] || '.bin';
-      const extension = EXT_BY_TYPE[mime] || fallbackExt;
+      const extension = magicExt || EXT_BY_TYPE[mime] || fallbackExt;
       const directory = path.join(this.mediaBaseDir, safeThreadId);
       fs.mkdirSync(directory, { recursive: true });
       const hash = crypto.createHash('sha1').update(buffer).digest('hex').slice(0, 20);

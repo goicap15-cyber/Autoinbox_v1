@@ -225,14 +225,18 @@ function createThreadMessagesSyncedWsHandler(ctx) {
             // Confirm the CRM-owned pending row here and do not persist a
             // second Facebook echo row; otherwise the timeout marks it failed
             // and a manual retry sends the same media again.
+            const isHistoricalCrawlMode = ['ondemand_older', 'deep_backfill', 'bulk_full'].includes(String(mode || ''));
             validMessages = validMessages.filter((historyMessage) => {
+              if (isHistoricalCrawlMode) return true;
               const mediaType = String(historyMessage.media_type || 'text').toLowerCase();
               if (!historyMessage.is_outgoing || !['image', 'video'].includes(mediaType) || !historyMessage.fb_message_id) {
                 return true;
               }
-              const observationTime = Number(historyMessage.timestamp_ms)
-                || Date.parse(historyMessage.created_at || '')
-                || Date.now();
+              const sfTs = ConversationRepository.extractSnowflakeTimestampMs(historyMessage.fb_message_id);
+              const observationTime = sfTs > 0
+                ? sfTs
+                : (Number(historyMessage.timestamp_ms) || 0);
+              if (observationTime <= 0) return true;
               const confirmation = OutboundConfirmationService.confirmObservation({
                 threadId: thread_id,
                 fbMessageId: historyMessage.fb_message_id,

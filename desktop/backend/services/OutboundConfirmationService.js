@@ -33,7 +33,9 @@ class OutboundConfirmationService {
       'FROM outbound_attempts a JOIN messages m ON m.id = a.message_id ' +
       'LEFT JOIN outbound_attachments oa ON oa.id = a.attachment_id ' +
       "WHERE m.thread_id = ? AND m.is_outgoing = 1 AND m.delivery_status = 'pending' " +
-      "AND a.status IN ('queued', 'dispatching', 'awaiting_confirmation')"
+      "AND a.status IN ('queued', 'dispatching', 'awaiting_confirmation') " +
+      "ORDER BY CASE WHEN a.status IN ('awaiting_confirmation', 'dispatching') THEN 0 ELSE 1 END ASC, " +
+      'COALESCE(a.dispatched_at, a.created_at) ASC, a.message_id ASC'
     ).all(threadId);
 
     const candidates = rows.filter((row) => {
@@ -55,15 +57,23 @@ class OutboundConfirmationService {
       if (expectsMedia !== observedIsMedia) return false;
       if (expectsMedia && expectedMediaType !== observedMediaType) return false;
 
-      if (/__bubble_\d+$/.test(String(fbMessageId))) {
-        const baseFamilyId = String(fbMessageId).replace(/__bubble_\d+$/, '');
+      const baseFamilyId = String(fbMessageId || '')
+        .replace(/_media(?:_\d+)?$/, '')
+        .replace(/__bubble_\d+$/, '')
+        .trim();
+      if (baseFamilyId) {
         const existingBase = database.prepare(
-          'SELECT timestamp_ms, created_at, media_type FROM messages WHERE thread_id = ? AND fb_message_id = ? AND id <> ? LIMIT 1'
-        ).get(threadId, baseFamilyId, row.message_id);
+          'SELECT timestamp_ms, created_at, media_type FROM messages WHERE thread_id = ? AND (fb_message_id = ? OR fb_message_id = ? || \'_media\') AND id <> ? ORDER BY id ASC LIMIT 1'
+        ).get(threadId, baseFamilyId, baseFamilyId, row.message_id);
         if (existingBase) {
-          const baseTs = Number(existingBase.timestamp_ms) || Date.parse(existingBase.created_at || '') || 0;
+          const baseTs = ConversationRepository.extractSnowflakeTimestampMs(baseFamilyId)
+            || Number(existingBase.timestamp_ms)
+            || Date.parse(existingBase.created_at || '')
+            || 0;
           if (baseTs > 0 && baseTs < dispatchTime - 15000) return false;
-          if (expectsMedia && (!existingBase.media_type || existingBase.media_type === 'text')) return false;
+          if (/__bubble_\d+$/.test(String(fbMessageId)) && expectsMedia && (!existingBase.media_type || existingBase.media_type === 'text')) {
+            return false;
+          }
         }
       }
 
@@ -82,28 +92,12 @@ class OutboundConfirmationService {
       return true;
     });
 
-    if (candidates.length !== 1) {
-      if (candidates.length > 1) {
-        candidates.forEach((candidate) => {
-          OutboundAttemptRepository.transition(
-            candidate.id,
-            ['dispatching', 'awaiting_confirmation'],
-            'uncertain',
-            {
-              error_code: 'CONFIRMATION_AMBIGUOUS',
-              error_message: 'Nhiều attempt cùng khớp một Facebook observation.'
-            },
-            database
-          );
-        });
-      }
-      return {
-        matched: false,
-        reason: candidates.length > 1 ? 'AMBIGUOUS' : 'NO_CANDIDATE'
-      };
+    if (candidates.length === 0) {
+      return { matched: false, reason: 'NO_CANDIDATE' };
     }
 
-    const candidate = candidates[0];
+    const activeDispatched = candidates.filter((c) => ['awaiting_confirmation', 'dispatching'].includes(String(c.status || '')));
+    const candidate = activeDispatched.length > 0 ? activeDispatched[0] : candidates[0];
     const transaction = database.transaction(() => {
       const conflictingMessage = database.prepare(
         'SELECT id, thread_id, is_outgoing, media_type, media_url, content FROM messages WHERE fb_message_id = ? AND id <> ?'

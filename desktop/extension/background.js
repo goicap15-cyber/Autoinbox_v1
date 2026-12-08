@@ -9971,10 +9971,69 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
         const MESSAGE_ROW_SELECTOR = 'div[role="row"], div[role="article"]';
         const FALLBACK_MESSAGE_SELECTOR = 'div[data-scope="messages_table"] div[dir="auto"]';
         const UI_EXCLUDE = 'form, [contenteditable="true"], [role="textbox"], [role="contentinfo"], header, nav, [role="complementary"]';
-        const CHAT_INFO_DRAWER_MARKER_SELECTOR = '[aria-label*="Thành viên trong đoạn chat" i], [aria-label*="Chat members" i], [aria-label*="Thành viên nhóm" i], [aria-label*="Group members" i], [aria-label*="Thông tin về đoạn chat" i], [aria-label*="Conversation information" i], [aria-label*="Chi tiết cuộc trò chuyện" i], [aria-label*="Tùy chỉnh đoạn chat" i], [aria-label*="Customize chat" i], [aria-label*="File phương tiện" i], [aria-label*="Media, files and links" i], [aria-label*="Quyền riêng tư và hỗ trợ" i], [aria-label*="Privacy and support" i]';
+        const CHAT_INFO_DRAWER_MARKER_SELECTOR = '[aria-label*="Thành viên trong đoạn chat" i], [aria-label*="Chat members" i], [aria-label*="Thành viên nhóm" i], [aria-label*="Group members" i], [aria-label*="Thông tin về đoạn chat" i], [aria-label*="Conversation information" i], [aria-label*="Chat info" i], [aria-label*="Chi tiết cuộc trò chuyện" i], [aria-label*="Tùy chỉnh đoạn chat" i], [aria-label*="Customize chat" i], [aria-label*="File phương tiện" i], [aria-label*="Media, files and links" i], [aria-label*="Quyền riêng tư và hỗ trợ" i], [aria-label*="Privacy and support" i], [aria-label*="Privacy & support" i]';
+        const CHAT_INFO_ACCORDION_TEXT_RE = /^(?:Chat info|Conversation information|Customize chat|Media,?\s*files and links|Privacy\s*(?:&|and)\s*support|Thông tin về đoạn chat|Chi tiết cuộc trò chuyện|Tùy chỉnh đoạn chat|File phương tiện,?\s*file và liên kết|Quyền riêng tư và hỗ trợ)$/i;
         function hasChatInfoDrawerMarkers(container) {
           if (!container?.querySelector) return false;
-          return Boolean(container.querySelector(CHAT_INFO_DRAWER_MARKER_SELECTOR));
+          if (container.querySelector(CHAT_INFO_DRAWER_MARKER_SELECTOR)) return true;
+          if (container.querySelector('[data-message-id], [data-scope="messages_table"], [role="log"], [role="textbox"], [contenteditable="true"]')) {
+            return false;
+          }
+          const headings = container.querySelectorAll('span[dir="auto"], div[dir="auto"], h2, h3, h4, [role="button"] span');
+          for (let i = 0; i < headings.length && i < 80; i++) {
+            const txt = String(headings[i].textContent || '').trim();
+            if (txt.length >= 8 && txt.length <= 45 && CHAT_INFO_ACCORDION_TEXT_RE.test(txt)) {
+              return true;
+            }
+          }
+          return false;
+        }
+        function getHistoryChatDirectionRect(mainEl, preferredBoxEl) {
+          const baseEl = (preferredBoxEl && preferredBoxEl !== mainEl) ? preferredBoxEl : mainEl;
+          const rawRect = baseEl?.getBoundingClientRect?.() || { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 };
+          if (!rawRect || rawRect.width <= 0) return rawRect;
+          const mainRect = mainEl?.getBoundingClientRect?.() || rawRect;
+          if (preferredBoxEl && preferredBoxEl !== mainEl && rawRect.width < mainRect.width - 120) {
+            return rawRect;
+          }
+          let clampedRight = rawRect.right;
+          if (mainEl) {
+            const composerEl = mainEl.querySelector('[role="textbox"], [contenteditable="true"]');
+            const composerContainer = composerEl?.closest?.('form') || composerEl;
+            if (composerContainer) {
+              let colProbe = composerContainer;
+              while (colProbe && colProbe.parentElement && colProbe.parentElement !== mainEl) {
+                const pr = colProbe.parentElement.getBoundingClientRect?.();
+                if (pr && pr.width >= mainRect.width - 40) break;
+                colProbe = colProbe.parentElement;
+              }
+              const colRect = colProbe?.getBoundingClientRect?.();
+              if (colRect && colRect.width >= 240 && colRect.right < mainRect.right - 140 && colRect.right > rawRect.left + 220) {
+                clampedRight = Math.min(clampedRight, colRect.right);
+              }
+            }
+            for (const child of Array.from(mainEl.querySelectorAll('[role="complementary"], aside, div'))) {
+              if (child === mainEl) continue;
+              const cr = child.getBoundingClientRect?.();
+              if (!cr || cr.width < 180 || cr.height < 200) continue;
+              if (cr.left < mainRect.left + 240 || cr.left >= clampedRight) continue;
+              if (child.querySelector?.('[data-message-id], [role="textbox"], [contenteditable="true"]')) continue;
+              if (child.matches?.('[role="complementary"], aside') || hasChatInfoDrawerMarkers(child)) {
+                clampedRight = Math.min(clampedRight, cr.left);
+              }
+            }
+          }
+          if (clampedRight < rawRect.right && clampedRight > rawRect.left + 180) {
+            return {
+              left: rawRect.left,
+              right: clampedRight,
+              top: rawRect.top,
+              bottom: rawRect.bottom,
+              width: clampedRight - rawRect.left,
+              height: rawRect.height
+            };
+          }
+          return rawRect;
         }
         function isInsideChatInfoDrawer(el, boundaryRoot) {
           if (!el || el.nodeType !== 1) return false;
@@ -10329,7 +10388,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           }
           try { window.postMessage({ type: 'CRM_STAMP_FIBER_MESSAGES' }, '*'); } catch (_) {}
           const dirBox = container.querySelector('[role="log"]') || findHistoryScroller(container) || container;
-          const dirRect = dirBox?.getBoundingClientRect?.() || { left: 0, right: 0, width: 0 };
+          const dirRect = getHistoryChatDirectionRect(mainContainer, dirBox) || { left: 0, right: 0, width: 0 };
           const units = Array.from(container.querySelectorAll('[data-message-id]')).filter((unit) => {
             if (unit.closest(COMPOSER_EXCLUDE)) return false;
             const parentUnit = unit.parentElement?.closest('[data-message-id]');
@@ -10923,8 +10982,10 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           const midMatch = raw.match(/^mid\.\$([A-Za-z0-9_-]{20,44})$/);
           if (midMatch) {
             try {
-              const b64 = midMatch[1].replace(/-/g, '+').replace(/_/g, '/');
-              const bin = atob(b64);
+              const clean = midMatch[1].replace(/-/g, '+').replace(/_/g, '/').replace(/[^A-Za-z0-9+/]/g, '');
+              const usableLen = clean.length % 4 === 1 ? clean.length - 1 : clean.length;
+              const padded = clean.slice(0, usableLen) + '='.repeat((4 - (usableLen % 4)) % 4);
+              const bin = atob(padded);
               if (bin.length >= 16) {
                 let last8 = 0n;
                 for (let i = bin.length - 8; i < bin.length; i++) {
@@ -11012,8 +11073,9 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
         // made the history scraper inspect only a single bubble after scroll.
         // A real role=log can be used as the conversation root; otherwise the
         // verified main container is the only safe complete scan boundary.
-        const messageLog = mainContainer.querySelector('[role="log"]') || mainContainer;
-        const historyDirectionContainer = findHistoryScroller(mainContainer) || messageLog || mainContainer;
+        const explicitMessageLog = mainContainer.querySelector('[role="log"]');
+        const messageLog = explicitMessageLog || mainContainer;
+        const historyDirectionContainer = findHistoryScroller(mainContainer) || explicitMessageLog || mainContainer;
         // Tên riêng dạng "Ninh", "Hà Anh", "Tôi": 1-4 từ viết hoa, không số/
         // ký tự đặc biệt. Chỉ dùng để bỏ lá text = header tên người gửi khi
         // nhãn chưa hydrate — KHÔNG dùng để lọc nội dung đã có nhãn xác thực.
@@ -11086,19 +11148,44 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           const midVal = midEl?.getAttribute?.('data-message-id');
           if (midVal) liveMids.add(midVal);
         }
-        const unmountedHarvested = [];
+        const unmountedHarvestedEntries = [];
+        let harvestIdx = 0;
         for (const [midKey, clonedUnit] of harvestedUnitsByMid.entries()) {
-          if (!liveMids.has(midKey)) unmountedHarvested.push(clonedUnit);
+          if (!liveMids.has(midKey)) {
+            unmountedHarvestedEntries.push({
+              node: clonedUnit,
+              ts: extractMidTimestampMs(midKey),
+              harvestIdx: harvestIdx++
+            });
+          }
         }
-        const allRows = [...unmountedHarvested, ...liveRows];
-        allRows.sort((a, b) => {
-          const elA = a.matches?.('[data-message-id]') ? a : a.querySelector?.('[data-message-id]');
-          const elB = b.matches?.('[data-message-id]') ? b : b.querySelector?.('[data-message-id]');
-          const tsA = extractMidTimestampMs(elA?.getAttribute?.('data-message-id'));
-          const tsB = extractMidTimestampMs(elB?.getAttribute?.('data-message-id'));
-          if (tsA > 0 && tsB > 0 && tsA !== tsB) return tsA - tsB;
-          return 0;
+        unmountedHarvestedEntries.sort((a, b) => {
+          if (a.ts > 0 && b.ts > 0 && a.ts !== b.ts) return a.ts - b.ts;
+          return a.harvestIdx - b.harvestIdx;
         });
+        // Giữ nguyên tuyệt đối thứ tự DOM của liveRows (đặc biệt với icon Like 👍
+        // và bubble chữ gộp không có data-message-id riêng có ts=0). Chỉ chèn các
+        // row đã unmount (unmountedHarvested) vào đúng khe thời gian tương ứng.
+        const allRows = [...liveRows];
+        for (const entry of unmountedHarvestedEntries) {
+          if (entry.ts > 0) {
+            let insertAt = -1;
+            for (let rIdx = 0; rIdx < allRows.length; rIdx++) {
+              const candEl = allRows[rIdx].matches?.('[data-message-id]') ? allRows[rIdx] : allRows[rIdx].querySelector?.('[data-message-id]');
+              const candTs = extractMidTimestampMs(candEl?.getAttribute?.('data-message-id'));
+              if (candTs > 0 && candTs > entry.ts) {
+                insertAt = rIdx;
+                break;
+              }
+            }
+            if (insertAt >= 0) allRows.splice(insertAt, 0, entry.node);
+            else allRows.push(entry.node);
+          } else if (mode === 'ondemand_older') {
+            allRows.push(entry.node);
+          } else {
+            allRows.unshift(entry.node);
+          }
+        }
 
         let dom_order = 0;
         // KHÔNG khởi Date.now(): batch quét mà row đầu không parse được giờ
@@ -11327,8 +11414,8 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                 || row.getAttribute('data-id')
                 || null;
               const isMissedCallCard = /(?:missed|nhỡ|bỏ\s*lỡ|no\s+answer|unanswered|declined)/iu.test(matchedCallTitle);
-              const dirBoxCall = messageLog || historyDirectionContainer;
-              const dirRectCall = dirBoxCall?.getBoundingClientRect?.() || { left: 0, right: 0, width: 0 };
+              const dirBoxCall = explicitMessageLog || historyDirectionContainer;
+              const dirRectCall = getHistoryChatDirectionRect(mainContainer, dirBoxCall) || { left: 0, right: 0, width: 0 };
               const hasLeftAvCall = row.getAttribute('data-crm-left-avatar') === '1'
                 || nativeIdEl?.getAttribute('data-crm-left-avatar') === '1'
                 || (dirRectCall.width > 0 && Array.from(row.querySelectorAll('img[src]')).some((img) => {
@@ -11382,8 +11469,8 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             // reads >= 0.80 and mislabels every media row as outgoing.
             let mediaOutgoing = null;
             let mediaDirectionEvidence = 'geometry';
-            const directionBoxEl = messageLog || historyDirectionContainer;
-            const directionRect = directionBoxEl.getBoundingClientRect();
+            const directionBoxEl = explicitMessageLog || historyDirectionContainer;
+            const directionRect = getHistoryChatDirectionRect(mainContainer, directionBoxEl);
             const hasLeftAvatarInRow = directionRect.width > 0 && Array.from(row.querySelectorAll('img[src]')).some((img) => {
               if (img.closest(COMPOSER_EXCLUDE)) return false;
               const alt = String(img.getAttribute('alt') || '').trim();
@@ -11591,7 +11678,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             if (!directionMatched) {
               // Check if row contains contact's avatar (Facebook puts alt="<Contact Name>" on incoming message avatars)
               const safeName = (contactName || '').trim();
-              const dirRectForAvatar = historyDirectionContainer?.getBoundingClientRect?.();
+              const dirRectForAvatar = getHistoryChatDirectionRect(mainContainer, historyDirectionContainer);
               const hasContactAvatar = safeName ? !!(
                 Array.from(row.querySelectorAll('img[alt], div[role="img"][aria-label], img[aria-label]')).some(el => {
                   const alt = el.getAttribute('alt') || el.getAttribute('aria-label') || '';
@@ -11623,7 +11710,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             // Gắn evidence để server chỉ nhận heal/sửa chiều từ geometry
             // quyết đoán — nhãn tên bị 2 acc trùng tên làm mơ hồ.
             let historyDirectionEvidence = directionMatched ? 'label' : 'guess';
-            const directionRect = historyDirectionContainer.getBoundingClientRect();
+            const directionRect = getHistoryChatDirectionRect(mainContainer, historyDirectionContainer);
             const bubbleRect = leafBubble.getBoundingClientRect();
             if (directionRect.width > 0 && bubbleRect.width > 0) {
               const relativeCenter = (bubbleRect.left + bubbleRect.width / 2 - directionRect.left) / directionRect.width;

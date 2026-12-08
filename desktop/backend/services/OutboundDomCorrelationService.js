@@ -61,6 +61,7 @@ class OutboundDomCorrelationService {
     }
 
     if (isMedia) {
+      const incomingMediaType = String(message.media_type || '').toLowerCase();
       const candidates = database.prepare(`
         SELECT id, client_message_id, fb_message_id, timestamp_ms, created_at, attachment_id, media_url, media_type, delivery_status
         FROM messages
@@ -73,19 +74,24 @@ class OutboundDomCorrelationService {
             OR fb_message_id LIKE 'dom_%'
             OR fb_message_id LIKE '%__bubble_%'
             OR (fb_message_id GLOB '[0-9]*' AND fb_message_id NOT LIKE '%@msgr.%')
-            -- CRM row đã được nâng lên mid thật (xác nhận bằng đường khác) vẫn
-            -- phải nhận _media echo muộn, không để thành row media đôi.
-            OR client_message_id IS NOT NULL
           )
           AND (attachment_id IS NOT NULL OR (media_type IS NOT NULL AND media_type != 'text'))
-        ORDER BY id DESC
+        ORDER BY id ASC
         LIMIT 10
       `).all(threadId, message.fb_message_id);
 
       for (const row of candidates) {
+        const rowMediaType = String(row.media_type || '').toLowerCase();
+        if (incomingMediaType && incomingMediaType !== 'text' && rowMediaType && rowMediaType !== 'text' && incomingMediaType !== rowMediaType) {
+          continue;
+        }
+        const rowBareSf = this.bareSnowflakePart(row.fb_message_id);
+        if (bareSf && rowBareSf && bareSf !== rowBareSf) {
+          continue;
+        }
         const createdMs = Date.parse(row.created_at ? (String(row.created_at).includes('T') ? row.created_at : `${row.created_at}Z`) : '') || 0;
         const refTime = createdMs > 0 ? createdMs : (Number(row.timestamp_ms) || observedTimestamp);
-        if (Math.abs(refTime - observedTimestamp) <= 60000) {
+        if (Math.abs(refTime - observedTimestamp) <= 120000) {
           return row;
         }
       }
@@ -144,7 +150,7 @@ class OutboundDomCorrelationService {
         UPDATE OR IGNORE messages SET fb_message_id = ?, delivery_status = 'sent', delivery_error = NULL,
           media_type = COALESCE(?, media_type),
           media_url = CASE WHEN attachment_id IS NOT NULL THEN media_url ELSE COALESCE(?, media_url) END,
-          local_media_path = COALESCE(?, local_media_path),
+          local_media_path = CASE WHEN attachment_id IS NOT NULL THEN NULL ELSE COALESCE(?, local_media_path) END,
           timestamp_ms = CASE WHEN ? > 0 THEN ? ELSE timestamp_ms END,
           timestamp_source = COALESCE(?, timestamp_source) WHERE id = ?
       `).run(official.fb_message_id, official.media_type, official.media_url, official.local_media_path,
@@ -173,7 +179,7 @@ class OutboundDomCorrelationService {
       if (parent && (parent.attachment_id || parent.client_message_id)) {
         database.prepare(`UPDATE messages SET media_type = ?,
           media_url = CASE WHEN attachment_id IS NOT NULL THEN media_url ELSE COALESCE(?, media_url) END,
-          local_media_path = COALESCE(local_media_path, ?)
+          local_media_path = CASE WHEN attachment_id IS NOT NULL THEN NULL ELSE COALESCE(local_media_path, ?) END
           WHERE id = ?`).run(message.media_type || 'image', message.media_url || null,
             message.local_media_path || null, parent.id);
         return database.prepare('SELECT * FROM messages WHERE id = ?').get(parent.id);
@@ -186,7 +192,7 @@ class OutboundDomCorrelationService {
         database.prepare(`
           UPDATE messages SET fb_message_id = ?, media_type = ?,
             media_url = CASE WHEN attachment_id IS NOT NULL THEN media_url ELSE COALESCE(?, media_url) END,
-            local_media_path = COALESCE(local_media_path, ?),
+            local_media_path = CASE WHEN attachment_id IS NOT NULL THEN NULL ELSE COALESCE(local_media_path, ?) END,
             timestamp_ms = timestamp_ms,
             timestamp_source = timestamp_source,
             sequence_order = sequence_order,
@@ -207,7 +213,7 @@ class OutboundDomCorrelationService {
       UPDATE messages SET
         media_type = CASE WHEN ? IS NOT NULL AND ? != 'text' THEN ? ELSE media_type END,
         media_url = CASE WHEN attachment_id IS NOT NULL THEN media_url ELSE COALESCE(?, media_url) END,
-        local_media_path = COALESCE(?, local_media_path),
+        local_media_path = CASE WHEN attachment_id IS NOT NULL THEN NULL ELSE COALESCE(?, local_media_path) END,
         timestamp_ms = CASE WHEN ? > 0 THEN ? ELSE timestamp_ms END,
         timestamp_source = COALESCE(?, timestamp_source),
         sequence_order = COALESCE(?, sequence_order),
@@ -406,7 +412,7 @@ class OutboundDomCorrelationService {
     if (ioServer) {
       const targetThreadId = pendingRow.thread_id || rawMessage?.thread_id;
       const resolvedMediaUrl = updatedMsg?.attachment_id
-        ? (updatedMsg.media_url || `/api/outbound-attachments/${encodeURIComponent(updatedMsg.attachment_id)}/file`)
+        ? (updatedMsg.media_url || `/api/outbound-attachments/${encodeURIComponent(updatedMsg.attachment_id)}/content`)
         : (updatedMsg?.media_url || rawMessage?.media_url || null);
       ioServer.emit('MESSAGE_SENT', { thread_id: targetThreadId, client_message_id: pendingRow.client_message_id, fb_message_id: confirmedId, status: 'sent' });
       ioServer.emit('MESSAGE_SEND_STATUS', {
@@ -420,6 +426,7 @@ class OutboundDomCorrelationService {
         ...rawMessage,
         ...updatedMsg,
         media_url: resolvedMediaUrl,
+        local_media_path: updatedMsg?.attachment_id ? null : (updatedMsg?.local_media_path || rawMessage?.local_media_path || null),
         client_message_id: pendingRow.client_message_id,
         fb_message_id: confirmedId,
         delivery_status: 'sent',

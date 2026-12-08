@@ -1196,6 +1196,84 @@ function runStartupDataCleanup(ctx) {
       console.warn('[DB Self-Heal 4l] Cleanup warning:', cleanErr.message);
     }
 
+    // 4m) Khôi phục file gốc cho tin gửi đi có attachment_id (tránh local_media_path đè lên URL signed /content),
+    // dọn bản sao __bubble_N của tin thuần ảnh/video và mảnh rác "Profile" nhặt nhầm từ cột Chat info bên phải.
+    try {
+      db.prepare(`
+        UPDATE messages
+        SET local_media_path = NULL
+        WHERE attachment_id IS NOT NULL AND local_media_path IS NOT NULL
+      `).run();
+
+      db.prepare(`
+        DELETE FROM messages
+        WHERE fb_message_id LIKE 'dom_%'
+          AND media_type = 'image'
+          AND TRIM(COALESCE(content, '')) = 'Profile'
+          AND COALESCE(timestamp_ms, 0) <= 0
+      `).run();
+
+      const mediaBubbleClones = db.prepare(`
+        SELECT id, thread_id, fb_message_id, media_type
+        FROM messages
+        WHERE fb_message_id LIKE '%__bubble_%'
+          AND TRIM(COALESCE(content, '')) = ''
+          AND media_type IN ('image', 'video')
+          AND attachment_id IS NULL
+          AND client_message_id IS NULL
+      `).all();
+      for (const clone of mediaBubbleClones) {
+        const baseId = String(clone.fb_message_id || '').replace(/__bubble_\d+$/, '');
+        if (!baseId) continue;
+        const hasBaseMedia = db.prepare(`
+          SELECT 1 FROM messages
+          WHERE thread_id = ? AND id != ?
+            AND (fb_message_id = ? OR fb_message_id = ? || '_media')
+            AND media_type = ?
+          LIMIT 1
+        `).get(clone.thread_id, clone.id, baseId, baseId, clone.media_type);
+        if (hasBaseMedia) {
+          db.prepare('DELETE FROM messages WHERE id = ?').run(clone.id);
+        }
+      }
+
+      // Gộp thông tin liên hệ (SĐT/email/trạng thái) từ hội thoại vỏ UID 0 tin nhắn sang hội thoại E2EE thật cùng khách
+      const emptyPersonalShells = db.prepare(`
+        SELECT t.id, t.account_id, t.contact_name, c.phone, c.email, c.status_id, c.notes
+        FROM threads t
+        LEFT JOIN contacts c ON c.thread_id = t.id
+        WHERE t.source_id IS NULL
+          AND t.account_id IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = t.id LIMIT 1)
+      `).all();
+      for (const shell of emptyPersonalShells) {
+        const peerMatch = db.prepare(`
+          SELECT t2.id
+          FROM threads t2
+          WHERE t2.account_id = ? AND t2.id != ? AND t2.source_id IS NULL
+            AND EXISTS (
+              SELECT 1 FROM messages m2
+              WHERE m2.thread_id = t2.id
+                AND (m2.fb_message_id LIKE ? || '@msgr.%' OR LOWER(TRIM(COALESCE(t2.contact_name, ''))) = LOWER(TRIM(COALESCE(?, ''))))
+            )
+          ORDER BY CASE WHEN EXISTS (SELECT 1 FROM messages m3 WHERE m3.thread_id = t2.id AND m3.fb_message_id LIKE ? || '@msgr.%') THEN 0 ELSE 1 END ASC
+          LIMIT 1
+        `).get(shell.account_id, shell.id, String(shell.id), shell.contact_name || '', String(shell.id));
+        if (peerMatch && (shell.phone || shell.email || shell.status_id || shell.notes)) {
+          db.prepare(`
+            UPDATE contacts
+            SET phone = COALESCE(NULLIF(TRIM(phone), ''), ?),
+                email = COALESCE(NULLIF(TRIM(email), ''), ?),
+                status_id = COALESCE(status_id, ?),
+                notes = COALESCE(NULLIF(TRIM(notes), ''), ?)
+            WHERE thread_id = ?
+          `).run(shell.phone || null, shell.email || null, shell.status_id || null, shell.notes || null, peerMatch.id);
+        }
+      }
+    } catch (mCleanErr) {
+      console.warn('[DB Self-Heal 4m] Cleanup warning:', mCleanErr.message);
+    }
+
     const activeThreads = db.prepare('SELECT DISTINCT thread_id FROM messages').all();
     for (const { thread_id } of activeThreads) {
       if (thread_id) {
@@ -1239,14 +1317,19 @@ function runStartupDataCleanup(ctx) {
         }
         ConversationRepository.normalizeMessageSequence(thread_id, db);
         const latestMsg = db.prepare(`
-          SELECT content, timestamp_ms, created_at FROM messages
-          WHERE thread_id = ? AND COALESCE(content, '') != ''
+          SELECT content, media_type, attachment_id, media_url, timestamp_ms, created_at FROM messages
+          WHERE thread_id = ? AND (COALESCE(content, '') != '' OR (media_type IS NOT NULL AND media_type != 'text') OR attachment_id IS NOT NULL OR media_url IS NOT NULL)
           ORDER BY COALESCE(sequence_order, id) DESC, id DESC LIMIT 1
         `).get(thread_id);
-        if (latestMsg && latestMsg.content) {
-          const iso = latestMsg.timestamp_ms > 0 ? new Date(Number(latestMsg.timestamp_ms)).toISOString() : latestMsg.created_at;
-          db.prepare('UPDATE threads SET last_message = ?, last_activity = COALESCE(?, last_activity) WHERE id = ?')
-            .run(latestMsg.content, iso, thread_id);
+        if (latestMsg) {
+          const previewText = String(latestMsg.content || '').trim()
+            || ({ image: '[Ảnh]', video: '[Video]', voice: '[Tin nhắn thoại]', file: '[Tệp]', call: 'Cuộc gọi' }[String(latestMsg.media_type || '').toLowerCase()])
+            || (latestMsg.attachment_id || latestMsg.media_url ? '[Ảnh]' : '');
+          if (previewText) {
+            const iso = latestMsg.timestamp_ms > 0 ? new Date(Number(latestMsg.timestamp_ms)).toISOString() : latestMsg.created_at;
+            db.prepare('UPDATE threads SET last_message = ?, last_activity = COALESCE(?, last_activity) WHERE id = ?')
+              .run(previewText, iso, thread_id);
+          }
         }
       }
     }

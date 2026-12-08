@@ -27,7 +27,7 @@ function createMessageSequenceAndReconcileMethods(ConversationRepository) {
   return {
     normalizeMessageSequence(threadId, database = getDefaultDb()) {
     const rows = database.prepare(`
-      SELECT id, fb_message_id, client_message_id, attachment_id, timestamp_ms, created_at, sequence_order
+      SELECT id, fb_message_id, client_message_id, attachment_id, timestamp_ms, timestamp_source, created_at, sequence_order
       FROM messages
       WHERE thread_id = ?
     `).all(threadId);
@@ -85,6 +85,21 @@ function createMessageSequenceAndReconcileMethods(ConversationRepository) {
       return 0;
     }
 
+    const EXACT_TS_SOURCES = new Set([
+      'facebook_payload',
+      'facebook_timestamp',
+      'client_submit',
+      'webhook',
+      'graph_api',
+    ]);
+
+    function hasExactMsTimestamp(row, sf) {
+      if (sf !== null) return true;
+      if (EXACT_TS_SOURCES.has(String(row?.timestamp_source || '').toLowerCase())) return true;
+      if (row?.client_message_id || row?.attachment_id) return true;
+      return false;
+    }
+
     rows.sort((a, b) => {
       const sfA = ConversationRepository.extractSnowflakeBigInt(a?.fb_message_id);
       const sfB = ConversationRepository.extractSnowflakeBigInt(b?.fb_message_id);
@@ -97,13 +112,20 @@ function createMessageSequenceAndReconcileMethods(ConversationRepository) {
 
       const tsA = parseSafeUtcTimestamp(a);
       const tsB = parseSafeUtcTimestamp(b);
-      if ((sfA !== null || sfB !== null) && tsA > 0 && tsB > 0 && tsA !== tsB) {
-        return tsA - tsB;
+      if ((tsA > 0) !== (tsB > 0)) {
+        return tsA > 0 ? -1 : 1;
       }
-      const minuteA = tsA > 0 ? Math.floor(tsA / 60000) : 0;
-      const minuteB = tsB > 0 ? Math.floor(tsB / 60000) : 0;
-      if (minuteA > 0 && minuteB > 0 && minuteA !== minuteB) {
-        return minuteA - minuteB;
+      if (tsA > 0 && tsB > 0) {
+        const exactA = hasExactMsTimestamp(a, sfA);
+        const exactB = hasExactMsTimestamp(b, sfB);
+        if (exactA && exactB && tsA !== tsB) {
+          return tsA - tsB;
+        }
+        const minuteA = Math.floor(tsA / 60000);
+        const minuteB = Math.floor(tsB / 60000);
+        if (minuteA !== minuteB) {
+          return minuteA - minuteB;
+        }
       }
 
       const orderA = a.sequence_order !== null && a.sequence_order !== undefined ? Number(a.sequence_order) : a.id;

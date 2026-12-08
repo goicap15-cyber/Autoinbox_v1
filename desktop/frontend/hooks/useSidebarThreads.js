@@ -163,6 +163,7 @@ export function useSidebarThreads({
         const prevMap = new Map();
         for (const item of prev) {
           prevMap.set(String(item.thread_key || item.id), item);
+          prevMap.set(`id:${String(item.id)}`, item);
         }
         let anyChanged = prev.length !== threadList.length;
         const normalized = threadList.map((t) => {
@@ -170,7 +171,8 @@ export function useSidebarThreads({
             ...t,
             thread_key: t.thread_key || (t.account_id ? `${t.account_id}:${t.id}` : String(t.id)),
           };
-          const existing = prevMap.get(String(withKey.thread_key));
+          const existing = prevMap.get(String(withKey.thread_key))
+            || (!withKey.account_id ? prevMap.get(`id:${String(withKey.id)}`) : null);
           if (existing && isSameThreadRow(existing, withKey)) {
             return existing;
           }
@@ -178,7 +180,7 @@ export function useSidebarThreads({
           return withKey;
         });
         const sorted = sortThreadsByActivity(normalized);
-        if (!anyChanged && sorted.every((item, idx) => item === prev[idx])) {
+        if (!anyChanged && sorted.length === prev.length && sorted.every((item, idx) => item === prev[idx])) {
           return prev;
         }
         return sorted;
