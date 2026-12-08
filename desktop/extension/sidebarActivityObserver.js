@@ -124,9 +124,6 @@
     const selectors = [
       'a[href*="/messages/t/"]',
       'a[href*="/messages/e2ee/t/"]',
-      'a[href*="/messages/requests/t/"]',
-      'a[href*="/messages/requests/spam/t/"]',
-      'a[href*="/messages/spam/t/"]',
       ...(isMessengerHost ? ['a[href*="/t/"]'] : [])
     ].join(',');
     const seen = new Set();
@@ -134,9 +131,13 @@
     const threads = [];
     for (const link of document.querySelectorAll(selectors)) {
       const href = link.getAttribute('href') || link.href || '';
+      if (/\/messages\/(?:(?:e2ee\/)?(?:requests|spam|filtered)|(?:requests|spam|filtered)\/e2ee)(?:\/|$|\?)/i.test(href)) continue;
+      if (link.closest('[role="banner"], [data-pagelet*="ChatTab"]')) continue;
       const threadId = extractThreadId(href);
       if (!threadId || seen.has(threadId)) continue;
       const row = link.closest('[role="row"], [role="listitem"], li') || link.parentElement || link;
+      const rawRowPreviewText = String(row.innerText || row.textContent || '');
+      if (/(?:^|\n)\s*(?:message\s+requests?|tin\s+nhắn\s+(?:đang\s+)?chờ|yêu\s+cầu\s+tin\s+nhắn)(?:\s|$|[·•:]|(?=\p{Lu}))/iu.test(rawRowPreviewText)) continue;
 
       // Đọc TỪNG span lá riêng biệt TRƯỚC (tuyệt đối không đẩy nguyên khối row.innerText lên đầu
       // vì khi Chrome chạy ẩn, innerText mất xuống dòng và dán liền "UnreadLê Văn Khang sent you a message.2w").
@@ -239,7 +240,7 @@
         is_like: isSidebarLike,
         is_unread: unread,
         user_read_on_fb: userReadOnFb,
-        preview_is_outgoing: /^(?:Bạn|Tôi|You)\s*:/iu.test(lastMessage) || /^(?:Bạn đã gửi|You sent)/iu.test(lastMessage),
+        preview_is_outgoing: /(?:^|[^\p{L}])(?:Bạn|Tôi|You)\s*:/iu.test(lastMessage) || /^(?:Bạn đã gửi|You (?:sent|shared))/iu.test(lastMessage),
         row_time_text: timeLine.slice(0, 24),
         thread_url: (() => { try { return new URL(href, location.origin).toString(); } catch (_) { return href; } })(),
         is_e2ee: /\/messages\/(?:e2ee\/)?t\//i.test(href)

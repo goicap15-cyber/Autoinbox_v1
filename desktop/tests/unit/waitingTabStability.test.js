@@ -18,5 +18,7 @@ test('realtime thread events are scoped to the visible inbox folder', () => {
   const { readBackendServerSource } = require('../helpers/backendSourceReader');
   const server = readBackendServerSource();
   assert.match(app, /const relevantSyncedThreads = syncedThreads\.filter\(belongsToCurrentTab\)/);
+  assert.match(app, /const belongsToActiveTab = \(threadOrFolder\) =>/);
+  assert.match(app, /if \(!belongsToActiveTab\(effectiveSummaryFolder\)\) \{\s*return prev;\s*\}/);
   assert.match(server, /const emittedThreads = isRealtimeSidebarHint/);
 });

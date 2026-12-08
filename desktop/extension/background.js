@@ -2233,10 +2233,47 @@ async function isRealtimeSidebarTab(tab) {
 // payload relay 2 lần. Ghi nhớ chữ ký relay gần nhất theo account, trùng
 // trong 8s thì bỏ (server vẫn có pre-gate 60s nhưng chặn sớm ở đây đỡ tốn WS).
 const lastHintRelaySig = new Map();
+const knownMainInboxThreadsByAccount = new Map();
+
+function isExplicitRequestSurfaceHref(urlStr) {
+  return /\/messages\/(?:(?:e2ee\/)?(?:requests|spam|filtered)|(?:requests|spam|filtered)\/e2ee)(?:\/|$|\?)/i.test(String(urlStr || ''));
+}
+
+function isInlineRequestBadgePreview(text) {
+  return /^(?:message\s+requests?|tin\s+nhắn\s+(?:đang\s+)?chờ|yêu\s+cầu\s+tin\s+nhắn)(?:\b|\s*[·•:]|(?=\p{Lu}))/iu.test(String(text || '').trim());
+}
+
+function recordKnownMainInboxThreads(accountId, threadRows) {
+  const accKey = String(accountId || '').trim();
+  if (!accKey || !Array.isArray(threadRows) || !threadRows.length) return;
+  let known = knownMainInboxThreadsByAccount.get(accKey);
+  if (!known) {
+    known = new Set();
+    knownMainInboxThreadsByAccount.set(accKey, known);
+  }
+  for (const row of threadRows) {
+    const tid = String(row?.thread_id || row?.id || '').trim();
+    const urlStr = String(row?.thread_url || '');
+    if (!tid || isExplicitRequestSurfaceHref(urlStr) || isInlineRequestBadgePreview(row?.last_message)) continue;
+    if (/\/messages\/(?:e2ee\/)?t\//i.test(urlStr) || !urlStr) {
+      known.add(tid);
+    }
+  }
+  if (known.size > 5000) {
+    const recent = [...known].slice(-3000);
+    knownMainInboxThreadsByAccount.set(accKey, new Set(recent));
+  }
+}
 
 function relaySidebarActivityThreads(threads, origin, observedAt = 0) {
-  const rows = Array.isArray(threads) ? threads : [];
+  const rawRows = Array.isArray(threads) ? threads : [];
+  const rows = rawRows.filter((thread) =>
+    thread?.thread_id
+    && !isExplicitRequestSurfaceHref(thread?.thread_url)
+    && !isInlineRequestBadgePreview(thread?.last_message)
+  );
   if (!rows.length || !user_id) return false;
+  recordKnownMainInboxThreads(user_id, rows);
   if (!(ws && ws.readyState === WebSocket.OPEN)) return false;
   const lightweightThreads = rows.map((thread) => ({
     id: thread.thread_id,
@@ -7980,10 +8017,6 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
               func: (section) => {
                 const normalizeTabText = (value) => String(value || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('vi-VN');
                 const currentPath = location.pathname.replace(/\/$/, '');
-                const directSectionPath = section === 'spam'
-                  ? /\/messages\/(?:requests\/spam|spam)$/.test(currentPath)
-                  : currentPath === '/messages/requests';
-                if (directSectionPath) return true;
                 const semanticNames = section === 'spam'
                   ? new Set(['spam', 'thư rác'])
                   : new Set(['có thể bạn biết', 'bạn có thể biết', 'những người bạn có thể biết', 'you may know', 'people you may know']);
@@ -8011,11 +8044,15 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
                     return (ar.width * ar.height) - (br.width * br.height);
                   });
                 const label = candidates[0];
-                if (!label) return false;
-                const control = label.closest('[role="tab"], [role="button"], button, [tabindex]') || label;
-                control.dataset.crmRequestSection = section;
-                control.click();
-                return true;
+                if (label) {
+                  const control = label.closest('[role="tab"], [role="button"], button, [tabindex]') || label;
+                  control.dataset.crmRequestSection = section;
+                  if (control.getAttribute('aria-selected') !== 'true') control.click();
+                  return true;
+                }
+                return section === 'spam'
+                  ? /\/messages\/(?:requests\/spam|spam)$/.test(currentPath)
+                  : currentPath === '/messages/requests';
               },
               args: [target.requestSection]
             }).then((rows) => rows?.[0]?.result === true).catch(() => false);
@@ -8032,22 +8069,29 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
                 func: (section) => {
                   const normalize = (value) => String(value || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('vi-VN');
                   const currentPath = location.pathname.replace(/\/$/, '');
-                  const directSectionPath = section === 'spam'
-                    ? /\/messages\/(?:requests\/spam|spam)$/.test(currentPath)
-                    : currentPath === '/messages/requests';
-                  if (directSectionPath) return true;
                   const names = section === 'spam'
                     ? new Set(['spam', 'thư rác'])
                     : new Set(['có thể bạn biết', 'bạn có thể biết', 'những người bạn có thể biết', 'you may know', 'people you may know']);
-                  return [...document.querySelectorAll('[role="tab"], [role="button"], button, [tabindex]')]
-                    .some((control) => {
-                      if (!names.has(normalize(control.textContent))) return false;
-                      const selected = control.getAttribute('aria-selected') === 'true'
-                        || control.getAttribute('aria-pressed') === 'true'
-                        || /^(?:active|selected|checked)$/i.test(String(control.getAttribute('data-state') || ''))
-                        || control.dataset.crmRequestSection === section;
-                      return selected && control.getBoundingClientRect().width > 0;
-                    });
+                  const ariaTabs = [...document.querySelectorAll('[role="tab"]')].filter((tab) => {
+                    const rect = tab.getBoundingClientRect();
+                    return rect.width > 0 && rect.height > 0 && names.has(normalize(tab.textContent));
+                  });
+                  if (ariaTabs.length > 0) {
+                    return ariaTabs.some((tab) => tab.getAttribute('aria-selected') === 'true');
+                  }
+                  const matchingControls = [...document.querySelectorAll('[role="button"], button, [tabindex]')]
+                    .filter((control) => names.has(normalize(control.textContent)) && control.getBoundingClientRect().width > 0);
+                  if (matchingControls.length > 0) {
+                    return matchingControls.some((control) =>
+                      control.getAttribute('aria-selected') === 'true'
+                      || control.getAttribute('aria-pressed') === 'true'
+                      || /^(?:active|selected|checked)$/i.test(String(control.getAttribute('data-state') || ''))
+                      || control.dataset.crmRequestSection === section
+                    );
+                  }
+                  return section === 'spam'
+                    ? /\/messages\/(?:requests\/spam|spam)$/.test(currentPath)
+                    : currentPath === '/messages/requests';
                 },
                 args: [target.requestSection]
               }).then((rows) => rows?.[0]?.result === true).catch(() => false);
@@ -8130,20 +8174,41 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
               /\/messages\/(?:(?:e2ee\/)?(?:requests|spam)|(?:requests|spam)\/e2ee)(?:\/|\?)/i.test(String(urlStr || ''));
             let visible = target.requestSection
               ? primaryVisible
-              : primaryVisible.filter((thread) => !isExplicitRequestUrl(thread?.thread_url));
+              : primaryVisible.filter((thread) =>
+                  !isExplicitRequestUrl(thread?.thread_url)
+                  && !isInlineRequestBadgePreview(thread?.last_message)
+                );
+            if (!target.requestSection && !target.isBizTab && visible.length > 0) {
+              recordKnownMainInboxThreads(account_id, visible);
+            }
             if (target.requestSection) {
               const fallbackResults = await chrome.scripting.executeScript({
                 target: { tabId: target.tab.id },
                 func: scrapeMessageRequestsSidebar
               }).catch(() => []);
-              const isOutgoingPreview = (text) =>
-                /^(?:Bạn|Tôi|You)\s*:/iu.test(String(text || '').trim())
-                || /^(?:Bạn đã gửi|You (?:sent|shared))/iu.test(String(text || '').trim());
+              const knownMainInboxSet = knownMainInboxThreadsByAccount.get(String(account_id || '')) || new Set();
+              const cleanRequestPreview = (rawText, rawName) => {
+                let cleaned = String(rawText || '').replace(/\s+/g, ' ').trim();
+                cleaned = cleaned.replace(/^(?:(?:\d+\s+)?(?:new\s+)?message\s+requests?|tin\s+nhắn\s+(?:đang\s+)?chờ(?:\s+mới)?|yêu\s+cầu\s+tin\s+nhắn(?:\s+mới)?)\s*[·•:\-]?\s*/iu, '').trim();
+                const cleanName = String(rawName || '').replace(/\s+/g, ' ').trim();
+                if (cleanName && cleaned.startsWith(cleanName) && cleaned.length > cleanName.length) {
+                  cleaned = cleaned.slice(cleanName.length).replace(/^[\s·•:\-]+/, '').trim();
+                }
+                return cleaned;
+              };
+              const isOutgoingPreview = (text, threadObj = null) => {
+                const t = String(text || '').trim();
+                if (threadObj?.preview_is_outgoing === true) return true;
+                return /(?:^|[^\p{L}])(?:Bạn|Tôi|You)\s*:/iu.test(t)
+                  || /(?:^|[^\p{L}])(?:Bạn đã (?:gửi|chia sẻ|thu hồi|trả lời|gọi)|You (?:sent|shared|unsent|replied|called))/iu.test(t)
+                  || /(?:to your message|về tin nhắn của bạn|tin nhắn của bạn|replied to you|đã trả lời bạn)/iu.test(t)
+                  || /^(?:Draft|Bản nháp)\s*:/iu.test(t);
+              };
               const isNonRequestSystemPreview = (text) => {
                 const t = String(text || '').replace(/\s+/g, ' ').trim();
                 if (!t || /^chưa có tin nhắn$/iu.test(t)) return true;
                 return /^(?:you(?:'re| are) now friends with|các bạn hiện là bạn bè|bạn và .+ đã trở thành bạn bè|.+ đã kết nối trên messenger|.+ connected on messenger)/iu.test(t)
-                  || /^(?:you missed a (?:video |audio )?call|bạn đã bỏ lỡ cuộc gọi|cuộc gọi nhỡ|cuộc gọi (?:thoại|video)|audio call|video call)/iu.test(t)
+                  || /(?:missed a (?:video |audio |voice )?call|missed call|bỏ lỡ cuộc gọi|cuộc gọi nhỡ|cuộc gọi (?:thoại|video|đi|đến)|called you|đã gọi cho bạn|audio call|video call|video chat)/iu.test(t)
                   || /^(?:message unavailable|tin nhắn không khả dụng|this message is unavailable|end-to-end encrypted|được mã hóa đầu cuối)/iu.test(t)
                   || /^this is the official chat with meta\b/iu.test(t);
               };
@@ -8155,20 +8220,33 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
                   || /^(?:\d+\s+)?(?:new\s+)?message\s+requests?$/iu.test(n)
                   || /^(?:yêu cầu tin nhắn(?:\s+mới)?|tin nhắn (?:đang )?chờ(?:\s+mới)?|chats?|đoạn chat)$/iu.test(n);
               };
-              const scopedFallback = (fallbackResults?.[0]?.result || []).filter((thread) =>
-                isExplicitRequestUrl(thread?.thread_url)
-                && !isOutgoingPreview(thread?.last_message)
-                && !isNonRequestSystemPreview(thread?.last_message)
-                && !isBogusRequestName(thread?.name)
-              );
+              const sanitizeRequestCandidate = (thread) => {
+                const rawPreview = String(thread?.last_message || '');
+                const cleanedPreview = cleanRequestPreview(rawPreview, thread?.name);
+                return {
+                  ...thread,
+                  last_message: cleanedPreview || rawPreview
+                };
+              };
+              const isValidRequestRow = (thread) => {
+                const tid = String(thread?.thread_id || '').trim();
+                if (!tid || knownMainInboxSet.has(tid)) return false;
+                const rawPreview = String(thread?.last_message || '');
+                const cleanedPreview = cleanRequestPreview(rawPreview, thread?.name);
+                return isExplicitRequestUrl(thread?.thread_url)
+                  && !isOutgoingPreview(rawPreview, thread)
+                  && !isOutgoingPreview(cleanedPreview, thread)
+                  && !isNonRequestSystemPreview(cleanedPreview)
+                  && !isBogusRequestName(thread?.name);
+              };
+              const scopedFallback = (fallbackResults?.[0]?.result || [])
+                .filter(isValidRequestRow)
+                .map(sanitizeRequestCandidate);
               const scopedRequestIds = new Set(scopedFallback.map((thread) => String(thread?.thread_id || '')).filter(Boolean));
               const verifiedPrimary = primaryVisible.filter((thread) =>
                 (scopedRequestIds.has(String(thread?.thread_id || '')) || isExplicitRequestUrl(thread?.thread_url))
-                && isExplicitRequestUrl(thread?.thread_url)
-                && !isOutgoingPreview(thread?.last_message)
-                && !isNonRequestSystemPreview(thread?.last_message)
-                && !isBogusRequestName(thread?.name)
-              );
+                && isValidRequestRow(thread)
+              ).map(sanitizeRequestCandidate);
               const combined = new Map();
               for (const thread of [...scopedFallback, ...verifiedPrimary]) {
                 if (thread?.thread_id) combined.set(String(thread.thread_id), thread);
@@ -8742,6 +8820,7 @@ function scrapeFacebookSidebar() {
 
   for (const link of links) {
     try {
+      if (link.closest('[role="banner"], [data-pagelet*="ChatTab"]')) continue;
       const href = link.getAttribute('href') || '';
       const threadIdMatch = href.match(/\/messages\/(?:(?:requests(?:\/spam)?|spam)\/)?(?:e2ee\/)?t\/([^\/?#]+)/);
       if (!threadIdMatch) continue;
@@ -8920,7 +8999,7 @@ function scrapeFacebookSidebar() {
       // Hidden/background Messenger tabs may mark the open conversation read
       // before CRM sees it. Direction is therefore more reliable than unread:
       // Facebook prefixes our own sidebar previews with Bạn:/You:.
-      const preview_is_outgoing = /^(?:Bạn|Tôi|You)\s*:/iu.test(String(last_message || '').trim()) || /^(?:Bạn đã gửi|You sent)/iu.test(String(last_message || '').trim());
+      const preview_is_outgoing = /(?:^|[^\p{L}])(?:Bạn|Tôi|You)\s*:/iu.test(String(last_message || '').trim()) || /^(?:Bạn đã gửi|You (?:sent|shared))/iu.test(String(last_message || '').trim());
       // 5. Lấy Avatar chuẩn phạm vi row (thẻ img, SVG image, background-image)
       let avatar_url = null;
       let avatar_base64 = null;
@@ -8976,18 +9055,21 @@ function scrapeFacebookSidebar() {
 // Additive fallback for Message Requests. Request rows can expose their id in
 // query parameters and wrap anchors in role=button instead of normal rows.
 function scrapeMessageRequestsSidebar() {
+  const currentPath = String(location.pathname || '').replace(/\/$/, '');
+  if (!/^\/messages\/(?:(?:e2ee\/)?(?:requests(?:\/spam)?|spam)|(?:requests(?:\/spam)?|spam)\/e2ee)$/i.test(currentPath)) {
+    return [];
+  }
   const threads = [];
   const seen = new Set();
   const controls = [...document.querySelectorAll('a[href], [role="row"], [role="listitem"], [role="button"]')]
     .filter((element) => {
       const rect = element.getBoundingClientRect();
-      // Ignore anchors in the open chat/main panel. Request conversations are
-      // mounted in Facebook's narrow left list.
+      // Ignore anchors in the open chat/main panel, top banner, or floating chat tabs.
       return rect.width > 0
         && rect.height > 0
         && rect.right > 0
         && rect.left < Math.min(680, window.innerWidth * 0.55)
-        && !element.closest('[role="tab"]');
+        && !element.closest('[role="tab"], [role="banner"], [data-pagelet*="ChatTab"], [aria-label="Chats" i], [aria-label="Đoạn chat" i]');
     });
   const extractThread = (rawHref) => {
     const href = String(rawHref || '');
@@ -9032,6 +9114,7 @@ function scrapeMessageRequestsSidebar() {
     seen.add(String(threadId));
     threads.push({
       thread_id: String(threadId), name, last_message: lastMessage,
+      preview_is_outgoing: /(?:^|[^\p{L}])(?:Bạn|Tôi|You)\s*:/iu.test(String(lastMessage || '').trim()) || /^(?:Bạn đã gửi|You (?:sent|shared))/iu.test(String(lastMessage || '').trim()),
       is_unread: (() => {
         // 2026-10-03: cùng bộ dò với scrapeFacebookSidebar - selector cũ chết,
         // dò chấm tròn xanh + aria-label.

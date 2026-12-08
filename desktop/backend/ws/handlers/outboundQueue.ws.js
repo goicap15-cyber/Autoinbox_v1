@@ -9,6 +9,7 @@ function createOutboundQueueWsHandler(ctx) {
     OutboundDomCorrelationService,
     messageDeliveryHelpers,
   } = ctx;
+  const ConversationRepository = ctx.ConversationRepository || require('../../repositories/ConversationRepository');
   const {
     deleteOutboundMessageRows,
     updateQueueStatusFromClientMessage,
@@ -86,6 +87,7 @@ function createOutboundQueueWsHandler(ctx) {
               `).run(effectiveFbId, client_message_id, `pending_${client_message_id}`);
             }
             updateQueueStatusFromClientMessage(client_message_id, 'sent');
+            ConversationRepository.promoteThreadToInbox(currentRow?.thread_id || thread_id, db, io);
 
             io.emit('MESSAGE_SENT', { thread_id, client_message_id, success: true, fb_message_id: effectiveFbId, status: 'sent' });
           } else if (error_code === 'COMPOSER_DISPATCHED') {
@@ -115,6 +117,7 @@ function createOutboundQueueWsHandler(ctx) {
                     AND (media_type IS NULL OR media_type = 'text')
                 `).run(existingRow.id);
                 updateQueueStatusFromClientMessage(client_message_id, 'sent');
+                ConversationRepository.promoteThreadToInbox(thread_id, db, io);
               }
               io.emit('MESSAGE_SENT', {
                 thread_id,
@@ -258,6 +261,7 @@ function createOutboundQueueWsHandler(ctx) {
                   db.prepare(
                     "UPDATE messages SET delivery_status = 'sent', delivery_error = NULL WHERE id = ? AND delivery_status = 'pending'"
                   ).run(message.id);
+                  ConversationRepository.promoteThreadToInbox(message.thread_id, db, io);
                   io.emit('MESSAGE_SENT', {
                     thread_id: message.thread_id,
                     client_message_id: message.client_message_id,

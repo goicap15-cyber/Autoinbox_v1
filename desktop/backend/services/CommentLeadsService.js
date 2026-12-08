@@ -424,7 +424,8 @@ function enqueue({ postUrl, accountId, content, leadIds } = {}) {
         contact_name: lead.author_name || null,
         last_message: finalContent,
         is_unread: 0,
-        inbox_folder: 'MESSAGE_REQUEST_POSSIBLE'
+        inbox_folder: 'MESSAGE_REQUEST_POSSIBLE',
+        is_comment_lead: true
       }, database);
       if (!thread) continue;
       const { queueId } = MessageQueueRepository.insertCampaignDispatch({

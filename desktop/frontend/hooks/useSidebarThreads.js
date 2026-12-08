@@ -158,7 +158,12 @@ export function useSidebarThreads({
       if (sessionUserIdRef.current !== requestedUserId
         || activeTabRef.current !== requestedTab
         || threadListRequestVersionRef.current !== requestVersion) return;
-      const threadList = Array.isArray(data) ? data : [];
+      const rawThreadList = Array.isArray(data) ? data : [];
+      const threadList = rawThreadList.filter((t) => {
+        const isReq = !(t?.source_type === 'page_messenger' || String(t?.source_id || '').startsWith('src_page_'))
+          && ['MESSAGE_REQUEST_SPAM', 'MESSAGE_REQUEST_POSSIBLE'].includes(String(t?.inbox_folder || 'INBOX'));
+        return requestedTab === 'WAITING' ? isReq : !isReq;
+      });
       setThreads((prev) => {
         const prevMap = new Map();
         for (const item of prev) {
@@ -251,9 +256,14 @@ export function useSidebarThreads({
 
   useEffect(() => {
     if (!isMobile && !activeThreadId && threads.length > 0) {
-      setActiveThreadId(threads[0].id);
+      const firstMatching = threads.find((t) => {
+        const isReq = !(t?.source_type === 'page_messenger' || String(t?.source_id || '').startsWith('src_page_'))
+          && ['MESSAGE_REQUEST_SPAM', 'MESSAGE_REQUEST_POSSIBLE'].includes(String(t?.inbox_folder || 'INBOX'));
+        return activeTab === 'WAITING' ? isReq : !isReq;
+      });
+      if (firstMatching) setActiveThreadId(firstMatching.id);
     }
-  }, [isMobile, activeThreadId, threads]);
+  }, [isMobile, activeThreadId, activeTab, threads]);
   useEffect(() => { threadsRef.current = threads; }, [threads]);
   useEffect(() => { activeThreadIdRef.current = activeThreadId; }, [activeThreadId]);
   useEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);

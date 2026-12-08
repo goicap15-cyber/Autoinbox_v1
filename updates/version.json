@@ -1,9 +1,9 @@
 {
-  "version": "1.0.59",
-  "releasedAt": "2026-12-08T04:27:03.198Z",
-  "notes": "v1.0.59: Đồng bộ triệt để nút Like của khách trên Messenger cá nhân",
+  "version": "1.0.60",
+  "releasedAt": "2026-12-08T06:51:15.139Z",
+  "notes": "v1.0.60: Tách bạch triệt để Hội thoại và Tin nhắn chờ (extension, backend, realtime UI)",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2494526,
-  "sha256": "6a382130efc10cc062cd7369fbc6d4d0f6b612cebdfde6e7b054d929669e9b97"
+  "sizeBytes": 2497344,
+  "sha256": "22ad8fba0abbb180ce2fc08f0bfa1f55e8b0b0311f34bd74d08f229f172fd21c"
 }

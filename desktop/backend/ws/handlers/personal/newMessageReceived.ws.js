@@ -1826,6 +1826,9 @@ function createNewMessageReceivedWsHandler(ctx) {
                 }
               }
             } catch (_) {}
+            if (isOutgoing) {
+              ConversationRepository.promoteThreadToInbox(earlyPersistedMessage?.thread_id || canonicalThreadId || m.thread_id, db, io);
+            }
             const earlyThread = db.prepare(`
               SELECT t.id, t.external_thread_id, t.account_id, t.contact_name, c.avatar_url,
                      t.last_message, t.last_activity, t.is_unread, t.inbox_folder, t.source_id
@@ -2066,6 +2069,9 @@ function createNewMessageReceivedWsHandler(ctx) {
                 thread_id: m.thread_id
               });
             }
+          }
+          if (isOutgoing) {
+            ConversationRepository.promoteThreadToInbox(persistedMessage?.thread_id || canonicalThreadId || m.thread_id, db, io);
           }
           const realtimeThread = db.prepare(`
             SELECT t.id, t.external_thread_id, t.account_id, t.contact_name, c.avatar_url,

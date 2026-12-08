@@ -55,6 +55,8 @@ test('incoming updates do not promote a message request into the normal inbox', 
     id: 'request-1',
     account_id: 'acct-1',
     contact_name: 'Request sender',
+    thread_url: 'https://www.facebook.com/messages/requests/t/request-1/',
+    last_message: 'Shop tư vấn giúp mình nhé',
     inbox_folder: 'MESSAGE_REQUEST_SPAM'
   }, db);
 
@@ -77,6 +79,9 @@ test('an explicit inbox sync can promote a replied message request', () => {
   ConversationRepository.upsertThread({
     id: 'request-1',
     account_id: 'acct-1',
+    contact_name: 'Khách mới',
+    thread_url: 'https://www.facebook.com/messages/requests/t/request-1/',
+    last_message: 'Xin chào shop',
     inbox_folder: 'MESSAGE_REQUEST_POSSIBLE'
   }, db);
   ConversationRepository.upsertThread({
@@ -92,24 +97,99 @@ test('an explicit inbox sync can promote a replied message request', () => {
   db.close();
 });
 
-test('a verified Requests surface can repair a legacy Inbox classification', () => {
+test('existing INBOX conversations are never demoted back into Message Requests', () => {
   const db = getTestDatabase();
   db.prepare('INSERT INTO accounts (id, name, profile_dir) VALUES (?, ?, ?)').run('acct-1', 'Test', '/tmp/test');
   ConversationRepository.upsertThread({
-    id: 'legacy-request',
+    id: 'normal-inbox-chat',
     account_id: 'acct-1',
+    contact_name: 'Nguyễn Văn A',
+    thread_url: 'https://www.facebook.com/messages/e2ee/t/normal-inbox-chat/',
+    last_message: 'Alo shop ơi',
     inbox_folder: 'INBOX'
   }, db);
   ConversationRepository.upsertThread({
-    id: 'legacy-request',
+    id: 'normal-inbox-chat',
     account_id: 'acct-1',
+    thread_url: 'https://www.facebook.com/messages/requests/t/normal-inbox-chat/',
+    last_message: 'Alo shop ơi',
     inbox_folder: 'MESSAGE_REQUEST_POSSIBLE',
     inbox_folder_verified: true
   }, db);
 
-  assert.equal(
-    db.prepare('SELECT inbox_folder FROM threads WHERE id = ?').get('legacy-request').inbox_folder,
-    'MESSAGE_REQUEST_POSSIBLE'
-  );
+  const row = db.prepare('SELECT inbox_folder, thread_url FROM threads WHERE id = ?').get('normal-inbox-chat');
+  assert.equal(row.inbox_folder, 'INBOX');
+  assert.equal(row.thread_url, 'https://www.facebook.com/messages/e2ee/t/normal-inbox-chat/');
+  db.close();
+});
+
+test('normal URLs, glued outgoing previews, reactions to our message, and Fanpage threads never enter Message Requests', () => {
+  const db = getTestDatabase();
+  db.prepare('INSERT INTO accounts (id, name, profile_dir) VALUES (?, ?, ?)').run('acct-1', 'Test', '/tmp/test');
+
+  // 1. Normal /messages/t/ URL without is_comment_lead must stay INBOX
+  ConversationRepository.upsertThread({
+    id: 'normal-url-chat',
+    account_id: 'acct-1',
+    contact_name: 'Khách thường',
+    thread_url: 'https://www.facebook.com/messages/t/normal-url-chat/',
+    last_message: 'Chào bạn',
+    inbox_folder: 'MESSAGE_REQUEST_POSSIBLE',
+    inbox_folder_verified: true
+  }, db);
+  assert.equal(db.prepare('SELECT inbox_folder FROM threads WHERE id = ?').get('normal-url-chat').inbox_folder, 'INBOX');
+
+  // 2. Glued outgoing preview ("Minh KhánhYou:") on /messages/requests/ must force INBOX
+  ConversationRepository.upsertThread({
+    id: 'glued-outgoing',
+    account_id: 'acct-1',
+    contact_name: 'Minh Khánh',
+    thread_url: 'https://www.facebook.com/messages/requests/t/glued-outgoing/',
+    last_message: 'Minh KhánhYou: ok bạn',
+    inbox_folder: 'MESSAGE_REQUEST_POSSIBLE',
+    inbox_folder_verified: true
+  }, db);
+  assert.equal(db.prepare('SELECT inbox_folder FROM threads WHERE id = ?').get('glued-outgoing').inbox_folder, 'INBOX');
+
+  // 3. Reaction to our message ("to your message") proves prior outgoing reply -> INBOX
+  ConversationRepository.upsertThread({
+    id: 'reacted-own-msg',
+    account_id: 'acct-1',
+    contact_name: 'Đoàn Tuyền',
+    thread_url: 'https://www.facebook.com/messages/requests/t/reacted-own-msg/',
+    last_message: 'Reacted 👍 to your message',
+    inbox_folder: 'MESSAGE_REQUEST_POSSIBLE',
+    inbox_folder_verified: true
+  }, db);
+  assert.equal(db.prepare('SELECT inbox_folder FROM threads WHERE id = ?').get('reacted-own-msg').inbox_folder, 'INBOX');
+
+  // 4. Explicit CommentLead init (before send) is still allowed to stage in MESSAGE_REQUEST_POSSIBLE
+  ConversationRepository.upsertThread({
+    id: 'comment-lead-1',
+    account_id: 'acct-1',
+    contact_name: 'Lead mới',
+    thread_url: 'https://www.facebook.com/messages/t/comment-lead-1/',
+    last_message: 'Chào bạn, shop tư vấn nhé',
+    inbox_folder: 'MESSAGE_REQUEST_POSSIBLE',
+    is_comment_lead: true
+  }, db);
+  assert.equal(db.prepare('SELECT inbox_folder FROM threads WHERE id = ?').get('comment-lead-1').inbox_folder, 'MESSAGE_REQUEST_POSSIBLE');
+
+  // 5. promoteThreadToInbox immediately moves a request thread to INBOX and sanitizes URL
+  ConversationRepository.upsertThread({
+    id: 'req-to-promote',
+    account_id: 'acct-1',
+    contact_name: 'Khách chờ',
+    thread_url: 'https://www.facebook.com/messages/requests/t/req-to-promote/',
+    last_message: 'Shop còn hàng không?',
+    inbox_folder: 'MESSAGE_REQUEST_POSSIBLE'
+  }, db);
+  assert.equal(db.prepare('SELECT inbox_folder FROM threads WHERE id = ?').get('req-to-promote').inbox_folder, 'MESSAGE_REQUEST_POSSIBLE');
+  const promoted = ConversationRepository.promoteThreadToInbox('req-to-promote', db);
+  assert.equal(promoted, true);
+  const promotedRow = db.prepare('SELECT inbox_folder, thread_url FROM threads WHERE id = ?').get('req-to-promote');
+  assert.equal(promotedRow.inbox_folder, 'INBOX');
+  assert.equal(promotedRow.thread_url, 'https://www.facebook.com/messages/t/req-to-promote/');
+
   db.close();
 });

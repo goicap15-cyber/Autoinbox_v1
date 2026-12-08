@@ -5,15 +5,36 @@ const { normalizePreviewText } = require('../../utils/unreadGuard');
 const { shared } = require('./bubbleFamilyGuard');
 const { getDefaultDb } = shared;
 
+function cleanRequestBannerPrefix(text, contactName = '') {
+  let cleaned = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!cleaned) return '';
+  const strippedBanner = cleaned.replace(/^(?:(?:\d+\s+)?(?:new\s+)?message\s+requests?|tin\s+nhắn\s+(?:đang\s+)?chờ(?:\s+mới)?|yêu\s+cầu\s+tin\s+nhắn(?:\s+mới)?)\s*[·•:\-]?\s*/iu, '').trim();
+  if (strippedBanner !== cleaned) {
+    cleaned = strippedBanner;
+    const cleanName = String(contactName || '').replace(/\s+/g, ' ').trim();
+    if (cleanName && cleaned.startsWith(cleanName) && cleaned.length > cleanName.length) {
+      cleaned = cleaned.slice(cleanName.length).replace(/^[\s·•:\-]+/, '').trim();
+    }
+  }
+  return cleaned;
+}
+
 function isNonRequestFriendOrCallNotice(text, contactName = '') {
-  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  const raw = String(text || '').replace(/\s+/g, ' ').trim();
   const n = String(contactName || '').replace(/\s+/g, ' ').trim();
   if (/^(?:Meta Business Support|Meta AI|Meta Business Agent|Facebook|Messenger)$/i.test(n)) return true;
-  if (!t) return false;
+  if (!raw) return false;
+  let t = cleanRequestBannerPrefix(raw, n) || raw;
+  if (n && t.startsWith(n) && t.length > n.length) {
+    const afterName = t.slice(n.length).trim();
+    if (/^(?:Bạn|Tôi|You)\s*:/iu.test(afterName)) return true;
+  }
   return /^(?:you(?:'re| are) now friends with|các bạn hiện là bạn bè|bạn và .+ đã trở thành bạn bè|.+ đã kết nối trên messenger|.+ connected on messenger)/iu.test(t)
-    || /^(?:you missed a (?:video |audio )?call|bạn đã bỏ lỡ cuộc gọi|cuộc gọi nhỡ|cuộc gọi (?:thoại|video)|audio call|video call)/iu.test(t)
-    || /^(?:Bạn|Tôi|You)\s*:/iu.test(t)
-    || /^(?:Bạn đã gửi|You (?:sent|shared))/iu.test(t)
+    || /(?:missed a (?:video |audio |voice )?call|missed call|bỏ lỡ cuộc gọi|cuộc gọi nhỡ|cuộc gọi (?:thoại|video|đi|đến)|called you|đã gọi cho bạn|audio call|video call|video chat)/iu.test(t)
+    || /(?:^|[^\p{L}])(?:Bạn|Tôi|You)\s*:/iu.test(t)
+    || /(?:^|[^\p{L}])(?:Bạn đã (?:gửi|chia sẻ|thu hồi|trả lời|gọi)|You (?:sent|shared|unsent|replied|called))/iu.test(t)
+    || /(?:to your message|về tin nhắn của bạn|tin nhắn của bạn|replied to you|đã trả lời bạn)/iu.test(t)
+    || /^(?:Draft|Bản nháp)\s*:/iu.test(t)
     || /^this is the official chat with meta\b/iu.test(t);
 }
 
@@ -104,12 +125,21 @@ function createThreadQueryMethods(ConversationRepository) {
     }
 
     const hasExplicitRequestUrl = /\/messages\/(?:(?:e2ee\/)?(?:requests|spam)|(?:requests|spam)\/e2ee)(?:\/|\?)/i.test(String(thread_url || ''));
-    const isFriendOrCall = isNonRequestFriendOrCallNotice(last_message, cleanIncomingName || contact_name);
-    const isUnavailable = isEmptyUnavailablePreview(last_message);
-    let safeInboxFolder = normalizedInboxFolder;
+    const isCommentLeadInit = threadData.is_comment_lead === true;
+    const effectiveLastMessage = hasExplicitRequestUrl
+      ? (cleanRequestBannerPrefix(last_message, cleanIncomingName || contact_name) || last_message)
+      : last_message;
+    const isFriendOrCall = isNonRequestFriendOrCallNotice(effectiveLastMessage, cleanIncomingName || contact_name);
+    const isUnavailable = isEmptyUnavailablePreview(effectiveLastMessage);
+    const lookupThreadId = existing ? existing.id : preferredId;
+    const hasStoredOutgoing = Boolean(
+      lookupThreadId
+      && database.prepare('SELECT 1 FROM messages WHERE thread_id = ? AND is_outgoing = 1 LIMIT 1').get(lookupThreadId)
+    );
+    let safeInboxFolder = (isPageSource || pageId) ? 'INBOX' : normalizedInboxFolder;
     let effectiveThreadUrl = thread_url || null;
     if (['MESSAGE_REQUEST_SPAM', 'MESSAGE_REQUEST_POSSIBLE'].includes(safeInboxFolder)) {
-      if (isFriendOrCall) {
+      if (isFriendOrCall || hasStoredOutgoing || isPageSource || pageId) {
         safeInboxFolder = 'INBOX';
         effectiveThreadUrl = sanitizeInboxThreadUrl(effectiveThreadUrl, bareExternalId);
       } else if (hasExplicitRequestUrl && isUnavailable) {
@@ -117,12 +147,18 @@ function createThreadQueryMethods(ConversationRepository) {
         if (!existing) return null;
         safeInboxFolder = null;
       } else if (!hasExplicitRequestUrl) {
-        // Riêng luồng CommentLeads chủ động khởi tạo với URL /messages/t/<uid> trước khi gửi -> cho phép nếu có last_message
-        if (isUnavailable) {
+        // Chỉ duy nhất luồng CommentLeads chủ động khởi tạo mới (is_comment_lead=true, chưa có hội thoại)
+        // mới được giữ ở MESSAGE_REQUEST_POSSIBLE với URL /messages/t/<uid>; mọi luồng sync khác KHÔNG có
+        // URL /requests/ hoặc /spam/ tuyệt đối không bao giờ được đẩy vào Tin nhắn chờ.
+        if (!isCommentLeadInit || isUnavailable || existing) {
           safeInboxFolder = existing ? null : 'INBOX';
+          effectiveThreadUrl = sanitizeInboxThreadUrl(effectiveThreadUrl, bareExternalId);
         }
       }
     } else if (safeInboxFolder === 'INBOX' || !safeInboxFolder) {
+      if (hasStoredOutgoing || isFriendOrCall || isPageSource || pageId) {
+        safeInboxFolder = 'INBOX';
+      }
       effectiveThreadUrl = sanitizeInboxThreadUrl(effectiveThreadUrl, bareExternalId);
     }
 
@@ -167,7 +203,7 @@ function createThreadQueryMethods(ConversationRepository) {
            (existingHasNormalInboxUrl && ['MESSAGE_REQUEST_SPAM', 'MESSAGE_REQUEST_POSSIBLE'].includes(normalizedInboxFolder))
              ? existingUrl
              : (safeInboxFolder === 'INBOX' ? sanitizeInboxThreadUrl(effectiveThreadUrl || existingUrl, bareExternalId) : effectiveThreadUrl), 
-          last_message, 
+          effectiveLastMessage, 
           is_unread === undefined ? null : (is_unread ? 1 : 0),
           is_unread === undefined ? null : (is_unread ? 1 : 0),
           safeInboxFolder,
@@ -196,7 +232,7 @@ function createThreadQueryMethods(ConversationRepository) {
     database.prepare(`
       INSERT INTO threads (id, external_thread_id, account_id, source_id, thread_url, contact_name, last_message, is_unread, inbox_folder)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(preferredId, external_thread_id, account_id, source_id || null, effectiveThreadUrl, cleanIncomingName || 'Khách hàng', last_message, is_unread === undefined ? 1 : (is_unread ? 1 : 0), safeInboxFolder || 'INBOX');
+    `).run(preferredId, external_thread_id, account_id, source_id || null, effectiveThreadUrl, cleanIncomingName || 'Khách hàng', effectiveLastMessage, is_unread === undefined ? 1 : (is_unread ? 1 : 0), safeInboxFolder || 'INBOX');
     if (cleanIncomingName && cleanIncomingName !== 'Khách hàng') {
       try {
         database.prepare(`
@@ -213,6 +249,36 @@ function createThreadQueryMethods(ConversationRepository) {
       } catch (_) {}
     }
     return this.getThread(preferredId, database);
+  },
+
+    promoteThreadToInbox(threadId, database = getDefaultDb(), io = null) {
+    if (!threadId) return false;
+    try {
+      const raw = String(threadId).trim();
+      const row = database.prepare(`
+        SELECT id, external_thread_id, account_id, inbox_folder, thread_url
+        FROM threads
+        WHERE id = ? OR external_thread_id = ? OR id LIKE '%:' || ?
+        ORDER BY CASE WHEN id = ? THEN 0 ELSE 1 END
+        LIMIT 1
+      `).get(raw, raw, raw, raw);
+      if (!row || !['MESSAGE_REQUEST_POSSIBLE', 'MESSAGE_REQUEST_SPAM'].includes(String(row.inbox_folder || ''))) {
+        return false;
+      }
+      const bareId = String(row.external_thread_id || row.id || '').split(':').pop();
+      const cleanUrl = sanitizeInboxThreadUrl(row.thread_url, bareId)
+        || (bareId ? `https://www.facebook.com/messages/t/${encodeURIComponent(bareId)}/` : null);
+      database.prepare("UPDATE threads SET inbox_folder = 'INBOX', thread_url = COALESCE(?, thread_url) WHERE id = ?")
+        .run(cleanUrl, row.id);
+      if (io && typeof io.emit === 'function') {
+        io.emit('THREAD_INBOX_FOLDER_CHANGED', { thread_id: String(row.id), inbox_folder: 'INBOX' });
+        io.emit('MESSAGE_REQUEST_REMOVED', { thread_id: String(row.id) });
+        io.emit('THREAD_LIST_UPDATED', { thread_id: String(row.id), account_id: row.account_id || null });
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
   },
 
     getThread(id, database = getDefaultDb()) {

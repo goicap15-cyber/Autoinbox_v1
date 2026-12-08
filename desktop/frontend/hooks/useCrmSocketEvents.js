@@ -54,6 +54,17 @@ export function useCrmSocketEvents({
 }) {
   useEffect(() => {
     if (!socket) return;
+    const isMessageRequestFolder = (folder) =>
+      ['MESSAGE_REQUEST_SPAM', 'MESSAGE_REQUEST_POSSIBLE'].includes(String(folder || 'INBOX'));
+    const belongsToActiveTab = (threadOrFolder) => {
+      const folder = typeof threadOrFolder === 'string'
+        ? threadOrFolder
+        : (threadOrFolder?.source_type === 'page_messenger' || String(threadOrFolder?.source_id || '').startsWith('src_page_')
+            ? 'INBOX'
+            : (threadOrFolder?.inbox_folder || 'INBOX'));
+      const isReq = isMessageRequestFolder(folder);
+      return activeTabRef.current === 'WAITING' ? isReq : !isReq;
+    };
     socket.on('THREAD_LIST_UPDATED', (data) => {
       // Page API auto-backfill: có tin mới được kéo về → refresh danh sách
       if (data?.account_id && !data?.page_id && !data?.thread_id && accountsRef.current.length > 0) {
@@ -283,6 +294,12 @@ export function useCrmSocketEvents({
           return !msgAccStr || !tAcc || tAcc === msgAccStr;
         });
         if (idx >= 0) {
+          const nextFolder = (newMsg.source_type === 'page_messenger' || String(newMsg.source_id || prev[idx]?.source_id || '').startsWith('src_page_') || newMsg.is_outgoing)
+            ? 'INBOX'
+            : (summary?.inbox_folder || prev[idx].inbox_folder || 'INBOX');
+          if (!belongsToActiveTab(nextFolder)) {
+            return prev.filter((_, i) => i !== idx);
+          }
           const updated = [...prev];
           const isViewingThisThread = String(activeThreadIdRef.current) === tidStr || String(activeThreadIdRef.current) === targetIdStr;
           const sfTs = extractSnowflakeTimestampMs(newMsg.fb_message_id);
@@ -294,6 +311,7 @@ export function useCrmSocketEvents({
           updated[idx] = {
             ...updated[idx],
             ...(['source_id','source_type','source_name','source_status'].reduce((acc, key) => (newMsg[key] ? { ...acc, [key]: newMsg[key] } : acc), {})),
+            inbox_folder: nextFolder,
             account_id: updated[idx].account_id || msgAccStr || undefined,
             thread_key: msgThreadKey || updated[idx].thread_key,
             last_message: isNewestMsg ? (previewLabel || updated[idx].last_message) : updated[idx].last_message,
@@ -306,9 +324,16 @@ export function useCrmSocketEvents({
           return sortThreadsByActivity(updated);
         }
         if (summary?.id) {
+          const effectiveSummaryFolder = (newMsg.source_type === 'page_messenger' || String(newMsg.source_id || summary?.source_id || '').startsWith('src_page_') || newMsg.is_outgoing)
+            ? 'INBOX'
+            : (summary.inbox_folder || 'INBOX');
+          if (!belongsToActiveTab(effectiveSummaryFolder)) {
+            return prev;
+          }
           const summaryIdStr = String(summary.id);
           return sortThreadsByActivity([{
             ...summary,
+            inbox_folder: effectiveSummaryFolder,
             id: summaryIdStr,
             thread_key: newMsg.thread_key || (summary.account_id ? `${summary.account_id}:${summaryIdStr}` : summaryIdStr),
             last_message: previewLabel || summary.last_message || null,
@@ -372,9 +397,13 @@ export function useCrmSocketEvents({
 
     socket.on('THREAD_INBOX_FOLDER_CHANGED', ({ thread_id, inbox_folder }) => {
       const tidStr = String(thread_id);
-      setThreads((previous) => previous.map((thread) => (
-        String(thread.id) === tidStr ? { ...thread, inbox_folder } : thread
-      )));
+      setThreads((previous) => previous
+        .map((thread) => (String(thread.id) === tidStr ? { ...thread, inbox_folder } : thread))
+        .filter(belongsToActiveTab)
+      );
+      if (!belongsToActiveTab(inbox_folder)) {
+        setActiveThreadId((previous) => (String(previous || '') === tidStr ? null : previous));
+      }
       loadThreadsRef.current();
       loadWaitingCount();
     });

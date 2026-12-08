@@ -147,7 +147,7 @@ function createSyncThreadsResultWsHandler(ctx) {
                 const threadPageId = t.page_id || msg.data?.page_id || null;
                 const existingInternalThreadId = resolveInternalThreadId(db, account_id, threadId, threadPageId) || threadId;
                 const previousThread = db.prepare(`
-                  SELECT last_message, is_unread, thread_url, contact_name
+                  SELECT last_message, is_unread, thread_url, contact_name, inbox_folder
                   FROM threads WHERE id = ?
                 `).get(existingInternalThreadId);
                 let name = cleanContactName(t.name || t.contact_name, null, t.last_message);
@@ -350,6 +350,12 @@ function createSyncThreadsResultWsHandler(ctx) {
                 }, db);
                 if (!storedThread) continue;
                 const canonicalThreadId = String(storedThread.id || existingInternalThreadId);
+                if (previousThread
+                  && ['MESSAGE_REQUEST_POSSIBLE', 'MESSAGE_REQUEST_SPAM'].includes(String(previousThread.inbox_folder || ''))
+                  && String(storedThread.inbox_folder || 'INBOX') === 'INBOX') {
+                  io.emit('THREAD_INBOX_FOLDER_CHANGED', { thread_id: String(canonicalThreadId), inbox_folder: 'INBOX' });
+                  io.emit('MESSAGE_REQUEST_REMOVED', { thread_id: String(canonicalThreadId) });
+                }
                 if ((previousThread && Number(previousThread.is_unread) === 1 && Number(syncUnread) === 0) || userReadOnFb) {
                   io.emit('THREAD_UNREAD_CHANGED', {
                     thread_id: String(canonicalThreadId),

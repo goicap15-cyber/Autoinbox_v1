@@ -1364,18 +1364,27 @@ function runStartupDataCleanup(ctx) {
       SET inbox_folder = 'INBOX'
       WHERE inbox_folder IN ('MESSAGE_REQUEST_POSSIBLE', 'MESSAGE_REQUEST_SPAM')
         AND (
-          thread_url IS NULL
+          source_id LIKE 'src_page_%'
+          OR thread_url IS NULL
           OR (thread_url NOT LIKE '%/requests/%' AND thread_url NOT LIKE '%/spam/%')
           OR contact_name IN ('Facebook user', 'Người dùng Facebook')
           OR last_message LIKE 'Tôi:%'
           OR last_message LIKE 'Bạn:%'
           OR last_message LIKE 'You:%'
+          OR last_message LIKE '%You:%'
+          OR last_message LIKE '%Bạn:%'
+          OR last_message LIKE '%Tôi:%'
           OR last_message LIKE 'Bạn đã gửi%'
           OR last_message LIKE 'You sent%'
+          OR last_message LIKE '%to your message%'
+          OR last_message LIKE '%tin nhắn của bạn%'
+          OR last_message LIKE 'Draft:%'
+          OR last_message LIKE 'Bản nháp:%'
           OR last_message LIKE 'You%now friends with%'
           OR last_message LIKE 'Các bạn hiện là bạn bè%'
           OR last_message LIKE 'Bạn và % đã trở thành bạn bè%'
           OR last_message LIKE 'You missed a%call%'
+          OR last_message LIKE '%called you%'
           OR last_message LIKE 'Bạn đã bỏ lỡ cuộc gọi%'
           OR last_message LIKE 'Cuộc gọi nhỡ%'
           OR last_message LIKE 'This is the official chat with Meta%'
