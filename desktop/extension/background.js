@@ -10449,8 +10449,8 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             // Geometry/group stamps belong to this mounted observation, not
             // an earlier native ID that React rendered in the same DOM node.
             for (const field of ['left-avatar', 'group-sender', 'group-avatar']) unit.removeAttribute(`data-crm-${field}`);
-            for (const element of unit.querySelectorAll('[data-crm-rel-center], [data-crm-media-rel-center], [data-crm-img-w], [data-crm-img-h], [data-crm-sr-hidden]')) {
-              for (const field of ['rel-center', 'media-rel-center', 'img-w', 'img-h', 'sr-hidden']) element.removeAttribute(`data-crm-${field}`);
+            for (const element of unit.querySelectorAll('[data-crm-rel-center], [data-crm-media-rel-center], [data-crm-img-w], [data-crm-img-h], [data-crm-svg-w], [data-crm-svg-h], [data-crm-svg-rel-center], [data-crm-sr-hidden]')) {
+              for (const field of ['rel-center', 'media-rel-center', 'img-w', 'img-h', 'svg-w', 'svg-h', 'svg-rel-center', 'sr-hidden']) element.removeAttribute(`data-crm-${field}`);
             }
             if (dirRect.width > 0) {
               for (const b of unit.querySelectorAll('div[dir="auto"], span[dir="auto"]')) {
@@ -10465,21 +10465,37 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                 }
               }
               let hasLeftAv = false;
-              for (const img of unit.querySelectorAll('img[src]')) {
-                const ir = img.getBoundingClientRect();
+              for (const img of unit.querySelectorAll('img[src], svg image')) {
+                const measureEl = img.tagName?.toLowerCase() === 'image' ? (img.closest('svg') || img) : img;
+                const ir = measureEl.getBoundingClientRect();
                 const w = Math.round(ir.width || img.naturalWidth || 0);
                 const h = Math.round(ir.height || img.naturalHeight || 0);
-                if (w > 0) img.setAttribute('data-crm-img-w', String(w));
-                if (h > 0) img.setAttribute('data-crm-img-h', String(h));
+                if (img.tagName?.toLowerCase() === 'img') {
+                  if (w > 0) img.setAttribute('data-crm-img-w', String(w));
+                  if (h > 0) img.setAttribute('data-crm-img-h', String(h));
+                }
                 const alt = String(img.getAttribute('alt') || '').trim();
                 if (!/^(?:Mở ảnh|Xem ảnh|Open photo|View photo)$/i.test(alt) && ir.width >= 18 && ir.width <= 64 && ir.height >= 18 && ir.height <= 64) {
                   const leftGap = ir.left - dirRect.left;
                   const rightGap = dirRect.right - ir.right;
                   if (leftGap >= -8 && leftGap <= 96 && leftGap < rightGap) hasLeftAv = true;
                 }
-                if (w >= 72 && h >= 72 && ir.width > 0) {
+                if (img.tagName?.toLowerCase() === 'img' && w >= 72 && h >= 72 && ir.width > 0) {
                   const rel = (ir.left + ir.width / 2 - dirRect.left) / dirRect.width;
                   img.setAttribute('data-crm-media-rel-center', rel.toFixed(4));
+                }
+              }
+              for (const svg of unit.querySelectorAll('svg')) {
+                if (svg.closest(COMPOSER_EXCLUDE) || svg.closest('[role="button"], button, a, h3, h4, header, nav')) continue;
+                if (svg.querySelector('image, img, mask, pattern, foreignObject')) continue;
+                const sr = svg.getBoundingClientRect();
+                const sw = Math.round(sr.width || parseFloat(svg.getAttribute('width')) || 0);
+                const sh = Math.round(sr.height || parseFloat(svg.getAttribute('height')) || 0);
+                if (sw > 0) svg.setAttribute('data-crm-svg-w', String(sw));
+                if (sh > 0) svg.setAttribute('data-crm-svg-h', String(sh));
+                if (sr.width > 0) {
+                  const sRel = (sr.left + sr.width / 2 - dirRect.left) / dirRect.width;
+                  svg.setAttribute('data-crm-svg-rel-center', sRel.toFixed(4));
                 }
               }
               if (hasLeftAv) unit.setAttribute('data-crm-left-avatar', '1');
@@ -11068,20 +11084,43 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
         // can never become a fake incoming CRM message.
         function extractHistoryBubbleEmoji(container) {
           if (!container?.querySelectorAll) return '';
-          const candidates = container.querySelectorAll('img[alt], [aria-label], [title], svg title');
+          const candidates = container.querySelectorAll('img[alt], [role="img"][aria-label], svg[aria-label], [aria-label], [title], svg title');
           for (const element of candidates) {
+            if (element.closest?.(COMPOSER_EXCLUDE)) continue;
             const isTitleTag = String(element.tagName || '').toUpperCase() === 'TITLE';
-            const exactReceivedLikeTitle = isTitleTag
-              && /^(?:k\u00fd hi\u1ec7u gi\u01a1 ng\u00f3n tay c\u00e1i|thumbs up symbol)$/i.test(String(element.textContent || '').trim());
-            if (exactReceivedLikeTitle) return '👍';
-            if (element.matches?.('[role="button"], button') || element.closest?.('[role="button"], button')) continue;
-            const value = String(element.getAttribute('alt') || element.getAttribute('aria-label') || element.getAttribute('title')
-              || (isTitleTag ? element.textContent : '') || '').trim();
-            if (!value) continue;
-            if (value.length <= 16 && /^\p{Extended_Pictographic}[\p{Extended_Pictographic}\uFE0F\u20D0-\u20FF]*$/u.test(value)) return value;
-            if (/(?:k\u00fd hi\u1ec7u gi\u01a1 ng\u00f3n tay c\u00e1i|thumbs?\s*up\s*symbol)/i.test(value)
-              && (isTitleTag || element.matches?.('title') || element.closest?.('svg') || /^Lúc\s+.+:\s*(?:k\u00fd hi\u1ec7u gi\u01a1 ng\u00f3n tay c\u00e1i|thumbs?\s*up\s*symbol)$/i.test(value))) return '👍';
-            if (/^Lúc\s+.+:\s*(\u{1F44D})$/u.test(value)) return '👍';
+            const rawVal = String(
+              (isTitleTag ? element.textContent : '')
+              || element.getAttribute('alt')
+              || element.getAttribute('aria-label')
+              || element.getAttribute('title')
+              || ''
+            ).trim();
+            if (isTitleTag && /^(?:k\u00fd hi\u1ec7u gi\u01a1 ng\u00f3n tay c\u00e1i|bi\u1ec3u t\u01b0\u1ee3ng (?:c\u1ea3m x\u00fac )?th\u00edch|thumbs?\s*up(?:\s*(?:symbol|sign|icon|sticker|emoji))?|like,\s*thumbs?\s*up)$/iu.test(rawVal)) {
+              if (!element.closest?.('[role="button"], button, a')) return '👍';
+            }
+            if (element.matches?.('[role="button"], button, a') || element.closest?.('[role="button"], button, a')) continue;
+            if (!rawVal) continue;
+            if (rawVal.length <= 16 && /^\p{Extended_Pictographic}[\p{Extended_Pictographic}\uFE0F\u20D0-\u20FF]*$/u.test(rawVal)) return rawVal;
+            if (/^(?:k\u00fd hi\u1ec7u gi\u01a1 ng\u00f3n tay c\u00e1i|bi\u1ec3u t\u01b0\u1ee3ng (?:c\u1ea3m x\u00fac )?th\u00edch|nh\u00e3n d\u00e1n th\u00edch|thumbs?\s*up(?:\s*(?:symbol|sign|icon|sticker|emoji))?|like,\s*thumbs?\s*up)$/iu.test(rawVal)
+              && (isTitleTag || element.matches?.('title, svg, img, [role="img"]') || element.closest?.('svg, [role="img"]'))) return '👍';
+            if (/(?:C\u00f3\s+m\u1ed9t\s+nh\u00e3n\s+d\u00e1n\s+\u0111\u00ednh\s+k\u00e8m,\s*ti\u00eau\s+\u0111\u1ec1\s+l\u00e0|(?:One|A)\s+sticker\s+attached,\s*titled)\s+(?:Like,\s*thumbs?\s*up|thumbs?\s*up|th\u00edch)\.?/iu.test(rawVal)) return '👍';
+            if (/(?:k\u00fd hi\u1ec7u gi\u01a1 ng\u00f3n tay c\u00e1i|thumbs?\s*up\s*symbol)/i.test(rawVal)
+              && (isTitleTag || element.matches?.('title') || element.closest?.('svg') || /^Lúc\s+.+:\s*(?:k\u00fd hi\u1ec7u gi\u01a1 ng\u00f3n tay c\u00e1i|thumbs?\s*up\s*symbol)$/i.test(rawVal))) return '👍';
+            if (/^(?:Lúc\s+.+|Tin nhắn do .+ gửi lúc[^:]*|Message sent[^:]*):\s*(\u{1F44D})$/iu.test(rawVal)) return '👍';
+          }
+          for (const spanEl of container.querySelectorAll('span, div')) {
+            if (spanEl.children?.length > 0) continue;
+            if (spanEl.closest?.('[role="button"], button, a') || spanEl.closest?.(COMPOSER_EXCLUDE)) continue;
+            const srTxt = String(spanEl.textContent || '').trim();
+            if (!srTxt || srTxt.length > 120) continue;
+            if (/^(?:C\u00f3\s+m\u1ed9t\s+nh\u00e3n\s+d\u00e1n\s+\u0111\u00ednh\s+k\u00e8m,\s*ti\u00eau\s+\u0111\u1ec1\s+l\u00e0|(?:One|A)\s+sticker\s+attached,\s*titled)\s+(?:Like,\s*thumbs?\s*up|thumbs?\s*up|th\u00edch)\.?$/iu.test(srTxt)) {
+              return '👍';
+            }
+          }
+          const fiberNode = container.matches?.('[data-message-id]') ? container : container.querySelector?.('[data-message-id]');
+          const fiberText = readMessageFiberAttribute(fiberNode, 'text');
+          if (fiberText && fiberText.length <= 16 && /^\p{Extended_Pictographic}[\p{Extended_Pictographic}\uFE0F\u20D0-\u20FF]*$/u.test(fiberText)) {
+            return fiberText;
           }
           const directText = String(container.textContent || '').trim();
           return directText.length <= 4 && /^\p{Extended_Pictographic}+$/u.test(directText) ? directText : '';
@@ -11365,31 +11404,38 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           // có mảnh phút thật, trong cùng [data-message-id]/row cha không có bất kỳ lá
           // nội dung chữ nào khác, và thẻ <svg> là vector thuần kích thước sticker (32-68px,
           // không chứa <image>/<mask>, không nằm trong nút bấm).
-          if (!rowEmojiContent && hasOnlyClockFragments && sawActualClockMinuteInRow && !hadFilteredSystemLeafInRow) {
+          let standaloneLikeSvgs = [];
+          if (!mediaUrl && !mediaBlobUrl && !isVideoMessage && photoElements.length === 0 && (leafBubbles.length === 0 || hasOnlyClockFragments)) {
             const familyUnit = row.closest('[data-message-id], div[role="row"], div[role="article"]') || nativeIdEl || row;
-            const familyHasOtherText = Array.from(familyUnit.querySelectorAll('div[dir="auto"], span[dir="auto"]')).some((el) => {
-              if (el.closest(COMPOSER_EXCLUDE) || el.closest('h3') || isVisuallyHiddenScreenReaderNode(el, familyUnit)) return false;
+            const rawFamilyText = String(familyUnit.textContent || '').trim();
+            const hasUnrestoredOrCallBanner = /(?:not\s+restored|are\s+missing|is\s+missing|kh\u00f4i\s+ph\u1ee5c|thi\u1ebfu\s+tin\s+nh\u1eafn|thi\u1ebfu\s+l\u1ecbch\s+s\u1eed|end-to-end\s+encrypted|m\u00e3\s+h\u00f3a\s+\u0111\u1ea7u\s+cu\u1ed1i|missed\s+(?:audio|video|voice)?\s*call|cu\u1ed9c\s*g\u1ecdi\s*(?:tho\u1ea1i|video|nh\u1ee1|\u00e2m\s*thanh)|audio\s+call|video\s+call)/iu.test(rawFamilyText);
+            const cleanContactLower = String(contactName || '').replace(/\s·\s[^·]*$/, '').trim().toLowerCase();
+            const familyHasOtherText = !hasUnrestoredOrCallBanner && Array.from(familyUnit.querySelectorAll('div[dir="auto"], span[dir="auto"]')).some((el) => {
+              if (el.closest(COMPOSER_EXCLUDE) || el.closest('h3, h4') || isVisuallyHiddenScreenReaderNode(el, familyUnit)) return false;
               const ct = cleanText(el.textContent || '');
               if (!ct || isSenderLabelFragment(ct) || /^(?:Tôi|Bạn|You)$/i.test(ct)) return false;
+              const ctLow = ct.replace(/\s+/g, ' ').trim().toLowerCase();
+              if (cleanContactLower && (ctLow === cleanContactLower || (ctLow.length >= 3 && cleanContactLower.includes(ctLow)))) return false;
               return !isClockMinuteFragment(ct, effectiveLabel, rowMidTs);
             });
-            if (!familyHasOtherText) {
-              const standaloneLikeSvg = Array.from(row.querySelectorAll('svg')).find((svg) => {
+            if (!hasUnrestoredOrCallBanner && !familyHasOtherText) {
+              standaloneLikeSvgs = Array.from(row.querySelectorAll('svg')).filter((svg) => {
                 if (svg.closest(COMPOSER_EXCLUDE)) return false;
-                if (svg.closest('[role="button"], button, a, h3, h4, header, nav, [aria-hidden="true"]')) return false;
-                if (svg.getAttribute('aria-hidden') === 'true') return false;
-                if (svg.querySelector('image, img, mask, pattern')) return false;
+                if (svg.closest('[role="button"], button, a, h3, h4, header, nav')) return false;
+                if (svg.querySelector('image, img, mask, pattern, foreignObject')) return false;
                 const paths = svg.querySelectorAll('path');
-                if (paths.length < 1 || paths.length > 3) return false;
+                if (paths.length < 1 || paths.length > 6) return false;
                 const r = svg.getBoundingClientRect?.();
-                const w = Number(r?.width || svg.getAttribute('width') || 0);
-                const h = Number(r?.height || svg.getAttribute('height') || 0);
-                return w >= 32 && w <= 68 && h >= 32 && h <= 68 && Math.abs(w - h) <= 10;
+                const w = Number(r?.width || svg.getAttribute('data-crm-svg-w') || parseFloat(svg.getAttribute('width')) || parseFloat(svg.style?.width) || 0);
+                const h = Number(r?.height || svg.getAttribute('data-crm-svg-h') || parseFloat(svg.getAttribute('height')) || parseFloat(svg.style?.height) || 0);
+                return w >= 24 && w <= 130 && h >= 24 && h <= 130 && Math.abs(w - h) <= 18;
               });
-              if (hasOnlyClockFragments && row.querySelector('svg') && standaloneLikeSvg) rowEmojiContent = '👍';
+              if (!rowEmojiContent && standaloneLikeSvgs.length > 0) rowEmojiContent = '👍';
             }
           }
-          if (rowEmojiContent && (leafBubbles.length === 0 || hasOnlyClockFragments) && !mediaUrl && !isVideoMessage && photoElements.length === 0) leafBubbles = [row];
+          if (rowEmojiContent && (leafBubbles.length === 0 || hasOnlyClockFragments) && !mediaUrl && !mediaBlobUrl && !isVideoMessage && photoElements.length === 0) {
+            leafBubbles = standaloneLikeSvgs.length > 0 ? standaloneLikeSvgs : [row];
+          }
           // upstream v1.0.26: row thuần chrome (không lá, không media, không
           // photo — kiểu "Đã gửi 1 ảnh") bị bỏ sớm, không sinh row rác.
           // H2 (2026-11-09): các trường hợp CÒN LẠI (bubble phức tạp còn
@@ -11661,10 +11707,11 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             if (seenBubblesInPass.has(leafBubble)) continue;
             seenBubblesInPass.add(leafBubble);
 
-            const rawBubbleText = leafBubble === row && rowEmojiContent
+            const isSyntheticLikeLeaf = Boolean(rowEmojiContent && (leafBubble === row || String(leafBubble.tagName || '').toLowerCase() === 'svg'));
+            const rawBubbleText = isSyntheticLikeLeaf
               ? rowEmojiContent
               : (leafBubble.textContent || '').trim();
-            const rawEmojiContent = extractHistoryBubbleEmoji(leafBubble);
+            const rawEmojiContent = isSyntheticLikeLeaf ? rowEmojiContent : extractHistoryBubbleEmoji(leafBubble);
 
             const bubbleLabelEl = leafBubble.closest('[aria-label]');
             const bubbleLabel = bubbleLabelEl ? (bubbleLabelEl.getAttribute('aria-label') || '') : '';
@@ -11725,16 +11772,18 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             }
 
             if (!directionMatched) {
-              // Check if row contains contact's avatar (Facebook puts alt="<Contact Name>" on incoming message avatars)
-              const safeName = (contactName || '').trim();
+              // Check if row contains contact's avatar (Facebook puts alt="<Contact Name>" or circular left <svg><image> on incoming message avatars)
+              const safeName = (contactName || '').replace(/\s·\s[^·]*$/, '').trim().toLowerCase();
               const dirRectForAvatar = getHistoryChatDirectionRect(mainContainer, historyDirectionContainer);
-              const hasContactAvatar = safeName ? !!(
+              const stampedLeftAv = row.getAttribute('data-crm-left-avatar') === '1'
+                || nativeIdEl?.getAttribute('data-crm-left-avatar') === '1';
+              const hasContactAvatar = stampedLeftAv || (safeName ? !!(
                 Array.from(row.querySelectorAll('img[alt], div[role="img"][aria-label], img[aria-label]')).some(el => {
-                  const alt = el.getAttribute('alt') || el.getAttribute('aria-label') || '';
-                  if (/đã xem|seen by/i.test(alt)) return false;
-                  if (!alt.toLowerCase().includes(safeName.toLowerCase())) return false;
+                  const alt = (el.getAttribute('alt') || el.getAttribute('aria-label') || '').trim().toLowerCase();
+                  if (!alt || /đã xem|seen by/i.test(alt)) return false;
+                  if (!(alt.includes(safeName) || (alt.length >= 3 && safeName.includes(alt)))) return false;
                   const r = el.getBoundingClientRect?.();
-                  if (r && r.width > 0 && (r.width < 22 || r.width > 64 || r.height < 22 || r.height > 64)) return false;
+                  if (r && r.width > 0 && (r.width < 20 || r.width > 64 || r.height < 20 || r.height > 64)) return false;
                   if (dirRectForAvatar && dirRectForAvatar.width > 0 && r && r.width > 0) {
                     const leftGap = r.left - dirRectForAvatar.left;
                     const rightGap = dirRectForAvatar.right - r.right;
@@ -11742,7 +11791,17 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                   }
                   return true;
                 })
-              ) : false;
+              ) : false) || Boolean(dirRectForAvatar && dirRectForAvatar.width > 0 && Array.from(row.querySelectorAll('img[src], svg image')).some((img) => {
+                if (img.closest(COMPOSER_EXCLUDE)) return false;
+                const alt = String(img.getAttribute('alt') || '').trim();
+                if (/^(?:Mở ảnh|Xem ảnh|Open photo|View photo)$/i.test(alt) || /đã xem|seen by/i.test(alt)) return false;
+                const measureEl = img.tagName?.toLowerCase() === 'image' ? (img.closest('svg') || img) : img;
+                const r = measureEl.getBoundingClientRect?.();
+                if (!r || r.width < 20 || r.width > 64 || r.height < 20 || r.height > 64) return false;
+                const leftGap = r.left - dirRectForAvatar.left;
+                const rightGap = dirRectForAvatar.right - r.right;
+                return leftGap >= -8 && leftGap <= 96 && leftGap < rightGap;
+              }));
 
               if (hasContactAvatar) {
                 isOutgoing = false;
@@ -11760,8 +11819,18 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             // quyết đoán — nhãn tên bị 2 acc trùng tên làm mơ hồ.
             let historyDirectionEvidence = directionMatched ? 'label' : 'guess';
             const directionRect = getHistoryChatDirectionRect(mainContainer, historyDirectionContainer);
-            const bubbleRect = leafBubble.getBoundingClientRect();
-            if (directionRect.width > 0 && bubbleRect.width > 0) {
+            const geometryTargetEl = leafBubble === row
+              ? (Array.from(row.querySelectorAll('svg, img[alt], [role="img"]')).find((el) => {
+                  if (el.closest(COMPOSER_EXCLUDE) || el.closest('[role="button"], button, a, h3, h4, header, nav')) return false;
+                  if (el.tagName?.toLowerCase() === 'svg' && el.querySelector('image, img, mask, pattern, foreignObject')) return false;
+                  const r = el.getBoundingClientRect?.();
+                  const w = Number(r?.width || el.getAttribute?.('data-crm-svg-w') || 0);
+                  const h = Number(r?.height || el.getAttribute?.('data-crm-svg-h') || 0);
+                  return w >= 20 && w <= 140 && h >= 20 && h <= 140;
+                }) || leafBubble)
+              : leafBubble;
+            const bubbleRect = geometryTargetEl.getBoundingClientRect();
+            if (directionRect.width > 0 && bubbleRect.width > 0 && geometryTargetEl !== row) {
               const relativeCenter = (bubbleRect.left + bubbleRect.width / 2 - directionRect.left) / directionRect.width;
               if (relativeCenter <= 0.45 || relativeCenter >= 0.55) {
                 isOutgoing = relativeCenter >= 0.55;
@@ -11770,16 +11839,10 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                 historyDirectionEvidence = 'geometry';
               }
             }
-            // NHÓM (Messenger mới): label của TỪNG article là
-            // "Lúc <giờ>, <Tên>: <nội dung>" — có preview nên chắc chắn thuộc
-            // article này, không phải bubble láng giềng. Regex format cũ
-            // ("Tin nhắn do X gửi lúc") không khớp ở nhóm, còn override vị trí
-            // phía trên ép mọi bubble trái về senderName=tên nhóm nên
-            // member_name rỗng + header tên <h3> chảy qua thành tin rác
-            // (reproduce 2026-10-11 nhóm Bi-aaaaaaa).
             const ownArticleEl = leafBubble.closest('[data-message-id]') || (leafBubble.matches?.('[data-message-id]') ? leafBubble : null) || leafBubble.querySelector?.('[data-message-id]') || nativeIdEl;
             if (historyDirectionEvidence !== 'geometry') {
-              const stampedRel = readStampedRelativeCenter(leafBubble, 'data-crm-rel-center');
+              const stampedRel = readStampedRelativeCenter(geometryTargetEl, 'data-crm-rel-center')
+                ?? readStampedRelativeCenter(geometryTargetEl, 'data-crm-svg-rel-center');
               if (stampedRel !== null && (stampedRel <= 0.45 || stampedRel >= 0.55)) {
                 isOutgoing = stampedRel >= 0.55;
                 senderName = isOutgoing ? 'Bạn' : (contactName || 'Khách hàng');

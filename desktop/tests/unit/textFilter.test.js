@@ -666,3 +666,36 @@ test('2026-12-06 v1.0.55: RobustMediaDownloader.saveDataUrlMedia persists E2EE d
     try { fs.rmSync(threadDir, { recursive: true, force: true }); } catch (_) {}
   }
 });
+
+test('2026-12-08 v1.0.59: personal Messenger customer Like (SVG, sticker ID, offscreen SR, sidebar icon) and reaction/call sidebar activity summaries', () => {
+  const fs = require('fs');
+  const backendFilter = require('../../backend/utils/textFilter');
+
+  // 1. Reaction / missed-call sidebar snippets never become fake sidebar_preview_ text bubbles
+  assert.equal(backendFilter.isSidebarActivitySummary('to your message'), true);
+  assert.equal(backendFilter.isSidebarActivitySummary('Reacted 👍 to your message'), true);
+  assert.equal(backendFilter.isSidebarActivitySummary('Bảo Long reacted ❤️ to your message'), true);
+  assert.equal(backendFilter.isSidebarActivitySummary('You missed a call from Khang'), true);
+  assert.equal(backendFilter.isSidebarActivitySummary('You missed an audio call from Bảo Long'), true);
+  assert.equal(backendFilter.isSidebarActivityNotification('to your message'), true);
+  assert.equal(backendFilter.isSidebarActivityNotification('You missed a call from Khang'), true);
+  assert.equal(backendFilter.isSidebarActivitySummary('Cho mình hỏi giá'), false);
+
+  // 2. Fiber sticker IDs, realtime content.js, history background.js, and sidebarActivityObserver.js all support customer Like
+  const injectedSrc = fs.readFileSync('desktop/extension/injected.js', 'utf8');
+  const contentSrc = fs.readFileSync('desktop/extension/content.js', 'utf8');
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  const sidebarObsSrc = fs.readFileSync('desktop/extension/sidebarActivityObserver.js', 'utf8');
+
+  assert.match(injectedSrc, /369239263222822/);
+  assert.match(injectedSrc, /369239343222814/);
+  assert.match(injectedSrc, /369239383222810/);
+  assert.match(contentSrc, /finalBubbles\.length === 0 \|\| hasOnlyClockFragments/);
+  assert.match(contentSrc, /standaloneLikeSvgs/);
+  assert.match(contentSrc, /svg image/);
+  assert.match(bgSrc, /leafBubbles\.length === 0 \|\| hasOnlyClockFragments/);
+  assert.match(bgSrc, /data-crm-svg-rel-center/);
+  assert.match(bgSrc, /standaloneLikeSvgs\.length > 0 \? standaloneLikeSvgs : \[row\]/);
+  assert.match(sidebarObsSrc, /is_like:\s*isSidebarLike/);
+});
+

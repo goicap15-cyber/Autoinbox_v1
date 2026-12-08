@@ -1199,8 +1199,12 @@
       const nativeId = String(msgEl.getAttribute('data-message-id') || '').trim();
       if (!nativeId) return null;
       const uid = getCurrentUserId();
-      const candidates = [msgEl, ...Array.from(msgEl.querySelectorAll('div[dir="auto"], span[dir="auto"]'))
-        .filter((el) => el.closest('[data-message-id]') === msgEl).slice(0, 6)];
+      const candidates = [
+        msgEl,
+        ...Array.from(msgEl.querySelectorAll('div[dir="auto"], span[dir="auto"], svg, [role="img"], img'))
+          .filter((el) => el.closest('[data-message-id]') === msgEl)
+          .slice(0, 8)
+      ];
       for (const el of candidates) {
         const reactKey = Object.keys(el).find((k) => k.startsWith('__reactFiber$') || k.startsWith('__reactProps$') || k.startsWith('__reactInternalInstance$'));
         if (!reactKey) continue;
@@ -1228,6 +1232,22 @@
                 if (typeof msgObj.text === 'string' && msgObj.text.trim()) foundText = msgObj.text.trim();
                 else if (typeof msgObj.body === 'string' && msgObj.body.trim()) foundText = msgObj.body.trim();
                 else if (msgObj.text && typeof msgObj.text.text === 'string' && msgObj.text.text.trim()) foundText = msgObj.text.text.trim();
+                else {
+                  const stickerId = String(
+                    msgObj.stickerId || msgObj.sticker_id || msgObj.sticker?.id || msgObj.sticker?.stickerId || props.stickerId || ''
+                  ).trim();
+                  const stickerLabel = String(
+                    msgObj.sticker?.label || msgObj.sticker?.accessibilityLabel || msgObj.accessibilityLabel || props.accessibilityLabel || ''
+                  ).trim();
+                  const hotEmoji = String(msgObj.hotEmoji || msgObj.emoji || '').trim();
+                  if (['369239263222822', '369239343222814', '369239383222810'].includes(stickerId)) {
+                    foundText = '👍';
+                  } else if (/^(?:thumbs?\s*up(?:\s*(?:symbol|sign|icon|sticker|emoji))?|like,\s*thumbs?\s*up|ký hiệu giơ ngón tay cái|biểu tượng (?:cảm xúc )?thích|thích)$/iu.test(stickerLabel)) {
+                    foundText = '👍';
+                  } else if (hotEmoji && hotEmoji.length <= 16 && /^\p{Extended_Pictographic}/u.test(hotEmoji)) {
+                    foundText = hotEmoji;
+                  }
+                }
               }
               if (!foundTs) {
                 const rawTs = Number(msgObj.timestampMs || msgObj.timestampPrecise || msgObj.timestamp || msgObj.messageMetadata?.timestamp || 0);

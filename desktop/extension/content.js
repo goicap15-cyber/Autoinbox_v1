@@ -1020,33 +1020,62 @@
     if (!container?.querySelectorAll) return [];
     const found = [];
     const visited = new Set();
-    const candidates = container.querySelectorAll('img[alt], [aria-label], [title], svg title');
+    const excludeChromeSelector = 'form, [contenteditable="true"], [role="textbox"], [aria-label="Aa"], [role="contentinfo"], header, nav, [role="complementary"]';
+    const candidates = container.querySelectorAll('img[alt], [role="img"][aria-label], svg[aria-label], [aria-label], [title], svg title');
     for (const element of candidates) {
       if (visited.has(element)) continue;
       visited.add(element);
+      if (element.closest?.(excludeChromeSelector)) continue;
       const isTitleTag = String(element.tagName || '').toUpperCase() === 'TITLE';
-      const exactReceivedLikeTitle = isTitleTag
-        && /^(?:k\u00fd hi\u1ec7u gi\u01a1 ng\u00f3n tay c\u00e1i|thumbs up symbol)$/i.test(String(element.textContent || '').trim());
-      if (exactReceivedLikeTitle) { found.push('\u{1F44D}'); continue; }
-      // Controls for Like/reaction are UI, not message content.
-      if (element.matches?.('[role="button"], button') || element.closest?.('[role="button"], button')) continue;
-      // Messenger's Like glyph is currently an SVG whose human label lives in
-      // a child <title>, e.g. <title>KÃƒÂ½ hiÃ¡Â»â€¡u giÃ†Â¡ ngÃƒÂ³n tay cÃƒÂ¡i</title>.
-      const value = String(
-        element.getAttribute('alt') || element.getAttribute('aria-label') || element.getAttribute('title')
-        || (isTitleTag ? element.textContent : '') || ''
+      const titleOrLabelText = String(
+        (isTitleTag ? element.textContent : '')
+        || element.getAttribute('alt')
+        || element.getAttribute('aria-label')
+        || element.getAttribute('title')
+        || ''
       ).trim();
+      if (isTitleTag && /^(?:k\u00fd hi\u1ec7u gi\u01a1 ng\u00f3n tay c\u00e1i|bi\u1ec3u t\u01b0\u1ee3ng (?:c\u1ea3m x\u00fac )?th\u00edch|thumbs?\s*up(?:\s*(?:symbol|sign|icon|sticker|emoji))?|like,\s*thumbs?\s*up)$/iu.test(titleOrLabelText)) {
+        if (!element.closest?.('[role="button"], button, a')) {
+          found.push('\u{1F44D}');
+          continue;
+        }
+      }
+      // Controls for Like/reaction are UI, not message content.
+      if (element.matches?.('[role="button"], button, a') || element.closest?.('[role="button"], button, a')) continue;
+      const value = titleOrLabelText;
       if (!value) continue;
-      // Only match when the attribute value IS itself an emoji character
-      // (e.g. alt="👍", alt="❤️"). Word-based labels like "Thích"/"Like"/
-      // "thumbs up" are deliberately excluded to prevent the hover Like
-      // button from being mistaken for a real customer message.
       if (value.length <= 16 && /^\p{Extended_Pictographic}[\p{Extended_Pictographic}\uFE0F\u20D0-\u20FF]*$/u.test(value)) { found.push(value); continue; }
-      // Match the exact SVG <title> used by Messenger's received Like.
-      // Never match generic "like" / "thích" labels on action/reaction chrome.
+      if (/^(?:k\u00fd hi\u1ec7u gi\u01a1 ng\u00f3n tay c\u00e1i|bi\u1ec3u t\u01b0\u1ee3ng (?:c\u1ea3m x\u00fac )?th\u00edch|nh\u00e3n d\u00e1n th\u00edch|thumbs?\s*up(?:\s*(?:symbol|sign|icon|sticker|emoji))?|like,\s*thumbs?\s*up)$/iu.test(value)
+        && (isTitleTag || element.matches?.('title, svg, img, [role="img"]') || element.closest?.('svg, [role="img"]'))) {
+        found.push('\u{1F44D}');
+        continue;
+      }
+      if (/(?:C\u00f3\s+m\u1ed9t\s+nh\u00e3n\s+d\u00e1n\s+\u0111\u00ednh\s+k\u00e8m,\s*ti\u00eau\s+\u0111\u1ec1\s+l\u00e0|(?:One|A)\s+sticker\s+attached,\s*titled)\s+(?:Like,\s*thumbs?\s*up|thumbs?\s*up|th\u00edch)\.?/iu.test(value)) {
+        found.push('\u{1F44D}');
+        continue;
+      }
       if (/(?:k\u00fd hi\u1ec7u gi\u01a1 ng\u00f3n tay c\u00e1i|thumbs?\s*up\s*symbol)/i.test(value)
-        && (isTitleTag || element.matches?.('title') || element.closest?.('svg') || /^Lúc\s+.+:\s*(?:k\u00fd hi\u1ec7u gi\u01a1 ng\u00f3n tay c\u00e1i|thumbs?\s*up\s*symbol)$/i.test(value))) { found.push('\u{1F44D}'); }
-      if (/^Lúc\s+.+:\s*(\u{1F44D})$/u.test(value)) { found.push('\u{1F44D}'); }
+        && (isTitleTag || element.matches?.('title') || element.closest?.('svg') || /^Lúc\s+.+:\s*(?:k\u00fd hi\u1ec7u gi\u01a1 ng\u00f3n tay c\u00e1i|thumbs?\s*up\s*symbol)$/i.test(value))) { found.push('\u{1F44D}'); continue; }
+      if (/^(?:Lúc\s+.+|Tin nhắn do .+ gửi lúc[^:]*|Message sent[^:]*):\s*(\u{1F44D})$/iu.test(value)) { found.push('\u{1F44D}'); continue; }
+    }
+    if (!found.length) {
+      for (const spanEl of container.querySelectorAll('span, div')) {
+        if (spanEl.children?.length > 0) continue;
+        if (spanEl.closest?.('[role="button"], button, a') || spanEl.closest?.(excludeChromeSelector)) continue;
+        const srTxt = String(spanEl.textContent || '').trim();
+        if (!srTxt || srTxt.length > 120) continue;
+        if (/^(?:C\u00f3\s+m\u1ed9t\s+nh\u00e3n\s+d\u00e1n\s+\u0111\u00ednh\s+k\u00e8m,\s*ti\u00eau\s+\u0111\u1ec1\s+l\u00e0|(?:One|A)\s+sticker\s+attached,\s*titled)\s+(?:Like,\s*thumbs?\s*up|thumbs?\s*up|th\u00edch)\.?$/iu.test(srTxt)) {
+          found.push('\u{1F44D}');
+          break;
+        }
+      }
+    }
+    if (!found.length) {
+      const fiberNode = container.matches?.('[data-message-id]') ? container : container.querySelector?.('[data-message-id]');
+      const fiberText = readMessageFiberAttribute(fiberNode, 'text');
+      if (fiberText && fiberText.length <= 16 && /^\p{Extended_Pictographic}[\p{Extended_Pictographic}\uFE0F\u20D0-\u20FF]*$/u.test(fiberText)) {
+        found.push(fiberText);
+      }
     }
     // Fallback: textContent of container itself is a single pictographic character
     if (!found.length) {
@@ -1628,14 +1657,18 @@
           || mainEl;
         const logRect = getChatColumnDirectionRect(mainEl, logEl);
 
-        const hasContactAvatar = (contactNameStr ? !!(
+        const contactLower = contactNameStr ? contactNameStr.toLowerCase() : '';
+        const hasContactAvatar = (contactLower ? !!(
           Array.from(messageRow.querySelectorAll('img[alt], div[role="img"][aria-label], img[aria-label]')).some(el => {
-            const alt = el.getAttribute('alt') || el.getAttribute('aria-label') || '';
+            const alt = (el.getAttribute('alt') || el.getAttribute('aria-label') || '').trim();
             if (el.closest(COMPOSER_EXCLUDE)) return false;
             if (/đã xem|seen by/i.test(alt)) return false;
-            if (!alt.toLowerCase().includes(contactNameStr.toLowerCase())) return false;
+            const altLower = alt.toLowerCase();
+            if (!altLower || altLower.length < 2) return false;
+            const nameMatched = altLower.includes(contactLower) || (altLower.length >= 3 && contactLower.includes(altLower));
+            if (!nameMatched) return false;
             const r = el.getBoundingClientRect?.();
-            if (r && r.width > 0 && (r.width < 22 || r.width > 64 || r.height < 22 || r.height > 64)) return false;
+            if (r && r.width > 0 && (r.width < 20 || r.width > 64 || r.height < 20 || r.height > 64)) return false;
             if (logRect?.width > 0 && r && r.width > 0) {
               const leftGap = r.left - logRect.left;
               const rightGap = logRect.right - r.right;
@@ -1643,18 +1676,25 @@
             }
             return true;
           })
-        ) : false) || Boolean(logRect?.width > 0 && Array.from(messageRow.querySelectorAll('img[src]')).some((img) => {
+        ) : false) || Boolean(logRect?.width > 0 && Array.from(messageRow.querySelectorAll('img[src], svg image')).some((img) => {
           if (img.closest(COMPOSER_EXCLUDE)) return false;
           const alt = (img.getAttribute('alt') || '').trim();
           if (OPEN_PHOTO_ALT_PATTERN.test(alt) || /đã xem|seen by/i.test(alt)) return false;
-          const r = img.getBoundingClientRect?.();
-          if (!r || r.width < 22 || r.width > 64 || r.height < 22 || r.height > 64) return false;
+          const measureEl = img.tagName?.toLowerCase() === 'image' ? (img.closest('svg') || img) : img;
+          const r = measureEl.getBoundingClientRect?.();
+          if (!r || r.width < 20 || r.width > 64 || r.height < 20 || r.height > 64) return false;
           const leftGap = r.left - logRect.left;
           const rightGap = logRect.right - r.right;
           return leftGap >= -8 && leftGap <= 96 && leftGap < rightGap;
         }));
 
-        if (hasContactAvatar) {
+        const fiberDirNode = (messageRow?.matches?.('[data-message-id]') ? messageRow : null) || nativeIdEl;
+        const fiberOutgoingAttr = readMessageFiberAttribute(fiberDirNode, 'outgoing');
+        if (fiberOutgoingAttr === '0' || fiberOutgoingAttr === '1') {
+          is_outgoing = fiberOutgoingAttr === '1';
+          sender_name = is_outgoing ? 'Bạn' : (readMessageFiberAttribute(fiberDirNode, 'sender') || contactNameStr);
+          direction_evidence = 'fiber';
+        } else if (hasContactAvatar) {
           is_outgoing = false;
           sender_name = contactNameStr;
           direction_evidence = 'avatar';
@@ -1666,6 +1706,14 @@
               const mediaRect = mediaEl.getBoundingClientRect?.();
               if (mediaRect && mediaRect.width > 0 && mediaRect.height > 0) targetNode = mediaEl;
             }
+          } else if (finalBubbles.length === 0) {
+            const iconVisualEl = Array.from(messageRow.querySelectorAll?.('svg, img[alt], [role="img"]') || []).find((el) => {
+              if (el.closest(COMPOSER_EXCLUDE) || el.closest('[role="button"], button, a, h3, h4, header, nav')) return false;
+              if (el.tagName?.toLowerCase() === 'svg' && el.querySelector('image, img, mask, pattern, foreignObject')) return false;
+              const r = el.getBoundingClientRect?.();
+              return r && r.width >= 20 && r.width <= 140 && r.height >= 20 && r.height <= 140;
+            });
+            if (iconVisualEl) targetNode = iconVisualEl;
           }
           if (logRect && logRect.width > 0 && targetNode && typeof targetNode.getBoundingClientRect === 'function') {
             const nodeRect = targetNode.getBoundingClientRect();
@@ -1673,7 +1721,8 @@
               direction_evidence = 'geometry';
               const leftGap = Math.max(0, nodeRect.left - logRect.left);
               const rightGap = Math.max(0, logRect.right - nodeRect.right);
-              if (isVideoMessage || isPhotoMessage) {
+              const isCompactVisualTarget = isVideoMessage || isPhotoMessage || targetNode !== (messageRow || node);
+              if (isCompactVisualTarget) {
                 if (leftGap <= 96 && leftGap < rightGap) {
                   is_outgoing = false;
                 } else if (rightGap <= Math.max(96, logRect.width * 0.22) && rightGap < leftGap) {
@@ -1840,31 +1889,48 @@
       }
       return false;
     });
+    if (!rowEmojiContent && !isPhotoMessage && !isVideoMessage) {
+      const fiberEmoji = readMessageFiberAttribute(bubbleArticleEl || nativeIdEl || messageRow, 'text');
+      if (fiberEmoji && fiberEmoji.length <= 16 && /^\p{Extended_Pictographic}[\p{Extended_Pictographic}\uFE0F\u20D0-\u20FF]*$/u.test(fiberEmoji)) {
+        rowEmojiContent = fiberEmoji;
+        if (!rowEmojiList.length) rowEmojiList.push(fiberEmoji);
+      }
+    }
     // Không bao giờ gán bừa messageRow.querySelector('svg') -> '👍' vì avatar khách
     // bên trái (<svg><mask/><g><image/></g></svg>) và icon cảnh báo E2EE đều là <svg>.
-    if (!rowEmojiContent && hasOnlyClockFragments && sawActualClockMinute && !hadFilteredSystemLeaf) {
+    if (!rowEmojiContent && !isPhotoMessage && !isVideoMessage && (finalBubbles.length === 0 || hasOnlyClockFragments)) {
       const familyUnit = messageRow.closest?.('[data-message-id], div[role="row"], div[role="article"]') || nativeIdEl || messageRow;
-      const familyHasOtherText = Array.from(familyUnit?.querySelectorAll?.('div[dir="auto"], span[dir="auto"]') || []).some((el) => {
-        if (el.closest(COMPOSER_EXCLUDE) || el.closest('h3')) return false;
+      const rawFamilyText = String(familyUnit?.textContent || '').trim();
+      const hasUnrestoredOrCallBanner = /(?:not\s+restored|are\s+missing|is\s+missing|kh\u00f4i\s+ph\u1ee5c|thi\u1ebfu\s+tin\s+nh\u1eafn|thi\u1ebfu\s+l\u1ecbch\s+s\u1eed|end-to-end\s+encrypted|m\u00e3\s+h\u00f3a\s+\u0111\u1ea7u\s+cu\u1ed1i|missed\s+(?:audio|video|voice)?\s*call|cu\u1ed9c\s*g\u1ecdi\s*(?:tho\u1ea1i|video|nh\u1ee1|\u00e2m\s*thanh)|audio\s+call|video\s+call)/iu.test(rawFamilyText);
+      const familyHasOtherText = !hasUnrestoredOrCallBanner && Array.from(familyUnit?.querySelectorAll?.('div[dir="auto"], span[dir="auto"]') || []).some((el) => {
+        if (el.closest(COMPOSER_EXCLUDE) || el.closest('h3, h4')) return false;
+        if (isVisuallyHiddenScreenReaderNode(el)) return false;
         const ct = cleanBubbleText(el.textContent || '');
         if (!ct || (filter?.isSystemOrMetadataText && filter.isSystemOrMetadataText(ct))) return false;
         if (/^(?:Tôi|Bạn|You)$/i.test(ct.trim())) return false;
+        const ctLow = ct.replace(/\s+/g, ' ').trim().toLowerCase();
+        if (labelSenderName && ctLow === labelSenderName.replace(/\s+/g, ' ').trim().toLowerCase()) return false;
+        if (sender_name && ctLow === sender_name.replace(/\s+/g, ' ').trim().toLowerCase()) return false;
+        if (contactNameStr && (ctLow === contactNameStr.replace(/\s+/g, ' ').trim().toLowerCase() || (ctLow.length >= 3 && contactNameStr.toLowerCase().includes(ctLow)))) return false;
         return !isClockMinuteFragment(ct, effectiveLabel || ownArticleLabel, rowMidTs);
       });
-      if (!familyHasOtherText) {
-        const standaloneLikeSvg = Array.from(messageRow.querySelectorAll?.('svg') || []).find((svg) => {
+      if (!hasUnrestoredOrCallBanner && !familyHasOtherText) {
+        const standaloneLikeSvgs = Array.from(messageRow.querySelectorAll?.('svg') || []).filter((svg) => {
           if (svg.closest(COMPOSER_EXCLUDE)) return false;
-          if (svg.closest('[role="button"], button, a, h3, h4, header, nav, [aria-hidden="true"]')) return false;
-          if (svg.getAttribute('aria-hidden') === 'true') return false;
-          if (svg.querySelector('image, img, mask, pattern')) return false;
+          if (svg.closest('[role="button"], button, a, h3, h4, header, nav')) return false;
+          if (svg.querySelector('image, img, mask, pattern, foreignObject')) return false;
           const paths = svg.querySelectorAll('path');
-          if (paths.length < 1 || paths.length > 3) return false;
+          if (paths.length < 1 || paths.length > 6) return false;
           const r = svg.getBoundingClientRect?.();
-          const w = Number(r?.width || svg.getAttribute('width') || 0);
-          const h = Number(r?.height || svg.getAttribute('height') || 0);
-          return w >= 32 && w <= 68 && h >= 32 && h <= 68 && Math.abs(w - h) <= 10;
+          const w = Number(r?.width || parseFloat(svg.getAttribute('width')) || parseFloat(svg.style?.width) || 0);
+          const h = Number(r?.height || parseFloat(svg.getAttribute('height')) || parseFloat(svg.style?.height) || 0);
+          return w >= 24 && w <= 130 && h >= 24 && h <= 130 && Math.abs(w - h) <= 18;
         });
-        if (hasOnlyClockFragments && messageRow.querySelector?.('svg') && standaloneLikeSvg) rowEmojiContent = '👍';
+        if (standaloneLikeSvgs.length > 0) {
+          rowEmojiContent = '👍';
+          rowEmojiList.length = 0;
+          standaloneLikeSvgs.forEach(() => rowEmojiList.push('👍'));
+        }
       }
     }
     if (rowEmojiContent && (finalBubbles.length === 0 || hasOnlyClockFragments) && !isPhotoMessage && !isVideoMessage) {

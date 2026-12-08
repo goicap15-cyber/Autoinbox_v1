@@ -1,9 +1,9 @@
 {
-  "version": "1.0.58",
-  "releasedAt": "2026-12-08T03:35:30.121Z",
-  "notes": "v1.0.58: Fix triệt để gửi và đồng bộ ảnh/video Messenger E2EE, bảo vệ loại tệp đính kèm và vòng đời hàng đợi",
+  "version": "1.0.59",
+  "releasedAt": "2026-12-08T04:27:03.198Z",
+  "notes": "v1.0.59: Đồng bộ triệt để nút Like của khách trên Messenger cá nhân",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2491522,
-  "sha256": "1e075bddc47f61d8fd5fa11bf5476ed435bd82cfea061aca11713c5176ce84b5"
+  "sizeBytes": 2494526,
+  "sha256": "6a382130efc10cc062cd7369fbc6d4d0f6b612cebdfde6e7b054d929669e9b97"
 }

@@ -200,6 +200,35 @@
           lastMessage = stripped;
         }
       }
+      const isBareOutgoingPrefix = /^(?:Bạn|Tôi|You)\s*:?$/iu.test(lastMessage);
+      let isSidebarLike = false;
+      if (!lastMessage || isBareOutgoingPrefix) {
+        const hasSemanticLike = Array.from(row.querySelectorAll('svg, img, [aria-label], [title]')).some((el) => {
+          if (el.matches?.('[role="button"], button') || el.closest?.('[role="button"], button')) return false;
+          const labelVal = String(
+            (String(el.tagName || '').toUpperCase() === 'TITLE' ? el.textContent : '')
+            || el.getAttribute?.('alt')
+            || el.getAttribute?.('aria-label')
+            || el.getAttribute?.('title')
+            || ''
+          ).trim();
+          return /(?:giơ ngón tay cái|thumbs?\s*up|like,\s*thumbs?\s*up|biểu tượng thích|👍)/iu.test(labelVal);
+        });
+        const hasInlinePreviewLikeSvg = !hasSemanticLike && Array.from(row.querySelectorAll('svg')).some((svg) => {
+          if (svg.matches?.('[role="button"], button') || svg.closest?.('[role="button"], button, h2, h3, [role="heading"]')) return false;
+          if (svg.querySelector('image, img, mask, pattern, foreignObject')) return false;
+          const paths = svg.querySelectorAll('path');
+          if (paths.length < 1 || paths.length > 4) return false;
+          const r = svg.getBoundingClientRect ? svg.getBoundingClientRect() : null;
+          const w = Number(r?.width || parseFloat(svg.getAttribute('width')) || 0);
+          const h = Number(r?.height || parseFloat(svg.getAttribute('height')) || 0);
+          return w >= 12 && w <= 26 && h >= 12 && h <= 26 && Math.abs(w - h) <= 4;
+        });
+        if (hasSemanticLike || hasInlinePreviewLikeSvg) {
+          isSidebarLike = true;
+          lastMessage = isBareOutgoingPrefix ? 'You: 👍' : '👍';
+        }
+      }
 
       const fpPreview = String(lastMessage || '').replace(/(?:đang soạn|đang nhập|typing)\S*/gi, '').slice(0, 120);
       rows.push(`${threadId}|${unread ? 1 : 0}|${userReadOnFb ? 1 : 0}|${name.slice(0, 48)}|${fpPreview}|${timeLine.slice(0, 16)}`);
@@ -207,6 +236,7 @@
         thread_id: threadId,
         name: name.slice(0, 80),
         last_message: lastMessage,
+        is_like: isSidebarLike,
         is_unread: unread,
         user_read_on_fb: userReadOnFb,
         preview_is_outgoing: /^(?:Bạn|Tôi|You)\s*:/iu.test(lastMessage) || /^(?:Bạn đã gửi|You sent)/iu.test(lastMessage),

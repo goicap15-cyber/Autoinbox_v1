@@ -387,7 +387,8 @@ function isSidebarActivitySummary(text) {
   return /^(?:Bạn đã gửi|You (?:sent|shared))\s+(?:(?:một|1|an?|one)\s+)?(?:ảnh|photo|image|video|tệp|file|sticker|GIF)\.?$/iu.test(value)
     || /^(?:(?:Bạn|Tôi|You|.{1,80})\s+)?(?:đã gửi|sent|shared)\s+(?:(?:một|\d+|an?|one)\s+)?(?:ảnh|bức ảnh|photo|photos|image|images|video|videos|tệp|file|files|tập tin|nhãn dán|sticker|GIF|tin nhắn thoại|file âm thanh|voice message|audio)(?:\s+đính kèm)?\.?$/iu.test(value)
     || /^(?:Unread\s*|Chưa\s+đọc\s*)?[^\n]{1,80}\s+(?:sent\s+you\s+a\s+message|sent\s+a\s+message|đã\s+gửi\s+(?:một\s+)?tin\s+nhắn(?:\s+cho\s+bạn)?)(?:\s*:\s*["“][\s\S]*["”])?\.?(?:\s*\d+\s*[smhdwy])?$/iu.test(value)
-    || /^(?:Cuộc gọi nhỡ|Missed call)\.?$/iu.test(value);
+    || /^(?:Cuộc gọi nhỡ|Missed call|(?:You|Bạn)\s+missed\s+(?:an?\s+)?(?:audio\s+|video\s+|voice\s+)?call(?:\s+from\s+.+)?|.{1,60}\s+missed\s+(?:an?\s+|your\s+)?(?:audio\s+|video\s+|voice\s+)?call|Bạn\s+đã\s+bỏ\s+lỡ(?:\s+một)?\s+cuộc\s+gọi[\s\S]*)\.?$/iu.test(value)
+    || /^(?:(?:.{1,80}\s+)?reacted\b[\s\S]*\bto\s+your\s+message|to\s+your\s+message|(?:.{1,80}\s+)?đã\s+bày\s+tỏ\s+cảm\s+xúc[\s\S]*|về\s+tin\s+nhắn\s+của\s+bạn)\.?$/iu.test(value);
 }
 
 // Thông báo HOẠT ĐỘNG trên sidebar (cuộc gọi nhỡ, thêm/rời nhóm, chrome UI)
@@ -400,7 +401,8 @@ function isSidebarActivityNotification(text) {
   const value = String(text || '').replace(/\s+/g, ' ').trim();
   if (!value) return false;
   return /^(?:.{1,60}\s+)?đã bỏ lỡ (?:một\s+)?cuộc gọi(?:\s+(?:của bạn|với bạn|với .{1,60}))?\.?$/iu.test(value)
-    || /^(?:bạn đã bỏ lỡ(?:\s+một)?\s+cuộc gọi(?:\s+với .{1,60})?|missed (?:a\s+)?call(?:\s+with .{1,60})?|.{1,60} missed (?:a\s+)?call)\.?$/iu.test(value)
+    || /^(?:bạn đã bỏ lỡ(?:\s+một)?\s+cuộc gọi(?:\s+với .{1,60})?|(?:you\s+)?missed (?:an?\s+)?(?:audio\s+|video\s+|voice\s+)?call(?:\s+(?:with|from)\s+.{1,60})?|.{1,60} missed (?:an?\s+|your\s+)?(?:audio\s+|video\s+|voice\s+)?call)\.?$/iu.test(value)
+    || /^(?:(?:.{1,80}\s+)?reacted\b[\s\S]*\bto\s+your\s+message|to\s+your\s+message|(?:.{1,80}\s+)?đã\s+bày\s+tỏ\s+cảm\s+xúc[\s\S]*|về\s+tin\s+nhắn\s+của\s+bạn)\.?$/iu.test(value)
     || /^.{1,80}\s+đã thêm .{1,80}\s+vào nhóm\.?$/iu.test(value)
     || /^.{1,80}\s+added .{1,80}\s+to the group\.?$/iu.test(value)
     || /^.{1,80}\s+(?:đã rời khỏi nhóm|left the group)\.?$/iu.test(value)
