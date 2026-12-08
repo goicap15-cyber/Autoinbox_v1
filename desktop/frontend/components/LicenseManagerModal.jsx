@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { X, Key, ShieldAlert, ShieldCheck, LogOut, RefreshCw, PlusCircle } from 'lucide-react';
+import { X, Key, ShieldAlert, ShieldCheck, LogOut, RefreshCw, PlusCircle, Copy, Check } from 'lucide-react';
 
 export default function LicenseManagerModal({ isOpen, onClose, onOpenPayment }) {
   const [keyInput, setKeyInput] = useState('');
   const [licenseInfo, setLicenseInfo] = useState(null);
   const [currentKey, setCurrentKey] = useState('');
-  const [machineId, setMachineId] = useState('Được quản lý bởi Backend');
+  const [machineId, setMachineId] = useState('');
+  const [copiedMachineId, setCopiedMachineId] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -17,6 +18,9 @@ export default function LicenseManagerModal({ isOpen, onClose, onOpenPayment }) 
       const res = await fetch('/api/license/status');
       const json = await res.json();
       const status = json.data;
+      if (status?.machineId) {
+        setMachineId(String(status.machineId));
+      }
 
       if (res.ok && json.success && status?.isLicensed) {
         setCurrentKey(status.key || '');
@@ -33,6 +37,15 @@ export default function LicenseManagerModal({ isOpen, onClose, onOpenPayment }) 
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleCopyMachineId = async () => {
+    if (!machineId) return;
+    try {
+      await navigator.clipboard?.writeText(machineId);
+      setCopiedMachineId(true);
+      setTimeout(() => setCopiedMachineId(false), 1800);
+    } catch (_) {}
   };
 
   useEffect(() => {
@@ -138,26 +151,50 @@ export default function LicenseManagerModal({ isOpen, onClose, onOpenPayment }) 
                 <div className="font-mono font-bold text-lg text-[var(--color-accent,#0ea5e9)]">{currentKey}</div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 text-sm">
-                <div className="p-2.5 rounded-lg bg-[var(--color-bg-panel,#0f1b2b)] border border-[var(--color-border,#284057)]">
-                  <div className="text-xs text-[var(--color-text-muted,#7f95aa)]">Thời hạn còn lại</div>
-                  <div className="font-bold text-emerald-400 text-base">{licenseInfo.daysRemaining} ngày</div>
-                </div>
-                <div className="p-2.5 rounded-lg bg-[var(--color-bg-panel,#0f1b2b)] border border-[var(--color-border,#284057)]">
-                  <div className="text-xs text-[var(--color-text-muted,#7f95aa)]">Số máy mua (Slots)</div>
-                  <div className="font-bold text-amber-400 text-base">{licenseInfo.machines} máy</div>
-                </div>
-              </div>
+              {(() => {
+                const isLocalDev = Boolean(licenseInfo.isLocalDev || licenseInfo.reason === 'LOCAL_DEV');
+                const daysVal = licenseInfo.daysRemaining;
+                const machinesVal = licenseInfo.machines;
+                const daysDisplay = isLocalDev
+                  ? 'Không giới hạn'
+                  : (daysVal !== null && daysVal !== undefined && daysVal !== '' && Number.isFinite(Number(daysVal))
+                      ? `${Number(daysVal)} ngày`
+                      : '—');
+                const machinesDisplay = isLocalDev
+                  ? 'Local Dev'
+                  : (machinesVal !== null && machinesVal !== undefined && machinesVal !== '' && Number.isFinite(Number(machinesVal))
+                      ? `${Number(machinesVal)} máy`
+                      : '—');
+                return (
+                  <>
+                    <div className="grid grid-cols-2 gap-3 text-sm">
+                      <div className="p-2.5 rounded-lg bg-[var(--color-bg-panel,#0f1b2b)] border border-[var(--color-border,#284057)]">
+                        <div className="text-xs text-[var(--color-text-muted,#7f95aa)]">Thời hạn còn lại</div>
+                        <div className="font-bold text-emerald-400 text-base">{daysDisplay}</div>
+                      </div>
+                      <div className="p-2.5 rounded-lg bg-[var(--color-bg-panel,#0f1b2b)] border border-[var(--color-border,#284057)]">
+                        <div className="text-xs text-[var(--color-text-muted,#7f95aa)]">Số máy mua (Slots)</div>
+                        <div className="font-bold text-amber-400 text-base">{machinesDisplay}</div>
+                      </div>
+                    </div>
 
-              {/* Nút Đăng xuất Key khỏi máy */}
-              <button
-                onClick={handleDeactivate}
-                disabled={loading}
-                className="w-full py-2.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 font-medium text-sm transition flex items-center justify-center gap-2"
-              >
-                <LogOut className="w-4 h-4" />
-                <span>Đăng Xuất Key Khỏi Máy Này (Giải phóng Slot)</span>
-              </button>
+                    {isLocalDev ? (
+                      <div className="text-xs text-[var(--color-text-muted,#7f95aa)] bg-[var(--color-bg-panel,#0f1b2b)] border border-[var(--color-border,#284057)] rounded-lg px-3 py-2">
+                        Đang chạy chế độ kiểm thử nội bộ (LOCAL-DEV).
+                      </div>
+                    ) : (
+                      <button
+                        onClick={handleDeactivate}
+                        disabled={loading}
+                        className="w-full py-2.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 font-medium text-sm transition flex items-center justify-center gap-2"
+                      >
+                        <LogOut className="w-4 h-4" />
+                        <span>Đăng Xuất Key Khỏi Máy Này (Giải phóng Slot)</span>
+                      </button>
+                    )}
+                  </>
+                );
+              })()}
             </div>
           ) : (
             /* FORM NHẬP KEY MỚI */
@@ -183,11 +220,27 @@ export default function LicenseManagerModal({ isOpen, onClose, onOpenPayment }) 
           )}
 
           {/* Machine Hardware ID Footer */}
-          <div className="pt-3 border-t border-[var(--color-border,#284057)] flex items-center justify-between text-xs text-[var(--color-text-muted,#7f95aa)]">
-            <span>Machine ID máy này:</span>
-            <code className="font-mono bg-[var(--color-bg-surface,#132235)] px-2 py-0.5 rounded border border-[var(--color-border,#284057)]">
-              {machineId.substring(0, 16)}...
-            </code>
+          <div className="pt-3 border-t border-[var(--color-border,#284057)] flex items-center justify-between gap-2 text-xs text-[var(--color-text-muted,#7f95aa)]">
+            <span className="shrink-0">Machine ID máy này:</span>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <code
+                title={machineId || 'Đang tải Machine ID...'}
+                className="font-mono bg-[var(--color-bg-surface,#132235)] px-2 py-0.5 rounded border border-[var(--color-border,#284057)] truncate max-w-[200px]"
+              >
+                {machineId ? (machineId.length > 18 ? `${machineId.substring(0, 16)}...` : machineId) : 'Đang tải...'}
+              </code>
+              {machineId && (
+                <button
+                  type="button"
+                  onClick={handleCopyMachineId}
+                  title={copiedMachineId ? 'Đã copy Machine ID' : 'Copy Machine ID'}
+                  aria-label="Copy Machine ID"
+                  className="p-1 rounded border border-[var(--color-border,#284057)] bg-[var(--color-bg-surface,#132235)] hover:text-[var(--color-text-primary,#f8fafc)] transition"
+                >
+                  {copiedMachineId ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Button Mua License Mới */}

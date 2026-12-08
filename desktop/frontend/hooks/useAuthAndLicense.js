@@ -45,7 +45,7 @@ export function useAuthAndLicense({ onUserChanged } = {}) {
         setLicenseStatus({
           isLicensed: false,
           reason: json.code || 'LICENSE_CHECK_FAILED',
-          message: json.message || 'KhÃ´ng thá»ƒ kiá»ƒm tra báº£n quyá»n.'
+          message: json.message || 'Không thể kiểm tra bản quyền.'
         });
       }
     } catch (e) {
@@ -57,8 +57,8 @@ export function useAuthAndLicense({ onUserChanged } = {}) {
         isLicensed: false,
         reason: e?.name === 'AbortError' ? 'LICENSE_CHECK_TIMEOUT' : 'LICENSE_CHECK_FAILED',
         message: e?.name === 'AbortError'
-          ? 'MÃ¡y chá»§ báº£n quyá»n phản hồi quá lâu. Vui lòng thử lại.'
-          : 'KhÃ´ng thá»ƒ káº¿t ná»‘i Ä‘á»ƒ kiá»ƒm tra báº£n quyá»n.'
+          ? 'Máy chủ bản quyền phản hồi quá lâu. Vui lòng thử lại.'
+          : 'Không thể kết nối để kiểm tra bản quyền.'
       });
     } finally {
       clearTimeout(timeout);

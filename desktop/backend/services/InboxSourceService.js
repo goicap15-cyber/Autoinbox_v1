@@ -3,6 +3,7 @@
  * Manages personal_messenger and page_messenger sources.
  */
 const { encryptToken, decryptToken } = require('../utils/tokenEncryption');
+const { decodeHtmlEntities } = require('../utils/htmlEntities');
 let defaultDb;
 function getDb() {
   if (!defaultDb) defaultDb = require('../database/db');
@@ -51,10 +52,11 @@ class InboxSourceService {
       console.log(`[UNIFIED_INBOX_SOURCE_RESOLVED] Personal source already exists: ${sourceId}`);
       return this.getSourceById(sourceId, database);
     }
+    const cleanDisplayName = decodeHtmlEntities(displayName || '').trim() || String(accountId);
     database.prepare(`
       INSERT INTO inbox_sources (id, source_type, owner_account_id, external_id, display_name, status)
       VALUES (?, 'personal_messenger', NULL, ?, ?, 'ACTIVE')
-    `).run(sourceId, String(accountId), displayName || String(accountId));
+    `).run(sourceId, String(accountId), cleanDisplayName);
     console.log(`[UNIFIED_INBOX_SOURCE_RESOLVED] Created personal source: ${sourceId} for account ${accountId}`);
     return this.getSourceById(sourceId, database);
   }
@@ -100,12 +102,13 @@ class InboxSourceService {
     const crypto = require('crypto');
     const verifyToken = crypto.randomBytes(16).toString('hex');
 
+    const cleanPageName = decodeHtmlEntities(pageName || finalPageName || '').trim() || finalPageName;
     database.prepare(`
       INSERT INTO inbox_sources (id, source_type, owner_account_id, external_id, display_name, avatar_url, access_token_encrypted, webhook_verify_token, status)
       VALUES (?, 'page_messenger', ?, ?, ?, ?, ?, ?, 'ACTIVE')
-    `).run(sourceId, ownerAccountId || null, pageId, pageName, avatarUrl, encryptedToken, verifyToken);
+    `).run(sourceId, ownerAccountId || null, String(finalPageId), cleanPageName, avatarUrl, encryptedToken, verifyToken);
 
-    console.log(`[UNIFIED_INBOX_SOURCE_RESOLVED] Created page source: ${sourceId} for Page ${pageName} (${pageId})`);
+    console.log(`[UNIFIED_INBOX_SOURCE_RESOLVED] Created page source: ${sourceId} for Page ${cleanPageName} (${finalPageId})`);
     return this.getSourceById(sourceId, database);
   }
 
@@ -198,8 +201,9 @@ class InboxSourceService {
     // (link public không cần token) để hội thoại hiển thị avatar page.
     const defaultAvatar = `https://graph.facebook.com/${String(pageId)}/picture?type=normal`;
     const existing = database.prepare('SELECT id, display_name, owner_account_id, avatar_url FROM inbox_sources WHERE id = ?').get(sourceId);
+    const decodedPageName = decodeHtmlEntities(pageName || '').trim();
     if (!existing) {
-      const initialDisplayName = this.isValidPageDisplayName(pageName) ? pageName.trim() : ('Page ' + pageId);
+      const initialDisplayName = this.isValidPageDisplayName(decodedPageName) ? decodedPageName : ('Page ' + pageId);
       database.prepare(`
         INSERT OR IGNORE INTO inbox_sources
           (id, source_type, owner_account_id, external_id, display_name, avatar_url, status)
@@ -221,9 +225,9 @@ class InboxSourceService {
         database.prepare('UPDATE threads SET account_id = ? WHERE source_id = ? AND account_id IS NULL').run(String(accountId), sourceId);
         console.log(`[PAGE_SOURCE] 🔗 Đã gắn owner ${accountId} cho source ${sourceId} (trước đây NULL).`);
       }
-      if (pageName && this.isValidPageDisplayName(pageName) && (!existing.display_name || existing.display_name === 'Page ' + pageId || existing.display_name.startsWith('Page ') || !this.isValidPageDisplayName(existing.display_name))) {
-        database.prepare('UPDATE inbox_sources SET display_name = ? WHERE id = ?').run(pageName.trim(), sourceId);
-        console.log(`[PAGE_SOURCE] 🏷️ Tự động cập nhật display_name cho source ${sourceId}: "${pageName.trim()}"`);
+      if (decodedPageName && this.isValidPageDisplayName(decodedPageName) && (!existing.display_name || existing.display_name === 'Page ' + pageId || existing.display_name.startsWith('Page ') || !this.isValidPageDisplayName(existing.display_name) || /&#/.test(existing.display_name))) {
+        database.prepare('UPDATE inbox_sources SET display_name = ? WHERE id = ?').run(decodedPageName, sourceId);
+        console.log(`[PAGE_SOURCE] 🏷️ Tự động cập nhật display_name cho source ${sourceId}: "${decodedPageName}"`);
       }
     }
 
@@ -248,7 +252,7 @@ class InboxSourceService {
    */
   static updatePageDisplayName({ pageId, pageName }, database = getDb()) {
     if (!pageId || !pageName) return null;
-    const cleanName = String(pageName).trim().slice(0, 100);
+    const cleanName = decodeHtmlEntities(pageName).trim().slice(0, 100);
     if (!this.isValidPageDisplayName(cleanName)) return null;
 
     const sourceId = 'src_page_' + pageId;

@@ -1076,13 +1076,24 @@ const ownProfileFetchedFor = new Set();
 let ownProfileSendPending = false;
 let account_avatar_data_uri = '';
 function decodeFbHtmlEntities(value) {
-  return String(value || '')
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#0?39;/g, "'")
-    .replace(/&#x2?7;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>');
+  let str = String(value || '');
+  if (!str.includes('&')) return str;
+  str = str.replace(/&amp;(?=#(?:x[0-9a-fA-F]+|\d+);)/gi, '&');
+  return str
+    .replace(/&#x([0-9a-fA-F]+);/gi, (match, hex) => {
+      const cp = parseInt(hex, 16);
+      return Number.isFinite(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : match;
+    })
+    .replace(/&#(\d+);/g, (match, dec) => {
+      const cp = parseInt(dec, 10);
+      return Number.isFinite(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : match;
+    })
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&');
 }
 function decodeFbJsonEscaped(value) {
   if (!value) return '';
@@ -2015,23 +2026,51 @@ function connectWebSocket() {
           } catch (e) {}
           if (setupPendingKey && user_id) waitForPendingSetupCompletion(user_id);
           realtimePreviewSeen.clear(); lastHintRelaySig.clear(); sidebarActivityHints.clear(); await flushBackendOutbox();
-          if (!setupPendingKey && user_id) {
-            // Establish the Messenger interaction surface immediately after
-            // registration. Receiving realtime messages must not depend on the
-            // operator sending the first outbound message.
-            ensureRoleMessengerTab(user_id, 'interaction').then(async (interactionTab) => {
-              await ensureRealtimeObserver(interactionTab?.id);
-              startRealtimeObserverHeartbeat(user_id);
-              // The socket can open before REGISTER_ACCOUNT is accepted.
-              // Replay customer messages only after the backend confirms the
-              // account so cold-start text/image/video events are not lost.
-              realtimePreviewSeen.clear(); lastHintRelaySig.clear(); sidebarActivityHints.clear(); await flushBackendOutbox();
-            }).catch((error) => {
-              console.warn('[FB Engine] Không thể khởi tạo tab nhận realtime:', error.message);
-            });
-          }
+          const ackWarmupMs = Math.max(0, Number(message.data?.warmup_ms) || 0);
+          const runPostRegisterAutomation = () => {
+            if (!setupPendingKey && user_id) {
+              // Establish the Messenger interaction surface after warm-up.
+              ensureRoleMessengerTab(user_id, 'interaction').then(async (interactionTab) => {
+                await ensureRealtimeObserver(interactionTab?.id);
+                startRealtimeObserverHeartbeat(user_id);
+                realtimePreviewSeen.clear(); lastHintRelaySig.clear(); sidebarActivityHints.clear(); await flushBackendOutbox();
+              }).catch((error) => {
+                console.warn('[FB Engine] Không thể khởi tạo tab nhận realtime:', error.message);
+              });
+            }
+            if (user_id) {
+              triggerPageDiscovery(user_id, false);
+            }
+          };
+
           if (user_id) {
-            triggerPageDiscovery(user_id, false);
+            const uidKey = String(user_id);
+            const storageKey = `crm_account_warmed_up_${uidKey}`;
+            const checkAndScheduleWarmup = async () => {
+              let alreadyWarmed = false;
+              try {
+                if (chrome?.storage?.local) {
+                  const stored = await chrome.storage.local.get([storageKey]);
+                  alreadyWarmed = Boolean(stored && stored[storageKey]);
+                }
+              } catch (_) {}
+              const needWarmup = Boolean(setupPendingKey) || ackWarmupMs > 0 || !alreadyWarmed;
+              if (!needWarmup) {
+                runPostRegisterAutomation();
+                return;
+              }
+              const waitMs = ackWarmupMs > 0 ? ackWarmupMs : (45000 + Math.floor(Math.random() * 15000));
+              const until = Date.now() + waitMs;
+              globalThis.__crmWarmupUntil = globalThis.__crmWarmupUntil || new Map();
+              globalThis.__crmWarmupUntil.set(uidKey, until);
+              console.log(`[FB Engine] 🛡️ Warm-up an toàn ${Math.round(waitMs / 1000)}s cho tài khoản mới ${uidKey} trước khi mở tab Messenger & đồng bộ...`);
+              setTimeout(() => {
+                try { globalThis.__crmWarmupUntil?.delete(uidKey); } catch (_) {}
+                try { chrome?.storage?.local?.set({ [storageKey]: Date.now() }); } catch (_) {}
+                runPostRegisterAutomation();
+              }, waitMs);
+            };
+            checkAndScheduleWarmup();
           }
           break;
         }
@@ -2088,12 +2127,26 @@ function connectWebSocket() {
           console.log('[FB Engine] SYNC_PAGE_SIDEBAR bị bỏ qua: chức năng Page đã chuyển sang Page API.');
           break;
         }
-        case 'SYNC_THREADS':
+        case 'SYNC_THREADS': {
           console.log("[FB Engine] Sync threads sidebar:", message.data);
-          handleSync100Threads(message.data).catch((err) => {
-            console.warn('[FB Engine] handleSync100Threads error:', err?.message || err);
-          });
+          const syncUid = String(message.data?.account_id || user_id || '');
+          const warmupUntil = globalThis.__crmWarmupUntil?.get(syncUid) || 0;
+          const isManualSync = Boolean(message.data?.manual || message.data?.force || message.data?.reason === 'manual');
+          if (!isManualSync && warmupUntil > Date.now()) {
+            const deferMs = Math.min(65000, Math.max(1000, warmupUntil - Date.now() + 1000));
+            console.log(`[FB Engine] 🛡️ Hoãn auto SYNC_THREADS ${Math.round(deferMs / 1000)}s (đang warm-up an toàn cho ${syncUid}).`);
+            setTimeout(() => {
+              handleSync100Threads(message.data).catch((err) => {
+                console.warn('[FB Engine] handleSync100Threads error:', err?.message || err);
+              });
+            }, deferMs);
+          } else {
+            handleSync100Threads(message.data).catch((err) => {
+              console.warn('[FB Engine] handleSync100Threads error:', err?.message || err);
+            });
+          }
           break;
+        }
         case 'CANCEL_THREADS_SYNC':
           discoverySyncCancelledAccounts.add(String(message.data?.account_id || user_id || ''));
           console.log('[FB Engine] [DISCOVERY] Cancel requested for account:', message.data?.account_id || user_id);

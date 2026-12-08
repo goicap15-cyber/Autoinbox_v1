@@ -173,18 +173,27 @@ export function isManualRuleComplete(rule) {
   return Boolean(normalizeRule(rule));
 }
 
-export function getAvailableTagOptions(threads = []) {
+export function getAvailableTagOptions(threads = [], leadTags = []) {
   const options = new Map();
+  for (const def of Array.isArray(leadTags) ? leadTags : []) {
+    const label = String(def?.name || def || '').trim();
+    const value = normalizeTag(label);
+    if (value && !options.has(value)) {
+      options.set(value, def?.color ? { value, label, color: def.color } : { value, label });
+    }
+  }
   for (const thread of Array.isArray(threads) ? threads : []) {
     let rawTags = [];
     try { rawTags = Array.isArray(thread?.tags) ? thread.tags : JSON.parse(thread?.tags || '[]'); } catch (_) { rawTags = []; }
     for (const rawTag of Array.isArray(rawTags) ? rawTags : []) {
       const label = String(rawTag || '').trim();
       const value = normalizeTag(label);
-      if (value && !options.has(value)) options.set(value, label);
+      if (value && !options.has(value)) {
+        options.set(value, { value, label });
+      }
     }
   }
-  return [...options.entries()].map(([value, label]) => ({ value, label })).sort((left, right) => left.label.localeCompare(right.label, 'vi'));
+  return [...options.values()].sort((left, right) => left.label.localeCompare(right.label, 'vi'));
 }
 
 function parseTags(rawTags) {

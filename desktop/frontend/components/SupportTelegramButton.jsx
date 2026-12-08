@@ -39,7 +39,7 @@ export default function SupportTelegramButton() {
           animation: crmTelegramRipple 2.2s cubic-bezier(0, 0, 0.2, 1) 1.1s infinite;
         }
       `}</style>
-      <div className="fixed bottom-4 right-4 z-[80] flex items-center justify-center">
+      <div className="fixed bottom-28 right-4 z-[80] flex items-center justify-center">
         <span
           aria-hidden="true"
           className="crm-tg-ripple-1 pointer-events-none absolute inset-0 rounded-full bg-[#229ED9]/65 ring-2 ring-[#38bdf8]/70"
@@ -72,7 +72,7 @@ export default function SupportTelegramButton() {
           <div
             role="dialog"
             aria-label="Hỗ trợ qua Telegram"
-            className="fixed bottom-16 right-4 z-[9995] w-64 rounded-2xl border border-black/10 bg-white p-4 shadow-2xl dark:border-white/10 dark:bg-slate-900"
+            className="fixed bottom-40 right-4 z-[9995] w-64 rounded-2xl border border-black/10 bg-white p-4 shadow-2xl dark:border-white/10 dark:bg-slate-900"
           >
             <div className="mb-2 flex items-center justify-between">
               <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">Hỗ trợ EasyChat</p>

@@ -598,6 +598,7 @@ export default function LeadDetailsPanel({ contactInfo, onSaveContact, onExportL
     || contactInfo.name
     || 'Khách hàng';
   const name = nickname.trim() || facebookName;
+  const effectiveLeadCaptured = Boolean(leadCaptured || String(phone || '').trim() || String(email || '').trim());
   const nameInitials = pickInitials(name);
   const avatarColor = pickAvatarColor(contactInfo.thread_id || name);
   const accountText = contactInfo.account_name || contactInfo.account_id || 'FB Account';
@@ -789,7 +790,7 @@ export default function LeadDetailsPanel({ contactInfo, onSaveContact, onExportL
                 isReminderEditorOpen={isReminderEditorOpen}
                 isTagEditorOpen={isTagEditorOpen}
                 isVip={isVip}
-                leadCaptured={leadCaptured}
+                leadCaptured={effectiveLeadCaptured}
                 name={name}
                 nameInitials={nameInitials}
                 onCloseDrawer={onCloseDrawer}

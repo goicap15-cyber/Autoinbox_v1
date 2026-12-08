@@ -168,7 +168,7 @@ async function waitPageSetupRow(tab, pageId, timeoutMs = 45000) {
 
 async function runPageSetup(job, uid) {
   const sessionCookies = await ensureAccountCookies(job, uid);
-  const browser = await launchAutomationChrome();
+  const browser = await launchAutomationChrome(job.uid);
   job.browser = browser;
   browser.on('disconnected', () => {
     job.browser = null;

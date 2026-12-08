@@ -557,7 +557,7 @@ class ProcessManager {
     await new Promise((r) => setTimeout(r, 450));
     try {
       const slashProfile = String(nativeProfileDir || '').replace(/\\/g, '/');
-      const lingeringPid = findBundledChromePidByProfile(slashProfile, exePath);
+      const lingeringPid = await findBundledChromePidByProfileAsync(slashProfile, exePath);
       if (lingeringPid && process.platform === 'win32') {
         spawnSync('taskkill.exe', ['/PID', String(lingeringPid), '/T', '/F'], { windowsHide: true });
         await new Promise((r) => setTimeout(r, 250));
@@ -594,6 +594,7 @@ class ProcessManager {
     const args = [
       ...commonArgs,
       '--enable-unsafe-extension-debugging',
+      '--remote-debugging-port=0',
       `--user-data-dir=${nativeProfileDir}`,
       `--disable-extensions-except=${nativeExtPath}`,
       `--load-extension=${nativeExtPath}`,
@@ -623,7 +624,7 @@ class ProcessManager {
       try { process.kill(activePid, 0); alive = true; } catch (_) { alive = false; }
     }
     if (!alive) {
-      const detectedPid = findBundledChromePidByProfile(slashProfile, bundledExe);
+      const detectedPid = await findBundledChromePidByProfileAsync(slashProfile, bundledExe);
       if (detectedPid) {
         activePid = detectedPid;
         alive = true;
@@ -1327,7 +1328,7 @@ class ProcessManager {
     // The backend can restart while the operator is still completing login.
     // Re-attach the in-memory registry to that exact Chrome/profile instead
     // of launching another browser against the same user-data directory.
-    const runningProfilePid = findBundledChromePidByProfile(absProfileDir, chromeExecutable);
+    const runningProfilePid = await findBundledChromePidByProfileAsync(absProfileDir, chromeExecutable);
     if (runningProfilePid) {
       console.log(`[ProcessManager] Đóng Chrome pending cũ (PID ${runningProfilePid}) của ${pendingKey} để khởi chạy lại kèm tiện ích CRM...`);
       if (process.platform === 'win32') {

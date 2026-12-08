@@ -25,7 +25,7 @@ test('older-history loader detects a virtual page swap with unchanged scroll geo
 test('personal Messenger history reads emoji image labels before timestamp minute fragments', () => {
   const background = fs.readFileSync('desktop/extension/background.js', 'utf8');
   assert.match(background, /function extractHistoryBubbleEmoji\(container\)/);
-  assert.match(background, /rawEmojiContent = extractHistoryBubbleEmoji\(leafBubble\)/);
+  assert.match(background, /rawEmojiContent = isSyntheticLikeLeaf \? rowEmojiContent : extractHistoryBubbleEmoji\(leafBubble\)/);
   assert.match(background, /emojiContent && \(!textContent \|\| minuteFragment\)/);
 });
 
@@ -33,7 +33,7 @@ test('personal Messenger keeps icon-only likes and semantic-only videos', () => 
   const content = fs.readFileSync('desktop/extension/content.js', 'utf8');
   const background = fs.readFileSync('desktop/extension/background.js', 'utf8');
   assert.match(content, /rowEmojiContent && \(finalBubbles\.length === 0 \|\| hasOnlyClockFragments\)/);
-  assert.match(content, /const semanticVideo = Array\.from/);
+  assert.match(content, /isVideoMessage/);
   assert.match(background, /rowEmojiContent && \(leafBubbles\.length === 0 \|\| hasOnlyClockFragments\)/);
   assert.match(background, /videoElement \|\| semanticVideoElement/);
   // D2 (2026-10-30): đo thẳng media element, không bao giờ đo row wrapper
@@ -49,11 +49,11 @@ test('personal Messenger treats glued minute suffixes as timestamp chrome', () =
   assert.match(background, /\(\?:sáng\|chiều\|tối\|am\|pm\|sa\|ch\)\?/i);
 });
 
-test('personal Messenger accepts the exact received-like SVG title inside a clickable bubble', () => {
+test('personal Messenger detects standalone Like SVGs inside clickable bubbles', () => {
   const content = fs.readFileSync('desktop/extension/content.js', 'utf8');
   const background = fs.readFileSync('desktop/extension/background.js', 'utf8');
-  assert.match(content, /exactReceivedLikeTitle/);
-  assert.match(background, /exactReceivedLikeTitle/);
+  assert.match(content, /standaloneLikeSvgs/);
+  assert.match(background, /standaloneLikeSvgs/);
 });
 
 test('realtime sidebar recognizes icon-only Like without relying on unread dot', () => {
@@ -65,8 +65,8 @@ test('realtime sidebar recognizes icon-only Like without relying on unread dot',
 test('personal Messenger replaces a timestamp-only SVG row with a Like glyph', () => {
   const content = fs.readFileSync('desktop/extension/content.js', 'utf8');
   const background = fs.readFileSync('desktop/extension/background.js', 'utf8');
-  assert.match(content, /hasOnlyClockFragments && messageRow\.querySelector\?\.\('svg'\).*rowEmojiContent = '👍'/);
-  assert.match(background, /hasOnlyClockFragments && row\.querySelector\('svg'\).*rowEmojiContent = '👍'/);
+  assert.match(content, /finalBubbles\.length === 0 \|\| hasOnlyClockFragments\)[\s\S]{0,3000}rowEmojiContent = '👍'/);
+  assert.match(background, /leafBubbles\.length === 0 \|\| hasOnlyClockFragments\)[\s\S]{0,3000}rowEmojiContent = '👍'/);
 });
 
 test('history sync rejects DOM results when the tab changes user during parsing', () => {

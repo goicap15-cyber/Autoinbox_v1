@@ -74,7 +74,7 @@ function cleanupOldAutomationProfiles() {
     if (!fs.existsSync(profilesRoot)) return;
     const cutoff = Date.now() - 60 * 60 * 1000;
     for (const entry of fs.readdirSync(profilesRoot, { withFileTypes: true })) {
-      if (!entry.isDirectory() || !entry.name.startsWith('page_auto_')) continue;
+      if (!entry.isDirectory() || !entry.name.startsWith('page_auto_') || entry.name.startsWith('page_auto_acc_')) continue;
       const full = path.join(profilesRoot, entry.name);
       try {
         const st = fs.statSync(full);
@@ -175,7 +175,82 @@ async function spawnVisibleChromeAndConnect(puppeteer, exePath, baseArgs) {
   return browser;
 }
 
-async function launchAutomationChrome() {
+function resolveAccountProfileDir(accountId, database = db) {
+  const safeId = String(accountId || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!safeId) return null;
+  const fallback = path.join(APP_DATA_ROOT, 'profiles', safeId);
+  try {
+    const row = database.prepare('SELECT profile_dir FROM accounts WHERE id = ? LIMIT 1').get(String(accountId));
+    const raw = String(row?.profile_dir || '').trim();
+    if (!raw) return fallback;
+    if (path.isAbsolute(raw)) {
+      if (fs.existsSync(raw) || fs.existsSync(path.dirname(raw))) return raw;
+      const slash = raw.replace(/\\/g, '/');
+      const idx = slash.lastIndexOf('profiles/');
+      if (idx >= 0) {
+        const suffix = slash.slice(idx + 'profiles/'.length).replace(/^\/+/, '');
+        return suffix ? path.join(APP_DATA_ROOT, 'profiles', suffix) : fallback;
+      }
+      return fallback;
+    }
+    const rel = raw.replace(/\\/g, '/').replace(/^\.\//, '');
+    const idx = rel.lastIndexOf('profiles/');
+    if (idx >= 0) {
+      const suffix = rel.slice(idx + 'profiles/'.length).replace(/^\/+/, '');
+      return suffix ? path.join(APP_DATA_ROOT, 'profiles', suffix) : fallback;
+    }
+    return path.join(APP_DATA_ROOT, rel);
+  } catch (_) {
+    return fallback;
+  }
+}
+
+async function tryConnectExistingAccountChrome(puppeteer, accountProfileDir) {
+  if (!accountProfileDir) return null;
+  const portFile = path.join(accountProfileDir, 'DevToolsActivePort');
+  if (!fs.existsSync(portFile)) return null;
+  let wsEndpoint = null;
+  try {
+    const lines = fs.readFileSync(portFile, 'utf8').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    if (lines.length >= 2 && Number(lines[0]) > 0) {
+      wsEndpoint = `ws://127.0.0.1:${lines[0]}${lines[1]}`;
+    }
+  } catch (_) {
+    return null;
+  }
+  if (!wsEndpoint) return null;
+
+  try {
+    const browser = await Promise.race([
+      puppeteer.connect({ browserWSEndpoint: wsEndpoint, defaultViewport: null }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('CDP connect timeout')), 3500)),
+    ]);
+    const ownedPages = new Set();
+    const origNewPage = browser.newPage.bind(browser);
+    browser.newPage = async (...args) => {
+      const p = await origNewPage(...args);
+      ownedPages.add(p);
+      try { p.once('close', () => ownedPages.delete(p)); } catch (_) {}
+      return p;
+    };
+    browser._sharedAccountChrome = true;
+    browser._persistentProfile = true;
+    browser._ownedPages = ownedPages;
+    browser._autoProfileDir = accountProfileDir;
+    browser.close = async () => {
+      for (const p of [...ownedPages]) {
+        try { if (!p.isClosed()) await p.close(); } catch (_) {}
+      }
+      ownedPages.clear();
+      try { browser.disconnect(); } catch (_) {}
+    };
+    return browser;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function launchAutomationChrome(accountId = null) {
   cleanupOldAutomationProfiles();
   const args = [
     '--no-sandbox',
@@ -194,6 +269,18 @@ async function launchAutomationChrome() {
   ];
 
   const puppeteer = await getPuppeteer();
+  const safeUid = String(accountId || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  const accountProfileDir = safeUid ? resolveAccountProfileDir(safeUid) : null;
+
+  // 0) Ưu tiên cao nhất: nối trực tiếp vào CHÍNH Chrome gắn Extension đang mở của tài khoản (dùng chung 1 profile)
+  if (accountProfileDir) {
+    const sharedBrowser = await tryConnectExistingAccountChrome(puppeteer, accountProfileDir);
+    if (sharedBrowser) {
+      DEPS.log(`Đã nối trực tiếp vào Chrome gắn Extension đang mở của tài khoản ${safeUid} (dùng chung 1 profile).`);
+      return sharedBrowser;
+    }
+  }
+
   const binRoot = resolveBinRoot();
   const legacyBin = path.join(binRoot, 'bin', 'chrome-win', 'chrome.exe');
   let bundledExe = null;
@@ -208,11 +295,47 @@ async function launchAutomationChrome() {
 
   const errors = [];
 
-  // 1) Ưu tiên số 1: puppeteer.launch với pipe: true + ép windowsHide: false (qua launchWithVisibleSpawn).
-  //    Dùng đường ống nhân hệ điều hành (anonymous pipe) nên KHÔNG mở cổng TCP 127.0.0.1,
-  //    miễn nhiễm 100% với Proxifier / VPN / Firewall trên máy khách VÀ mở cửa sổ Chrome nổi ngay lập tức!
+  // 0.5) Nếu Chrome của tài khoản đang TẮT: mở trực tiếp bằng CHÍNH profile thật profiles/<accountId> (không xóa khi đóng!)
+  if (accountProfileDir) {
+    for (const exe of exeList) {
+      try {
+        fs.mkdirSync(accountProfileDir, { recursive: true });
+        const browser = await launchWithVisibleSpawn(() => puppeteer.launch({
+          executablePath: exe,
+          headless: false,
+          pipe: true,
+          defaultViewport: null,
+          ignoreDefaultArgs: ['--enable-automation'],
+          userDataDir: accountProfileDir,
+          args,
+        }));
+        browser._persistentProfile = true;
+        browser._autoProfileDir = accountProfileDir;
+        const origClose = browser.close.bind(browser);
+        browser.close = async () => {
+          try { await origClose(); } catch (_) {}
+          // TUYỆT ĐỐI KHÔNG xóa accountProfileDir (profile thật của tài khoản)
+        };
+        const pid = browser.process?.()?.pid;
+        if (pid) {
+          setTimeout(() => showAutomationWindows(pid), 400);
+          setTimeout(() => showAutomationWindows(pid), 1400);
+        }
+        DEPS.log(`Đã mở Chrome bằng chính profile thật của tài khoản ${safeUid}: ${exe}`);
+        return browser;
+      } catch (e) {
+        errors.push(`AccountProfile(${path.basename(exe)}): ${e?.message || e}`);
+      }
+    }
+  }
+
+  // 1) Dự phòng số 1: nếu profile thật đang bị khóa bởi Chrome cũ không có DevToolsActivePort,
+  //    dùng 1 profile bền vững theo từng tài khoản (page_auto_acc_<uid>, KHÔNG xóa để giữ cookie datr).
   for (const exe of exeList) {
-    const pipeProfile = path.join(APP_DATA_ROOT, 'profiles', `page_auto_pipe_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
+    const persistentFallback = Boolean(safeUid);
+    const pipeProfile = persistentFallback
+      ? path.join(APP_DATA_ROOT, 'profiles', `page_auto_acc_${safeUid}`)
+      : path.join(APP_DATA_ROOT, 'profiles', `page_auto_pipe_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
     try {
       fs.mkdirSync(pipeProfile, { recursive: true });
       const browser = await launchWithVisibleSpawn(() => puppeteer.launch({
@@ -224,12 +347,16 @@ async function launchAutomationChrome() {
         userDataDir: pipeProfile,
         args,
       }));
+      browser._persistentProfile = persistentFallback;
+      browser._autoProfileDir = pipeProfile;
       const origClose = browser.close.bind(browser);
       browser.close = async () => {
         try { await origClose(); } catch (_) {}
-        setTimeout(() => {
-          try { fs.rmSync(pipeProfile, { recursive: true, force: true }); } catch (_) {}
-        }, 800);
+        if (!persistentFallback) {
+          setTimeout(() => {
+            try { fs.rmSync(pipeProfile, { recursive: true, force: true }); } catch (_) {}
+          }, 800);
+        }
       };
       const pid = browser.process?.()?.pid;
       if (pid) {
@@ -241,7 +368,9 @@ async function launchAutomationChrome() {
       return browser;
     } catch (e) {
       errors.push(`VisiblePipe(${path.basename(exe)}): ${e?.message || e}`);
-      try { fs.rmSync(pipeProfile, { recursive: true, force: true }); } catch (_) {}
+      if (!persistentFallback) {
+        try { fs.rmSync(pipeProfile, { recursive: true, force: true }); } catch (_) {}
+      }
     }
   }
 
@@ -551,6 +680,10 @@ async function ensureAccountCookies(job, uid) {
 }
 
 async function getPrimaryAutomationPage(browser) {
+  // Khi nối chung vào Chrome gắn Extension đang mở, LUÔN tạo tab mới để không chiếm tab Messenger!
+  if (browser && browser._sharedAccountChrome) {
+    return browser.newPage();
+  }
   try {
     const pages = await browser.pages();
     if (pages && pages.length > 0) return pages[0];
@@ -877,6 +1010,17 @@ async function ensureLoggedInDevelopersPage(job, page, uid, targetUrl, sessionCo
 }
 
 async function injectSession(page, acc) {
+  if (!Array.isArray(acc?.cookies) || !acc.cookies.length) return;
+  try {
+    const expectedCUser = acc.cookies.find((c) => c.name === 'c_user')?.value;
+    if (expectedCUser && page.browser?.()._persistentProfile) {
+      const existing = await page.cookies('https://www.facebook.com').catch(() => []);
+      const curCUser = existing.find((c) => c.name === 'c_user')?.value;
+      if (curCUser && String(curCUser) === String(expectedCUser)) {
+        return; // Profile thật đã đăng nhập đúng tài khoản này — không bơm đè cookie thừa
+      }
+    }
+  } catch (_) {}
   for (const c of acc.cookies) {
     await page.setCookie({
       name: c.name,
@@ -906,6 +1050,8 @@ module.exports = {
   configurePageSetupAutomation,
   launchWithVisibleSpawn,
   cleanupOldAutomationProfiles,
+  resolveAccountProfileDir,
+  tryConnectExistingAccountChrome,
   spawnVisibleChromeAndConnect,
   launchAutomationChrome,
   hideAutomationWindows,

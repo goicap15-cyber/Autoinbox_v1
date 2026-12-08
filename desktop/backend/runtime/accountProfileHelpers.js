@@ -8,6 +8,7 @@ const Database = require('better-sqlite3');
 const { APP_DATA_ROOT } = require('../utils/appDataRoot');
 const { appendRotating } = require('../utils/rotatingDebugLog');
 const { KEEP_CONNECTED_FACEBOOK_CHROME_VISIBLE } = require('./runtimeContext');
+const { decodeHtmlEntities, hasEncodedHtmlEntities } = require('../utils/htmlEntities');
 
 const PENDING_SWEEP_MIN_AGE_MS = 6 * 60 * 60 * 1000;
 
@@ -483,16 +484,23 @@ function createAccountProfileHelpers({
       if (fixed.changes > 0) {
         db.prepare("UPDATE inbox_sources SET display_name = 'Lê Văn Khang', avatar_url = '/api/avatars/avatar_account_100066325187762_c97ea7b4.jpg' WHERE id = 'src_personal_100066325187762'").run();
       }
-      const decodeHtmlText = (str) => String(str || '')
-        .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
-        .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
-        .replace(/&amp;/g, '&');
       const allAccs = db.prepare('SELECT id, name FROM accounts').all();
       for (const acc of allAccs) {
-        if (acc.name && /&#/.test(acc.name)) {
-          const cleanName = decodeHtmlText(acc.name);
-          db.prepare('UPDATE accounts SET name = ? WHERE id = ?').run(cleanName, acc.id);
-          db.prepare('UPDATE inbox_sources SET display_name = ? WHERE id = ?').run(cleanName, 'src_personal_' + acc.id);
+        if (acc.name && hasEncodedHtmlEntities(acc.name)) {
+          const cleanName = decodeHtmlEntities(acc.name).trim();
+          if (cleanName && cleanName !== acc.name) {
+            db.prepare('UPDATE accounts SET name = ? WHERE id = ?').run(cleanName, acc.id);
+            db.prepare('UPDATE inbox_sources SET display_name = ? WHERE id = ?').run(cleanName, 'src_personal_' + acc.id);
+          }
+        }
+      }
+      const allSources = db.prepare('SELECT id, display_name FROM inbox_sources WHERE display_name IS NOT NULL').all();
+      for (const src of allSources) {
+        if (src.display_name && hasEncodedHtmlEntities(src.display_name)) {
+          const cleanDisplayName = decodeHtmlEntities(src.display_name).trim();
+          if (cleanDisplayName && cleanDisplayName !== src.display_name) {
+            db.prepare('UPDATE inbox_sources SET display_name = ? WHERE id = ?').run(cleanDisplayName, src.id);
+          }
         }
       }
       setTimeout(() => {

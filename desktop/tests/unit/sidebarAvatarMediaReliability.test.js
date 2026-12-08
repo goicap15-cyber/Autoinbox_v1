@@ -19,7 +19,7 @@ test('REST starts bounded background media hydration and downloader follows Face
   const downloader = fs.readFileSync('desktop/backend/services/RobustMediaDownloader.js', 'utf8');
   assert.match(server, /const mediaDownloader = require\('\.\/services\/RobustMediaDownloader'\)/);
   assert.match(server, /app\.get\('\/api\/threads\/:id\/messages', async/);
-  assert.match(server, /inboundMediaHydration\.hydrateThread\(req\.params\.id\)/);
+  assert.match(server, /inboundMediaHydration\.hydrateThread\((?:req\.params\.id|threadId)\)/);
   assert.doesNotMatch(server, /await inboundMediaHydration\.hydrateThreadAndWait\(req\.params\.id\)/);
   assert.match(downloader, /\[301, 302, 303, 307, 308\]/);
 });

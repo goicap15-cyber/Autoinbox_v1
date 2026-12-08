@@ -86,7 +86,7 @@ function startAppCreation(appName, email, webhookUrl, uid) {
 
 async function run(job, uid, appName, email) {
   const sessionCookies = await ensureAccountCookies(job, uid);
-  const browser = await launchAutomationChrome();
+  const browser = await launchAutomationChrome(job.uid);
   job.browser = browser;
   job.popups = []; // các popup OAuth (Kết nối trang) sẽ được thu vào đây
   browser.on('targetcreated', (target) => {
@@ -350,7 +350,7 @@ function startDeleteApp(appId, uid) {
 
 async function runDelete(job, uid, appId) {
   const sessionCookies = await ensureAccountCookies(job, uid);
-  const browser = await launchAutomationChrome();
+  const browser = await launchAutomationChrome(job.uid);
   job.browser = browser;
   browser.on('disconnected', () => {
     job.browser = null;
@@ -532,7 +532,7 @@ function startPageSync(uid, appId = null) {
 
 async function runPageSync(job, uid) {
   const sessionCookies = await ensureAccountCookies(job, uid);
-  const browser = await launchAutomationChrome();
+  const browser = await launchAutomationChrome(job.uid);
   job.browser = browser;
   browser.on('disconnected', () => {
     job.browser = null;
@@ -693,7 +693,7 @@ async function scrapeAppCards(page) {
 
 async function runAppsScan(job, uid) {
   const sessionCookies = await ensureAccountCookies(job, uid);
-  const browser = await launchAutomationChrome();
+  const browser = await launchAutomationChrome(job.uid);
   job.browser = browser;
   browser.on('disconnected', () => {
     job.browser = null;

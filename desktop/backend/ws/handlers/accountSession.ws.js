@@ -3,6 +3,7 @@ const path = require('path');
 const https = require('https');
 const WebSocket = require('ws');
 const { appendComposerDebugLog } = require('../../runtime/runtimeContext');
+const { decodeHtmlEntities } = require('../../utils/htmlEntities');
 
 function fetchUrlBufferWithCookies(targetUrl, cookieHeader, maxRedirects = 5) {
   return new Promise((resolve, reject) => {
@@ -49,10 +50,7 @@ function parseFbOperatorProfileFromHtml(html, accountId) {
     if (!v) return '';
     try { return JSON.parse(`"${v}"`); } catch (_) { return String(v || ''); }
   };
-  const decHtml = (v) => String(v || '')
-    .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&#x2?7;/g, "'")
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, num) => String.fromCodePoint(parseInt(num, 10)));
+  const decHtml = (v) => decodeHtmlEntities(v);
   const badRe = /^(?:facebook|messenger|meta|meta business suite|trang cá nhân|profile|người dùng facebook|khách hàng|log in|đăng nhập|kjgvkj)$/i;
   let name = '';
   let avatar = '';
@@ -424,12 +422,13 @@ function createAccountSessionWsHandler(ctx) {
           }
 
           const existingAccRow = db.prepare('SELECT name, avatar_url FROM accounts WHERE id = ?').get(account_id);
+          const existingCleanName = existingAccRow?.name ? decodeHtmlEntities(existingAccRow.name).trim() : '';
           const existingHasRealName = Boolean(
-            existingAccRow?.name
-            && !/^FB Account \(/i.test(existingAccRow.name)
-            && existingAccRow.name !== 'Kjgvkj'
+            existingCleanName
+            && !/^FB Account \(/i.test(existingCleanName)
+            && existingCleanName !== 'Kjgvkj'
           );
-          const trimmedIncomingName = typeof name === 'string' ? name.trim() : '';
+          const trimmedIncomingName = typeof name === 'string' ? decodeHtmlEntities(name).trim() : '';
           const isGenericPlaceholderName = !trimmedIncomingName
             || /^FB Account \(/i.test(trimmedIncomingName)
             || /^(?:facebook|messenger|meta|meta business suite|trang cá nhân|profile|người dùng facebook|khách hàng|log in|đăng nhập|kjgvkj)$/i.test(trimmedIncomingName);
@@ -441,7 +440,7 @@ function createAccountSessionWsHandler(ctx) {
           const isDisqualifiedName = isGenericPlaceholderName || isSwitchedPageDisplayName;
           const allowNameOverwrite = !existingHasRealName || msg.data?.is_operator_profile === true;
           const safeIncomingName = (!isDisqualifiedName && allowNameOverwrite) ? trimmedIncomingName : null;
-          const accName = safeIncomingName || (existingHasRealName ? existingAccRow.name : `FB Account (${account_id})`);
+          const accName = safeIncomingName || (existingHasRealName ? existingCleanName : `FB Account (${account_id})`);
           let accountAvatarFilename = existingAccRow?.avatar_url || null;
           const allowAvatarOverwrite = !accountAvatarFilename || msg.data?.is_operator_profile === true || !existingHasRealName;
           if (
@@ -539,10 +538,24 @@ function createAccountSessionWsHandler(ctx) {
                 break;
               }
             }
+            const AccountServiceForWarmup = ctx.AccountService || require('../../services/AccountService');
+            const isFreshLoginWarmup = Boolean(effectivePendingKey)
+              || !AccountServiceForWarmup.hasCompletedInitialPersonalSync(account_id, db);
+            const postLoginWarmupMs = (process.env.FB_CRM_DISABLE_POST_LOGIN_WARMUP === '1' || !isFreshLoginWarmup)
+              ? 0
+              : (45000 + Math.floor(Math.random() * 15000));
             ws.send(JSON.stringify({
               type: 'REGISTER_ACCOUNT_ACK',
-              data: { account_id, status: 'SUCCESS', pending_key: effectivePendingKey }
+              data: { account_id, status: 'SUCCESS', pending_key: effectivePendingKey, warmup_ms: postLoginWarmupMs }
             }));
+            if (postLoginWarmupMs > 0 && io) {
+              console.log(`[WS] 🛡️ Tài khoản mới ${account_id}: bật warm-up an toàn ${Math.round(postLoginWarmupMs / 1000)}s để giảm checkpoint.`);
+              io.emit('ACCOUNT_WARMUP_STATUS', {
+                account_id: String(account_id),
+                warmup_ms: postLoginWarmupMs,
+                warmup_until: Date.now() + postLoginWarmupMs
+              });
+            }
             if (/^FB Account \(/i.test(String(accName || '')) || !accountAvatarFilename) {
               const nowOwnTs = Date.now();
               if (nowOwnTs - (ownProfileFetchLastRequestedAt.get(String(account_id)) || 0) > 45000) {
@@ -601,7 +614,10 @@ function createAccountSessionWsHandler(ctx) {
           if (process.env.FB_CRM_DISABLE_INITIAL_SWEEP !== '1') {
             const AccountServiceForSweep = ctx.AccountService || require('../../services/AccountService');
             if (!AccountServiceForSweep.hasCompletedInitialPersonalSync(account_id, db)) {
-              setTimeout(() => InitialMessageSweepService.start(account_id), 1500);
+              const sweepDelayMs = (typeof postLoginWarmupMs === 'number' && postLoginWarmupMs > 0)
+                ? (postLoginWarmupMs + 2000)
+                : 1500;
+              setTimeout(() => InitialMessageSweepService.start(account_id), sweepDelayMs);
             }
           }
           break;

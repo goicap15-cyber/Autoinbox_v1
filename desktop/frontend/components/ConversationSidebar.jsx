@@ -76,6 +76,7 @@ export default function ConversationSidebar({
   accounts = [],
   inboxSources = [],
   leadStatuses = [],
+  leadTags = [],
   campaignSelectionMode = false,
   selectedCampaignThreadIds = [],
   onToggleCampaignThread,
@@ -155,7 +156,7 @@ export default function ConversationSidebar({
     return sortDueReminders(visibleThreads);
   }, [threads, dateRange, dateFilterIds, appliedFilters, activeTab, deferredSearchQuery]);
 
-  const availableTagOptions = useMemo(() => getAvailableTagOptions(threads), [threads]);
+  const availableTagOptions = useMemo(() => getAvailableTagOptions(threads, leadTags), [threads, leadTags]);
   const threadListResetKey = useMemo(() => JSON.stringify([
     activeTab,
     searchQuery,

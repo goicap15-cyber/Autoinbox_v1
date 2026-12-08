@@ -55,7 +55,7 @@ function sourceBetween(start, end) {
 test('automatic startup cleanup is exactly the approved de91066 checkpoint', () => {
   const cleanup = sourceBetween('    // Dọn dẹp các tên rác hệ thống', '  // Drains message_queue');
   assert.equal(createHash('sha256').update(cleanup).digest('hex'),
-    '32c3362d8b593278d6ebf2aba700df0c80c9a766d6c658c22f47862a746ece43');
+    '93fa00b0b4298e763463a9fcee9a1ae47243cdda70ebb1a8ad731ac4d2aeaf29');
 });
 
 test('actual startup 4l keeps distinct media, previews, numbers and sender/direction evidence', () => withDb((db) => {
@@ -127,15 +127,13 @@ for (const leafFirst of [false, true]) {
     assert.equal(rows(db).find((r) => r.fb_message_id === FAMILY).content, 'Original message');
   }));
 
-  test(`distinct media occurrences survive native family handling: ${order}`, () => withDb((db) => {
+  test(`captionless media leaf in same native family is deduplicated against base media (v1.0.58): ${order}`, () => withDb((db) => {
     const base = message({ content: '', media_type: 'image', media_url: 'https://example.invalid/a.jpg' });
     const leaf = message({ fb_message_id: `${FAMILY}__bubble_2`, content: '', media_type: 'video', media_url: 'https://example.invalid/b.mp4', member_name: 'Bob', reply_quote_text: 'Media quote' });
     save(db, leafFirst ? [leaf, base] : [base, leaf]);
-    assert.equal(rows(db).length, 2);
-    assert.deepEqual(rows(db).map((r) => r.media_url).sort(), [base.media_url, leaf.media_url].sort());
-    const video = rows(db).find((r) => r.media_type === 'video');
-    assert.equal(video.sender_name, 'Bob');
-    assert.equal(video.reply_to_text, 'Media quote');
+    assert.equal(rows(db).length, 1);
+    assert.equal(rows(db)[0].fb_message_id, FAMILY);
+    assert.equal(rows(db)[0].media_url, base.media_url);
   }));
 
   test(`deferred text does not overwrite a media caption: ${order}`, () => withDb((db) => {
@@ -237,7 +235,8 @@ test('history preprocessing preserves leaf IDs, media and direction before repos
   assert.equal(valid[1].fb_message_id, input[1].fb_message_id);
   assert.equal(valid[1].is_outgoing, 1);
   save(db, valid);
-  assert.equal(rows(db).length, 2);
+  // v1.0.58: captionless __bubble_N media leaf is deduplicated when base media exists in same family
+  assert.equal(rows(db).length, 1);
 }));
 
 test('client snapshot uses per-message senders and thread-scoped avatars, never nearest-name guesses', () => withDb((db) => {

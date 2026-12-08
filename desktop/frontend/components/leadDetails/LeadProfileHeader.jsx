@@ -37,7 +37,12 @@ export default function LeadProfileHeader({
 }) {
   const [fetchingProfileUrl, setFetchingProfileUrl] = useState(false);
   const [fetchProfileNotice, setFetchProfileNotice] = useState('');
+  const [avatarError, setAvatarError] = useState(false);
   const fetchTimeoutRef = useRef(null);
+
+  useEffect(() => {
+    setAvatarError(false);
+  }, [contactInfo?.thread_id, contactInfo?.avatar_url]);
 
   useEffect(() => {
     setFetchingProfileUrl(false);
@@ -122,10 +127,11 @@ export default function LeadProfileHeader({
       {/* Avatar + name + chips, overlapping the banner */}
       <div className="relative px-4 pb-3 -mt-8 text-center shrink-0">
         <div className="inline-block p-1 bg-[var(--color-bg-panel)] rounded-full shadow-lg">
-          {contactInfo.avatar_url ? (
+          {contactInfo.avatar_url && !avatarError ? (
             <img
               src={String(contactInfo.avatar_url).startsWith('http') ? contactInfo.avatar_url : `/api/avatars/${contactInfo.avatar_url}`}
               alt=""
+              onError={() => setAvatarError(true)}
               className="w-14 h-14 rounded-full object-cover"
             />
           ) : (

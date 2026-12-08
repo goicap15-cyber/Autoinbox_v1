@@ -67,7 +67,7 @@ test('request polling scans both request buttons in its own lightweight mode', (
   assert.match(background, /\/messages\/requests\/spam\?crm_tab_role=requests/);
   assert.match(background, /People you may know/);
   assert.match(background, /isRealtimeRequestScan && Boolean\(target\.requestSection\)/);
-  assert.match(background, /scan_mode === 'realtime' && activeDiscoveryAccountKey/);
+  assert.match(background, /\(scan_mode === 'realtime' \|\| scan_mode === 'full'\) && activeDiscoveryAccountKey/);
   assert.match(background, /rect\.right > 0/);
   assert.match(background, /const scopedRequestIds = new Set/);
   assert.match(background, /scopedRequestIds\.has\(String\(thread\?\.thread_id/);

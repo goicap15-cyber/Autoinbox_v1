@@ -4,15 +4,20 @@ function createLicenseCloudController(ctx) {
   const { authService, licenseChecker, LICENSE_SERVER_BASE_URL, isLocalDevRequest } = ctx;
 
   async function getLicenseStatus(req, res) {
+    const machineId = getMachineId();
     try {
       if (isLocalDevRequest(req, 'LOCAL_DEV_SKIP_LICENSE')) {
         return res.json({
           success: true,
           data: {
             isLicensed: true,
+            isLocalDev: true,
             reason: 'LOCAL_DEV',
             message: 'Đang dùng chế độ kiểm thử local.',
-            key: 'LOCAL-DEV'
+            key: 'LOCAL-DEV',
+            daysRemaining: null,
+            machines: null,
+            machineId
           }
         });
       }
@@ -26,7 +31,8 @@ function createLicenseCloudController(ctx) {
           data: {
             isLicensed: false,
             reason: 'NO_KEY',
-            message: 'Máy này chưa kích hoạt License Key.'
+            message: 'Máy này chưa kích hoạt License Key.',
+            machineId
           }
         });
       }
@@ -35,7 +41,7 @@ function createLicenseCloudController(ctx) {
       const licenseTimeout = setTimeout(() => licenseAbortController.abort(), 5000);
       const response = await fetch(`${LICENSE_SERVER_BASE_URL}/api/client-auth/license-status`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: user.username, key: savedKey, machineId: getMachineId() }),
+        body: JSON.stringify({ username: user.username, key: savedKey, machineId }),
         signal: licenseAbortController.signal
       }).finally(() => clearTimeout(licenseTimeout));
       const result = await response.json().catch(() => ({}));
@@ -44,9 +50,9 @@ function createLicenseCloudController(ctx) {
           licenseChecker.saveKey(result.data.key);
         }
       }
-      res.json({ success: true, data: { isLicensed: Boolean(result.data?.valid), ...result.data } });
+      res.json({ success: true, data: { isLicensed: Boolean(result.data?.valid), machineId, ...result.data } });
     } catch (error) {
-      res.json({ success: true, data: { isLicensed: false, reason: 'LICENSE_SERVER_UNAVAILABLE', message: 'Không thể kiểm tra gói tài khoản.' } });
+      res.json({ success: true, data: { isLicensed: false, reason: 'LICENSE_SERVER_UNAVAILABLE', message: 'Không thể kiểm tra gói tài khoản.', machineId } });
     }
   }
 

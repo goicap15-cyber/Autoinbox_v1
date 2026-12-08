@@ -10,7 +10,7 @@ const fs = require('fs');
 test('pageGraphSend reuses the campaign pending row instead of inserting a duplicate', () => {
   const { readBackendServerSource } = require('../helpers/backendSourceReader');
   const server = readBackendServerSource();
-  const start = server.indexOf('pageGraphSend: async (message) => {');
+  const start = server.indexOf('pageGraphSend: async (message');
   assert.ok(start >= 0, 'pageGraphSend missing');
   const end = server.indexOf('onQueueFail:', start);
   assert.ok(end > start, 'pageGraphSend block end missing');

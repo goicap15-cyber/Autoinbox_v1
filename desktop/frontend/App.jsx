@@ -38,6 +38,7 @@ export default function App() {
   const [showLeadDrawer, setShowLeadDrawer] = useState(false);
   // Mention nhóm: TOÀN BỘ thành viên quét từ panel "Thành viên trong đoạn chat".
   const [threadMembers, setThreadMembers] = useState({ threadId: null, list: [] });
+  const [leadTags, setLeadTags] = useState([]);
 
   // Responsive detection
   const [isNarrow, setIsNarrow] = useState(typeof window !== 'undefined' && window.innerWidth < 1200);
@@ -454,6 +455,25 @@ export default function App() {
     reminder_note: selectedThread.reminder_note,
   } : null;
 
+  useEffect(() => {
+    if (!sessionUser) { setLeadTags([]); return; }
+    let cancelled = false;
+    const loadLeadTags = () => {
+      fetch('/api/lead-tags')
+        .then((r) => (r.ok ? r.json() : []))
+        .then((rows) => {
+          if (!cancelled && Array.isArray(rows)) setLeadTags(rows);
+        })
+        .catch(() => {});
+    };
+    loadLeadTags();
+    window.addEventListener('crm:lead-tags-updated', loadLeadTags);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('crm:lead-tags-updated', loadLeadTags);
+    };
+  }, [sessionUser]);
+
   // Vào hội thoại cá nhân/nhóm: tải list thành viên nhóm đã lưu + nhờ extension quét panel
   // (bỏ qua hoàn toàn với hội thoại Fanpage 1-1 để tránh tốn request & đánh thức Chrome thừa).
   useEffect(() => {
@@ -516,7 +536,7 @@ export default function App() {
   }, [dateRange, socket, isConnected, accounts]);
 
   if (authLoading) {
-    return <div className="min-h-screen bg-slate-950 text-slate-400 flex items-center justify-center">Äang kiểm tra phiên đăng nhập...</div>;
+    return <div className="min-h-screen bg-slate-950 text-slate-400 flex items-center justify-center">Đang kiểm tra phiên đăng nhập...</div>;
   }
 
   // Preview banner hết hạn license (?_licensePreviewDays=3) — chỉ có hiệu lực trên Vite dev
@@ -542,7 +562,7 @@ export default function App() {
   }
 
   if (licenseStatus === null) {
-    return <div className="min-h-screen bg-slate-950 text-slate-400 flex items-center justify-center">Äang kiá»ƒm tra báº£n quyá»n...</div>;
+    return <div className="min-h-screen bg-slate-950 text-slate-400 flex items-center justify-center">Đang kiểm tra bản quyền...</div>;
   }
 
   const licenseDaysLeft = licenseStatus?.isLicensed ? computeLicenseDaysLeft(licenseStatus.expiresAt) : null;
@@ -604,6 +624,7 @@ export default function App() {
         accounts={accounts}
         inboxSources={inboxSources}
         leadStatuses={leadStatuses}
+        leadTags={leadTags}
         campaignSelectionMode={campaignSelectionMode}
         selectedCampaignThreadIds={selectedCampaignThreadIds}
         onToggleCampaignThread={toggleCampaignThread}
@@ -684,7 +705,7 @@ export default function App() {
             )}
           </div>
         ) : (
-          <EmptyState icon={MessageSquare} title="Chá»n một hội thoại để bắt đầu nhắn tin" description="Tin nhắn và thông tin khách hàng sẽ xuất hiện tại đây." />
+          <EmptyState icon={MessageSquare} title="Chọn một hội thoại để bắt đầu nhắn tin" description="Tin nhắn và thông tin khách hàng sẽ xuất hiện tại đây." />
         )}
       </div>
 

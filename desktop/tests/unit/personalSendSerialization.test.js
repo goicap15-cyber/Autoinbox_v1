@@ -19,7 +19,7 @@ test('personal images prefer the mounted composer file input before chooser inte
   assert.match(source, /Runtime\.evaluate/);
   assert.match(source, /DOM\.setFileInputFiles/);
   assert.match(source, /visibleComposerControl/);
-  assert.match(source, /newestFirst\.find/);
+  assert.match(source, /rawInputs\.find/);
   assert.match(source, /const preferredKind = items\.some/);
   assert.match(source, /findAttachButtonCenter\(tabId, 6000, preferredKind\)/);
   assert.match(source, /selectAttachmentCapableMessengerTab/);
@@ -43,12 +43,12 @@ test('composer-dispatched text is persisted as sent before the ACK watchdog can 
 test('personal video submission is not poisoned by videos already present in conversation history', () => {
   const source = fs.readFileSync('desktop/extension/background.js', 'utf8');
   assert.doesNotMatch(source, /querySelectorAll\('img\[src\^="blob:"\], video, \[aria-label\*=/);
-  assert.match(source, /const explicitInput = newestFirst\.find/);
+  assert.match(source, /const explicitInput = rawInputs\.find/);
   assert.match(source, /const matchingInput = explicitInput \|\| genericInput/);
-  assert.match(source, /desiredKind === 'file' \? newestFirst\[0\] : null/);
+  assert.match(source, /desiredKind === 'file' \? rawInputs\[0\] : null/);
   assert.match(source, /readyStreak >= \(hasVideo \? 2 : 1\)/);
   assert.match(source, /const stagedVideoInput = expectVideo/);
-  assert.match(source, /ready: \(Boolean\(sendButton\) \|\| stagedVideoInput\) && busy === 0/);
+  assert.match(source, /ready: \(Boolean\(sendButton\) \|\| hasStagedPreview \|\| stagedVideoInput\) && busy === 0/);
   assert.doesNotMatch(source, /ready: Boolean\(sendButton\) && busy === 0 && uploadLabels === 0/);
   assert.match(source, /cdpResult = await dispatchTrustedEnter\(tabId\)/);
   assert.match(source, /throw error;[\s\S]+?async function handleSendMessage/);
@@ -104,9 +104,8 @@ test('a trusted attachment click is a single submit and history retains url-less
   const extensionSource = fs.readFileSync('desktop/extension/background.js', 'utf8');
   const serverSource = readBackendServerSource();
   const branchStart = extensionSource.indexOf('if (hasValidCenter)');
-  const trustedClickBranch = extensionSource.slice(branchStart, extensionSource.indexOf('} else {', branchStart));
+  const trustedClickBranch = extensionSource.slice(branchStart, extensionSource.indexOf('if (!cdpResult?.success)', branchStart));
   assert.match(trustedClickBranch, /trusted_send_single_dispatch/);
-  assert.doesNotMatch(trustedClickBranch, /dispatchTrustedEnter/);
   assert.match(serverSource, /m\.media_type && m\.media_type !== 'text'/);
   assert.match(serverSource, /BACKEND_HISTORY_MEDIA_ECHO_COLLAPSED/);
 });

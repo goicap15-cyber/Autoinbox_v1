@@ -28,7 +28,7 @@ function setupTestDb() {
       unread_manual INTEGER NOT NULL DEFAULT 0,
       inbox_folder TEXT
     );
-    CREATE TABLE messages (id INTEGER PRIMARY KEY, thread_id TEXT);
+    CREATE TABLE messages (id INTEGER PRIMARY KEY, thread_id TEXT, is_outgoing INTEGER DEFAULT 0);
   `);
   return db;
 }

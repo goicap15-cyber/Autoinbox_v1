@@ -57,8 +57,8 @@ test('acceptsKind in stageAttachmentViaFileChooser allows wildcard and video mim
   const chooserEnd = source.indexOf('function assertValidImageAttachment(', chooserStart);
   const chooserBody = source.slice(chooserStart, chooserEnd);
 
-  assert.match(chooserBody, /\/video\|mp4\|mov\|webm\|avi\|\\\*\/\.test\(accept\)/);
-  assert.match(chooserBody, /\/image\|photo\|png\|jpe\?g\|webp\|\\\*\/\.test\(accept\)/);
+  assert.match(chooserBody, /\/video\|mp4\|mov\|webm\|avi\|\\\\\*\/\.test\(accept\)/);
+  assert.match(chooserBody, /\/image\|photo\|png\|jpe\?g\|webp\|\\\\\*\/\.test\(accept\)/);
 });
 
 test('FbPageVideoUploader correctly resolves and checks video attachments', () => {

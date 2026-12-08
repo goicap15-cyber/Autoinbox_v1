@@ -12,8 +12,8 @@ test('default lightweight inbox fallback targets near-realtime delivery', () => 
   const scheduler = new InboxSyncScheduler();
   assert.equal(scheduler.sidebarIntervalMs, 2000);
   assert.equal(scheduler.sidebarCooldownMs, 1200);
-  // 2026-10-16: tin nhắn chờ quét nền liên tục như hội thoại (30s, always-on)
-  assert.equal(scheduler.requestsIntervalMs, 30000);
+  // v1.0.53+: giãn nhịp quét tin nhắn chờ lên 120s để chống lag
+  assert.equal(scheduler.requestsIntervalMs, 120000);
 });
 
 test('operator opening a sync window dispatches a deep FULL scan immediately (2026-09-19: bấm sync = quét sâu ngay, không phải realtime nhẹ)', () => {

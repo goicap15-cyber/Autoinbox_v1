@@ -93,18 +93,20 @@ test('accepting a second candidate demotes the previously selected capture', () 
     threadId: 't-6', accountId: 'acct-1', messageId: 'mid.6b', content: '0987654321', messageTimestampMs: 2000
   }, { database: db }).captures[0];
 
-  assert.equal(first.selection_state, 'selected');
-  assert.equal(second.selection_state, 'candidate');
+  // v1.0.56: số mới nhất tự động được ưu tiên chọn lên đầu; chọn lại số cũ phải hạ số mới xuống candidate
+  assert.equal(second.selection_state, 'selected');
+  const firstMid = db.prepare('SELECT selection_state FROM contact_phone_captures WHERE id = ?').get(first.id);
+  assert.equal(firstMid.selection_state, 'candidate');
 
-  ContactService.update('t-6', { phone_capture_id: second.id }, db);
+  ContactService.update('t-6', { phone_capture_id: first.id }, db);
 
   const firstAfter = db.prepare('SELECT selection_state FROM contact_phone_captures WHERE id = ?').get(first.id);
   const secondAfter = db.prepare('SELECT selection_state FROM contact_phone_captures WHERE id = ?').get(second.id);
-  assert.equal(firstAfter.selection_state, 'candidate');
-  assert.equal(secondAfter.selection_state, 'selected');
+  assert.equal(firstAfter.selection_state, 'selected');
+  assert.equal(secondAfter.selection_state, 'candidate');
 
   const contact = db.prepare('SELECT phone FROM contacts WHERE thread_id = ?').get('t-6');
-  assert.equal(contact.phone, '0987654321');
+  assert.equal(contact.phone, '0912345678');
 }));
 
 test('a duplicate incoming candidate (same message, same number) never creates a second capture row', () => withDatabase((db) => {

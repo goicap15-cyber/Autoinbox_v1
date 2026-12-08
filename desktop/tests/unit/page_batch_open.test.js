@@ -1,9 +1,34 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const Database = require('better-sqlite3');
 const InboxSourceService = require('../../backend/services/InboxSourceService');
-const db = require('../../backend/database/db');
+
+function createIsolatedDb() {
+  const db = new Database(':memory:');
+  db.exec(`
+    CREATE TABLE inbox_sources (
+      id TEXT PRIMARY KEY,
+      source_type TEXT NOT NULL,
+      owner_account_id TEXT,
+      external_id TEXT,
+      display_name TEXT,
+      avatar_url TEXT,
+      status TEXT DEFAULT 'ACTIVE',
+      access_token_encrypted TEXT,
+      webhook_verify_token TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE threads (
+      id TEXT PRIMARY KEY,
+      source_id TEXT,
+      account_id TEXT
+    );
+  `);
+  return db;
+}
 
 test('Unit Test: InboxSourceService.ensurePageSource for Auto-Discovery', async (t) => {
+  const db = createIsolatedDb();
   const testPageId = '999888777' + Date.now();
   const testAccountId = '1000999888' + Date.now();
 
