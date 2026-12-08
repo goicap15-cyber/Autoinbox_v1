@@ -3388,29 +3388,19 @@ async function snapshotPersonalOutgoingMediaIds(tabId) {
     target: { tabId },
     func: () => {
       const main = document.querySelector('div[role="main"]');
-      const mainRect = main?.getBoundingClientRect?.() || { left: 0, width: 0 };
       const ids = [];
       const rows = [...(main || document).querySelectorAll('[data-message-id], [role="row"], [role="article"]')];
       for (const element of rows) {
         if (element.closest?.('form, footer, [contenteditable="true"], [role="textbox"], [role="complementary"]')) continue;
         const row = element.closest('[role="row"], [role="article"]') || element;
-        const mediaEl = row.querySelector('img[src], video');
-        if (!mediaEl) continue;
         const idEl = row.matches?.('[data-message-id]') ? row : row.querySelector?.('[data-message-id]');
         const msgId = String(idEl?.getAttribute('data-message-id') || '');
-        const label = `${row.getAttribute('aria-label') || ''} ${idEl?.getAttribute('aria-label') || ''}`;
-        let isOut = /(?:Bạn|You|sent by you|do Bạn gửi)(?::|\s|$)/i.test(label);
-        if (!isOut && mainRect.width > 0) {
-          const mRect = mediaEl.getBoundingClientRect?.();
-          if (mRect && mRect.width >= 60) {
-            const relCenter = (mRect.left + mRect.width / 2 - mainRect.left) / mainRect.width;
-            if (relCenter >= 0.55) isOut = true;
-          }
-        }
-        if (!isOut) continue;
         if (msgId) ids.push(msgId);
-        const srcSig = String(mediaEl.currentSrc || mediaEl.getAttribute('src') || mediaEl.getAttribute('poster') || '').slice(0, 140);
-        if (srcSig) ids.push(`media_src:${srcSig}`);
+        const mediaEls = row.querySelectorAll?.('img[src], video') || [];
+        for (const mediaEl of mediaEls) {
+          const srcSig = String(mediaEl.currentSrc || mediaEl.getAttribute('src') || mediaEl.getAttribute('poster') || '').slice(0, 140);
+          if (srcSig) ids.push(`media_src:${srcSig}`);
+        }
       }
       return [...new Set(ids)];
     }
@@ -3425,40 +3415,99 @@ async function confirmPersonalAttachmentFromRenderedBubble({ tabId, threadId, ac
     const allowSrcFallback = Date.now() - startedAt >= 2500;
     const result = await chrome.scripting.executeScript({
       target: { tabId },
-      func: (expectedType, excludedIds, rememberSeen, useSrcFallback) => {
+      func: (expectedType, excludedIds, rememberSeen, useSrcFallback, sendStartedAt) => {
+        const extractNativeTsMs = (rawId) => {
+          const cleaned = String(rawId || '').replace(/__bubble_\d+$/, '').replace(/_media(?:_\d+)?$/, '').trim();
+          const sfMatch = cleaned.match(/(?:@(?:msgr|g\.us)\.|^)(\d{15,21})$/);
+          if (sfMatch) {
+            try {
+              const ts = Number(BigInt(sfMatch[1]) >> 22n);
+              if (ts >= 1577836800000 && ts <= Date.now() + 86400000) return ts;
+            } catch (_) {}
+          }
+          const midMatch = cleaned.match(/^mid\.\$([A-Za-z0-9_-]{20,44})$/);
+          if (midMatch) {
+            try {
+              const b64 = midMatch[1].replace(/-/g, '+').replace(/_/g, '/').replace(/[^A-Za-z0-9+/]/g, '');
+              const usableLen = b64.length % 4 === 1 ? b64.length - 1 : b64.length;
+              const padded = b64.slice(0, usableLen) + '='.repeat((4 - (usableLen % 4)) % 4);
+              const bin = atob(padded);
+              if (bin.length >= 16) {
+                let last8 = 0n;
+                for (let i = bin.length - 8; i < bin.length; i++) {
+                  last8 = (last8 << 8n) | BigInt(bin.charCodeAt(i) & 0xff);
+                }
+                const sf = (last8 & 0x03ffffffffffffffn) << 6n;
+                const ts = Number(sf >> 22n);
+                if (ts >= 1577836800000 && ts <= Date.now() + 86400000) return ts;
+              }
+            } catch (_) {}
+          }
+          return 0;
+        };
         const excluded = new Set(excludedIds || []);
         if (rememberSeen && !window.__crmSeenAttachmentIds) {
           window.__crmSeenAttachmentIds = new Set(excluded);
         }
         const seen = window.__crmSeenAttachmentIds;
         const main = document.querySelector('div[role="main"]');
-        const mainRect = main?.getBoundingClientRect?.() || { left: 0, width: 0 };
-        const candidates = [...(main || document).querySelectorAll('[role="row"], [role="article"], [data-message-id]')].reverse();
+        const logEl = main?.querySelector?.('[role="log"], [role="grid"]') || main;
+        const logRect = logEl?.getBoundingClientRect?.() || main?.getBoundingClientRect?.() || { left: 0, right: 0, width: 0 };
+        const candidates = [...(main || document).querySelectorAll('[data-message-id], [role="article"], [role="row"]')].reverse();
         for (const row of candidates) {
-          if (row.closest?.('form, footer, [contenteditable="true"], [role="textbox"], [role="complementary"]')) continue;
+          if (row.closest?.('form, footer, [contenteditable="true"], [role="textbox"], [role="complementary"], aside')) continue;
           const idElement = row.matches?.('[data-message-id]') ? row : row.querySelector('[data-message-id]');
           const rawMessageId = String(idElement?.getAttribute('data-message-id') || '');
           if (rawMessageId.startsWith('pending_')) continue;
-          const outerRow = row.closest?.('[role="row"], [role="article"]') || row;
-          const label = `${outerRow.getAttribute('aria-label') || ''} ${idElement?.getAttribute('aria-label') || ''}`;
-          const labelSaysOutgoing = /(?:Bạn|You|sent by you|do Bạn gửi)(?::|\s|$)/i.test(label);
-          const labelSaysOtherSender = /(?:Tin nhắn do (?!Bạn\b).+ gửi|Message sent[^:]*by (?!You\b)[^:]+|^Lúc\s+[^,]+,\s*(?!Bạn\b)[^:]+:)/i.test(label);
-          const videoEl = outerRow.querySelector('video, [aria-label*="Play video" i], [aria-label*="Phát video" i]');
+          if (rawMessageId) {
+            const msgTs = extractNativeTsMs(rawMessageId);
+            if (msgTs > 0 && Number(sendStartedAt) > 0 && msgTs < Number(sendStartedAt) - 5000) {
+              continue;
+            }
+          }
+          const outerRow = row.closest?.('[role="article"], [role="row"]') || row;
+          const label = `${idElement?.getAttribute('aria-label') || ''} ${outerRow.getAttribute('aria-label') || ''}`.trim();
+          const labelSaysOtherSender = /(?:Tin nhắn do (?!Bạn\b).+ gửi|Message sent[^:]*by (?!You\b)[^:]+|(?:^|\s)Lúc\s+[^,]+,\s*(?!Bạn\b|You\b)[^:]+:)/i.test(label);
+          if (labelSaysOtherSender) continue;
+          const labelSaysOutgoing = /(?:Tin nhắn do Bạn gửi|Bạn đã gửi|Message sent[^:]*by You\b|sent by you|You sent|(?:^|\s)Lúc\s+[^,]+,\s*(?:Bạn|You)\s*:)/i.test(label);
+          const videoEl = outerRow.querySelector('video, [aria-label*="Play video" i], [aria-label*="Phát video" i], [aria-label*="Xem video" i], [aria-label*="Open video" i]');
+          const hasVideoDurationChip = Boolean(
+            expectedType === 'video'
+            && Array.from(outerRow.querySelectorAll('span, div')).some((el) => /^\d{1,2}:\d{2}$/.test(String(el.textContent || '').trim()))
+          );
           const imageEl = [...outerRow.querySelectorAll('img[src]')].find((img) => {
             const r = img.getBoundingClientRect?.();
             const w = Number(r?.width || img.naturalWidth || 0);
             const h = Number(r?.height || img.naturalHeight || 0);
             const alt = String(img.getAttribute('alt') || '');
+            if (expectedType === 'video' && /^(?:Mở ảnh|Xem ảnh|Open photo|View photo)$/i.test(alt) && !videoEl && !hasVideoDurationChip) {
+              return false;
+            }
             return /^(?:Mở ảnh|Xem ảnh|Open photo|View photo)$/i.test(alt) || (w >= 72 && h >= 72);
           });
-          const targetMediaEl = expectedType === 'video' ? (videoEl || imageEl) : imageEl;
+          const targetMediaEl = expectedType === 'video'
+            ? (videoEl || (hasVideoDurationChip ? imageEl : null))
+            : imageEl;
           if (!targetMediaEl) continue;
           if (expectedType !== 'video' && outerRow.querySelector('video')) continue;
+          let hasLeftAvatar = false;
+          if (logRect.width > 0) {
+            hasLeftAvatar = [...outerRow.querySelectorAll('img[src]')].some((img) => {
+              const alt = String(img.getAttribute('alt') || '');
+              if (/^(?:Mở ảnh|Xem ảnh|Open photo|View photo)$/i.test(alt) || /đã xem|seen by/i.test(alt)) return false;
+              const r = img.getBoundingClientRect?.();
+              if (!r || r.width < 22 || r.width > 64 || r.height < 22 || r.height > 64) return false;
+              const leftGap = r.left - logRect.left;
+              const rightGap = logRect.right - r.right;
+              return leftGap >= -8 && leftGap <= 96 && leftGap < rightGap;
+            });
+          }
+          if (hasLeftAvatar && !labelSaysOutgoing) continue;
           let geometrySaysOutgoing = false;
-          if (!labelSaysOutgoing && !labelSaysOtherSender && mainRect.width > 0) {
+          if (!labelSaysOutgoing && logRect.width > 0) {
             const mRect = targetMediaEl.getBoundingClientRect?.();
             if (mRect && mRect.width > 0) {
-              const relCenter = (mRect.left + mRect.width / 2 - mainRect.left) / mainRect.width;
+              const relCenter = (mRect.left + mRect.width / 2 - logRect.left) / logRect.width;
               geometrySaysOutgoing = relCenter >= 0.55;
             }
           }
@@ -3479,7 +3528,7 @@ async function confirmPersonalAttachmentFromRenderedBubble({ tabId, threadId, ac
         }
         return null;
       },
-      args: [mediaType, [...knownIds], true, allowSrcFallback]
+      args: [mediaType, [...knownIds], true, allowSrcFallback, startedAt]
     }).then((rows) => rows?.[0]?.result || null).catch(() => null);
     if (result?.message_id) {
       sendToBackend('NEW_MESSAGE_RECEIVED', {

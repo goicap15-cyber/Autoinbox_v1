@@ -298,7 +298,40 @@ function createNewMessageReceivedWsHandler(ctx) {
           // composer vanished minutes later, attachments stuck at
           // CONFIRMATION_TIMEOUT).
           if (m.source === 'composer_confirmation' && m.fb_message_id && !hasMediaPayload && !cleanedContent) {
-            const pendingMedia = OutboundDomCorrelationService.matchPendingImageOutbound(db, canonicalThreadId, 'any');
+            const composerMediaKind = (m.media_type && m.media_type !== 'text')
+              ? (String(m.media_type).startsWith('video') ? 'video' : (String(m.media_type) === 'file' ? 'file' : 'image'))
+              : 'any';
+            const richComposerConfirm = OutboundConfirmationService.confirmObservation({
+              threadId: canonicalThreadId,
+              fbMessageId: m.fb_message_id,
+              isOutgoing: true,
+              mediaType: composerMediaKind === 'any' ? 'image' : composerMediaKind,
+              content: '',
+              observedAt: Number(m.timestamp_ms) || Date.now(),
+              confirmationSource: 'personal_dom'
+            }, { database: db });
+            if (richComposerConfirm.matched) {
+              const updatedMessage = db.prepare('SELECT * FROM messages WHERE id = ?').get(richComposerConfirm.message_id);
+              io.emit('MESSAGE_SENT', { thread_id: canonicalThreadId, client_message_id: richComposerConfirm.client_message_id, fb_message_id: richComposerConfirm.fb_message_id, status: 'sent' });
+              if (updatedMessage) {
+                io.emit('NEW_MESSAGE', withAttachmentAccessUrl({ ...updatedMessage, client_message_id: richComposerConfirm.client_message_id, status: 'sent' }));
+              }
+              console.log('[OUTBOUND_TRACE]', JSON.stringify({
+                stage: 'BACKEND_COMPOSER_MEDIA_CONFIRMED',
+                thread_id: String(canonicalThreadId),
+                client_message_id: richComposerConfirm.client_message_id,
+                fb_message_id: String(m.fb_message_id),
+                at: new Date().toISOString()
+              }));
+              break;
+            }
+            const pendingMedia = OutboundDomCorrelationService.matchPendingImageOutbound(
+              db,
+              canonicalThreadId,
+              composerMediaKind,
+              Number(m.timestamp_ms) || 0,
+              m.fb_message_id
+            );
             if (pendingMedia) {
               const confirmed = OutboundDomCorrelationService.confirmPendingOutbound(db, io, pendingMedia, {
                 fbMessageId: m.fb_message_id,
@@ -420,7 +453,8 @@ function createNewMessageReceivedWsHandler(ctx) {
           // instead of persisting a second image/video bubble.
           const isTrustedOutgoingObservation = m.source === 'dom_observer'
             || m.source === 'page_dom_observer'
-            || m.source === 'composer_confirmation';
+            || m.source === 'composer_confirmation'
+            || m.source === 'dom_video_hydration';
           const hasBooleanDirection = m.is_outgoing === true || m.is_outgoing === false
             || m.is_outgoing === 1 || m.is_outgoing === 0;
           // New Page events must carry an explicit high-confidence direction.
@@ -447,8 +481,10 @@ function createNewMessageReceivedWsHandler(ctx) {
           // During video/image upload/transcode, Facebook renders the media before
           // attaching the "Bạn đã gửi" label, causing DOM observers to report it as incoming.
           const isMediaObservation = !!(m.media_url || (m.media_type && m.media_type !== 'text') || hasMessageMediaPayload(m));
-          const ambiguousDirectionEcho = !m.sender_id
-            || String(m.sender_id) === String(threadAccountId || targetAccountId || '');
+          const hasDecisiveIncomingEvidence = m.direction_evidence === 'label_name' || m.direction_evidence === 'avatar';
+          const ambiguousDirectionEcho = (!m.sender_id
+            || String(m.sender_id) === String(threadAccountId || targetAccountId || ''))
+            && !hasDecisiveIncomingEvidence;
 
           if (finalIsOutgoing === 0 && isMediaObservation && ambiguousDirectionEcho && (m.source === 'dom_observer' || m.source === 'dom_history_sync' || m.source === 'page_dom_observer' || m.source === 'network_observer')) {
             const observedMediaKind = (m.media_type && m.media_type !== 'text')
@@ -459,34 +495,44 @@ function createNewMessageReceivedWsHandler(ctx) {
             // A wide video's geometry often reads as incoming, but if we already own that
             // exact CDN URL as a sent item, this is our own echo — never create a duplicate.
             if (m.media_url) {
-              // Identity compare only: an unqualified `local_media_path IS NOT
-              // NULL` here matched ANY outgoing media that had a local file,
-              // forcing genuine customer media to is_outgoing=1 (direction
-              // flip, reproduced 2026-09-30 - "Blocked duplicate incoming
-              // media" logged for a message the customer actually sent).
+              const obsBareSfForUrl = OutboundDomCorrelationService.bareSnowflakePart(m.fb_message_id);
               const sameUrlOutgoing = db.prepare(`
                 SELECT id, fb_message_id FROM messages
                 WHERE thread_id = ? AND is_outgoing = 1
                   AND (media_url = ? OR (? IS NOT NULL AND local_media_path = ?))
                   AND (media_type IS NOT NULL AND media_type != 'text')
+                ORDER BY id DESC
                 LIMIT 1
               `).get(canonicalThreadId, m.media_url, m.local_media_path || null, m.local_media_path || null);
               if (sameUrlOutgoing) {
-                console.log(`[WS] 🛡️ Blocked duplicate incoming media: same media_url already stored as outgoing #${sameUrlOutgoing.id} in thread ${canonicalThreadId}`);
-                finalIsOutgoing = 1;
-                directionStatus = 'confirmed';
+                const storedBareSf = OutboundDomCorrelationService.bareSnowflakePart(sameUrlOutgoing.fb_message_id);
+                const isDifferentConfirmedMid = Boolean(
+                  m.fb_message_id
+                  && sameUrlOutgoing.fb_message_id
+                  && !String(sameUrlOutgoing.fb_message_id).startsWith('pending_')
+                  && !String(sameUrlOutgoing.fb_message_id).startsWith('dom_')
+                  && ((obsBareSfForUrl && storedBareSf && obsBareSfForUrl !== storedBareSf)
+                    || (!obsBareSfForUrl && String(m.fb_message_id) !== String(sameUrlOutgoing.fb_message_id)))
+                );
+                if (!isDifferentConfirmedMid) {
+                  console.log(`[WS] 🛡️ Blocked duplicate incoming media: same media_url already stored as outgoing #${sameUrlOutgoing.id} in thread ${canonicalThreadId}`);
+                  finalIsOutgoing = 1;
+                  directionStatus = 'confirmed';
+                }
               }
             }
 
             if (finalIsOutgoing === 0) {
               const matchingPendingMedia = OutboundDomCorrelationService.matchPendingImageOutbound(
-                db, canonicalThreadId, observedMediaKind
+                db, canonicalThreadId, observedMediaKind, Number(m.timestamp_ms) || 0, m.fb_message_id
               );
               if (matchingPendingMedia) {
                 console.log(`[WS] 🎯 Correlating ambiguous incoming media observation with pending outbound media #${matchingPendingMedia.id} (${matchingPendingMedia.client_message_id}) in thread ${canonicalThreadId}`);
                 finalIsOutgoing = 1;
                 directionStatus = 'confirmed';
               } else {
+                const obsSfTs = ConversationRepository.extractSnowflakeTimestampMs(m.fb_message_id);
+                const obsBareSf = OutboundDomCorrelationService.bareSnowflakePart(m.fb_message_id);
                 const mediaTypeClause = observedMediaKind === 'any'
                   ? ''
                   : "AND LOWER(COALESCE(media_type, '')) = ?";
@@ -494,7 +540,7 @@ function createNewMessageReceivedWsHandler(ctx) {
                   ? [canonicalThreadId]
                   : [canonicalThreadId, observedMediaKind];
                 const recentSentMedia = db.prepare(`
-                  SELECT id, fb_message_id, client_message_id
+                  SELECT id, fb_message_id, client_message_id, created_at, timestamp_ms
                   FROM messages
                   WHERE thread_id = ? AND is_outgoing = 1
                     AND (attachment_id IS NOT NULL OR (media_type IS NOT NULL AND media_type != 'text'))
@@ -503,9 +549,25 @@ function createNewMessageReceivedWsHandler(ctx) {
                   ORDER BY id DESC LIMIT 1
                 `).get(...params);
                 if (recentSentMedia) {
-                  console.log(`[WS] 🎯 Correlating ambiguous incoming media observation with recently sent outbound media #${recentSentMedia.id} in thread ${canonicalThreadId}`);
-                  finalIsOutgoing = 1;
-                  directionStatus = 'confirmed';
+                  const recentFbId = String(recentSentMedia.fb_message_id || '');
+                  const recentBareSf = OutboundDomCorrelationService.bareSnowflakePart(recentFbId);
+                  const recentHasConfirmedNativeId = Boolean(
+                    recentFbId
+                    && !recentFbId.startsWith('pending_')
+                    && !recentFbId.startsWith('dom_')
+                  );
+                  const matchesSameMessage = obsBareSf && recentBareSf
+                    ? obsBareSf === recentBareSf
+                    : (!recentHasConfirmedNativeId);
+                  const recentCreatedMs = OutboundDomCorrelationService.parseUtcTimestampMs(recentSentMedia.created_at)
+                    || Number(recentSentMedia.timestamp_ms)
+                    || 0;
+                  const passesCausalTime = !(obsSfTs > 0 && recentCreatedMs > 0 && obsSfTs < recentCreatedMs - 5000);
+                  if (matchesSameMessage && passesCausalTime) {
+                    console.log(`[WS] 🎯 Correlating ambiguous incoming media observation with recently sent outbound media #${recentSentMedia.id} in thread ${canonicalThreadId}`);
+                    finalIsOutgoing = 1;
+                    directionStatus = 'confirmed';
+                  }
                 }
               }
             }
@@ -733,13 +795,21 @@ function createNewMessageReceivedWsHandler(ctx) {
               if (m.fb_message_id) {
                 const bareSf = OutboundDomCorrelationService.bareSnowflakePart(m.fb_message_id);
                 const existingFbId = db.prepare(`
-                  SELECT id, fb_message_id, client_message_id, is_outgoing, delivery_status, direction_status
+                  SELECT id, fb_message_id, client_message_id, attachment_id, media_url, local_media_path, is_outgoing, delivery_status, direction_status
                   FROM messages
                   WHERE fb_message_id = ?
                      OR (? IS NOT NULL AND thread_id = ? AND is_outgoing = 1 AND (fb_message_id = ? OR fb_message_id LIKE '%@msgr.' || ?))
                   ORDER BY id DESC LIMIT 1
                 `).get(m.fb_message_id, bareSf, canonicalThreadId, bareSf, bareSf);
-                if (existingFbId && existingFbId.is_outgoing === 1 && existingFbId.delivery_status === 'sent') {
+                const needsBlobHydrationPassThrough = Boolean(
+                  existingFbId
+                  && m.source === 'dom_video_hydration'
+                  && m.media_url
+                  && !existingFbId.attachment_id
+                  && !existingFbId.media_url
+                  && !existingFbId.local_media_path
+                );
+                if (existingFbId && existingFbId.is_outgoing === 1 && existingFbId.delivery_status === 'sent' && !needsBlobHydrationPassThrough) {
                   const shouldUpgradeId = String(m.fb_message_id).includes('@msgr.') && !String(existingFbId.fb_message_id || '').includes('@msgr.');
                   if (shouldUpgradeId) {
                     db.prepare('UPDATE OR IGNORE messages SET fb_message_id = ?, direction_status = ? WHERE id = ?')
@@ -749,6 +819,15 @@ function createNewMessageReceivedWsHandler(ctx) {
                   }
                   if (shouldUpgradeId || existingFbId.direction_status === 'pending') {
                     const confirmedRow = db.prepare('SELECT * FROM messages WHERE id = ?').get(existingFbId.id);
+                    if (confirmedRow) {
+                      OutboundDomCorrelationService.markAttemptAndQueueSent(
+                        db,
+                        confirmedRow,
+                        confirmedRow.fb_message_id || m.fb_message_id,
+                        m.source,
+                        tsMs
+                      );
+                    }
                     if (confirmedRow?.client_message_id) {
                       io.emit('MESSAGE_SENT', {
                         thread_id: canonicalThreadId,
@@ -829,6 +908,13 @@ function createNewMessageReceivedWsHandler(ctx) {
                   `).run(m.fb_message_id, upgradeSfTs, upgradeSfTs, upgradeSfTs, recentSent.id);
                   const upgradedRow = db.prepare('SELECT * FROM messages WHERE id = ?').get(recentSent.id);
                   if (upgradedRow) {
+                    OutboundDomCorrelationService.markAttemptAndQueueSent(
+                      db,
+                      upgradedRow,
+                      upgradedRow.fb_message_id || m.fb_message_id,
+                      m.source,
+                      upgradeSfTs || tsMs
+                    );
                     if (upgradedRow.client_message_id) {
                       io.emit('MESSAGE_SENT', {
                         thread_id: canonicalThreadId,
@@ -893,23 +979,26 @@ function createNewMessageReceivedWsHandler(ctx) {
             if (isMedia && m.source !== 'dom_video_hydration') {
               const obsEchoMid = String(m.fb_message_id || '');
               const obsEchoBareSf = OutboundDomCorrelationService.bareSnowflakePart(obsEchoMid);
-              outgoingMatch = db.prepare(`
-                SELECT id, fb_message_id, is_outgoing, delivery_status, direction_status, client_message_id, thread_id FROM messages
-                WHERE thread_id = ? AND is_outgoing = 1
-                  AND (attachment_id IS NOT NULL OR (media_type IS NOT NULL AND media_type != 'text'))
-                  AND (
-                    (
-                      (? != '' AND (fb_message_id = ? OR (? IS NOT NULL AND (fb_message_id = ? OR fb_message_id LIKE '%@msgr.' || ?))))
+              const obsEchoMediaKind = (m.media_type && m.media_type !== 'text')
+                ? (String(m.media_type).startsWith('video') ? 'video' : (String(m.media_type) === 'file' ? 'file' : 'image'))
+                : '';
+              const exactOutgoingMatch = obsEchoMid
+                ? db.prepare(`
+                    SELECT id, fb_message_id, is_outgoing, delivery_status, direction_status, client_message_id, thread_id FROM messages
+                    WHERE thread_id = ? AND is_outgoing = 1
+                      AND (attachment_id IS NOT NULL OR (media_type IS NOT NULL AND media_type != 'text'))
+                      AND (fb_message_id = ? OR (? IS NOT NULL AND (fb_message_id = ? OR fb_message_id LIKE '%@msgr.' || ?)))
                       AND (media_url IS NOT NULL OR local_media_path IS NOT NULL OR attachment_id IS NOT NULL)
-                    )
-                    OR (
-                      (attachment_id IS NOT NULL OR client_message_id IS NOT NULL)
-                      AND (delivery_status = 'pending' OR fb_message_id LIKE 'pending_%')
-                      AND datetime(created_at) >= datetime('now', '-120 seconds')
-                    )
-                  )
-                ORDER BY id DESC LIMIT 1
-              `).get(canonicalThreadId, obsEchoMid, obsEchoMid, obsEchoBareSf, obsEchoBareSf, obsEchoBareSf);
+                    ORDER BY id DESC LIMIT 1
+                  `).get(canonicalThreadId, obsEchoMid, obsEchoBareSf, obsEchoBareSf, obsEchoBareSf)
+                : null;
+              outgoingMatch = exactOutgoingMatch || OutboundDomCorrelationService.matchPendingImageOutbound(
+                db,
+                canonicalThreadId,
+                obsEchoMediaKind || 'any',
+                tsMs,
+                m.fb_message_id
+              );
             } else if (m.content && !isMedia) {
               // Echo dom_observer mang mid thật thì khớp theo mid thay vì theo
               // nội dung: khớp nội dung nuốt tin nhắn tay LẶP NỘI DUNG trong
@@ -1616,11 +1705,11 @@ function createNewMessageReceivedWsHandler(ctx) {
             // Messenger often mounts a video row before its durable URL/poster
             // is hydrated. Enrich the same native id instead of discarding it.
             const existingMedia = db.prepare(
-              'SELECT media_type, media_url, local_media_path, content FROM messages WHERE fb_message_id = ?'
+              'SELECT attachment_id, media_type, media_url, local_media_path, content FROM messages WHERE fb_message_id = ?'
             ).get(stableMessageId);
             const incomingMediaType = String(m.media_type || 'text');
             const hasIncomingMedia = incomingMediaType !== 'text';
-            const hasRicherMedia = Boolean(existingMedia && hasIncomingMedia && (
+            const hasRicherMedia = Boolean(existingMedia && !existingMedia.attachment_id && hasIncomingMedia && (
               !existingMedia.media_type || existingMedia.media_type === 'text' ||
               (!existingMedia.media_url && m.media_url) ||
               (!existingMedia.local_media_path && m.local_media_path) ||
@@ -1638,7 +1727,7 @@ function createNewMessageReceivedWsHandler(ctx) {
                     WHEN COALESCE(content, '') = '' AND COALESCE(?, '') != '' THEN ?
                     ELSE content
                   END
-                WHERE fb_message_id = ?
+                WHERE fb_message_id = ? AND attachment_id IS NULL
               `).run(incomingMediaType, m.media_url || null, m.local_media_path || null,
                 m.content || null, m.content || null, m.content || null, stableMessageId);
               mediaWasUpdated = mediaUpdate.changes > 0;

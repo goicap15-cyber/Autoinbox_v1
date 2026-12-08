@@ -15,7 +15,82 @@ function updateQueueStatusFromClientMessage(clientMessageId, status, errorReason
   return MessageQueueRepository.updateStatus(queueId, status, errorReason, database);
 }
 
+function parseUtcTimestampMs(value) {
+  if (!value) return 0;
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  const raw = String(value).trim();
+  if (!raw) return 0;
+  const iso = raw.includes('T') ? raw : `${raw.replace(' ', 'T')}Z`;
+  const parsed = Date.parse(iso);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function normalizeMediaKind(mediaType) {
+  const lower = String(mediaType || '').trim().toLowerCase();
+  if (!lower || lower === 'text' || lower === 'call') return '';
+  if (lower.startsWith('video')) return 'video';
+  if (lower === 'file' || lower.startsWith('application/')) return 'file';
+  if (lower.startsWith('image') || lower === 'photo') return 'image';
+  return lower;
+}
+
 class OutboundDomCorrelationService {
+  static parseUtcTimestampMs(value) {
+    return parseUtcTimestampMs(value);
+  }
+
+  static markAttemptAndQueueSent(database, messageRow, confirmedFbId = null, confirmationSource = 'personal_dom', effectiveTsMs = 0) {
+    if (!database || !messageRow) return;
+    const OutboundAttemptRepository = require('../repositories/OutboundAttemptRepository');
+    const OutboundAttachmentRepository = require('../repositories/OutboundAttachmentRepository');
+    const liveRow = (messageRow.latest_attempt_id !== undefined && messageRow.attachment_id !== undefined && messageRow.client_message_id !== undefined)
+      ? messageRow
+      : database.prepare('SELECT id, client_message_id, attachment_id, latest_attempt_id, fb_message_id FROM messages WHERE id = ?').get(messageRow.id);
+    if (!liveRow) return;
+    const finalFbId = confirmedFbId || liveRow.fb_message_id || null;
+    const normalizedSource = (confirmationSource === 'page_dom_observer' || confirmationSource === 'page_dom')
+      ? 'page_dom'
+      : (confirmationSource === 'composer_dispatched' ? 'composer_dispatched' : 'personal_dom');
+    if (liveRow.latest_attempt_id) {
+      OutboundAttemptRepository.transition(
+        liveRow.latest_attempt_id,
+        ['queued', 'dispatching', 'awaiting_confirmation'],
+        'sent',
+        {
+          confirmed_at: new Date(effectiveTsMs || Date.now()).toISOString(),
+          confirmation_message_id: finalFbId,
+          confirmation_source: normalizedSource
+        },
+        database
+      );
+      const attempt = OutboundAttemptRepository.getById(liveRow.latest_attempt_id, database);
+      if (attempt && attempt.queue_id) {
+        MessageQueueRepository.updateStatus(attempt.queue_id, 'sent', null, database);
+      }
+      if (attempt && attempt.attachment_id) {
+        OutboundAttachmentRepository.transition(
+          attempt.attachment_id,
+          ['queued', 'sending'],
+          'sent',
+          {},
+          database
+        );
+      }
+    }
+    if (liveRow.attachment_id) {
+      OutboundAttachmentRepository.transition(
+        liveRow.attachment_id,
+        ['queued', 'sending'],
+        'sent',
+        {},
+        database
+      );
+    }
+    if (liveRow.client_message_id) {
+      updateQueueStatusFromClientMessage(liveRow.client_message_id, 'sent', null, database);
+    }
+  }
+
   static bareSnowflakePart(fbMessageId) {
     if (!fbMessageId) return null;
     const cleaned = String(fbMessageId)
@@ -74,6 +149,7 @@ class OutboundDomCorrelationService {
             OR fb_message_id LIKE 'dom_%'
             OR fb_message_id LIKE '%__bubble_%'
             OR (fb_message_id GLOB '[0-9]*' AND fb_message_id NOT LIKE '%@msgr.%')
+            OR (client_message_id IS NOT NULL AND media_url IS NULL AND attachment_id IS NULL)
           )
           AND (attachment_id IS NOT NULL OR (media_type IS NOT NULL AND media_type != 'text'))
         ORDER BY id ASC
@@ -81,15 +157,19 @@ class OutboundDomCorrelationService {
       `).all(threadId, message.fb_message_id);
 
       for (const row of candidates) {
-        const rowMediaType = String(row.media_type || '').toLowerCase();
-        if (incomingMediaType && incomingMediaType !== 'text' && rowMediaType && rowMediaType !== 'text' && incomingMediaType !== rowMediaType) {
+        const rowMediaType = normalizeMediaKind(row.media_type);
+        const obsMediaType = normalizeMediaKind(incomingMediaType);
+        if (obsMediaType && rowMediaType && obsMediaType !== rowMediaType) {
           continue;
         }
         const rowBareSf = this.bareSnowflakePart(row.fb_message_id);
         if (bareSf && rowBareSf && bareSf !== rowBareSf) {
           continue;
         }
-        const createdMs = Date.parse(row.created_at ? (String(row.created_at).includes('T') ? row.created_at : `${row.created_at}Z`) : '') || 0;
+        const createdMs = parseUtcTimestampMs(row.created_at);
+        if (sfTs > 0 && createdMs > 0 && sfTs < createdMs - 5000) {
+          continue;
+        }
         const refTime = createdMs > 0 ? createdMs : (Number(row.timestamp_ms) || observedTimestamp);
         if (Math.abs(refTime - observedTimestamp) <= 120000) {
           return row;
@@ -148,13 +228,14 @@ class OutboundDomCorrelationService {
       const sfTs = ConversationRepository.extractSnowflakeTimestampMs(official.fb_message_id) || Number(official.timestamp_ms) || 0;
       database.prepare(`
         UPDATE OR IGNORE messages SET fb_message_id = ?, delivery_status = 'sent', delivery_error = NULL,
-          media_type = COALESCE(?, media_type),
+          media_type = CASE WHEN attachment_id IS NOT NULL THEN media_type ELSE COALESCE(?, media_type) END,
           media_url = CASE WHEN attachment_id IS NOT NULL THEN media_url ELSE COALESCE(?, media_url) END,
           local_media_path = CASE WHEN attachment_id IS NOT NULL THEN NULL ELSE COALESCE(?, local_media_path) END,
           timestamp_ms = CASE WHEN ? > 0 THEN ? ELSE timestamp_ms END,
           timestamp_source = COALESCE(?, timestamp_source) WHERE id = ?
       `).run(official.fb_message_id, official.media_type, official.media_url, official.local_media_path,
         sfTs, sfTs, sfTs > 0 ? 'facebook_payload' : official.timestamp_source, temporary.id);
+      this.markAttemptAndQueueSent(database, temporary, official.fb_message_id, 'personal_dom', sfTs);
       collapsed += 1;
     }
     return collapsed;
@@ -177,11 +258,13 @@ class OutboundDomCorrelationService {
 
     if (isOutgoing) {
       if (parent && (parent.attachment_id || parent.client_message_id)) {
-        database.prepare(`UPDATE messages SET media_type = ?,
+        database.prepare(`UPDATE messages SET
+          media_type = CASE WHEN attachment_id IS NOT NULL THEN media_type ELSE COALESCE(?, media_type) END,
           media_url = CASE WHEN attachment_id IS NOT NULL THEN media_url ELSE COALESCE(?, media_url) END,
           local_media_path = CASE WHEN attachment_id IS NOT NULL THEN NULL ELSE COALESCE(local_media_path, ?) END
-          WHERE id = ?`).run(message.media_type || 'image', message.media_url || null,
+          WHERE id = ?`).run(message.media_type || null, message.media_url || null,
             message.local_media_path || null, parent.id);
+        this.markAttemptAndQueueSent(database, parent, parentFbMessageId, 'personal_dom', Number(message.timestamp_ms) || 0);
         return database.prepare('SELECT * FROM messages WHERE id = ?').get(parent.id);
       }
       const temporary = this.findTemporaryIdUpgrade(database, threadId, {
@@ -190,7 +273,8 @@ class OutboundDomCorrelationService {
       if (temporary) {
         if (parent && parent.id !== temporary.id) database.prepare('DELETE FROM messages WHERE id = ?').run(parent.id);
         database.prepare(`
-          UPDATE messages SET fb_message_id = ?, media_type = ?,
+          UPDATE messages SET fb_message_id = ?,
+            media_type = CASE WHEN attachment_id IS NOT NULL THEN media_type ELSE COALESCE(?, media_type) END,
             media_url = CASE WHEN attachment_id IS NOT NULL THEN media_url ELSE COALESCE(?, media_url) END,
             local_media_path = CASE WHEN attachment_id IS NOT NULL THEN NULL ELSE COALESCE(local_media_path, ?) END,
             timestamp_ms = timestamp_ms,
@@ -202,16 +286,17 @@ class OutboundDomCorrelationService {
                AND CAST(TRIM(content) AS INTEGER) = CAST((? / 60000) AS INTEGER) % 60
               THEN '' ELSE content END
           WHERE id = ?
-        `).run(parentFbMessageId, message.media_type || 'image', message.media_url || null,
+        `).run(parentFbMessageId, message.media_type || null, message.media_url || null,
           message.local_media_path || null,
           Number(message.timestamp_ms) || 0, temporary.id);
+        this.markAttemptAndQueueSent(database, temporary, parentFbMessageId, 'personal_dom', Number(message.timestamp_ms) || 0);
         return database.prepare('SELECT * FROM messages WHERE id = ?').get(temporary.id);
       }
     }
     if (!parent) return null;
     database.prepare(`
       UPDATE messages SET
-        media_type = CASE WHEN ? IS NOT NULL AND ? != 'text' THEN ? ELSE media_type END,
+        media_type = CASE WHEN attachment_id IS NOT NULL THEN media_type WHEN ? IS NOT NULL AND ? != 'text' THEN ? ELSE media_type END,
         media_url = CASE WHEN attachment_id IS NOT NULL THEN media_url ELSE COALESCE(?, media_url) END,
         local_media_path = CASE WHEN attachment_id IS NOT NULL THEN NULL ELSE COALESCE(?, local_media_path) END,
         timestamp_ms = CASE WHEN ? > 0 THEN ? ELSE timestamp_ms END,
@@ -315,7 +400,10 @@ class OutboundDomCorrelationService {
       : [threadId, windowSeconds, normalizedMediaType];
 
     const candidates = database.prepare(`
-      SELECT outbound.id, outbound.client_message_id, outbound.thread_id, outbound.attachment_id, outbound.media_type, outbound.created_at, outbound.timestamp_ms
+      SELECT outbound.id, outbound.client_message_id, outbound.thread_id, outbound.attachment_id,
+             COALESCE(oa.media_type, queued.attachment_media_type, outbound.media_type) AS resolved_media_type,
+             outbound.media_type, outbound.created_at, outbound.timestamp_ms,
+             attempt.dispatched_at AS attempt_dispatched_at
       FROM messages outbound
       LEFT JOIN outbound_attempts attempt ON outbound.latest_attempt_id = attempt.id
       LEFT JOIN message_queue queued ON (
@@ -324,7 +412,11 @@ class OutboundDomCorrelationService {
       )
       LEFT JOIN outbound_attachments oa ON oa.id = COALESCE(outbound.attachment_id, queued.attachment_id)
       WHERE outbound.thread_id = ? AND outbound.is_outgoing = 1
-        AND outbound.delivery_status = 'pending'
+        AND (
+          outbound.delivery_status = 'pending'
+          OR outbound.fb_message_id LIKE 'pending_%'
+          OR attempt.status IN ('queued', 'dispatching', 'awaiting_confirmation')
+        )
         AND (
           outbound.attachment_id IS NOT NULL
           OR (outbound.media_type IS NOT NULL AND outbound.media_type != 'text')
@@ -337,8 +429,11 @@ class OutboundDomCorrelationService {
     `).all(...params);
 
     for (const candidate of candidates) {
-      const createdMs = Date.parse(candidate.created_at ? (String(candidate.created_at).includes('T') ? candidate.created_at : `${candidate.created_at}Z`) : '') || Number(candidate.timestamp_ms) || 0;
-      if (sfTs > 0 && createdMs > 0 && sfTs < createdMs - 15000) {
+      const createdMs = parseUtcTimestampMs(candidate.created_at) || parseUtcTimestampMs(candidate.attempt_dispatched_at) || Number(candidate.timestamp_ms) || 0;
+      if (sfTs > 0 && createdMs > 0 && sfTs < createdMs - 5000) {
+        continue;
+      }
+      if (sfTs <= 0 && Number(observedTsMs) > 0 && createdMs > 0 && Number(observedTsMs) < createdMs - 15000) {
         continue;
       }
       return candidate;
@@ -348,30 +443,69 @@ class OutboundDomCorrelationService {
 
   static confirmPendingOutbound(database, ioServer, pendingRow, { fbMessageId, tsMs = 0, tsSource = 'unknown', rawMessage }) {
     const confirmedId = fbMessageId || `dom_${pendingRow.client_message_id}`;
+    const fullPending = database.prepare(`
+      SELECT outbound.*,
+             oa.media_type AS attachment_media_type,
+             attempt.dispatched_at AS attempt_dispatched_at
+      FROM messages outbound
+      LEFT JOIN outbound_attachments oa ON oa.id = outbound.attachment_id
+      LEFT JOIN outbound_attempts attempt ON attempt.id = outbound.latest_attempt_id
+      WHERE outbound.id = ?
+      LIMIT 1
+    `).get(pendingRow.id) || pendingRow;
+
+    const sfTs = ConversationRepository.extractSnowflakeTimestampMs(confirmedId);
+    const pendingCreatedMs = parseUtcTimestampMs(fullPending.created_at)
+      || parseUtcTimestampMs(fullPending.attempt_dispatched_at)
+      || Number(fullPending.timestamp_ms)
+      || 0;
+    if (sfTs > 0 && pendingCreatedMs > 0 && sfTs < pendingCreatedMs - 5000) {
+      console.log(`[WS] Rejecting stale confirmation ${confirmedId} (sfTs=${sfTs}) older than pending outbound #${pendingRow.id} (createdMs=${pendingCreatedMs})`);
+      return false;
+    }
+
+    const expectedMediaKind = normalizeMediaKind(fullPending.attachment_media_type || fullPending.media_type);
+    const observedMediaKind = normalizeMediaKind(rawMessage?.media_type);
+    if (expectedMediaKind && observedMediaKind && expectedMediaKind !== observedMediaKind) {
+      console.log(`[WS] Rejecting media-type mismatch confirmation ${confirmedId}: expected=${expectedMediaKind} observed=${observedMediaKind} for pending #${pendingRow.id}`);
+      return false;
+    }
+
     if (fbMessageId) {
-      const ownAttempt = database.prepare('SELECT latest_attempt_id FROM messages WHERE id = ?').get(pendingRow.id);
       const recycled = database.prepare(
         'SELECT id FROM outbound_attempts WHERE confirmation_message_id = ?'
       ).get(fbMessageId);
-      if (recycled && recycled.id !== ownAttempt?.latest_attempt_id) {
+      if (recycled && recycled.id !== fullPending?.latest_attempt_id) {
         console.log(`[WS] Confirmation id ${fbMessageId} was already consumed by attempt ${recycled.id}; stale echo skipped.`);
         return false;
       }
     }
     const existingConfirmed = database.prepare(
-      'SELECT id, thread_id, is_outgoing, media_type, media_url, attachment_id, timestamp_ms FROM messages WHERE fb_message_id = ?'
+      'SELECT id, thread_id, is_outgoing, direction_status, media_type, media_url, attachment_id, timestamp_ms, created_at FROM messages WHERE fb_message_id = ?'
     ).get(confirmedId);
     if (existingConfirmed) {
       if (existingConfirmed.id === pendingRow.id) {
         return false;
       }
       if (existingConfirmed.is_outgoing === 0) {
+        const existingTs = sfTs
+          || Number(existingConfirmed.timestamp_ms)
+          || parseUtcTimestampMs(existingConfirmed.created_at)
+          || 0;
+        const existingMediaKind = normalizeMediaKind(existingConfirmed.media_type);
+        if (
+          (existingTs > 0 && pendingCreatedMs > 0 && existingTs < pendingCreatedMs - 5000) ||
+          (expectedMediaKind && existingMediaKind && expectedMediaKind !== existingMediaKind)
+        ) {
+          console.log(`[WS] Protecting customer incoming row ${existingConfirmed.id} (${confirmedId}) from outbound takeover by #${pendingRow.id}`);
+          return false;
+        }
         console.log(`[WS] Removing duplicate misidentified incoming row ${existingConfirmed.id} in favor of pending outbound row ${pendingRow.id}`);
         database.prepare('DELETE FROM messages WHERE id = ?').run(existingConfirmed.id);
       } else if (
-        (pendingRow.attachment_id || (pendingRow.media_type && pendingRow.media_type !== 'text')) &&
+        (fullPending.attachment_id || (fullPending.media_type && fullPending.media_type !== 'text')) &&
         (existingConfirmed.media_url || (existingConfirmed.media_type && existingConfirmed.media_type !== 'text')) &&
-        String(existingConfirmed.thread_id) === String(pendingRow.thread_id || rawMessage?.thread_id)
+        String(existingConfirmed.thread_id) === String(fullPending.thread_id || pendingRow.thread_id || rawMessage?.thread_id)
       ) {
         database.prepare('DELETE FROM messages WHERE id = ?').run(existingConfirmed.id);
       } else {
@@ -379,38 +513,26 @@ class OutboundDomCorrelationService {
         return false;
       }
     }
-    const sfTs = ConversationRepository.extractSnowflakeTimestampMs(confirmedId);
     const effectiveTsMs = sfTs > 0 ? sfTs : tsMs;
     database.prepare(`
       UPDATE messages SET fb_message_id = ?, delivery_status = 'sent', delivery_error = NULL,
+        media_type = CASE WHEN attachment_id IS NOT NULL THEN COALESCE(?, media_type) ELSE media_type END,
         timestamp_ms = CASE WHEN ? > 0 THEN ? WHEN timestamp_ms > 0 THEN timestamp_ms WHEN ? > 0 THEN ? ELSE timestamp_ms END,
         timestamp_source = CASE WHEN ? > 0 THEN 'facebook_payload' WHEN timestamp_ms > 0 THEN timestamp_source WHEN ? <> 'unknown' THEN ? ELSE timestamp_source END
       WHERE id = ?
-    `).run(confirmedId, sfTs, sfTs, effectiveTsMs, effectiveTsMs, sfTs, tsSource, tsSource, pendingRow.id);
+    `).run(
+      confirmedId,
+      fullPending.attachment_media_type || null,
+      sfTs, sfTs, effectiveTsMs, effectiveTsMs,
+      sfTs, tsSource, tsSource,
+      pendingRow.id
+    );
 
     const updatedMsg = database.prepare('SELECT * FROM messages WHERE id = ?').get(pendingRow.id);
-    const OutboundAttemptRepository = require('../repositories/OutboundAttemptRepository');
-    if (updatedMsg && updatedMsg.latest_attempt_id) {
-      OutboundAttemptRepository.transition(
-        updatedMsg.latest_attempt_id,
-        ['queued', 'dispatching', 'awaiting_confirmation'],
-        'sent',
-        {
-          confirmed_at: new Date(effectiveTsMs || Date.now()).toISOString(),
-          confirmation_message_id: confirmedId,
-          confirmation_source: (tsSource === 'page_dom_observer' || tsSource === 'page_dom') ? 'page_dom' : 'personal_dom'
-        },
-        database
-      );
-      const attempt = OutboundAttemptRepository.getById(updatedMsg.latest_attempt_id, database);
-      if (attempt && attempt.queue_id) {
-        MessageQueueRepository.updateStatus(attempt.queue_id, 'sent', null, database);
-      }
-    }
-    updateQueueStatusFromClientMessage(pendingRow.client_message_id, 'sent', null, database);
+    this.markAttemptAndQueueSent(database, updatedMsg || fullPending, confirmedId, tsSource, effectiveTsMs);
 
     if (ioServer) {
-      const targetThreadId = pendingRow.thread_id || rawMessage?.thread_id;
+      const targetThreadId = fullPending.thread_id || pendingRow.thread_id || rawMessage?.thread_id;
       const resolvedMediaUrl = updatedMsg?.attachment_id
         ? (updatedMsg.media_url || `/api/outbound-attachments/${encodeURIComponent(updatedMsg.attachment_id)}/content`)
         : (updatedMsg?.media_url || rawMessage?.media_url || null);
@@ -425,6 +547,7 @@ class OutboundDomCorrelationService {
       ioServer.emit('NEW_MESSAGE', {
         ...rawMessage,
         ...updatedMsg,
+        media_type: updatedMsg?.media_type || expectedMediaKind || rawMessage?.media_type || 'text',
         media_url: resolvedMediaUrl,
         local_media_path: updatedMsg?.attachment_id ? null : (updatedMsg?.local_media_path || rawMessage?.local_media_path || null),
         client_message_id: pendingRow.client_message_id,
@@ -434,7 +557,9 @@ class OutboundDomCorrelationService {
         is_outgoing: true,
         timestamp_ms: effectiveTsMs || updatedMsg?.timestamp_ms,
         timestamp_source: (sfTs > 0 ? 'facebook_payload' : tsSource) || updatedMsg?.timestamp_source,
-        created_at: rawMessage?.created_at || updatedMsg?.created_at || new Date().toISOString()
+        created_at: effectiveTsMs > 0
+          ? new Date(effectiveTsMs).toISOString()
+          : (updatedMsg?.created_at || rawMessage?.created_at || new Date().toISOString())
       });
     }
     console.log(`[WS] Đã ghép DOM confirmation vào pending outbound ${pendingRow.client_message_id}`);

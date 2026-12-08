@@ -85,6 +85,7 @@ class QueueWorker {
       : 3 * 60 * 1000;
     const rows = database.prepare(`
       SELECT queue.*, attempt.status AS attempt_status,
+             attempt.message_id AS attempt_message_id,
              attempt.dispatched_at AS attempt_dispatched_at,
              attempt.updated_at AS attempt_updated_at
       FROM message_queue queue
@@ -101,6 +102,32 @@ class QueueWorker {
     };
 
     for (const row of rows) {
+      if (row.attempt_status === 'awaiting_confirmation' && row.attempt_message_id) {
+        const linkedMessage = database.prepare(
+          'SELECT id, fb_message_id, delivery_status, client_message_id, timestamp_ms FROM messages WHERE id = ?'
+        ).get(row.attempt_message_id);
+        const hasRealFbId = Boolean(
+          linkedMessage?.fb_message_id && !String(linkedMessage.fb_message_id).startsWith('pending_')
+        );
+        if (hasRealFbId) {
+          OutboundAttemptRepository.transition(
+            row.outbound_attempt_id,
+            ['queued', 'dispatching', 'awaiting_confirmation'],
+            'sent',
+            {
+              confirmed_at: new Date(Number(linkedMessage.timestamp_ms) || now).toISOString(),
+              confirmation_message_id: linkedMessage.fb_message_id,
+              confirmation_source: 'personal_dom'
+            },
+            database
+          );
+          MessageQueueRepository.updateStatus(row.id, 'sent', null, database);
+          if (row.attachment_id) {
+            OutboundAttachmentRepository.transition(row.attachment_id, ['queued', 'sending'], 'sent', {}, database);
+          }
+          continue;
+        }
+      }
       const timestamp = parseTimestamp(
         row.attempt_dispatched_at || row.attempt_updated_at || row.processed_at || row.created_at
       );
@@ -109,6 +136,29 @@ class QueueWorker {
         ? dispatchTimeoutMs
         : confirmationTimeoutMs;
       if (now - timestamp < timeoutMs) continue;
+      if (row.attempt_status === 'awaiting_confirmation' && row.attempt_message_id) {
+        const linkedMessage = database.prepare(
+          'SELECT id, fb_message_id, delivery_status, client_message_id, timestamp_ms FROM messages WHERE id = ?'
+        ).get(row.attempt_message_id);
+        if (linkedMessage && linkedMessage.delivery_status === 'sent') {
+          OutboundAttemptRepository.transition(
+            row.outbound_attempt_id,
+            ['queued', 'dispatching', 'awaiting_confirmation'],
+            'sent',
+            {
+              confirmed_at: new Date(Number(linkedMessage.timestamp_ms) || now).toISOString(),
+              confirmation_message_id: linkedMessage.fb_message_id || `dom_dispatched_${linkedMessage.client_message_id || linkedMessage.id}`,
+              confirmation_source: 'composer_dispatched'
+            },
+            database
+          );
+          MessageQueueRepository.updateStatus(row.id, 'sent', null, database);
+          if (row.attachment_id) {
+            OutboundAttachmentRepository.transition(row.attachment_id, ['queued', 'sending'], 'sent', {}, database);
+          }
+          continue;
+        }
+      }
       const reason = row.attempt_status === 'dispatching'
         ? 'EXTENSION_DISPATCH_TIMEOUT'
         : 'CONFIRMATION_TIMEOUT';

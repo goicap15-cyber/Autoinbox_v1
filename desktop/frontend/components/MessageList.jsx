@@ -190,9 +190,13 @@ export default function MessageList({ messages = [], activeThread, onSyncThread,
         nearBottomRef.current = false;
         return;
       }
+      suppressScrollRef.current = true;
       container.scrollTop = container.scrollHeight;
       lastScrollTopRef.current = container.scrollTop;
       previousHeightRef.current = container.scrollHeight;
+      requestAnimationFrame(() => {
+        suppressScrollRef.current = false;
+      });
     };
     const observer = new ResizeObserver(keepAtBottom);
     observer.observe(content);
@@ -301,8 +305,11 @@ export default function MessageList({ messages = [], activeThread, onSyncThread,
     // -> gửi crm_scroll_older mỗi khi sync trả dữ liệu về -> tab history bị
     // giành liên tục, tin khách nghẽn ~10s (reproduce 2026-10-03).
     const clampedByContentShrink = delta < 0 && contentShrank && !pendingUserWheelUpRef.current;
+    const hadUserWheelUp = pendingUserWheelUpRef.current;
     pendingUserWheelUpRef.current = false;
     if (clampedByContentShrink) return;
+    if (delta < 0 && currentTop > 160) return;
+    if (delta < 0 && !hadUserWheelUp && currentTop > 24) return;
 
     queueViewportDelta(delta);
   };

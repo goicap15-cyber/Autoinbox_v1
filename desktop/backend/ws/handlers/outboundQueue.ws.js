@@ -203,6 +203,11 @@ function createOutboundQueueWsHandler(ctx) {
               error === 'COMPOSER_DISPATCHED_WAITING_CONFIRMATION' ||
               (outcome == null && success === true);
             if (dispatched) {
+              const preAttempt = OutboundAttemptRepository.getById(richQueue.outbound_attempt_id, db);
+              if (preAttempt && preAttempt.status === 'sent') {
+                MessageQueueRepository.updateStatus(queue_id, 'sent', null, db);
+                break;
+              }
               OutboundAttemptRepository.transition(
                 richQueue.outbound_attempt_id,
                 ['queued', 'dispatching'],
@@ -220,6 +225,16 @@ function createOutboundQueueWsHandler(ctx) {
               const message = attempt
                 ? db.prepare('SELECT * FROM messages WHERE id = ?').get(attempt.message_id)
                 : null;
+              if (message && message.fb_message_id && !String(message.fb_message_id).startsWith('pending_')) {
+                OutboundDomCorrelationService.markAttemptAndQueueSent(
+                  db,
+                  message,
+                  message.fb_message_id,
+                  'personal_dom',
+                  Number(message.timestamp_ms) || Date.now()
+                );
+                break;
+              }
               if (message) {
                 io.emit('MESSAGE_SEND_STATUS', {
                   thread_id: message.thread_id,
@@ -264,6 +279,24 @@ function createOutboundQueueWsHandler(ctx) {
                   try {
                     const liveAttempt = OutboundAttemptRepository.getById(watchdogAttemptId, db);
                     if (!liveAttempt || liveAttempt.status !== 'awaiting_confirmation') return;
+                    const timedOutMessage = liveAttempt.message_id
+                      ? db.prepare('SELECT * FROM messages WHERE id = ?').get(liveAttempt.message_id)
+                      : null;
+                    if (timedOutMessage && (
+                      timedOutMessage.delivery_status === 'sent'
+                      || (timedOutMessage.fb_message_id && !String(timedOutMessage.fb_message_id).startsWith('pending_'))
+                    )) {
+                      OutboundDomCorrelationService.markAttemptAndQueueSent(
+                        db,
+                        timedOutMessage,
+                        (timedOutMessage.fb_message_id && !String(timedOutMessage.fb_message_id).startsWith('pending_'))
+                          ? timedOutMessage.fb_message_id
+                          : `dom_dispatched_${timedOutMessage.client_message_id || timedOutMessage.id}`,
+                        'composer_dispatched',
+                        Number(timedOutMessage.timestamp_ms) || Date.now()
+                      );
+                      return;
+                    }
                     console.warn(`[WS] Attachment confirmation watchdog: attempt ${watchdogAttemptId} still awaiting after 3min, failing.`);
                     const didFail = OutboundAttemptRepository.transition(
                       watchdogAttemptId,
@@ -281,9 +314,6 @@ function createOutboundQueueWsHandler(ctx) {
                       db
                     );
                     MessageQueueRepository.updateStatus(watchdogQueueId, 'failed', 'CONFIRMATION_TIMEOUT', db);
-                    const timedOutMessage = liveAttempt.message_id
-                      ? db.prepare('SELECT * FROM messages WHERE id = ?').get(liveAttempt.message_id)
-                      : null;
                     if (timedOutMessage) {
                       db.prepare(`UPDATE messages SET delivery_status = 'failed', delivery_error = 'CONFIRMATION_TIMEOUT' WHERE id = ?`)
                         .run(timedOutMessage.id);

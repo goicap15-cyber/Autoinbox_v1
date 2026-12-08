@@ -350,7 +350,9 @@
         if (pending.doneKey) videoBlobHydration.done.delete(pending.doneKey);
         return;
       }
-      const tsMs = parseLabelTimestampMs(pending.effectiveLabel);
+      const midTs = extractMidTimestampMs(pending.nativeId);
+      const labelTs = parseLabelTimestampMs(pending.effectiveLabel);
+      const tsMs = midTs > 0 ? midTs : labelTs;
       const hydratedOutgoing = Boolean(pending.isOutgoing);
       try {
         if (chrome?.runtime?.id) {
@@ -369,7 +371,7 @@
               media_type: targetMediaType,
               media_url: dataUrl,
               timestamp_ms: tsMs,
-              timestamp_source: tsMs ? 'facebook_label' : 'realtime_fallback',
+              timestamp_source: midTs > 0 ? 'facebook_payload' : (labelTs ? 'facebook_label' : 'realtime_fallback'),
               created_at: new Date(tsMs || Date.now()).toISOString(),
               source: 'dom_video_hydration'
             }
@@ -1951,10 +1953,11 @@
         const fullHydrationId = itemNativeId
           ? (bubbleIdx > 0 ? `${itemNativeId}__bubble_${bubbleIdx}` : itemNativeId)
           : null;
-        if (item.blobUrl && fullHydrationId) {
+        if (item.blobUrl) {
           scheduleVideoBlobHydration({
             blobUrl: item.blobUrl,
             nativeId: fullHydrationId,
+            element: item.element || messageRow,
             mediaType: item.mediaType || (isVideoMessage ? 'video' : 'image'),
             isOutgoing: is_outgoing,
             directionEvidence: direction_evidence || null,

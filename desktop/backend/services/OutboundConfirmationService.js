@@ -27,23 +27,33 @@ class OutboundConfirmationService {
 
     const sfTs = ConversationRepository.extractSnowflakeTimestampMs(fbMessageId);
     const observedTime = sfTs > 0 ? sfTs : (Number(observedAt) || Date.now());
+    const parseUtcMs = (val) => {
+      if (!val) return NaN;
+      const raw = String(val).trim();
+      return Date.parse(raw.includes('T') ? raw : `${raw.replace(' ', 'T')}Z`);
+    };
     const rows = database.prepare(
       "SELECT a.*, m.thread_id, m.client_message_id, m.content, m.media_type AS message_media_type, " +
-      'm.delivery_status, oa.media_type AS attachment_media_type ' +
+      'm.delivery_status, m.created_at AS message_created_at, oa.media_type AS attachment_media_type ' +
       'FROM outbound_attempts a JOIN messages m ON m.id = a.message_id ' +
       'LEFT JOIN outbound_attachments oa ON oa.id = a.attachment_id ' +
-      "WHERE m.thread_id = ? AND m.is_outgoing = 1 AND m.delivery_status = 'pending' " +
+      'WHERE m.thread_id = ? AND m.is_outgoing = 1 ' +
+      "AND (m.delivery_status = 'pending' OR a.status IN ('queued', 'dispatching', 'awaiting_confirmation')) " +
       "AND a.status IN ('queued', 'dispatching', 'awaiting_confirmation') " +
       "ORDER BY CASE WHEN a.status IN ('awaiting_confirmation', 'dispatching') THEN 0 ELSE 1 END ASC, " +
       'COALESCE(a.dispatched_at, a.created_at) ASC, a.message_id ASC'
     ).all(threadId);
 
     const candidates = rows.filter((row) => {
-      const dispatchTime = Date.parse(row.dispatched_at || row.created_at);
+      const dispatchTime = parseUtcMs(row.dispatched_at || row.created_at || row.message_created_at);
+      const createdFloor = parseUtcMs(row.message_created_at || row.created_at || row.dispatched_at);
       if (!Number.isFinite(dispatchTime) || Math.abs(observedTime - dispatchTime) > windowMs) {
         return false;
       }
-      if (sfTs > 0 && sfTs < dispatchTime - 15000) {
+      if (sfTs > 0 && Number.isFinite(createdFloor) && sfTs < createdFloor - 5000) {
+        return false;
+      }
+      if (sfTs > 0 && sfTs < dispatchTime - 5000) {
         return false;
       }
       const expectedMediaType = String(
@@ -135,12 +145,14 @@ class OutboundConfirmationService {
       }
 
       database.prepare(
-        "UPDATE messages SET fb_message_id = ?, delivery_status = 'sent', delivery_error = NULL " +
-        'WHERE id = ? AND delivery_status = ?'
-      ).run(fbMessageId, candidate.message_id, 'pending');
+        "UPDATE messages SET fb_message_id = ?, delivery_status = 'sent', delivery_error = NULL, " +
+        'timestamp_ms = CASE WHEN ? > 0 THEN ? ELSE timestamp_ms END, ' +
+        "timestamp_source = CASE WHEN ? > 0 THEN 'facebook_payload' ELSE timestamp_source END " +
+        'WHERE id = ?'
+      ).run(fbMessageId, sfTs, sfTs, sfTs, candidate.message_id);
       OutboundAttemptRepository.transition(
         candidate.id,
-        ['dispatching', 'awaiting_confirmation'],
+        ['queued', 'dispatching', 'awaiting_confirmation'],
         'sent',
         {
           confirmed_at: new Date(observedTime).toISOString(),

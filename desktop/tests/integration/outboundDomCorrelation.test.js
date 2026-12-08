@@ -341,3 +341,74 @@ test('confirmation collapses an already-persisted Facebook media echo into the C
   const rows = db.prepare('SELECT fb_message_id, client_message_id, delivery_status FROM messages WHERE thread_id = ?').all('thread-media-echo');
   assert.deepEqual(rows, [{ fb_message_id: 'mid.$MEDIA-ECHO', client_message_id: 'client-media', delivery_status: 'sent' }]);
 }));
+
+test('E2EE causal guard rejects older incoming customer snowflake and protects attachment media_type', () => withDatabase((db) => {
+  db.prepare('INSERT OR IGNORE INTO accounts (id, name, profile_dir) VALUES (?, ?, ?)').run('acct-e2ee', 'Test', '/tmp/test');
+  db.prepare('INSERT OR IGNORE INTO threads (id, external_thread_id, account_id, contact_name) VALUES (?, ?, ?, ?)')
+    .run('thread-e2ee', 'thread-e2ee', 'acct-e2ee', 'Bao Long');
+
+  // Customer incoming image at 02:47:17.222Z (snowflake 7535897764312636382 -> 1796698037222)
+  db.prepare(`INSERT INTO messages
+    (thread_id, fb_message_id, sender_id, content, media_type, media_url, is_outgoing, direction_status, delivery_status, timestamp_ms, created_at)
+    VALUES ('thread-e2ee', '100034206860298@msgr.7535897764312636382', 'CONTACT', '', 'image', '/data/media/receipt.jpg', 0, 'confirmed', 'sent', 1796698037222, '2026-12-08T02:47:17.222Z')`).run();
+
+  // Operator staged & submitted an outgoing video 25 seconds later at 02:47:42Z
+  db.prepare(`INSERT INTO outbound_attachments
+    (id, thread_id, media_type, mime_type, original_name, safe_name, byte_size, checksum_sha256, storage_path, status, created_at)
+    VALUES ('att-vid-1', 'thread-e2ee', 'video', 'video/mp4', 'ceiling.mp4', 'ceiling.mp4', 345644, '${'a'.repeat(64)}', '/tmp/ceiling.mp4', 'sending', '2026-12-08 02:47:42')`).run();
+  db.prepare(`INSERT INTO messages
+    (thread_id, fb_message_id, client_message_id, attachment_id, sender_id, content, media_type, media_url, is_outgoing, delivery_status, timestamp_ms, created_at)
+    VALUES ('thread-e2ee', 'pending_vid_1', 'client-vid-1', 'att-vid-1', 'SYSTEM', '', 'video', '/api/outbound-attachments/att-vid-1/content', 1, 'pending', 1796698062427, '2026-12-08 02:47:42')`).run();
+
+  const pendingVideo = db.prepare('SELECT * FROM messages WHERE client_message_id = ?').get('client-vid-1');
+
+  // 1. matchPendingImageOutbound must reject the 25s-older customer image snowflake even with mediaType='any'
+  assert.equal(
+    OutboundDomCorrelationService.matchPendingImageOutbound(
+      db, 'thread-e2ee', 'any', 1796698037222, '100034206860298@msgr.7535897764312636382'
+    ),
+    null
+  );
+
+  // 2. confirmPendingOutbound must also reject binding the older customer image snowflake or mismatched media_type
+  assert.equal(
+    OutboundDomCorrelationService.confirmPendingOutbound(db, null, pendingVideo, {
+      fbMessageId: '100034206860298@msgr.7535897764312636382',
+      tsMs: 1796698037222,
+      tsSource: 'dom_observer',
+      rawMessage: { thread_id: 'thread-e2ee', media_type: 'image' }
+    }),
+    false
+  );
+
+  // Customer incoming image is untouched; operator video remains pending until its real newer video snowflake arrives
+  const customerRow = db.prepare('SELECT is_outgoing, media_type FROM messages WHERE fb_message_id = ?').get('100034206860298@msgr.7535897764312636382');
+  assert.deepEqual(customerRow, { is_outgoing: 0, media_type: 'image' });
+
+  // 3. Real video snowflake at 02:47:59.630Z (7535897942184489948 -> 1796698079630) confirms cleanly
+  assert.equal(
+    OutboundDomCorrelationService.confirmPendingOutbound(db, null, pendingVideo, {
+      fbMessageId: '100034206860298@msgr.7535897942184489948',
+      tsMs: 1796698079630,
+      tsSource: 'composer_confirmation',
+      rawMessage: { thread_id: 'thread-e2ee', media_type: 'video' }
+    }),
+    true
+  );
+
+  // 4. Even if a _media companion arrives claiming media_type='image' (video poster thumbnail), attachment_id keeps media_type='video'
+  OutboundDomCorrelationService.mergeMediaCompanion(db, 'thread-e2ee', {
+    fb_message_id: '100034206860298@msgr.7535897942184489948_media',
+    media_type: 'image',
+    media_url: 'https://scontent.xx/poster.jpg',
+    timestamp_ms: 1796698079630
+  }, true);
+
+  const confirmedVid = db.prepare('SELECT fb_message_id, media_type, media_url, delivery_status FROM messages WHERE client_message_id = ?').get('client-vid-1');
+  assert.deepEqual(confirmedVid, {
+    fb_message_id: '100034206860298@msgr.7535897942184489948',
+    media_type: 'video',
+    media_url: '/api/outbound-attachments/att-vid-1/content',
+    delivery_status: 'sent'
+  });
+}));
