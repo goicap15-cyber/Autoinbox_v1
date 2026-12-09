@@ -849,3 +849,81 @@ test('2026-12-09 v1.0.63: eliminates startup Event Loop PowerShell freezes and e
   assert.match(appModalsSrc, /initialAccounts=\{accounts\}/);
 });
 
+test('2026-12-09 v1.0.64: sorts conversations strictly chronologically like Messenger so new messages always jump to #1 top', async () => {
+  const path = require('path');
+  const { pathToFileURL } = require('url');
+  const { getTestDatabase } = require('../helpers/testDatabase');
+  const ConversationRepository = require('../../backend/repositories/ConversationRepository');
+  const AssignmentManager = require('../../backend/services/AssignmentManager');
+  const { estimateSidebarRowTimestampMs } = require('../../backend/utils/sidebarIncomingDetection');
+
+  const threadActivityMod = await import(
+    pathToFileURL(path.resolve('desktop/frontend/utils/threadActivity.js')).href
+  );
+  const { sortThreadsByActivity } = threadActivityMod;
+
+  const now = Date.now();
+  const yesterday = now - 24 * 3600 * 1000;
+  const twoDaysAgo = now - 2 * 24 * 3600 * 1000;
+
+  // 1. Frontend sortThreadsByActivity:
+  //    - Pinned stays #0
+  //    - Brand-new read/outgoing message (today) jumps ABOVE yesterday's unread_manual=1 thread!
+  //    - Brand-new unopened sidebar thread (last_msg_ts=0, fresh last_activity) ALSO jumps ABOVE old DB-backed threads!
+  //    - Empty shell stays at bottom
+  const sortedUi = sortThreadsByActivity([
+    { id: 'old_unread', contact_name: 'Old Unread Group', pinned: 0, is_unread: 1, unread_manual: 1, last_message: 'Báo cáo cũ', last_msg_ts: yesterday, last_activity: new Date(yesterday).toISOString() },
+    { id: 'empty_shell', contact_name: 'Empty Shell', pinned: 0, is_unread: 0, unread_manual: 0, last_message: 'Chưa có tin nhắn', last_msg_ts: 0, last_activity: new Date(now).toISOString() },
+    { id: 'new_read_today', contact_name: 'New Read Chat', pinned: 0, is_unread: 0, unread_manual: -1, last_message: 'Khách vừa nhắn', last_msg_ts: now - 5000, last_activity: new Date(now - 5000).toISOString() },
+    { id: 'new_sidebar_unopened', contact_name: 'New Unopened Sidebar Chat', pinned: 0, is_unread: 1, unread_manual: 0, last_message: 'Alo shop ơi', last_msg_ts: 0, last_activity: new Date(now).toISOString() },
+    { id: 'pinned_thread', contact_name: 'Pinned VIP', pinned: 1, pinned_at: new Date(twoDaysAgo).toISOString(), is_unread: 0, last_message: 'VIP', last_msg_ts: twoDaysAgo },
+  ]);
+  assert.deepEqual(
+    sortedUi.map((t) => t.id),
+    ['pinned_thread', 'new_sidebar_unopened', 'new_read_today', 'old_unread', 'empty_shell']
+  );
+
+  // 2. Backend AssignmentManager + attachRealActivity match exact same chronological Messenger order
+  const db = getTestDatabase(':memory:');
+  try {
+    db.prepare('INSERT INTO users (id, username, password_hash, role, company_id, company_role) VALUES (1, ?, ?, ?, 1, ?)').run('admin', 'x', 'ADMIN', 'ADMIN');
+    db.prepare('INSERT INTO accounts (id, name, profile_dir, status, owner_user_id, company_id) VALUES (?, ?, ?, ?, 1, 1)').run('acc1', 'Lê Văn Khang', '/unused', 'ACTIVE');
+
+    ConversationRepository.upsertThread({ id: 't_old_unread', account_id: 'acc1', contact_name: 'Old Unread', last_message: 'Báo cáo hôm qua', is_unread: 1, last_activity_ms: yesterday }, db);
+    db.prepare('UPDATE threads SET unread_manual = 1 WHERE id = ?').run('t_old_unread');
+    ConversationRepository.saveMessagesTransaction('t_old_unread', [
+      { fb_message_id: 'mid.old1', content: 'Báo cáo hôm qua', media_type: 'text', is_outgoing: 0, timestamp_ms: yesterday, timestamp_source: 'facebook_payload' },
+    ], db);
+
+    ConversationRepository.upsertThread({ id: 't_new_replied', account_id: 'acc1', contact_name: 'New Replied', last_message: 'Bạn: Ok chốt đơn', is_unread: 0, last_activity_ms: now - 4000 }, db);
+    db.prepare('UPDATE threads SET unread_manual = -1 WHERE id = ?').run('t_new_replied');
+    ConversationRepository.saveMessagesTransaction('t_new_replied', [
+      { fb_message_id: 'mid.new1', content: 'Ok chốt đơn', media_type: 'text', is_outgoing: 1, timestamp_ms: now - 4000, timestamp_source: 'facebook_payload' },
+    ], db);
+
+    // Media / sidebar bump arrived NOW on a thread whose stored message is still from 2 days ago
+    ConversationRepository.upsertThread({ id: 't_fresh_media_bump', account_id: 'acc1', contact_name: 'Fresh Media Bump', last_message: '[Video]', is_unread: 1, last_activity_ms: now }, db);
+    ConversationRepository.saveMessagesTransaction('t_fresh_media_bump', [
+      { fb_message_id: 'mid.two_days_ago', content: 'Tin cũ 2 ngày trước', media_type: 'text', is_outgoing: 0, timestamp_ms: twoDaysAgo, timestamp_source: 'facebook_payload' },
+    ], db);
+    db.prepare("UPDATE threads SET last_activity = strftime('%Y-%m-%d %H:%M:%S', ? / 1000, 'unixepoch') WHERE id = ?").run(now, 't_fresh_media_bump');
+
+    const mgr = new AssignmentManager.constructor(db);
+    const dbRows = mgr.getThreadsByFilter(1, 'ADMIN', 'ALL', 'all', 1, 'ADMIN', 'admin');
+    assert.deepEqual(
+      dbRows.map((r) => r.id),
+      ['t_fresh_media_bump', 't_new_replied', 't_old_unread']
+    );
+  } finally {
+    db.close();
+  }
+
+  // 3. Relative sidebar row_time_text estimation preserves Messenger top-to-bottom rank
+  const tsJustNow0 = estimateSidebarRowTimestampMs('Just now', 0, now);
+  const ts1m1 = estimateSidebarRowTimestampMs('1m', 1, now);
+  const ts1m2 = estimateSidebarRowTimestampMs('1m', 2, now);
+  const ts2h = estimateSidebarRowTimestampMs('2 giờ', 3, now);
+  const ts1w = estimateSidebarRowTimestampMs('1w', 4, now);
+  assert.equal(tsJustNow0 > ts1m1 && ts1m1 > ts1m2 && ts1m2 > ts2h && ts2h > ts1w, true);
+});
+

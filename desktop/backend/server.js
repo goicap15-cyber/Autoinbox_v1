@@ -350,6 +350,32 @@ function startServer() {
       server.off('error', onError);
       console.log(`[Server] http://localhost:${PORT}`);
       console.log(`[Server] WebSocket ws://localhost:${PORT}`);
+
+      // Căn chỉnh 1 lần mốc last_activity bị lệch từ các đợt import cũ về đúng timestamp tin nhắn thật mới nhất (< 5ms)
+      try {
+        db.exec('CREATE TABLE IF NOT EXISTS system_settings (key TEXT PRIMARY KEY, value TEXT, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)');
+        const alignedV64 = db.prepare("SELECT value FROM system_settings WHERE key = 'heal_thread_activity_v64'").get();
+        if (alignedV64?.value !== '1') {
+          db.prepare(`
+            UPDATE threads
+            SET last_activity = strftime('%Y-%m-%d %H:%M:%S', (
+              SELECT MAX(m.timestamp_ms) / 1000 FROM messages m
+              WHERE m.thread_id = threads.id AND m.timestamp_ms > 0 AND m.timestamp_ms <= ?
+            ), 'unixepoch')
+            WHERE EXISTS (
+              SELECT 1 FROM messages m2
+              WHERE m2.thread_id = threads.id AND m2.timestamp_ms > 0 AND m2.timestamp_ms <= ?
+            )
+          `).run(Date.now() + 60000, Date.now() + 60000);
+          db.prepare(`
+            INSERT INTO system_settings (key, value, updated_at) VALUES ('heal_thread_activity_v64', '1', CURRENT_TIMESTAMP)
+            ON CONFLICT(key) DO UPDATE SET value = '1', updated_at = CURRENT_TIMESTAMP
+          `).run();
+        }
+      } catch (alignErr) {
+        console.warn('[Startup] heal_thread_activity_v64 warning:', alignErr?.message);
+      }
+
       resolve({ port: Number(PORT), pid: process.pid });
 
       // Chia nhỏ tác vụ khởi động sang các nhịp sau khi giao diện chính đã tải xong

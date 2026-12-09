@@ -1829,6 +1829,17 @@ function createNewMessageReceivedWsHandler(ctx) {
             if (isOutgoing) {
               ConversationRepository.promoteThreadToInbox(earlyPersistedMessage?.thread_id || canonicalThreadId || m.thread_id, db, io);
             }
+            const earlyTargetTid = earlyPersistedMessage?.thread_id || canonicalThreadId || m.thread_id;
+            if (earlyTargetTid) {
+              const earlyPreviewText = String(earlyPersistedMessage?.content || m.content || '').trim()
+                || (String(earlyPersistedMessage?.media_type || m.media_type || '').toLowerCase() === 'video'
+                  ? '[Video]'
+                  : ((earlyPersistedMessage?.media_url || earlyPersistedMessage?.attachment_id || m.media_url || String(m.media_type || '').toLowerCase() === 'image')
+                    ? '[Ảnh]'
+                    : null));
+              const earlyTs = Number(tsMs) > 0 ? Number(tsMs) : Date.now();
+              ConversationRepository.alignThreadActivity(earlyTargetTid, earlyPreviewText, earlyTs, db);
+            }
             const earlyThread = db.prepare(`
               SELECT t.id, t.external_thread_id, t.account_id, t.contact_name, c.avatar_url,
                      t.last_message, t.last_activity, t.is_unread, t.inbox_folder, t.source_id

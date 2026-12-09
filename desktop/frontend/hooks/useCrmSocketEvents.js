@@ -537,6 +537,43 @@ export function useCrmSocketEvents({
       if (history_completed !== undefined) {
         setThreads((prev) => prev.map((t) => String(t.id) === tidStr ? { ...t, history_completed } : t));
       }
+      if (Array.isArray(syncedMsgs) && syncedMsgs.length > 0) {
+        const capNow = Date.now() + 60000;
+        let newestSyncedMsg = null;
+        let newestSyncedTs = 0;
+        for (const sm of syncedMsgs) {
+          const ts = Number(sm?.timestamp_ms) || 0;
+          if (ts > newestSyncedTs && ts <= capNow) {
+            newestSyncedTs = ts;
+            newestSyncedMsg = sm;
+          }
+        }
+        if (newestSyncedTs > 0) {
+          const syncedPreview = String(newestSyncedMsg?.content || '').trim()
+            || (String(newestSyncedMsg?.media_type || '').toLowerCase() === 'video'
+              ? '[Video]'
+              : ((newestSyncedMsg?.media_url || newestSyncedMsg?.attachment_id || String(newestSyncedMsg?.media_type || '').toLowerCase() === 'image')
+                ? '[Ảnh]'
+                : ''));
+          setThreads((prev) => {
+            const idx = prev.findIndex((t) => String(t.id) === tidStr);
+            if (idx < 0) return prev;
+            const curTs = Number(prev[idx].last_msg_ts) || 0;
+            if (newestSyncedTs <= curTs && (!syncedPreview || prev[idx].last_message === syncedPreview)) {
+              return prev;
+            }
+            const nextList = [...prev];
+            const bestTs = Math.max(curTs, newestSyncedTs);
+            nextList[idx] = {
+              ...nextList[idx],
+              last_msg_ts: bestTs,
+              last_activity: new Date(bestTs).toISOString(),
+              ...(newestSyncedTs >= curTs && syncedPreview ? { last_message: syncedPreview } : {}),
+            };
+            return sortThreadsByActivity(nextList);
+          });
+        }
+      }
       setMessages(prev => {
         const existing = prev[tidStr] || [];
         const mergedMap = new Map();

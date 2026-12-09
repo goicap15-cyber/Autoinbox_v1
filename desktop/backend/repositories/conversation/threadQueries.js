@@ -229,10 +229,18 @@ function createThreadQueryMethods(ConversationRepository) {
       return this.getThread(existing.id, database);
     }
 
-    database.prepare(`
-      INSERT INTO threads (id, external_thread_id, account_id, source_id, thread_url, contact_name, last_message, is_unread, inbox_folder)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(preferredId, external_thread_id, account_id, source_id || null, effectiveThreadUrl, cleanIncomingName || 'Khách hàng', effectiveLastMessage, is_unread === undefined ? 1 : (is_unread ? 1 : 0), safeInboxFolder || 'INBOX');
+    if (Number.isFinite(Number(threadData.last_activity_ms)) && Number(threadData.last_activity_ms) > 0) {
+      const actSql = new Date(Math.floor(Number(threadData.last_activity_ms) / 1000) * 1000).toISOString().slice(0, 19).replace('T', ' ');
+      database.prepare(`
+        INSERT INTO threads (id, external_thread_id, account_id, source_id, thread_url, contact_name, last_message, is_unread, inbox_folder, last_activity)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(preferredId, external_thread_id, account_id, source_id || null, effectiveThreadUrl, cleanIncomingName || 'Khách hàng', effectiveLastMessage, is_unread === undefined ? 1 : (is_unread ? 1 : 0), safeInboxFolder || 'INBOX', actSql);
+    } else {
+      database.prepare(`
+        INSERT INTO threads (id, external_thread_id, account_id, source_id, thread_url, contact_name, last_message, is_unread, inbox_folder)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(preferredId, external_thread_id, account_id, source_id || null, effectiveThreadUrl, cleanIncomingName || 'Khách hàng', effectiveLastMessage, is_unread === undefined ? 1 : (is_unread ? 1 : 0), safeInboxFolder || 'INBOX');
+    }
     if (cleanIncomingName && cleanIncomingName !== 'Khách hàng') {
       try {
         database.prepare(`
@@ -305,17 +313,28 @@ function createThreadQueryMethods(ConversationRepository) {
     if (!Array.isArray(rows) || !rows.length) return rows;
     const ids = [...new Set(rows.map((row) => String(row?.id || '')).filter(Boolean))];
     if (!ids.length) return rows;
+    const capMs = Date.now() + 60000;
     const maxByThread = new Map(database.prepare(`
       SELECT thread_id, MAX(timestamp_ms) AS max_ts
       FROM messages
-      WHERE timestamp_ms > 0 AND timestamp_ms <= ${Date.now() + 60000} AND thread_id IN (${ids.map(() => '?').join(',')})
+      WHERE timestamp_ms > 0 AND timestamp_ms <= ${capMs} AND thread_id IN (${ids.map(() => '?').join(',')})
       GROUP BY thread_id
     `).all(...ids).map((r) => [String(r.thread_id), Number(r.max_ts)]));
     for (const row of rows) {
-      const maxTs = maxByThread.get(String(row?.id || ''));
-      if (!maxTs) continue;
-      row.last_msg_ts = maxTs;
-      row.last_activity = new Date(maxTs).toISOString();
+      const maxTs = maxByThread.get(String(row?.id || '')) || 0;
+      const rawAct = String(row?.last_activity || '').trim();
+      let storedActMs = 0;
+      if (rawAct) {
+        const iso = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(rawAct)
+          ? `${rawAct.replace(' ', 'T')}Z`
+          : rawAct;
+        const parsed = Date.parse(iso);
+        if (Number.isFinite(parsed) && parsed > 0 && parsed <= capMs) storedActMs = parsed;
+      }
+      const bestTs = Math.max(maxTs, storedActMs);
+      if (!bestTs) continue;
+      row.last_msg_ts = bestTs;
+      row.last_activity = new Date(bestTs).toISOString();
     }
     return rows;
   },

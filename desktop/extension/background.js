@@ -2275,9 +2275,10 @@ function relaySidebarActivityThreads(threads, origin, observedAt = 0) {
   if (!rows.length || !user_id) return false;
   recordKnownMainInboxThreads(user_id, rows);
   if (!(ws && ws.readyState === WebSocket.OPEN)) return false;
-  const lightweightThreads = rows.map((thread) => ({
+  const lightweightThreads = rows.map((thread, idx) => ({
     id: thread.thread_id,
     thread_id: thread.thread_id,
+    sidebar_rank: idx,
     contact_name: thread.name || thread.contact_name,
     name: thread.name || thread.contact_name,
     last_message: thread.last_message,
@@ -8316,9 +8317,10 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
                 account_id,
                 partial: true,
                 sync_status: isRealtimeRequestScan ? 'realtime_requests' : 'realtime_hint',
-                threads: newBatch.map((t) => ({
+                threads: newBatch.map((t, idx) => ({
                   id: t.thread_id,
                   thread_id: t.thread_id,
+                  sidebar_rank: Number.isFinite(Number(t.sidebar_rank)) ? Number(t.sidebar_rank) : idx,
                   contact_name: t.name || t.contact_name,
                   last_message: t.last_message,
                   is_unread: t.is_unread,

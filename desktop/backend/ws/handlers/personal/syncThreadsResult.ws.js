@@ -7,6 +7,9 @@ const {
   isSidebarMediaAttachmentSummary,
   sidebarMediaSummaryLabel,
 } = require('../../../utils/textFilter');
+const {
+  estimateSidebarRowTimestampMs,
+} = require('../../../utils/sidebarIncomingDetection');
 
 function createSyncThreadsResultWsHandler(ctx) {
   const {
@@ -358,6 +361,10 @@ function createSyncThreadsResultWsHandler(ctx) {
                   syncUnread = 0;
                   db.prepare('UPDATE threads SET unread_manual = 0 WHERE id = ? AND unread_manual != 0').run(existingInternalThreadId);
                 }
+                const estimatedSidebarTs = estimateSidebarRowTimestampMs(
+                  t.row_time_text,
+                  Number.isFinite(Number(t.sidebar_rank)) ? Number(t.sidebar_rank) : 0
+                );
                 const storedThread = ConversationRepository.upsertThread({
                   id: threadId,
                   external_thread_id: t.external_thread_id || threadId,
@@ -369,10 +376,53 @@ function createSyncThreadsResultWsHandler(ctx) {
                   last_message: (!cleanLastMsg || cleanLastMsg === 'Chưa có tin nhắn') ? null : cleanLastMsg,
                   is_unread: syncUnread,
                   inbox_folder: t.inbox_folder || null,
-                  inbox_folder_verified: t.inbox_folder_verified === true
+                  inbox_folder_verified: t.inbox_folder_verified === true,
+                  last_activity_ms: (!previousThread && estimatedSidebarTs > 0) ? estimatedSidebarTs : undefined,
                 }, db);
                 if (!storedThread) continue;
                 const canonicalThreadId = String(storedThread.id || existingInternalThreadId);
+
+                // Với hội thoại chưa từng mở lịch sử (0 tin trong messages), căn lại
+                // last_activity theo đúng nhãn thời gian & thứ hạng dòng trên sidebar
+                // Messenger để danh sách khớp 100% thứ tự Messenger.
+                if (!newestRealMessage && estimatedSidebarTs > 0 && !rowFresh) {
+                  ConversationRepository.alignThreadActivity(canonicalThreadId, null, estimatedSidebarTs, db);
+                }
+
+                // Bắt tin nhắn MÌNH VỪA GỬI từ điện thoại / Messenger Web ("You: ...", "Bạn đã gửi..."):
+                // cập nhật ngay last_activity lên đầu #1 giống Messenger và kéo ngầm tin nhắn về CRM.
+                const freshExternalOutgoing = Boolean(
+                  t.preview_is_outgoing === true
+                  && rowFresh
+                  && !systemNotice
+                  && !isSidebarActivityNotification(rawUntrimmedLastMsg)
+                  && (
+                    rowFreshNew
+                    || (normalizedPreviousThread && cleanLastMsg && normalizedPreviousThread.last_message !== cleanLastMsg)
+                  )
+                );
+                if (freshExternalOutgoing) {
+                  const recentCrmOut = cleanLastMsg
+                    ? ConversationRepository.hasRecentMatchingOutgoing(canonicalThreadId, cleanLastMsg.replace(/^(?:Bạn|Tôi|You)\s*:\s*/iu, ''), db, { windowMs: 25000 })
+                    : false;
+                  db.prepare('UPDATE threads SET last_activity = CURRENT_TIMESTAMP, is_unread = 0, unread_manual = -1 WHERE id = ?')
+                    .run(String(canonicalThreadId));
+                  if (!recentCrmOut) {
+                    const boundOutPage = ConversationRepository.getThreadSource(canonicalThreadId, db);
+                    InboxSyncScheduler.enqueueThreadSync({
+                      account_id,
+                      thread_id: canonicalThreadId,
+                      external_thread_id: t.external_thread_id || threadId,
+                      thread_url: t.thread_url || previousThread?.thread_url || null,
+                      contact_name: name || previousThread?.contact_name || null,
+                      page_id: threadPageId || (boundOutPage?.pageId ?? null),
+                      reason: 'sidebar_outgoing',
+                      allow_navigation: true,
+                      priority: 'normal',
+                      sync_mode: 'incremental',
+                    });
+                  }
+                }
                 if (previousThread
                   && ['MESSAGE_REQUEST_POSSIBLE', 'MESSAGE_REQUEST_SPAM'].includes(String(previousThread.inbox_folder || ''))
                   && String(storedThread.inbox_folder || 'INBOX') === 'INBOX') {
@@ -547,12 +597,15 @@ function createSyncThreadsResultWsHandler(ctx) {
                   unreadFlipped: changed.unread_flipped,
                   isSystemNotice: changed.system_notice
                 });
+                const bumpedAtIso = new Date().toISOString();
                 if (allowMediaBump) {
-                  const bumpedAtIso = new Date().toISOString();
                   db.prepare('UPDATE threads SET last_activity = CURRENT_TIMESTAMP, is_unread = 1, unread_manual = 1 WHERE id = ?').run(String(canonicalThreadId));
                   io.emit('THREAD_UNREAD_CHANGED', { thread_id: String(canonicalThreadId), is_unread: 1, unread_manual: 1, last_activity: bumpedAtIso });
                   syncDebug('MEDIA_HINT', { thread: String(canonicalThreadId).substring(0, 24), status: sync_status || null });
                 } else {
+                  if (changed.row_fresh || changed.unread_flipped) {
+                    db.prepare('UPDATE threads SET last_activity = CURRENT_TIMESTAMP WHERE id = ?').run(String(canonicalThreadId));
+                  }
                   syncDebug('UNREAD_GUARD_SKIP', { stage: 'MEDIA_HINT', thread: String(canonicalThreadId).substring(0, 24), manual: mediaGuardRow?.unread_manual });
                 }
                 InboxSyncScheduler.enqueueThreadSync({
@@ -650,6 +703,9 @@ function createSyncThreadsResultWsHandler(ctx) {
                       db.prepare('UPDATE threads SET last_activity = CURRENT_TIMESTAMP, is_unread = 1, unread_manual = 1 WHERE id = ?').run(String(canonicalThreadId));
                       io.emit('THREAD_UNREAD_CHANGED', { thread_id: String(canonicalThreadId), is_unread: 1, unread_manual: 1, last_activity: new Date().toISOString() });
                     } else {
+                      if (changed.row_fresh || changed.unread_flipped) {
+                        db.prepare('UPDATE threads SET last_activity = CURRENT_TIMESTAMP WHERE id = ?').run(String(canonicalThreadId));
+                      }
                       syncDebug('UNREAD_GUARD_SKIP', { stage: 'PREVIEW_FLIP', thread: String(canonicalThreadId).substring(0, 24), content: sanitizeLog(previewContent, 40), manual: flipGuardManual?.unread_manual });
                     }
                     const previewRow = db.prepare('SELECT * FROM messages WHERE fb_message_id = ?').get(previewId);
@@ -767,7 +823,7 @@ function createSyncThreadsResultWsHandler(ctx) {
               FROM messages WHERE timestamp_ms > 0 GROUP BY thread_id
             ) lm ON lm.thread_id = t.id
             WHERE t.account_id = ?
-            ORDER BY COALESCE(NULLIF(lm.max_ts, 0), CAST(strftime('%s', t.last_activity) AS INTEGER) * 1000) DESC, t.id DESC
+            ORDER BY MAX(COALESCE(lm.max_ts, 0), COALESCE(CAST(strftime('%s', t.last_activity) AS INTEGER) * 1000, 0)) DESC, t.id DESC
           `).all(account_id);
           ConversationRepository.attachRealActivity(allThreads, db);
           // Realtime jobs used to emit every stored conversation every 350ms.

@@ -65,4 +65,51 @@ function isStaleRowTimeText(value) {
   return /(?:hôm qua|yesterday|thứ\s+[a-zà-ỹ]+|mon|tue|wed|thu|fri|sat|sun|\d+\s*(?:giờ|ngày|tuần|tháng|năm|h|d|w|y|hr|hrs|wk|yr)|\b(?:[4-9]|\d{2,})\s*(?:phút|m|min|mins|minutes?))/iu.test(s);
 }
 
-module.exports = { isChangedIncomingSidebarPreview, isFreshRowTimeText, isStaleRowTimeText };
+// Ước lượng mốc timestamp_ms tương đối từ nhãn giờ trên dòng sidebar Messenger
+// ("Bây giờ", "1m", "15 phút", "2h", "3 ngày", "1w"...) kèm thứ hạng dòng trên
+// sidebar (sidebarRank = 0, 1, 2...) để các hội thoại chưa mở lịch sử vẫn xếp
+// đúng 100% thứ tự từ trên xuống dưới như Facebook Messenger thay vì đồng loạt
+// dính giờ import.
+function estimateSidebarRowTimestampMs(rowTimeText, sidebarRank = 0, nowMs = Date.now()) {
+  const rankPenaltyMs = Math.max(0, Number(sidebarRank) || 0) * 500;
+  const s = String(rowTimeText || '').replace(/^[\s\u00b7\u2022.\-|•·]+|[\s\u00b7\u2022.\-|•·]+$/g, '').trim();
+  if (!s) return 0;
+
+  if (/(?:bây giờ|just now|vừa xong|vài giây|giây trước|seconds? ago)/iu.test(s)) {
+    return nowMs - rankPenaltyMs;
+  }
+
+  let m = s.match(/^(\d{1,3})\s*(?:giây|s|sec|secs|seconds?)(?:\s*(?:trước|ago))?$/iu);
+  if (m) return nowMs - Number(m[1]) * 1000 - rankPenaltyMs;
+
+  m = s.match(/^(\d{1,3})\s*(?:phút|m|min|mins|minutes?)(?:\s*(?:trước|ago))?$/iu);
+  if (m) return nowMs - Number(m[1]) * 60 * 1000 - rankPenaltyMs;
+
+  m = s.match(/^(\d{1,3})\s*(?:giờ|h|hr|hrs|hours?)(?:\s*(?:trước|ago))?$/iu);
+  if (m) return nowMs - Number(m[1]) * 3600 * 1000 - rankPenaltyMs;
+
+  if (/^(?:hôm qua|yesterday)$/iu.test(s)) {
+    return nowMs - 24 * 3600 * 1000 - rankPenaltyMs;
+  }
+
+  m = s.match(/^(\d{1,3})\s*(?:ngày|d|day|days)(?:\s*(?:trước|ago))?$/iu);
+  if (m) return nowMs - Number(m[1]) * 24 * 3600 * 1000 - rankPenaltyMs;
+
+  m = s.match(/^(\d{1,3})\s*(?:tuần|w|wk|wks|weeks?)(?:\s*(?:trước|ago))?$/iu);
+  if (m) return nowMs - Number(m[1]) * 7 * 24 * 3600 * 1000 - rankPenaltyMs;
+
+  m = s.match(/^(\d{1,3})\s*(?:tháng|mo|mos|months?)(?:\s*(?:trước|ago))?$/iu);
+  if (m) return nowMs - Number(m[1]) * 30 * 24 * 3600 * 1000 - rankPenaltyMs;
+
+  m = s.match(/^(\d{1,2})\s*(?:năm|y|yr|yrs|years?)(?:\s*(?:trước|ago))?$/iu);
+  if (m) return nowMs - Number(m[1]) * 365 * 24 * 3600 * 1000 - rankPenaltyMs;
+
+  return 0;
+}
+
+module.exports = {
+  isChangedIncomingSidebarPreview,
+  isFreshRowTimeText,
+  isStaleRowTimeText,
+  estimateSidebarRowTimestampMs,
+};

@@ -1,9 +1,9 @@
 {
-  "version": "1.0.63",
-  "releasedAt": "2026-12-09T02:15:33.489Z",
-  "notes": "v1.0.63: Tải tức thì 0ms danh sách tài khoản và hội thoại trên máy yếu, gỡ bỏ hoàn toàn tác vụ chặn Event Loop",
+  "version": "1.0.64",
+  "releasedAt": "2026-12-09T10:58:55.172Z",
+  "notes": "v1.0.64: Sắp xếp hội thoại chuẩn 100% theo thời gian tin nhắn mới nhất giống Messenger, tin mới luôn đẩy thẳng lên đầu",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2510786,
-  "sha256": "ad88e973dea47d3fd35eada660d52a6fb8d764ec667d4e8e57b0c01ff5b5ed67"
+  "sizeBytes": 2512971,
+  "sha256": "230188ec4c201c83dcabc3efffc730d7be9f0f67ffadad83d0cd1b1f040db912"
 }

@@ -12,15 +12,22 @@ export function normalizeThreadTimestamp(value) {
 }
 
 export function threadActivityTime(thread) {
-  // Server gắn last_msg_ts = timestamp của tin nhắn THẬT mới nhất. last_activity
-  // bị sync/seen/mở hội thoại bump mà không có tin mới nên không đáng tin để xếp.
-  const messageTs = Number(thread?.last_msg_ts);
-  if (Number.isFinite(messageTs) && messageTs > 0 && messageTs <= Date.now() + 60000) return messageTs;
+  const capMs = Date.now() + 60000;
+  const rawMsgTs = Number(thread?.last_msg_ts);
+  const validMsgTs = (Number.isFinite(rawMsgTs) && rawMsgTs > 0 && rawMsgTs <= capMs) ? rawMsgTs : 0;
+
   const value = thread?.last_activity || thread?.updated_at || thread?.created_at || 0;
   const numeric = Number(value);
-  if (typeof value !== 'string' && Number.isFinite(numeric)) return numeric;
-  const parsed = Date.parse(normalizeThreadTimestamp(value));
-  return Number.isFinite(parsed) ? parsed : 0;
+  let validActivityTs = 0;
+  if (typeof value !== 'string' && Number.isFinite(numeric) && numeric > 0 && numeric <= capMs) {
+    validActivityTs = numeric;
+  } else if (value) {
+    const parsed = Date.parse(normalizeThreadTimestamp(value));
+    if (Number.isFinite(parsed) && parsed > 0 && parsed <= capMs) {
+      validActivityTs = parsed;
+    }
+  }
+  return Math.max(validMsgTs, validActivityTs);
 }
 
 export function hasRealThreadMessage(thread) {
@@ -155,23 +162,12 @@ function threadPinnedTime(thread) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-// Hội thoại CHƯA ĐỌC (khách nhắn chưa xem) đẩy lên nhóm đầu - trên mọi hội
-// thoại đã đọc; riêng nhóm chưa đọc xếp theo hoạt động gần nhất
-// (reproduce 2026-10-07: khách nhắn vào hội thoại cũ bị chìm dưới đống
-// hội thoại đang hoạt động vì chỉ sort theo last_activity).
-// Gate "hôm nay": cờ is_unread là ảnh chấm xanh FB — không tự tắt khi CRM
-// trả lời bằng API nên hội thoại cũ vẫn bị sync hâm cờ; chỉ coi là chưa đọc
-// khi hội thoại thực sự hoạt động hôm nay (2026-10-21).
-function isThreadUnread(thread) {
-  if (Number(thread?.unread_manual) === 1) return true;
-  return Number(thread?.is_unread) === 1 && hasRealThreadMessage(thread) && isThreadActiveToday(thread);
-}
-
-function hasThreadMessages(thread) {
-  return Number(thread?.last_msg_ts) > 0;
-}
-
-// Ghim -> có tin nhắn trong DB -> chưa đọc -> hoạt động gần nhất.
+// Sắp xếp chuẩn 100% như Facebook Messenger:
+//   1. Hội thoại được ghim đứng trên cùng (theo thời điểm ghim mới nhất).
+//   2. Hội thoại có nội dung tin nhắn thật đứng trên các vỏ hội thoại rỗng chưa có tin.
+//   3. Sắp xếp THUẦN THEO THỜI GIAN TIN MỚI NHẤT (mới nhất đứng đầu #1), bất kể đã đọc
+//      hay chưa đọc, tin khách gửi đến hay mình vừa trả lời — không ghim kẹt hội thoại
+//      chưa đọc của ngày cũ đè lên tin nhắn mới vừa tới.
 export function sortThreadsByActivity(threads = []) {
   return dedupeThreadsByIdentity(threads)
     .map((thread, index) => ({ thread, index }))
@@ -184,13 +180,9 @@ export function sortThreadsByActivity(threads = []) {
         if (pinnedDelta !== 0) return pinnedDelta;
         return left.index - right.index;
       }
-      const leftHasMsg = hasThreadMessages(left.thread);
-      const rightHasMsg = hasThreadMessages(right.thread);
+      const leftHasMsg = hasRealThreadMessage(left.thread);
+      const rightHasMsg = hasRealThreadMessage(right.thread);
       if (leftHasMsg !== rightHasMsg) return leftHasMsg ? -1 : 1;
-      if (leftHasMsg && rightHasMsg) {
-        const unreadDelta = (isThreadUnread(right.thread) ? 1 : 0) - (isThreadUnread(left.thread) ? 1 : 0);
-        if (unreadDelta !== 0) return unreadDelta;
-      }
       const delta = threadActivityTime(right.thread) - threadActivityTime(left.thread);
       return delta || left.index - right.index;
     })

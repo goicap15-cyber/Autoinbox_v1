@@ -113,23 +113,31 @@ class AssignmentManager {
     }
 
     if (where.length) query += ' WHERE ' + where.join(' AND ');
-    // Ghim trước (nhóm ghim CỐ ĐỊNH theo thời điểm ghim — pinned_at DESC, không
-    // trôi khi tin mới đến; bỏ ghim mới tụt xuống nhóm thường), hội thoại CÓ TIN
-    // trước hội thoại chưa có tin nào (nhóm 0 tin chỉ có last_activity dễ bị
-    // bump — phải nằm đáy list), chưa đọc tiếp, rồi theo TIN NHẮN THẬT mới nhất
-    // (lm.max_ts).
-    // last_activity chỉ là fallback khi thread chưa có tin - nó bị sync/seen/
-    // mở hội thoại bump mà không có tin mới khiến sidebar nhảy loạn (đo
-    // 2026-10-11: 12 thread bị bump trong 11 giây, gap tới 496 giờ; 2026-11-09:
-    // 745/6088 thread 0 tin, 8 thread share 1 mốc bump hàng loạt).
-    const sortStartOfTodayMs = new Date().setHours(0, 0, 0, 0);
-    query += ` ORDER BY CASE WHEN COALESCE(t.pinned, 0) = 1 THEN 0 ELSE 1 END ASC, CASE WHEN COALESCE(t.pinned, 0) = 1 THEN COALESCE(t.pinned_at, '9999') ELSE '' END DESC, CASE WHEN COALESCE(t.pinned, 0) = 1 THEN 0 WHEN COALESCE(last_msg_ts, 0) > 0 THEN 0 ELSE 1 END ASC, CASE WHEN COALESCE(t.pinned, 0) = 1 THEN 0 WHEN COALESCE(last_msg_ts, 0) > 0 AND (COALESCE(t.unread_manual, 0) = 1 OR (COALESCE(t.is_unread, 0) = 1 AND last_msg_ts >= ${sortStartOfTodayMs})) THEN 0 ELSE 1 END ASC, CASE WHEN COALESCE(t.pinned, 0) = 1 THEN 0 ELSE COALESCE(NULLIF(last_msg_ts, 0), CAST(strftime('%s', t.last_activity) AS INTEGER) * 1000) END DESC, t.id DESC`;
+    // Sắp xếp chuẩn theo Facebook Messenger:
+    // 1. Nhóm Ghim (pinned = 1) đứng đầu theo pinned_at DESC.
+    // 2. Hội thoại có tin nhắn / preview thật đứng trên hội thoại vỏ rỗng.
+    // 3. Sắp xếp thuần theo thời gian hoạt động tin nhắn mới nhất (MAX(last_msg_ts, last_activity)) DESC,
+    //    bất kể đã đọc hay chưa đọc để tin nhắn mới vừa đến / vừa gửi luôn nhảy thẳng lên đầu.
+    const hasRealPreviewSql = `(COALESCE(last_msg_ts, 0) > 0 OR (t.last_message IS NOT NULL AND TRIM(t.last_message) != '' AND LOWER(TRIM(t.last_message)) NOT IN ('chưa có tin nhắn', 'no messages yet') AND LOWER(TRIM(t.last_message)) NOT LIKE 'messages and calls are%end-to-end encrypt%' AND LOWER(TRIM(t.last_message)) NOT LIKE 'tin nhắn và cuộc gọi được bảo mật%'))`;
+    const effectiveTsSql = `MAX(COALESCE(last_msg_ts, 0), COALESCE(CAST(strftime('%s', t.last_activity) AS INTEGER) * 1000, 0))`;
+    query += ` ORDER BY CASE WHEN COALESCE(t.pinned, 0) = 1 THEN 0 ELSE 1 END ASC, CASE WHEN COALESCE(t.pinned, 0) = 1 THEN COALESCE(t.pinned_at, '9999') ELSE '' END DESC, CASE WHEN COALESCE(t.pinned, 0) = 1 THEN 0 WHEN ${hasRealPreviewSql} THEN 0 ELSE 1 END ASC, CASE WHEN COALESCE(t.pinned, 0) = 1 THEN 0 ELSE ${effectiveTsSql} END DESC, t.id DESC`;
     const rows = this.db.prepare(query).all(...params);
+    const parseStoredActMs = (raw) => {
+      const txt = String(raw || '').trim();
+      if (!txt) return 0;
+      const iso = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(txt)
+        ? `${txt.replace(' ', 'T')}Z`
+        : txt;
+      const ms = Date.parse(iso);
+      return (Number.isFinite(ms) && ms > 0 && ms <= capTsMs) ? ms : 0;
+    };
     for (const row of rows) {
       const maxTs = Number(row.last_msg_ts || 0);
-      if (maxTs > 0) {
-        row.last_msg_ts = maxTs;
-        row.last_activity = new Date(maxTs).toISOString();
+      const storedActMs = parseStoredActMs(row.last_activity);
+      const bestTs = Math.max(maxTs > 0 ? maxTs : 0, storedActMs);
+      if (bestTs > 0) {
+        row.last_msg_ts = bestTs;
+        row.last_activity = new Date(bestTs).toISOString();
       }
     }
 
