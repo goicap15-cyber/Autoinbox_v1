@@ -257,10 +257,74 @@ function createAccountProfileHelpers({
     return null;
   }
 
-  function readCookiesFromProfileDisk(accountId) {
+  const diskCookieHealAttempted = new Set();
+
+  function decryptCookieRowsWithMasterKey(accId, cookiesPath, masterKey) {
+    if (!masterKey || masterKey.length !== 32) return null;
+    const tmpDb = path.join(os.tmpdir(), `crm_fb_cookies_${accId}_${Date.now()}.db`);
+    fs.copyFileSync(cookiesPath, tmpDb);
+    try { fs.copyFileSync(cookiesPath + '-wal', tmpDb + '-wal'); } catch (_) {}
+    let rows = [];
+    try {
+      const cookieDb = new Database(tmpDb);
+      rows = cookieDb.prepare("SELECT host_key, name, value, encrypted_value, path, expires_utc, is_secure, is_httponly FROM cookies WHERE host_key LIKE '%facebook.com%' OR host_key LIKE '%messenger.com%'").all();
+      cookieDb.close();
+    } finally {
+      try { fs.unlinkSync(tmpDb); } catch (_) {}
+      try { fs.unlinkSync(tmpDb + '-wal'); } catch (_) {}
+      try { fs.unlinkSync(tmpDb + '-shm'); } catch (_) {}
+    }
+
+    const result = [];
+    for (const r of rows) {
+      let val = r.value || '';
+      if (!val && r.encrypted_value && r.encrypted_value.length > 31) {
+        const prefix = r.encrypted_value.subarray(0, 3).toString('ascii');
+        if (prefix === 'v10' || prefix === 'v11') {
+          try {
+            const nonce = r.encrypted_value.subarray(3, 15);
+            const tag = r.encrypted_value.subarray(r.encrypted_value.length - 16);
+            const data = r.encrypted_value.subarray(15, r.encrypted_value.length - 16);
+            const decipher = crypto.createDecipheriv('aes-256-gcm', masterKey, nonce);
+            decipher.setAuthTag(tag);
+            let plain = Buffer.concat([decipher.update(data), decipher.final()]);
+            if (plain.length > 32) {
+              const domainHash = crypto.createHash('sha256').update(r.host_key).digest();
+              if (plain.subarray(0, 32).equals(domainHash)) {
+                plain = plain.subarray(32);
+              }
+            }
+            val = plain.toString('utf8');
+          } catch (_) {}
+        }
+      }
+      if (val) {
+        result.push({
+          name: r.name,
+          value: val,
+          domain: r.host_key,
+          path: r.path || '/',
+          expires: r.expires_utc ? Math.floor(Number(r.expires_utc) / 1000000 - 11644473600) : 0,
+          secure: Boolean(r.is_secure),
+          httpOnly: Boolean(r.is_httponly)
+        });
+      }
+    }
+    if (result.some((c) => c.name === 'c_user') && result.some((c) => c.name === 'xs')) {
+      saveAccountCookies(accId, result);
+      return result;
+    }
+    return null;
+  }
+
+  async function readCookiesFromProfileDiskAsync(accountId, options = {}) {
     try {
       if (process.platform !== 'win32') return null;
       const accId = String(accountId || '').trim();
+      if (!accId) return null;
+      if (!options.force && diskCookieHealAttempted.has(accId)) return null;
+      diskCookieHealAttempted.add(accId);
+
       const acc = db.prepare('SELECT profile_dir FROM accounts WHERE id = ?').get(accId);
       const profileDir = processManager.resolveAccountProfileDir(acc?.profile_dir, accId);
       if (!profileDir) return null;
@@ -274,69 +338,24 @@ function createAccountProfileHelpers({
       const encKeyB64 = Buffer.from(rawEncKey, 'base64').subarray(5).toString('base64');
       const ps = `Add-Type -AssemblyName System.Security; [Convert]::ToBase64String([System.Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String('${encKeyB64}'), $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser))`;
       const encoded = Buffer.from(ps, 'utf16le').toString('base64');
-      const res = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], {
-        windowsHide: true,
-        encoding: 'utf8',
-        timeout: 8000
+      const stdout = await new Promise((resolve) => {
+        execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], {
+          windowsHide: true,
+          timeout: 8000,
+        }, (_err, out) => resolve(String(out || '').trim()));
       });
-      const masterKey = Buffer.from(String(res.stdout || '').trim(), 'base64');
-      if (masterKey.length !== 32) return null;
+      const masterKey = Buffer.from(stdout, 'base64');
+      return decryptCookieRowsWithMasterKey(accId, cookiesPath, masterKey);
+    } catch (_) {
+      return null;
+    }
+  }
 
-      const tmpDb = path.join(os.tmpdir(), `crm_fb_cookies_${accId}_${Date.now()}.db`);
-      fs.copyFileSync(cookiesPath, tmpDb);
-      try { fs.copyFileSync(cookiesPath + '-wal', tmpDb + '-wal'); } catch (_) {}
-      let rows = [];
-      try {
-        const cookieDb = new Database(tmpDb);
-        rows = cookieDb.prepare("SELECT host_key, name, value, encrypted_value, path, expires_utc, is_secure, is_httponly FROM cookies WHERE host_key LIKE '%facebook.com%' OR host_key LIKE '%messenger.com%'").all();
-        cookieDb.close();
-      } finally {
-        try { fs.unlinkSync(tmpDb); } catch (_) {}
-        try { fs.unlinkSync(tmpDb + '-wal'); } catch (_) {}
-        try { fs.unlinkSync(tmpDb + '-shm'); } catch (_) {}
-      }
-
-      const result = [];
-      for (const r of rows) {
-        let val = r.value || '';
-        if (!val && r.encrypted_value && r.encrypted_value.length > 31) {
-          const prefix = r.encrypted_value.subarray(0, 3).toString('ascii');
-          if (prefix === 'v10' || prefix === 'v11') {
-            try {
-              const nonce = r.encrypted_value.subarray(3, 15);
-              const tag = r.encrypted_value.subarray(r.encrypted_value.length - 16);
-              const data = r.encrypted_value.subarray(15, r.encrypted_value.length - 16);
-              const decipher = crypto.createDecipheriv('aes-256-gcm', masterKey, nonce);
-              decipher.setAuthTag(tag);
-              let plain = Buffer.concat([decipher.update(data), decipher.final()]);
-              if (plain.length > 32) {
-                const domainHash = crypto.createHash('sha256').update(r.host_key).digest();
-                if (plain.subarray(0, 32).equals(domainHash)) {
-                  plain = plain.subarray(32);
-                }
-              }
-              val = plain.toString('utf8');
-            } catch (_) {}
-          }
-        }
-        if (val) {
-          result.push({
-            name: r.name,
-            value: val,
-            domain: r.host_key,
-            path: r.path || '/',
-            expires: r.expires_utc ? Math.floor(Number(r.expires_utc) / 1000000 - 11644473600) : 0,
-            secure: Boolean(r.is_secure),
-            httpOnly: Boolean(r.is_httponly)
-          });
-        }
-      }
-      if (result.some((c) => c.name === 'c_user') && result.some((c) => c.name === 'xs')) {
-        saveAccountCookies(accId, result);
-        return result;
-      }
-    } catch (_) {}
-    return null;
+  // Không bao giờ gọi đồng bộ powershell.exe trên main thread vì máy yếu
+  // (CPU 2 nhân / HDD / Windows Defender) sẽ treo đứng toàn bộ Express API 15-40s!
+  function readCookiesFromProfileDisk(accountId) {
+    readCookiesFromProfileDiskAsync(accountId).catch(() => {});
+    return loadSavedAccountCookies(accountId);
   }
 
   async function requestExtensionCookies(accountId, timeoutMs = 4500) {
@@ -370,7 +389,7 @@ function createAccountProfileHelpers({
       return savedCookies;
     }
 
-    const diskCookies = readCookiesFromProfileDisk(accId);
+    const diskCookies = await readCookiesFromProfileDiskAsync(accId, { force: true });
     if (diskCookies && diskCookies.length) {
       return diskCookies;
     }
@@ -477,12 +496,15 @@ function createAccountProfileHelpers({
         }
       }
       setTimeout(() => {
-        for (const a of allAccs) {
-          if (!loadSavedAccountCookies(a.id)) {
-            try { readCookiesFromProfileDisk(a.id); } catch (_) {}
+        (async () => {
+          for (const a of allAccs) {
+            if (!loadSavedAccountCookies(a.id)) {
+              await readCookiesFromProfileDiskAsync(a.id);
+              await new Promise((r) => setTimeout(r, 250));
+            }
           }
-        }
-      }, 500);
+        })().catch(() => {});
+      }, 4500);
     } catch (_) {}
   }
 
@@ -532,6 +554,7 @@ function createAccountProfileHelpers({
     getAccountCookieMeta,
     getCookiesViaCdp,
     readCookiesFromProfileDisk,
+    readCookiesFromProfileDiskAsync,
     requestExtensionCookies,
     wirePageSetupAutomation,
     ensureAccountNamesAndCookiesHealed,

@@ -84,11 +84,13 @@ export function useSidebarThreads({
   const loadInboxSources = useCallback(async () => {
     try {
       const res = await fetch('/api/inbox-sources');
+      if (!res.ok) return;
       const data = await res.json();
-      setInboxSources(Array.isArray(data) ? data : []);
+      const safe = Array.isArray(data) ? data : [];
+      setInboxSources(safe);
+      try { localStorage.setItem('crm_cached_sources_v1', JSON.stringify(safe)); } catch (_) {}
     } catch (e) {
       console.warn('Failed to load inbox sources:', e);
-      setInboxSources([]);
     }
   }, []);
 
@@ -138,12 +140,13 @@ export function useSidebarThreads({
   const loadAccounts = useCallback(async () => {
     try {
       const accountList = await crmApi.fetchAccounts();
-      setAccounts(accountList);
-      accountsRef.current = accountList;
-      setHasCheckpoint(accountList.some((a) => a.status === 'CHECKPOINT' || a.cookie_status === 'DIE'));
+      const safeList = Array.isArray(accountList) ? accountList : [];
+      setAccounts(safeList);
+      accountsRef.current = safeList;
+      setHasCheckpoint(safeList.some((a) => a.status === 'CHECKPOINT' || a.cookie_status === 'DIE'));
+      try { localStorage.setItem('crm_cached_accounts_v1', JSON.stringify(safeList)); } catch (_) {}
     } catch (e) {
       console.warn('Failed to load accounts:', e);
-      setAccounts([]);
     }
   }, []);
 
@@ -192,13 +195,18 @@ export function useSidebarThreads({
           return withKey;
         });
         const sorted = sortThreadsByActivity(normalized);
+        if (requestedTab === 'ALL') {
+          try {
+            localStorage.setItem('crm_cached_threads_v1', JSON.stringify(sorted.slice(0, 45)));
+          } catch (_) {}
+        }
         if (!anyChanged && sorted.length === prev.length && sorted.every((item, idx) => item === prev[idx])) {
           return prev;
         }
         return sorted;
       });
     } catch {
-      if (activeTabRef.current === requestedTab && threadListRequestVersionRef.current === requestVersion) setThreads([]);
+      // Giữ nguyên danh sách hiện tại trên máy yếu nếu 1 nhịp fetch bị nghẽn/timeout thay vì xóa trắng màn hình.
     }
   }, [activeTab, sessionUser]);
 

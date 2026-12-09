@@ -41,6 +41,7 @@ function createAccountsController(ctx) {
     deleteChromeProfileDir,
     loadSavedAccountCookies,
     readCookiesFromProfileDisk,
+    readCookiesFromProfileDiskAsync,
     getAccountCookieMeta,
   } = accountProfileHelpers;
 
@@ -69,8 +70,12 @@ function createAccountsController(ctx) {
           let savedCookies = typeof loadSavedAccountCookies === 'function'
             ? loadSavedAccountCookies(accountId)
             : AccountCookieSessionService.loadSavedAccountCookies(db, accountId);
-          if ((!savedCookies || !savedCookies.length) && typeof readCookiesFromProfileDisk === 'function') {
-            savedCookies = readCookiesFromProfileDisk(accountId);
+          if (!savedCookies || !savedCookies.length) {
+            if (typeof readCookiesFromProfileDiskAsync === 'function') {
+              savedCookies = await readCookiesFromProfileDiskAsync(accountId);
+            } else if (typeof readCookiesFromProfileDisk === 'function') {
+              savedCookies = readCookiesFromProfileDisk(accountId);
+            }
           }
           const hasSavedPassword = Boolean(acc.fb_password_encrypted && String(acc.fb_password_encrypted).trim());
           const cookieMeta = AccountCookieSessionService.getCookieMeta(db, accountId);
@@ -167,10 +172,10 @@ function createAccountsController(ctx) {
             backgroundAfterConnectRequests.delete(accountId);
             console.warn(`[AUTO_RECONNECT] Lỗi tự kết nối account ${accountId}:`, err.message);
           }
-          await new Promise((resolve) => setTimeout(resolve, 900));
+          await new Promise((resolve) => setTimeout(resolve, 2200));
         }
       })();
-    }, 300);
+    }, 2500);
   }
 
   async function importSession(req, res) {

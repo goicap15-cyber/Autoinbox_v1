@@ -29,6 +29,54 @@ class LicenseChecker {
       daysRemaining: 0
     };
     this.checkTimer = null;
+    this.inFlightVerify = null;
+    this._warmFromDiskCache();
+  }
+
+  _warmFromDiskCache() {
+    try {
+      if (!fs.existsSync(LICENSE_FILE)) return;
+      const data = JSON.parse(fs.readFileSync(LICENSE_FILE, 'utf8'));
+      const savedKey = String(data?.key || '').trim();
+      if (!savedKey || data?.verifiedValid !== true) return;
+      const verifiedAtMs = Date.parse(data?.verifiedAt || '') || 0;
+      const expiresAtMs = data?.expiresAt ? (Date.parse(data.expiresAt) || 0) : (Date.now() + 86400000);
+      if (verifiedAtMs > 0 && (Date.now() - verifiedAtMs) < 72 * 3600 * 1000 && expiresAtMs > Date.now()) {
+        this.cachedStatus = {
+          isLicensed: true,
+          reason: 'VALID_CACHED',
+          message: 'Bản quyền hợp lệ',
+          key: savedKey,
+          expiresAt: data.expiresAt || null,
+          daysRemaining: Number(data.daysRemaining || 1),
+          machines: data.machines || undefined,
+        };
+      }
+    } catch (_) {}
+  }
+
+  _persistVerifiedCache(status) {
+    try {
+      if (!status?.key) return;
+      if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+      let existing = {};
+      if (fs.existsSync(LICENSE_FILE)) {
+        try { existing = JSON.parse(fs.readFileSync(LICENSE_FILE, 'utf8')) || {}; } catch (_) {}
+      }
+      fs.writeFileSync(
+        LICENSE_FILE,
+        JSON.stringify({
+          ...existing,
+          key: String(status.key).trim(),
+          verifiedValid: Boolean(status.isLicensed),
+          expiresAt: status.expiresAt || null,
+          daysRemaining: Number(status.daysRemaining || 0),
+          machines: status.machines || existing.machines || undefined,
+          verifiedAt: new Date().toISOString(),
+        }),
+        'utf8'
+      );
+    } catch (_) {}
   }
 
   // Đọc Key lưu cục bộ trong data/license.json
@@ -69,8 +117,18 @@ class LicenseChecker {
     };
   }
 
-  // Gọi Central License Server kiểm tra bản quyền
+  // Gọi Central License Server kiểm tra bản quyền (gộp các request đồng thời thành 1 promise duy nhất)
   async verify() {
+    if (this.inFlightVerify) {
+      return this.inFlightVerify;
+    }
+    this.inFlightVerify = this._doVerify().finally(() => {
+      this.inFlightVerify = null;
+    });
+    return this.inFlightVerify;
+  }
+
+  async _doVerify() {
     const savedKey = this.getSavedKey();
     if (!savedKey) {
       this.cachedStatus = {
@@ -103,6 +161,7 @@ class LicenseChecker {
           daysRemaining: json.daysRemaining,
           machines: json.machines
         };
+        this._persistVerifiedCache(this.cachedStatus);
       } else {
         this.cachedStatus = {
           isLicensed: false,
@@ -112,6 +171,7 @@ class LicenseChecker {
           expiresAt: json.expiresAt || null,
           daysRemaining: 0
         };
+        this._persistVerifiedCache(this.cachedStatus);
       }
     } catch (err) {
       console.warn(`[LicenseChecker] Failed to connect to Central Server (${LICENSE_SERVER_URL}):`, err.message);

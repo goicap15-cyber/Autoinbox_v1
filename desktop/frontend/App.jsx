@@ -72,10 +72,21 @@ export default function App() {
 
   const toggleTheme = () => setTheme(prev => (prev === 'dark' ? 'light' : 'dark'));
 
+  const readLocalJsonArray = (storageKey) => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
+    }
+  };
+
   const [activeView, setActiveView] = useState('chat');
-  const [threads, setThreads] = useState([]);
-  const [accounts, setAccounts] = useState([]);
-  const [inboxSources, setInboxSources] = useState([]);
+  const [threads, setThreads] = useState(() => readLocalJsonArray('crm_cached_threads_v1'));
+  const [accounts, setAccounts] = useState(() => readLocalJsonArray('crm_cached_accounts_v1'));
+  const [inboxSources, setInboxSources] = useState(() => readLocalJsonArray('crm_cached_sources_v1'));
   const [leadStatuses, setLeadStatuses] = useState([]);
   const [activeThreadId, setActiveThreadId] = useState(null);
   const activeThreadIdRef = useRef(null);
@@ -157,6 +168,11 @@ export default function App() {
   }, [expiredPagesAlertList]);
 
   const resetWorkspaceOnUserChange = useCallback(() => {
+    try {
+      localStorage.removeItem('crm_cached_threads_v1');
+      localStorage.removeItem('crm_cached_accounts_v1');
+      localStorage.removeItem('crm_cached_sources_v1');
+    } catch (_) {}
     setThreads([]);
     setAccounts([]);
     accountsRef.current = [];
@@ -719,6 +735,7 @@ export default function App() {
         setIncomingCallInfo={setIncomingCallInfo}
         onAnswerIncomingCall={handleAnswerIncomingCall}
         accounts={accounts}
+        inboxSources={inboxSources}
         expiredPagesAlertList={expiredPagesAlertList}
         showExpiredPagesModal={showExpiredPagesModal}
         onDismissExpiredPagesModal={handleDismissExpiredPagesModal}

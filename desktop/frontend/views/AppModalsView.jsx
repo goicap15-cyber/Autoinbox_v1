@@ -43,6 +43,7 @@ export default function AppModalsView({
   setIncomingCallInfo,
   onAnswerIncomingCall,
   accounts = [],
+  inboxSources = [],
   expiredPagesAlertList = [],
   showExpiredPagesModal = false,
   onDismissExpiredPagesModal,
@@ -62,6 +63,8 @@ export default function AppModalsView({
         <AccountManagerModal
           sessionUser={sessionUser}
           socket={socket}
+          initialAccounts={accounts}
+          initialInboxSources={inboxSources}
           onClose={() => { setActiveModal(null); loadAccounts(); loadInboxSources(); }}
           onSourcesChanged={() => { loadInboxSources(); loadThreads(); }}
           onFacebookSyncStart={(accountId, started) => {

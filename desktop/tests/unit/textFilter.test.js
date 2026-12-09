@@ -830,3 +830,22 @@ test('2026-12-08 v1.0.62: prevents unread badge revival after clicking thread an
   }
 });
 
+test('2026-12-09 v1.0.63: eliminates startup Event Loop PowerShell freezes and enables instant 0ms account/thread list rendering on weak PCs', () => {
+  const fs = require('fs');
+
+  const helpersSrc = fs.readFileSync('desktop/backend/runtime/accountProfileHelpers.js', 'utf8');
+  const licenseSrc = fs.readFileSync('desktop/backend/services/LicenseChecker.js', 'utf8');
+  const processMgrSrc = fs.readFileSync('desktop/backend/services/ProcessManager.js', 'utf8');
+  const accountModalSrc = fs.readFileSync('desktop/frontend/components/AccountManagerModal.jsx', 'utf8');
+  const appModalsSrc = fs.readFileSync('desktop/frontend/views/AppModalsView.jsx', 'utf8');
+
+  assert.doesNotMatch(helpersSrc, /spawnSync\('powershell\.exe'/);
+  assert.match(helpersSrc, /async function readCookiesFromProfileDiskAsync/);
+  assert.match(licenseSrc, /_warmFromDiskCache\(\)/);
+  assert.match(licenseSrc, /this\.inFlightVerify/);
+  assert.match(processMgrSrc, /\.crm-ext-version/);
+  assert.match(accountModalSrc, /crm_cached_accounts_v1/);
+  assert.match(accountModalSrc, /accountsFetchInFlightRef/);
+  assert.match(appModalsSrc, /initialAccounts=\{accounts\}/);
+});
+

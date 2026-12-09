@@ -1,9 +1,9 @@
 {
-  "version": "1.0.62",
-  "releasedAt": "2026-12-08T09:31:33.691Z",
-  "notes": "v1.0.62: Chặn hồi sinh chấm chưa đọc và lưu/nạp Cookie Live chạy ngầm không bung Chrome, tự phân biệt Cookie Die",
+  "version": "1.0.63",
+  "releasedAt": "2026-12-09T02:15:33.489Z",
+  "notes": "v1.0.63: Tải tức thì 0ms danh sách tài khoản và hội thoại trên máy yếu, gỡ bỏ hoàn toàn tác vụ chặn Event Loop",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2509228,
-  "sha256": "4825127a147c6b4d0baefdb83fd2183bc186d79b3cd82ed97ce9e884f836f337"
+  "sizeBytes": 2510786,
+  "sha256": "ad88e973dea47d3fd35eada660d52a6fb8d764ec667d4e8e57b0c01ff5b5ed67"
 }

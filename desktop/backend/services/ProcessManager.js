@@ -289,8 +289,29 @@ if ($match) { Write-Output "MATCH $match" }
 // mới. Hệ quả: sau khi update app, Chrome của tài khoản vẫn chạy extension cũ
 // (reproduced 2026-09-18: SW thiếu hàm mới sau 2 lần build). Dọn sạch cache
 // trước mỗi lần launch để installExtension luôn cài bản mới từ resources.
-function cleanStaleInstalledExtension(profileDir) {
+function readCurrentExtensionManifestVersion(extensionPath) {
   try {
+    if (!extensionPath) return '';
+    const mfPath = path.join(extensionPath, 'manifest.json');
+    if (!fs.existsSync(mfPath)) return '';
+    return String(JSON.parse(fs.readFileSync(mfPath, 'utf8'))?.version || '').trim();
+  } catch (_) {
+    return '';
+  }
+}
+
+function cleanStaleInstalledExtension(profileDir, extensionPath = '') {
+  try {
+    const currentExtVersion = readCurrentExtensionManifestVersion(extensionPath);
+    const stampPath = path.join(profileDir, '.crm-ext-version');
+    if (currentExtVersion && fs.existsSync(stampPath)) {
+      const stamped = String(fs.readFileSync(stampPath, 'utf8') || '').trim();
+      if (stamped === currentExtVersion) {
+        // Phiên bản extension không đổi -> bỏ qua việc xóa Extensions / ScriptCache / Preferences
+        // nặng nề trên đĩa mỗi lần mở app, giúp máy yếu khởi động nhẹ và không nghẽn I/O.
+        return;
+      }
+    }
     const candidateDirs = [profileDir, path.join(profileDir, 'Default')];
     for (const dir of candidateDirs) {
       const extRoot = path.join(dir, 'Extensions');
@@ -326,6 +347,9 @@ function cleanStaleInstalledExtension(profileDir) {
           }
         } catch (_) { /* Preferences hỏng - bỏ qua, Chrome sẽ tự dựng lại */ }
       }
+    }
+    if (currentExtVersion) {
+      try { fs.writeFileSync(stampPath, currentExtVersion, 'utf8'); } catch (_) {}
     }
   } catch (_) {}
 }
@@ -906,7 +930,7 @@ class ProcessManager {
       fs.mkdirSync(profileDir, { recursive: true });
     }
     ensureProfilePermissions(profileDir);
-    cleanStaleInstalledExtension(profileDir);
+    cleanStaleInstalledExtension(profileDir, this.extensionPath);
 
     const chromeExecutable = this.getInteractiveSetupChromeExecutable();
     const absExtPath = path.resolve(this.extensionPath).replace(/\\/g, '/');
@@ -1248,7 +1272,7 @@ class ProcessManager {
       fs.mkdirSync(profileDir, { recursive: true });
     }
     ensureProfilePermissions(profileDir);
-    cleanStaleInstalledExtension(profileDir);
+    cleanStaleInstalledExtension(profileDir, this.extensionPath);
 
     const chromeExecutable = this.getInteractiveSetupChromeExecutable();
     const absExtPath = path.resolve(this.extensionPath).replace(/\\/g, '/');

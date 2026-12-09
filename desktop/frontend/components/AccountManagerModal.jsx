@@ -6,11 +6,37 @@ import VietSeedingImportPanel from './accountManager/VietSeedingImportPanel.jsx'
 import ConnectedPagesSection from './accountManager/ConnectedPagesSection.jsx';
 import AccountCardList from './accountManager/AccountCardList.jsx';
 
-export default function AccountManagerModal({ onClose, onSourcesChanged, onFacebookSyncStart, socket, sessionUser }) {
+function readCachedArray(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+export default function AccountManagerModal({
+  onClose,
+  onSourcesChanged,
+  onFacebookSyncStart,
+  socket,
+  sessionUser,
+  initialAccounts = [],
+  initialInboxSources = [],
+}) {
   const isCompanyAdmin = sessionUser?.company_role === 'ADMIN';
-  const [accounts, setAccounts] = useState([]);
+  const [accounts, setAccounts] = useState(() => (
+    Array.isArray(initialAccounts) && initialAccounts.length > 0
+      ? initialAccounts
+      : readCachedArray('crm_cached_accounts_v1')
+  ));
   const genericPageName = /^Page \d+$/i;
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => (
+    !(Array.isArray(initialAccounts) && initialAccounts.length > 0)
+    && readCachedArray('crm_cached_accounts_v1').length === 0
+  ));
   const [startingId, setStartingId] = useState(null);
   const [refreshingCookieId, setRefreshingCookieId] = useState(null);
   const [displayActionId, setDisplayActionId] = useState(null);
@@ -19,7 +45,11 @@ export default function AccountManagerModal({ onClose, onSourcesChanged, onFaceb
   const [accountActionError, setAccountActionError] = useState('');
   const [addingSession, setAddingSession] = useState(false);
   const [pendingKey, setPendingKey] = useState(null);
-  const [inboxSources, setInboxSources] = useState([]);
+  const [inboxSources, setInboxSources] = useState(() => (
+    Array.isArray(initialInboxSources) && initialInboxSources.length > 0
+      ? initialInboxSources
+      : readCachedArray('crm_cached_sources_v1')
+  ));
   const [selectedAccountForPages, setSelectedAccountForPages] = useState(null);
   const [pageToken, setPageToken] = useState('');
   const [pageOwnerAccountId, setPageOwnerAccountId] = useState('');
@@ -95,26 +125,54 @@ export default function AccountManagerModal({ onClose, onSourcesChanged, onFaceb
   const onSourcesChangedRef = useRef(onSourcesChanged);
   useEffect(() => { onSourcesChangedRef.current = onSourcesChanged; }, [onSourcesChanged]);
 
+  const accountsFetchInFlightRef = useRef(false);
+  const sourcesFetchInFlightRef = useRef(false);
+
+  useEffect(() => {
+    if (Array.isArray(initialAccounts) && initialAccounts.length > 0) {
+      setAccounts((prev) => (prev.length === 0 ? initialAccounts : prev));
+      setLoading(false);
+    }
+  }, [initialAccounts]);
+
   const loadInboxSources = async () => {
+    if (sourcesFetchInFlightRef.current) return;
+    sourcesFetchInFlightRef.current = true;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
     try {
-      const res = await fetch('/api/inbox-sources');
+      const res = await fetch('/api/inbox-sources', { signal: ctrl.signal });
+      if (!res.ok) return;
       const data = await res.json();
-      setInboxSources(Array.isArray(data) ? data : []);
+      const safe = Array.isArray(data) ? data : [];
+      setInboxSources(safe);
+      try { localStorage.setItem('crm_cached_sources_v1', JSON.stringify(safe)); } catch (_) {}
     } catch {
-      setInboxSources([]);
+      // Giữ nguyên dữ liệu hiện có trên máy yếu khi mạng/CPU bận
+    } finally {
+      clearTimeout(timer);
+      sourcesFetchInFlightRef.current = false;
     }
   };
 
   const loadAccounts = async () => {
+    if (accountsFetchInFlightRef.current) return accounts;
+    accountsFetchInFlightRef.current = true;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
     try {
-      const res = await fetch('/api/accounts');
+      const res = await fetch('/api/accounts', { signal: ctrl.signal });
+      if (!res.ok) return accounts;
       const data = await res.json();
-      setAccounts(data);
-      return data;
+      const safe = Array.isArray(data) ? data : [];
+      setAccounts(safe);
+      try { localStorage.setItem('crm_cached_accounts_v1', JSON.stringify(safe)); } catch (_) {}
+      return safe;
     } catch {
-      setAccounts([]);
-      return [];
+      return accounts;
     } finally {
+      clearTimeout(timer);
+      accountsFetchInFlightRef.current = false;
       setLoading(false);
     }
   };
@@ -122,7 +180,7 @@ export default function AccountManagerModal({ onClose, onSourcesChanged, onFaceb
   useEffect(() => {
     loadAccounts();
     loadInboxSources();
-    const interval = setInterval(() => { loadAccounts(); loadInboxSources(); }, 3000);
+    const interval = setInterval(() => { loadAccounts(); loadInboxSources(); }, 4000);
     return () => clearInterval(interval);
   }, []);
 
