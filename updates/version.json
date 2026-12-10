@@ -1,9 +1,9 @@
 {
-  "version": "1.0.68",
-  "releasedAt": "2026-12-10T09:21:31.499Z",
-  "notes": "v1.0.68: Chặn triệt để lỗi nhân đôi ảnh khi gửi Messenger cá nhân trên cả khung chat khách và giao diện CRM",
+  "version": "1.0.69",
+  "releasedAt": "2026-12-10T09:50:50.922Z",
+  "notes": "v1.0.69: Hiển thị đầy đủ ảnh kèm lời nhắn khi gửi Messenger cá nhân trên Auto Inbox",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2522251,
-  "sha256": "1513d53fcbf977c38e6b549866dbb45436430d9bcb3a96d11e037e83b2daeaab"
+  "sizeBytes": 2522591,
+  "sha256": "d4e8e1ed1871ed67fb3c9f8e7d2ad65802bc3565a1c66d063c3fad000f211b46"
 }

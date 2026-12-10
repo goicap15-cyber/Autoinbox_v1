@@ -178,6 +178,9 @@ export function useCrmSocketEvents({
             updated[existsIdx] = {
               ...currentMsgs[existsIdx],
               ...newMsg,
+              content: (existingAttId && !String(newMsg.content || '').trim())
+                ? (currentMsgs[existsIdx].content || newMsg.content || '')
+                : (newMsg.content ?? currentMsgs[existsIdx].content),
               attachment_id: existingAttId,
               local_media_path: existingAttId ? null : (newMsg.local_media_path || currentMsgs[existsIdx].local_media_path),
               media_url: currentMsgs[existsIdx].attachment_id
@@ -197,6 +200,9 @@ export function useCrmSocketEvents({
             updated[optimisticIdx] = {
               ...currentMsgs[optimisticIdx],
               ...newMsg,
+              content: (existingAttId && !String(newMsg.content || '').trim())
+                ? (currentMsgs[optimisticIdx].content || newMsg.content || '')
+                : (newMsg.content ?? currentMsgs[optimisticIdx].content),
               attachment_id: existingAttId,
               local_media_path: existingAttId ? null : (newMsg.local_media_path || currentMsgs[optimisticIdx].local_media_path),
               media_url: currentMsgs[optimisticIdx].attachment_id
@@ -230,6 +236,9 @@ export function useCrmSocketEvents({
             updated[mergeIdx] = {
               ...currentMsgs[mergeIdx],
               ...newMsg,
+              content: (existingAttId && !String(newMsg.content || '').trim())
+                ? (currentMsgs[mergeIdx]?.content || newMsg.content || '')
+                : (newMsg.content ?? currentMsgs[mergeIdx]?.content),
               client_message_id: newMsg.client_message_id || currentMsgs[mergeIdx]?.client_message_id,
               attachment_id: existingAttId,
               local_media_path: existingAttId ? null : (newMsg.local_media_path || currentMsgs[mergeIdx]?.local_media_path),
@@ -636,6 +645,9 @@ export function useCrmSocketEvents({
               reconciledMessage = {
                 ...optimistic,
                 ...m,
+                content: (mergedAttId && !String(m.content || '').trim())
+                  ? (optimistic.content || m.content || '')
+                  : (m.content ?? optimistic.content),
                 attachment_id: mergedAttId,
                 client_message_id: optimistic.client_message_id,
                 local_media_path: mergedAttId ? null : (m.local_media_path || optimistic.local_media_path),

@@ -442,7 +442,13 @@
         const rid = `vb${++videoBlobHydration.ridSeq}`;
         videoBlobHydration.pending.set(rid, { ...meta, nativeId: resolvedId, threadId, doneKey: key, at: Date.now() });
         window.postMessage({ type: 'CRM_FETCH_BLOB', rid, url: meta.blobUrl }, '*');
-        setTimeout(() => videoBlobHydration.pending.delete(rid), 45000);
+        setTimeout(() => {
+          const stale = videoBlobHydration.pending.get(rid);
+          if (stale) {
+            videoBlobHydration.pending.delete(rid);
+            if (stale.doneKey) videoBlobHydration.done.delete(stale.doneKey);
+          }
+        }, 10000);
       };
       if (meta.nativeId) {
         dispatchFetch(meta.nativeId);

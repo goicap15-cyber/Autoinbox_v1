@@ -614,8 +614,8 @@ function createMessageIngestMethods(ConversationRepository) {
                       AND (attachment_id IS NOT NULL OR (media_type IS NOT NULL AND media_type != 'text'))
                       AND COALESCE(content, '') = COALESCE(?, '')
                       AND (
-                        (? > 0 AND timestamp_ms > 0 AND ABS(timestamp_ms - ?) <= 60000)
-                        OR datetime(created_at) >= datetime('now', '-90 seconds')
+                        (? > 0 AND timestamp_ms > 0 AND ABS(timestamp_ms - ?) <= 180000)
+                        OR datetime(created_at) >= datetime('now', '-180 seconds')
                       )
                     ORDER BY id DESC LIMIT 1
                   `).get(threadId, content, observedTimestampMs, observedTimestampMs);

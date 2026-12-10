@@ -1304,3 +1304,60 @@ test('2026-12-10 v1.0.68: eliminates duplicate personal Messenger image sends in
   }
 });
 
+test('2026-12-10 v1.0.69: dragging image + caption ("sdbvfbv") never triggers COMPOSER_CONTENT_MISMATCH deletion and renders both image and caption in CRM', async () => {
+  const fs = require('fs');
+  const path = require('path');
+
+  // 1. Verify COMPOSER_CONTENT_MISMATCH in newMessageReceived.ws.js excludes attachments and requires pendingContent !== domContent
+  const wsSource = fs.readFileSync(
+    path.resolve(__dirname, '../../backend/ws/handlers/personal/newMessageReceived.ws.js'),
+    'utf8'
+  );
+  const mismatchStart = wsSource.indexOf('COMPOSER_CONTENT_MISMATCH');
+  assert.ok(mismatchStart > 0);
+  const mismatchWindow = wsSource.slice(Math.max(0, mismatchStart - 1600), mismatchStart + 250);
+  assert.match(mismatchWindow, /attachment_id IS NULL/);
+  assert.match(mismatchWindow, /media_type IS NULL OR media_type = 'text'/);
+  assert.match(mismatchWindow, /pendingContent !== domContent/);
+
+  // 2. Verify MessageBubble.jsx renders outgoing captions alongside media while still filtering system placeholders
+  const bubbleSource = fs.readFileSync(
+    path.resolve(__dirname, '../../frontend/components/MessageBubble.jsx'),
+    'utf8'
+  );
+  assert.match(bubbleSource, /const visibleContent = \(hasMedia && isMediaPlaceholderText\) \? '' : content;/);
+  assert.doesNotMatch(bubbleSource, /hasMedia && \(isOutgoing \|\| isMediaPlaceholderText\)/);
+
+  // 3. Verify frontend dedup/state helpers preserve caption content when merging empty-content media confirmation echoes
+  const { collapseMessengerMediaCompanions } = await import('../../frontend/utils/messageDedup.js');
+  const collapsed = collapseMessengerMediaCompanions([
+    {
+      client_message_id: 'client_sdbvfbv',
+      attachment_id: 'att_sdbvfbv',
+      media_type: 'image',
+      media_url: '/api/outbound-attachments/att_sdbvfbv/content?expires=9999999999999&token=abc',
+      content: 'sdbvfbv',
+      is_outgoing: true,
+      status: 'sending',
+      delivery_status: 'pending'
+    },
+    {
+      id: 901,
+      fb_message_id: '100034206860298@msgr.7536710000000000001',
+      client_message_id: 'client_sdbvfbv',
+      attachment_id: 'att_sdbvfbv',
+      media_type: 'image',
+      media_url: '/api/outbound-attachments/att_sdbvfbv/content?expires=9999999999999&token=abc',
+      content: '',
+      is_outgoing: true,
+      status: 'sent',
+      delivery_status: 'sent'
+    }
+  ]);
+  assert.equal(collapsed.length, 1);
+  assert.equal(collapsed[0].content, 'sdbvfbv');
+  assert.equal(collapsed[0].attachment_id, 'att_sdbvfbv');
+  assert.ok(collapsed[0].media_url.includes('att_sdbvfbv'));
+});
+
+

@@ -94,6 +94,9 @@ const mergeMessagesWithoutReordering = (existing = [], incoming = []) => {
     result[matchedIndex] = {
       ...previous,
       ...message,
+      content: (mergedAttachmentId && !String(message.content || '').trim())
+        ? (previous.content || message.content || '')
+        : (message.content ?? previous.content),
       client_message_id: message.client_message_id || previous.client_message_id,
       attachment_id: mergedAttachmentId,
       local_media_path: mergedAttachmentId ? null : (message.local_media_path || previous.local_media_path),

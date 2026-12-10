@@ -938,29 +938,35 @@ function createNewMessageReceivedWsHandler(ctx) {
               }
 
 
-              // Mismatch guard: exactly 1 pending in same thread within 10s, but content differs
-              const recentPendings = db.prepare(`
-                SELECT id, client_message_id, content FROM messages
-                WHERE thread_id = ? AND is_outgoing = 1 AND delivery_status = 'pending'
-                  AND datetime(created_at) >= datetime('now', '-10 seconds')
-                ORDER BY id DESC
-              `).all(canonicalThreadId);
-              if (recentPendings.length === 1) {
-                const mismatchPending = recentPendings[0];
-                const pendingContent = String(mismatchPending.content || '').trim();
-                const domContent = String(m.content || '').trim();
-                // Only mark mismatch if DOM content looks related to the pending attempt
-                // (e.g. "what" -> "whatwhat", "alo 123" -> "aloalo 123")
-                // Unrelated old messages like "Long ngu" won't accidentally fail a pending "what"
-                const looksLikeSameAttempt = pendingContent && domContent &&
-                  (domContent.includes(pendingContent) || pendingContent.includes(domContent));
-                if (looksLikeSameAttempt) {
-                  console.warn(`[WS] ⚠️ COMPOSER_CONTENT_MISMATCH: pending content="${pendingContent.substring(0, 40)}" vs DOM content="${domContent.substring(0, 40)}" | thread=${canonicalThreadId}`);
-                  console.log('[OUTBOUND_TRACE]', JSON.stringify({ stage: 'BACKEND_DOM_CONTENT_MISMATCH', thread_id: String(canonicalThreadId), client_message_id: mismatchPending.client_message_id, pending_len: pendingContent.length, dom_len: domContent.length, at: new Date().toISOString() }));
-                  deleteOutboundMessageRows({ messageId: mismatchPending.id });
-                  io.emit('MESSAGE_SEND_FAILED', { thread_id: canonicalThreadId, client_message_id: mismatchPending.client_message_id, success: false, status: 'failed', error: 'COMPOSER_CONTENT_MISMATCH', error_code: 'COMPOSER_CONTENT_MISMATCH' });
-                  // Discard the mismatched DOM bubble entirely — do not insert it
-                  break;
+              // Mismatch guard: exactly 1 plain-text pending in same thread within 10s, AND content genuinely differs
+              // (e.g. Messenger composer duplicated "alo" -> "aloalo"). Never run this on media/attachment rows
+              // (whose caption arrives as a separate text bubble) and never trigger when domContent === pendingContent!
+              if (!observedAsMedia) {
+                const recentPendings = db.prepare(`
+                  SELECT id, client_message_id, content FROM messages
+                  WHERE thread_id = ? AND is_outgoing = 1 AND delivery_status = 'pending'
+                    AND attachment_id IS NULL
+                    AND (media_type IS NULL OR media_type = 'text')
+                    AND datetime(created_at) >= datetime('now', '-10 seconds')
+                  ORDER BY id DESC
+                `).all(canonicalThreadId);
+                if (recentPendings.length === 1) {
+                  const mismatchPending = recentPendings[0];
+                  const pendingContent = String(mismatchPending.content || '').trim();
+                  const domContent = String(m.content || '').trim();
+                  // Only mark mismatch if DOM content genuinely differs AND looks like a corrupted duplicate of the pending attempt
+                  // (e.g. "what" -> "whatwhat", "alo 123" -> "aloalo 123")
+                  const looksLikeSameAttempt = pendingContent && domContent &&
+                    pendingContent !== domContent &&
+                    (domContent.includes(pendingContent) || pendingContent.includes(domContent));
+                  if (looksLikeSameAttempt) {
+                    console.warn(`[WS] ⚠️ COMPOSER_CONTENT_MISMATCH: pending content="${pendingContent.substring(0, 40)}" vs DOM content="${domContent.substring(0, 40)}" | thread=${canonicalThreadId}`);
+                    console.log('[OUTBOUND_TRACE]', JSON.stringify({ stage: 'BACKEND_DOM_CONTENT_MISMATCH', thread_id: String(canonicalThreadId), client_message_id: mismatchPending.client_message_id, pending_len: pendingContent.length, dom_len: domContent.length, at: new Date().toISOString() }));
+                    deleteOutboundMessageRows({ messageId: mismatchPending.id });
+                    io.emit('MESSAGE_SEND_FAILED', { thread_id: canonicalThreadId, client_message_id: mismatchPending.client_message_id, success: false, status: 'failed', error: 'COMPOSER_CONTENT_MISMATCH', error_code: 'COMPOSER_CONTENT_MISMATCH' });
+                    // Discard the mismatched DOM bubble entirely — do not insert it
+                    break;
+                  }
                 }
               }
             }

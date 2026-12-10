@@ -132,6 +132,9 @@ export function collapseMessengerMediaCompanions(messages = []) {
       withoutOptimisticDuplicates[existingIndex] = {
         ...existing,
         ...message,
+        content: String(message.content || '').trim()
+          ? message.content
+          : (existing.content || message.content || ''),
         client_message_id: existing.client_message_id || message.client_message_id,
         ui_render_key: existing.ui_render_key || message.ui_render_key,
         ui_position_locked: existing.ui_position_locked || message.ui_position_locked,

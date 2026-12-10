@@ -160,11 +160,13 @@ function MessageBubble({ msg, activeThread, onRetry, isLastSeenByCustomer = fals
   // Facebook can surface a transport caption as a second text bubble beside an outgoing
   // image/video. The media bubble is the canonical representation in CRM.
   const isMediaPlaceholderText = (
-    /^\s*\[?(?:Ảnh|Photo|Image|Video|Tệp|File|Sticker|Nhãn dán|Attachment|GIF)\]?\s*$/i.test(String(content || '').trim()) ||
+    /^\s*\[?(?:Ảnh|Hình ảnh|Photo|Image|Video|Tệp|Tệp đính kèm|File|Sticker|Nhãn dán|Attachment|GIF|Mở ảnh|Xem ảnh|Open photo|View photo)\]?\s*$/i.test(String(content || '').trim()) ||
+    /^\s*(?:Bạn\s+|You\s+)?(?:đã gửi|sent)\s+(?:một|\d+|a|an)?\s*(?:ảnh|hình ảnh|video|tệp|file|nhãn dán|sticker|photo|image|attachment)s?\.?\s*$/i.test(String(content || '').trim()) ||
+    /^\s*(?:One|\d+)\s+rich\s+content\s+attachments?\s+attached\.?\s*$/i.test(String(content || '').trim()) ||
     /^\s*(?:(?:Thứ\s*(?:[2-7]|Hai|Ba|Tư|Năm|Sáu|Bảy)|Chủ Nhật|T[2-7]|CN),?\s*)?(?:\d{1,2}:\d{2}(?:\s*(?:ch|sa|am|pm|chiều|sáng|tối))?|\d{1,2}\s*(?:ch|sa|am|pm|chiều|sáng|tối))\s*$/i.test(String(content || '').trim()) ||
     /^\s*(?:(?:Thứ\s*(?:[2-7]|Hai|Ba|Tư|Năm|Sáu|Bảy)|Chủ Nhật|T[2-7]|CN),?\s*)?(?:\d{1,2}(?::\d{2})?(?:\s*(?:ch|sa|am|pm))?\s+)?\d{1,2}\s+(?:Tháng|thg)\s+\d{1,2}(?:,?\s*\d{4})?\s*$/i.test(String(content || '').trim())
   );
-  const visibleContent = (hasMedia && (isOutgoing || isMediaPlaceholderText)) ? '' : content;
+  const visibleContent = (hasMedia && isMediaPlaceholderText) ? '' : content;
   // 2026-10-08: tin "X đã trả lời một quảng cáo." kéo từ Graph watcher chỉ là
   // text trơ — link bài quảng cáo bắt từ webhook messaging_referrals lúc mở
   // hội thoại (lưu trên thread). Có link thì render card bấm được thay text.
