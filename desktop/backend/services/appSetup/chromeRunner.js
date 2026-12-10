@@ -614,6 +614,7 @@ function gc() {
 }
 
 function setStatus(job, status, message) {
+  if (!job) return;
   job.status = status;
   job.message = message || '';
   try { DEPS.onStatus(job); } catch (_) { /* không bao giờ để lỗi socket làm hỏng job */ }
@@ -692,7 +693,8 @@ async function getPrimaryAutomationPage(browser) {
 }
 
 function isFacebookLoginUrl(rawUrl) {
-  return /log_in|login\.php|facebook\.com\/login/i.test(String(rawUrl || ''));
+  const s = String(rawUrl || '');
+  return /log_in|login\.php|facebook\.com\/login|facebook\.com\/index\.php\?.*(?:next=|deoia=)/i.test(s);
 }
 
 function getSavedLoginCredentials(uid, database = db) {
@@ -749,6 +751,48 @@ async function detectCaptchaOrCheckpoint(page) {
 }
 
 async function clickLoginButtonByText(page, regexSource) {
+  const coords = await page.evaluate((src) => {
+    const re = new RegExp(src, 'i');
+    const vis = (el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 20 && r.height > 15;
+    };
+    const isEnabled = (el) => !el.disabled && el.getAttribute('aria-disabled') !== 'true';
+    const selector = 'button, [role="button"], a[role="button"], input[type="submit"], a';
+    const dialogs = [...document.querySelectorAll('[role="dialog"]')].filter((d) => {
+      const r = d.getBoundingClientRect();
+      return r.width > 100 && r.height > 100;
+    });
+    const pickFrom = (root) => {
+      const matches = [...root.querySelectorAll(selector)].filter(
+        (el) => vis(el) && isEnabled(el) && re.test(String(el.innerText || el.value || el.getAttribute('aria-label') || '').trim())
+      );
+      return matches.length ? matches[matches.length - 1] : null;
+    };
+    let target = null;
+    for (let i = dialogs.length - 1; i >= 0 && !target; i--) {
+      target = pickFrom(dialogs[i]);
+    }
+    if (!target) target = pickFrom(document);
+    if (!target) return null;
+    target.scrollIntoView({ block: 'center', inline: 'center' });
+    const r = target.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }, regexSource).catch(() => null);
+
+  if (!coords) return false;
+
+  if (page?.mouse && typeof page.mouse.click === 'function') {
+    try {
+      await page.mouse.move(coords.x, coords.y, { steps: 6 });
+      await sleep(80);
+      await page.mouse.click(coords.x, coords.y);
+      return true;
+    } catch (_) {
+      // Fallback to DOM click below
+    }
+  }
+
   return await page.evaluate((src) => {
     const re = new RegExp(src, 'i');
     const vis = (el) => {
@@ -756,10 +800,9 @@ async function clickLoginButtonByText(page, regexSource) {
       return r.width > 20 && r.height > 15;
     };
     const isEnabled = (el) => !el.disabled && el.getAttribute('aria-disabled') !== 'true';
-    const nodes = [...document.querySelectorAll('button, [role="button"], a[role="button"], input[type="submit"]')];
+    const nodes = [...document.querySelectorAll('button, [role="button"], a[role="button"], input[type="submit"], a')];
     const target = nodes.find((el) => vis(el) && isEnabled(el) && re.test(String(el.innerText || el.value || el.getAttribute('aria-label') || '').trim()));
     if (!target) return false;
-    target.scrollIntoView({ block: 'center' });
     target.click();
     return true;
   }, regexSource).catch(() => false);
@@ -828,76 +871,138 @@ async function waitForTwoFactorCodeInput(page, timeoutMs = 6000) {
   return null;
 }
 
+async function findVisibleElement(page, selector) {
+  const handles = await page.$$(selector).catch(() => []);
+  for (const handle of handles) {
+    const isVis = await handle.evaluate((el) => {
+      if (!el || el.disabled) return false;
+      const style = window.getComputedStyle(el);
+      if (!style || style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 40 && r.height > 15;
+    }).catch(() => false);
+    if (isVis) return handle;
+    await handle.dispose().catch(() => {});
+  }
+  return null;
+}
+
+async function hasVisiblePasswordInput(page) {
+  const h = await findVisibleElement(page, 'input[name="pass"], input[type="password"]');
+  if (!h) return false;
+  await h.dispose().catch(() => {});
+  return true;
+}
+
 async function attemptAutoFacebookLogin(job, page, uid, creds) {
-  if (!creds || !creds.password) return { status: 'no_creds' };
+  const trace = {
+    clickedContinue: false,
+    navigatedToStandardLogin: false,
+    hasPassInput: false,
+    submitted: false,
+    twoFaTriggered: false,
+  };
+  if (!creds || !creds.password) return { status: 'no_creds', trace };
   if (await detectCaptchaOrCheckpoint(page)) {
-    return { status: 'manual_required', reason: 'Facebook yêu cầu xác minh bảo mật / CAPTCHA — vui lòng hoàn tất trực tiếp trong cửa sổ Chrome.' };
+    return { status: 'manual_required', reason: 'Facebook yêu cầu xác minh bảo mật / CAPTCHA — vui lòng hoàn tất trực tiếp trong cửa sổ Chrome.', trace };
   }
 
   setStatus(job, 'auto_login', 'Phiên Facebook hết hạn — đang tự động đăng nhập lại…');
   await sleep(1000);
 
-  // 1) Màn hình "Đăng nhập nhanh / Tiếp tục" (khi chưa có input[name="pass"])
-  let hasPassInput = await page.$('input[name="pass"], input[type="password"]').then(Boolean).catch(() => false);
+  // Chờ React render nút "Continue / Tiếp tục" hoặc ô nhập mật khẩu ĐANG HIỂN THỊ THẬT (tối đa 5s)
+  let hasPassInput = false;
+  let clickedContinue = false;
+  const readyDeadline = Date.now() + 5000;
+  while (Date.now() < readyDeadline) {
+    hasPassInput = await hasVisiblePasswordInput(page);
+    if (hasPassInput) break;
+    clickedContinue = await clickLoginButtonByText(page, '^(?:tiếp tục|continue)$');
+    if (clickedContinue) break;
+    await sleep(400);
+  }
+  trace.clickedContinue = clickedContinue;
+
+  // 1) Màn hình "Đăng nhập nhanh / Tiếp tục" (khi chưa có ô password hiển thị thật)
   if (!hasPassInput) {
-    const clickedContinue = await clickLoginButtonByText(page, '^(?:tiếp tục|continue)$');
     if (clickedContinue) {
-      await sleep(3000);
+      await sleep(3500);
       const liveCheck = await hasLiveFacebookCookies(page);
       if (liveCheck.ok && !isFacebookLoginUrl(page.url()) && !isFacebookCheckpointOr2faUrl(page.url())) {
-        return { status: 'logged_in' };
+        return { status: 'logged_in', trace };
       }
       if (await detectCaptchaOrCheckpoint(page)) {
-        return { status: 'manual_required', reason: 'Facebook yêu cầu xác minh bảo mật / CAPTCHA — vui lòng hoàn tất trực tiếp trong cửa sổ Chrome.' };
+        return { status: 'manual_required', reason: 'Facebook yêu cầu xác minh bảo mật / CAPTCHA — vui lòng hoàn tất trực tiếp trong cửa sổ Chrome.', trace };
       }
-      hasPassInput = await page.$('input[name="pass"], input[type="password"]').then(Boolean).catch(() => false);
+      hasPassInput = await hasVisiblePasswordInput(page);
     }
     if (!hasPassInput) {
-      // Bấm "Dùng trang cá nhân khác" để chuyển sang form nhập Email/UID + Mật khẩu đầy đủ
-      const clickedOther = await clickLoginButtonByText(
-        page,
-        '(?:dùng trang cá nhân khác|đăng nhập bằng tài khoản khác|use another profile|log into another account|switch account)'
-      );
-      if (clickedOther) {
-        for (let i = 0; i < 10 && !hasPassInput; i++) {
-          await sleep(500);
-          hasPassInput = await page.$('input[name="pass"], input[type="password"]').then(Boolean).catch(() => false);
-        }
+      // Fallback thẳng sang trang đăng nhập chuẩn https://www.facebook.com/login/
+      // (tránh kẹt trên giao diện Quick Login React index.php?deoia=1 vốn có ô input ẩn 0x0px)
+      trace.navigatedToStandardLogin = true;
+      await page.goto('https://www.facebook.com/login/', { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
+      const stdDeadline = Date.now() + 6000;
+      while (Date.now() < stdDeadline && !hasPassInput) {
+        hasPassInput = await hasVisiblePasswordInput(page);
+        if (hasPassInput) break;
+        await sleep(400);
       }
     }
   }
+  trace.hasPassInput = hasPassInput;
 
-  // 2) Điền Email/UID + Mật khẩu vào form đăng nhập
+  // 2) Điền Email/UID + Mật khẩu vào form đăng nhập (chỉ điền vào ô đang hiển thị thật)
   if (hasPassInput) {
-    const emailInput = await page.$('input[name="email"]');
+    const emailInput = await findVisibleElement(page, 'input[name="email"]');
     if (emailInput) {
+      await emailInput.focus().catch(() => {});
       await emailInput.click({ clickCount: 3 }).catch(() => {});
       await page.keyboard.press('Backspace').catch(() => {});
-      await emailInput.type(creds.loginId, { delay: 35 }).catch(() => {});
+      await emailInput.type(creds.loginId, { delay: 45 }).catch(() => {});
+      await emailInput.dispose().catch(() => {});
     }
-    const passInput = await page.$('input[name="pass"], input[type="password"]');
+    const passInput = await findVisibleElement(page, 'input[name="pass"], input[type="password"]');
     if (passInput) {
+      await passInput.focus().catch(() => {});
       await passInput.click({ clickCount: 3 }).catch(() => {});
       await page.keyboard.press('Backspace').catch(() => {});
-      await passInput.type(creds.password, { delay: 35 }).catch(() => {});
+      await passInput.type(creds.password, { delay: 45 }).catch(() => {});
+      await passInput.dispose().catch(() => {});
     }
-    const submitted = await clickLoginButtonByText(page, '^(?:đăng nhập|log in|login|tiếp tục|continue)$');
+    let submitted = false;
+    const stdSubmitBtn = await findVisibleElement(page, 'button[name="login"], button[type="submit"], input[type="submit"]');
+    if (stdSubmitBtn) {
+      await stdSubmitBtn.click().catch(() => {});
+      await stdSubmitBtn.dispose().catch(() => {});
+      submitted = true;
+    }
+    if (!submitted) {
+      // Ưu tiên tuyệt đối nút "Đăng nhập / Log in" trước — KHÔNG gom chung "continue"
+      // để tránh bấm nhầm nút "Continue" ở lớp nền phía sau hộp thoại mật khẩu.
+      submitted = await clickLoginButtonByText(page, '^(?:đăng nhập|log in|login)$');
+    }
+    if (!submitted) {
+      submitted = await clickLoginButtonByText(page, '^(?:tiếp tục|continue)$');
+    }
     if (!submitted) {
       await page.keyboard.press('Enter').catch(() => {});
+      submitted = true;
     }
+    trace.submitted = submitted;
 
     // Chờ kết quả đăng nhập (tối đa 12s)
     for (let i = 0; i < 12; i++) {
       await sleep(1000);
       if (await detectCaptchaOrCheckpoint(page)) {
-        return { status: 'manual_required', reason: 'Facebook yêu cầu xác minh bảo mật / CAPTCHA — vui lòng hoàn tất trực tiếp trong cửa sổ Chrome.' };
+        return { status: 'manual_required', reason: 'Facebook yêu cầu xác minh bảo mật / CAPTCHA — vui lòng hoàn tất trực tiếp trong cửa sổ Chrome.', trace };
       }
       const curUrl = String(page.url() || '');
       const liveCheck = await hasLiveFacebookCookies(page);
       if (liveCheck.ok && !isFacebookLoginUrl(curUrl) && !isFacebookCheckpointOr2faUrl(curUrl)) {
-        return { status: 'logged_in' };
+        return { status: 'logged_in', trace };
       }
       if (/two_step_verification|twofactor/i.test(curUrl) || (await page.$('input[name="approvals_code"], input[autocomplete="one-time-code"]').then(Boolean).catch(() => false))) {
+        trace.twoFaTriggered = true;
         break;
       }
       const wrongPwd = await page.evaluate(() => {
@@ -905,7 +1010,7 @@ async function attemptAutoFacebookLogin(job, page, uid, creds) {
         return t.includes('mật khẩu bạn đã nhập không chính xác') || t.includes('incorrect password') || t.includes('wrong credentials') || t.includes('sai mật khẩu');
       }).catch(() => false);
       if (wrongPwd) {
-        return { status: 'wrong_password', reason: 'Mật khẩu Facebook đã lưu không chính xác — vui lòng cập nhật lại trong Quản lý tài khoản hoặc tự đăng nhập trên Chrome.' };
+        return { status: 'wrong_password', reason: 'Mật khẩu Facebook đã lưu không chính xác — vui lòng cập nhật lại trong Quản lý tài khoản hoặc tự đăng nhập trên Chrome.', trace };
       }
     }
   }
@@ -915,8 +1020,9 @@ async function attemptAutoFacebookLogin(job, page, uid, creds) {
   const onTwoFactorUrl = /two_step_verification|twofactor/i.test(curUrlAfterPwd);
   const codeInput = await waitForTwoFactorCodeInput(page, onTwoFactorUrl ? 6000 : 1500);
   if (onTwoFactorUrl || codeInput) {
+    trace.twoFaTriggered = true;
     if (!creds.twoFaSecret) {
-      return { status: 'manual_required', reason: 'Tài khoản yêu cầu mã 2FA (chưa lưu khóa 2FA) — vui lòng nhập mã xác thực trong cửa sổ Chrome.' };
+      return { status: 'manual_required', reason: 'Tài khoản yêu cầu mã 2FA (chưa lưu khóa 2FA) — vui lòng nhập mã xác thực trong cửa sổ Chrome.', trace };
     }
     if (codeInput) {
       setStatus(job, 'auto_login', 'Đang tự động nhập mã xác thực 2FA…');
@@ -930,26 +1036,27 @@ async function attemptAutoFacebookLogin(job, page, uid, creds) {
       for (let i = 0; i < 12; i++) {
         await sleep(1000);
         if (await detectCaptchaOrCheckpoint(page)) {
-          return { status: 'manual_required', reason: 'Facebook yêu cầu xác minh bảo mật / CAPTCHA — vui lòng hoàn tất trực tiếp trong cửa sổ Chrome.' };
+          return { status: 'manual_required', reason: 'Facebook yêu cầu xác minh bảo mật / CAPTCHA — vui lòng hoàn tất trực tiếp trong cửa sổ Chrome.', trace };
         }
         const curUrl2 = String(page.url() || '');
         const liveCheck = await hasLiveFacebookCookies(page);
         if (liveCheck.ok && !isFacebookLoginUrl(curUrl2) && !isFacebookCheckpointOr2faUrl(curUrl2)) {
-          return { status: 'logged_in' };
+          return { status: 'logged_in', trace };
         }
         const badCode = await page.evaluate(() => {
           const t = String(document.body?.innerText || '').toLowerCase();
           return t.includes('mã không hợp lệ') || t.includes('mã bạn nhập không chính xác') || t.includes("code didn't work") || t.includes('incorrect code');
         }).catch(() => false);
         if (badCode) {
-          return { status: 'manual_required', reason: 'Mã 2FA tự sinh bị Facebook từ chối — hãy kiểm tra lại mã khóa 2FA hoặc nhập tay trong Chrome.' };
+          return { status: 'manual_required', reason: 'Mã 2FA tự sinh bị Facebook từ chối — hãy kiểm tra lại mã khóa 2FA hoặc nhập tay trong Chrome.', trace };
         }
       }
     }
-    return { status: 'manual_required', reason: 'Facebook vẫn yêu cầu xác nhận 2FA — vui lòng hoàn tất trong cửa sổ Chrome.' };
+    return { status: 'manual_required', reason: 'Facebook vẫn yêu cầu xác nhận 2FA — vui lòng hoàn tất trong cửa sổ Chrome.', trace };
   }
 
-  return { status: 'manual_required', reason: 'Cửa sổ Chrome đã mở — vui lòng hoàn tất đăng nhập Facebook trong Chrome.' };
+  trace.pageHint = await page.evaluate(() => String(document.body?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 160)).catch(() => '');
+  return { status: 'manual_required', reason: 'Cửa sổ Chrome đã mở — vui lòng hoàn tất đăng nhập Facebook trong Chrome.', trace };
 }
 
 async function ensureLoggedInDevelopersPage(job, page, uid, targetUrl, sessionCookies) {
@@ -1074,6 +1181,10 @@ module.exports = {
   getPrimaryAutomationPage,
   isFacebookLoginUrl,
   isFacebookCheckpointOr2faUrl,
+  getSavedLoginCredentials,
+  hasLiveFacebookCookies,
+  detectCaptchaOrCheckpoint,
+  attemptAutoFacebookLogin,
   ensureLoggedInDevelopersPage,
   injectSession,
   sleep,

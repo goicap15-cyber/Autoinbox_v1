@@ -1,6 +1,11 @@
 const WebSocket = require('ws');
 const HistorySyncManager = require('../services/HistorySyncManager');
 const { syncDebug } = require('../runtime/runtimeContext');
+const {
+  resolveStartupChromeConcurrency,
+  scheduleBackgroundHideAfterConnect,
+  launchAccountsWithBoundedConcurrency,
+} = require('../runtime/startupChromePool');
 
 function extractUid(url) {
   if (!url) return null;
@@ -426,13 +431,26 @@ function startBackgroundWorkers(ctx) {
           SELECT id, profile_dir FROM accounts
           WHERE status = 'ACTIVE' AND owner_user_id IS NOT NULL AND profile_dir IS NOT NULL
         `).all();
-        for (const acc of accounts) {
+        const validAccounts = accounts.filter((acc) => {
           const accountId = String(acc.id);
           const resolvedProfileDir = processManager.resolveAccountProfileDir(acc.profile_dir, accountId);
           if (!processManager.hasValidFacebookProfile(resolvedProfileDir)) {
             console.log(`[AUTO_RECONNECT] Bỏ qua account ${accountId} vì profile chưa có phiên đăng nhập hợp lệ.`);
-            continue;
+            return false;
           }
+          return true;
+        });
+        if (!validAccounts.length) return;
+
+        const runningChromeSnapshot = typeof processManager.snapshotRunningChromeProfilesAsync === 'function'
+          ? await processManager.snapshotRunningChromeProfilesAsync().catch(() => null)
+          : null;
+        const concurrency = resolveStartupChromeConcurrency();
+        console.log(`[AUTO_RECONNECT] Khởi chạy ${validAccounts.length} tài khoản (concurrency=${concurrency}, stagger=1500ms)...`);
+
+        await launchAccountsWithBoundedConcurrency(validAccounts, async (acc) => {
+          const accountId = String(acc.id);
+          if (extensionConnections.has(accountId) || processManager.getStatus(accountId) === 'RUNNING') return;
           const requestedAt = Date.now();
           try {
             backgroundAfterConnectRequests.set(accountId, requestedAt);
@@ -440,27 +458,23 @@ function startBackgroundWorkers(ctx) {
             const started = await processManager.startAccountProcess(accountId, null, {
               forceExtensionReload: forceReload,
               startHidden: true,
+              skipNavigationWait: true,
+              runningChromeSnapshot,
             });
             if (!started) {
               backgroundAfterConnectRequests.delete(accountId);
-              continue;
+              return;
             }
             if (!KEEP_CONNECTED_FACEBOOK_CHROME_VISIBLE) {
-              for (const delayMs of [6000, 20000, 60000]) {
-                await new Promise((resolve) => setTimeout(resolve, delayMs));
-                if (backgroundAfterConnectRequests.get(accountId) !== requestedAt) break;
-                if (!extensionConnections.has(accountId)) continue;
-                const hideResult = await processManager.hideAccountProcess(accountId);
-                if (hideResult?.success) {
-                  backgroundAfterConnectRequests.delete(accountId);
-                  io.emit('ACCOUNT_DISPLAY_CHANGED', {
-                    account_id: accountId,
-                    chrome_display_mode: 'BACKGROUND',
-                    is_chrome_running: true
-                  });
-                  break;
-                }
-              }
+              scheduleBackgroundHideAfterConnect({
+                accountId,
+                requestedAt,
+                delays: [3000, 8000, 20000],
+                backgroundAfterConnectRequests,
+                extensionConnections,
+                processManager,
+                io,
+              });
             }
             if (extensionConnections.has(accountId)) {
               console.log(`[AUTO_RECONNECT] Đã tự kết nối account ${accountId} khi khởi động.`);
@@ -469,8 +483,7 @@ function startBackgroundWorkers(ctx) {
             backgroundAfterConnectRequests.delete(accountId);
             console.warn(`[AUTO_RECONNECT] Lỗi tự kết nối account ${accountId}:`, err.message);
           }
-          await new Promise((resolve) => setTimeout(resolve, 1500));
-        }
+        }, { concurrency, staggerMs: 1500 });
       })();
     }, 4000);
     if (typeof autoReconnectTimer.unref === 'function') autoReconnectTimer.unref();

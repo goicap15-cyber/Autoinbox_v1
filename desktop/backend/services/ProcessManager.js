@@ -284,6 +284,53 @@ if ($match) { Write-Output "MATCH $match" }
   });
 }
 
+function snapshotRunningChromeProfilesAsync() {
+  if (process.platform !== 'win32') return Promise.resolve([]);
+  const psScript = `
+Get-CimInstance Win32_Process -Filter "Name = 'chrome.exe'" -ErrorAction SilentlyContinue |
+  ForEach-Object {
+    $cmd = ($_.CommandLine -replace '\\','/') -replace '[\\r\\n]+',' '
+    $exe = ($_.ExecutablePath -replace '\\','/') -replace '[\\r\\n]+',' '
+    Write-Output "$($_.ProcessId)\`t$exe\`t$cmd"
+  }
+`;
+  const encoded = Buffer.from(psScript, 'utf16le').toString('base64');
+  return new Promise((resolve) => {
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], {
+      windowsHide: true,
+      timeout: 8000,
+    }, (_err, stdout) => {
+      const list = [];
+      for (const line of String(stdout || '').split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        const parts = line.split('\t');
+        const pid = Number.parseInt(parts[0], 10);
+        if (!Number.isInteger(pid) || pid <= 0) continue;
+        list.push({
+          pid,
+          executablePath: String(parts[1] || '').toLowerCase(),
+          commandLine: String(parts.slice(2).join('\t') || '').toLowerCase(),
+        });
+      }
+      resolve(list);
+    });
+  });
+}
+
+function findPidInChromeSnapshot(snapshot, profileDir, chromeExecutable) {
+  if (!Array.isArray(snapshot) || !snapshot.length || !profileDir) return null;
+  const normalizedProfile = path.resolve(profileDir).replace(/\\/g, '/').toLowerCase();
+  const normalizedExe = chromeExecutable ? path.resolve(chromeExecutable).replace(/\\/g, '/').toLowerCase() : '';
+  for (const proc of snapshot) {
+    if (!proc || !proc.commandLine) continue;
+    if (!proc.commandLine.includes(normalizedProfile)) continue;
+    if (proc.commandLine.includes('--type=')) continue;
+    if (normalizedExe && proc.executablePath && proc.executablePath !== normalizedExe) continue;
+    return proc.pid;
+  }
+  return null;
+}
+
 // Chrome cache bản unpacked extension trong profile (Extensions/ + Preferences)
 // và khôi phục bản cached khi khởi động lại - kể cả khi file trên đĩa đã là bản
 // mới. Hệ quả: sau khi update app, Chrome của tài khoản vẫn chạy extension cũ
@@ -881,14 +928,35 @@ class ProcessManager {
     return this.lastSessionStates.get(String(accountId || '')) || null;
   }
 
+  snapshotRunningChromeProfilesAsync() {
+    return snapshotRunningChromeProfilesAsync();
+  }
+
   // Khởi chạy Chrome Portable cho tài khoản FB (hỗ trợ chạy ngầm 100% không hiện cửa sổ + nạp cookie đã lưu)
   async startAccountProcess(accountId, customProfileDir = null, options = {}) {
+    const key = String(accountId);
+    if (!this._inFlightAccountStarts) this._inFlightAccountStarts = new Map();
+    if (this._inFlightAccountStarts.has(key)) {
+      return this._inFlightAccountStarts.get(key);
+    }
+    const runPromise = this._startAccountProcessInternal(accountId, customProfileDir, options)
+      .finally(() => {
+        if (this._inFlightAccountStarts.get(key) === runPromise) {
+          this._inFlightAccountStarts.delete(key);
+        }
+      });
+    this._inFlightAccountStarts.set(key, runPromise);
+    return runPromise;
+  }
+
+  async _startAccountProcessInternal(accountId, customProfileDir = null, options = {}) {
     this.lastLaunchError = null;
     this.isShuttingDownAll = false;
     if (!this.lastSessionStates) this.lastSessionStates = new Map();
     this.refreshResourcePaths();
     const forceExtensionReload = options?.forceExtensionReload === true;
     const startHidden = options?.startHidden === true;
+    const skipNavigationWait = options?.skipNavigationWait === true;
     if (this.processes.has(accountId)) {
       const existing = this.processes.get(accountId);
       const isAlive = existing.pid &&
@@ -937,7 +1005,9 @@ class ProcessManager {
     const absExtPath = path.resolve(this.extensionPath).replace(/\\/g, '/');
     const absProfileDir = path.resolve(profileDir).replace(/\\/g, '/');
 
-    const runningProfilePid = await findBundledChromePidByProfileAsync(absProfileDir, chromeExecutable);
+    const runningProfilePid = Array.isArray(options?.runningChromeSnapshot)
+      ? findPidInChromeSnapshot(options.runningChromeSnapshot, absProfileDir, chromeExecutable)
+      : await findBundledChromePidByProfileAsync(absProfileDir, chromeExecutable);
     if (runningProfilePid && forceExtensionReload) {
       console.log(`[ProcessManager] Chrome profile ${accountId} is alive but its extension is offline; stopping PID ${runningProfilePid}.`);
       if (process.platform === 'win32') {
@@ -1028,15 +1098,21 @@ class ProcessManager {
       }
 
       const messagesLoad = page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
-      await Promise.race([messagesLoad, new Promise((resolve) => setTimeout(resolve, 8000))]);
 
-      if (options?.clearCookiesForReharvest !== true) {
+      const verifyAndHarvestSession = async () => {
+        if (options?.clearCookiesForReharvest === true) return { live: true };
         const sessionState = await AccountCookieSessionService.verifyBrowserSessionAndHarvestCookies(
           browser,
           page,
           db,
           accountId,
-          { allowCredentialRelogin: options?.allowCredentialRelogin !== false }
+          {
+            allowCredentialRelogin: options?.allowCredentialRelogin !== false && options?.disableAutoRelogin !== true,
+            processManager: this,
+            io: this.io || null,
+            wasStartedHidden: startHidden,
+            bypassCooldown: !skipNavigationWait,
+          }
         );
         this.lastSessionStates.set(String(accountId), sessionState);
         if (!sessionState.live) {
@@ -1044,13 +1120,25 @@ class ProcessManager {
           if (db) {
             AccountCookieSessionService.markAccountCookieDie(db, accountId, sessionState.reason, sessionState.isCheckpoint);
           }
-          if (startHidden) {
+          // Chỉ tự đóng Chrome chạy ngầm nếu KHÔNG phải đang chờ người dùng xử lý CAPTCHA/Checkpoint/sai pass
+          const keepWindowForManual = sessionState.reloginStatus === 'manual_required' || sessionState.reloginStatus === 'wrong_password';
+          if (startHidden && !keepWindowForManual) {
             this.stopAccountProcess(accountId);
-            return false;
+            return { live: false, stopped: true };
           }
         }
+        return sessionState;
+      };
+
+      if (skipNavigationWait) {
+        // Khi mở hàng loạt lúc khởi động (startupChromePool), kiểm tra session + auto-relogin chạy nền
+        // để không chặn 8-20s trước khi mở Chrome tài khoản kế tiếp.
+        messagesLoad.then(() => verifyAndHarvestSession()).catch(() => {});
+        console.log(`[ProcessManager] Chrome Stable [PID ${child.pid}] đã khởi chạy cho account ${accountId} (xác minh phiên ở nền).`);
+        return true;
       }
 
+<<<<<<< HEAD
       // Release Puppeteer's Target.setAutoAttach CDP lock on all tabs once cookie
       // injection & session verification finish, so Chrome Extension's
       // chrome.debugger.attach({ tabId }, '1.3') for image/video staging and
@@ -1063,6 +1151,11 @@ class ProcessManager {
         }
         try { browser.disconnect(); } catch (_) {}
       }
+=======
+      await Promise.race([messagesLoad, new Promise((resolve) => setTimeout(resolve, 8000))]);
+      const verified = await verifyAndHarvestSession();
+      if (verified?.stopped) return false;
+>>>>>>> fa2eca0 (feat: bounded startupChromePool, safe auto-relogin Quick Login and avatar_url SQL fix)
 
       console.log(`[ProcessManager] Chrome Stable [PID ${child.pid}] đã sẵn sàng cho account ${accountId}.`);
       return true;
@@ -1328,7 +1421,9 @@ class ProcessManager {
     // The backend can restart while the operator is still completing login.
     // Re-attach the in-memory registry to that exact Chrome/profile instead
     // of launching another browser against the same user-data directory.
-    const runningProfilePid = await findBundledChromePidByProfileAsync(absProfileDir, chromeExecutable);
+    const runningProfilePid = Array.isArray(options?.runningChromeSnapshot)
+      ? findPidInChromeSnapshot(options.runningChromeSnapshot, absProfileDir, chromeExecutable)
+      : await findBundledChromePidByProfileAsync(absProfileDir, chromeExecutable);
     if (runningProfilePid) {
       console.log(`[ProcessManager] Đóng Chrome pending cũ (PID ${runningProfilePid}) của ${pendingKey} để khởi chạy lại kèm tiện ích CRM...`);
       if (process.platform === 'win32') {

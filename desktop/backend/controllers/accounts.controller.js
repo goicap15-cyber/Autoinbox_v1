@@ -5,6 +5,11 @@ const { encryptToken } = require('../utils/tokenEncryption');
 const { isValidBase32Secret, normalizeBase32Secret } = require('../utils/totp');
 const SessionBundleImportService = require('../services/SessionBundleImportService');
 const AccountCookieSessionService = require('../services/AccountCookieSessionService');
+const {
+  resolveStartupChromeConcurrency,
+  scheduleBackgroundHideAfterConnect,
+  launchAccountsWithBoundedConcurrency,
+} = require('../runtime/startupChromePool');
 
 function createAccountsController(ctx) {
   const {
@@ -60,13 +65,22 @@ function createAccountsController(ctx) {
 
     setTimeout(() => {
       (async () => {
-        for (const acc of accounts) {
+        // Pre-check Cookie Live/DIE song song (tối đa 4 probe HTTP cùng lúc) để bỏ qua
+        // ngay các acc Cookie DIE không có mật khẩu mà không mở Chrome lãng phí.
+        const candidates = accounts.filter((acc) => {
           const statusUpper = String(acc?.status || '').toUpperCase();
-          if (!acc || !['ACTIVE', 'DISCONNECTED'].includes(statusUpper)) continue;
+          if (!acc || !['ACTIVE', 'DISCONNECTED'].includes(statusUpper)) return false;
           const accountId = String(acc.id);
-          if (extensionConnections.has(accountId) || processManager.getStatus(accountId) === 'RUNNING') continue;
+          return !extensionConnections.has(accountId) && processManager.getStatus(accountId) !== 'RUNNING';
+        });
+        if (!candidates.length) return;
 
+        const eligibleItems = [];
+        await launchAccountsWithBoundedConcurrency(candidates, async (acc) => {
+          const accountId = String(acc.id);
+          const statusUpper = String(acc?.status || '').toUpperCase();
           const resolvedProfileDir = processManager.resolveAccountProfileDir(acc.profile_dir, accountId);
+
           let savedCookies = typeof loadSavedAccountCookies === 'function'
             ? loadSavedAccountCookies(accountId)
             : AccountCookieSessionService.loadSavedAccountCookies(db, accountId);
@@ -80,10 +94,8 @@ function createAccountsController(ctx) {
           const hasSavedPassword = Boolean(acc.fb_password_encrypted && String(acc.fb_password_encrypted).trim());
           const cookieMeta = AccountCookieSessionService.getCookieMeta(db, accountId);
 
-          // Tài khoản đã bị đánh dấu Cookie DIE trước đó (và không có mật khẩu tự đăng nhập):
-          // không mở Chrome mù quáng khi khởi động app, giữ trạng thái DIE để nhắc lấy cookie mới.
           if (statusUpper === 'DISCONNECTED' && cookieMeta.status === 'DIE' && !hasSavedPassword) {
-            continue;
+            return;
           }
 
           if (!savedCookies || !savedCookies.length) {
@@ -97,7 +109,7 @@ function createAccountsController(ctx) {
                   reason: 'NO_SAVED_COOKIE',
                 });
               }
-              continue;
+              return;
             }
           } else {
             const probe = await AccountCookieSessionService.probeCookiesLiveHttp(accountId, savedCookies, {
@@ -118,13 +130,29 @@ function createAccountsController(ctx) {
                 reason: probe.reason,
                 is_checkpoint: probe.isCheckpoint,
               });
-              continue;
+              return;
             }
-            AccountCookieSessionService.setCookieMeta(db, accountId, {
-              status: 'LIVE',
-              reason: probe.reason || 'STARTUP_COOKIE_LIVE',
-            });
+            if (probe.live) {
+              AccountCookieSessionService.setCookieMeta(db, accountId, {
+                status: 'LIVE',
+                reason: probe.reason || 'STARTUP_COOKIE_LIVE',
+              });
+            }
           }
+
+          eligibleItems.push({ acc, savedCookies });
+        }, { concurrency: 4, staggerMs: 0 });
+
+        if (!eligibleItems.length) return;
+
+        const runningChromeSnapshot = typeof processManager.snapshotRunningChromeProfilesAsync === 'function'
+          ? await processManager.snapshotRunningChromeProfilesAsync().catch(() => null)
+          : null;
+        const concurrency = resolveStartupChromeConcurrency();
+
+        await launchAccountsWithBoundedConcurrency(eligibleItems, async ({ acc, savedCookies }) => {
+          const accountId = String(acc.id);
+          if (extensionConnections.has(accountId) || processManager.getStatus(accountId) === 'RUNNING') return;
 
           const requestedAt = Date.now();
           try {
@@ -134,6 +162,8 @@ function createAccountsController(ctx) {
               forceExtensionReload: forceReload,
               startHidden: true,
               savedCookies,
+              skipNavigationWait: true,
+              runningChromeSnapshot,
             });
             if (!started) {
               backgroundAfterConnectRequests.delete(accountId);
@@ -152,28 +182,22 @@ function createAccountsController(ctx) {
                   is_checkpoint: Boolean(lastSession.isCheckpoint),
                 });
               }
-              continue;
+              return;
             }
-            for (const delayMs of [1500, 6000, 20000]) {
-              await new Promise((resolve) => setTimeout(resolve, delayMs));
-              if (backgroundAfterConnectRequests.get(accountId) !== requestedAt) break;
-              const hideResult = await processManager.hideAccountProcess(accountId);
-              if (hideResult?.success && extensionConnections.has(accountId)) {
-                backgroundAfterConnectRequests.delete(accountId);
-                io.emit('ACCOUNT_DISPLAY_CHANGED', {
-                  account_id: accountId,
-                  chrome_display_mode: 'BACKGROUND',
-                  is_chrome_running: true,
-                });
-                break;
-              }
-            }
+            scheduleBackgroundHideAfterConnect({
+              accountId,
+              requestedAt,
+              delays: [1500, 6000, 20000],
+              backgroundAfterConnectRequests,
+              extensionConnections,
+              processManager,
+              io,
+            });
           } catch (err) {
             backgroundAfterConnectRequests.delete(accountId);
             console.warn(`[AUTO_RECONNECT] Lỗi tự kết nối account ${accountId}:`, err.message);
           }
-          await new Promise((resolve) => setTimeout(resolve, 2200));
-        }
+        }, { concurrency, staggerMs: 1500 });
       })();
     }, 2500);
   }

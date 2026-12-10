@@ -1,6 +1,4 @@
 const https = require('https');
-const { decryptToken } = require('../utils/tokenEncryption');
-const { generateTotp } = require('../utils/totp');
 const { readProfileChromeEnv } = require('./SessionBundleImportService');
 
 const DEFAULT_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -379,67 +377,21 @@ async function injectCookiesIntoBrowser(browser, cookies) {
   }
 }
 
-async function tryAutoLoginWithSavedCredentials(page, db, accountId) {
+async function tryAutoLoginWithSavedCredentials(page, db, accountId, options = {}) {
   try {
-    const row = db.prepare(`
-      SELECT id, email, fb_login_id, fb_password_encrypted, fb_2fa_secret_encrypted
-      FROM accounts WHERE id = ?
-    `).get(String(accountId));
-    if (!row?.fb_password_encrypted) return false;
-    const password = decryptToken(row.fb_password_encrypted);
-    const loginId = String(row.fb_login_id || row.email || row.id || '').trim();
-    if (!password || !loginId) return false;
-
-    const currentUrl = String(page.url() || '');
-    if (!/facebook\.com\/login/i.test(currentUrl)) {
-      const hasForm = await page.evaluate(() => Boolean(document.querySelector('input[name="email"]') && document.querySelector('input[name="pass"]'))).catch(() => false);
-      if (!hasForm) {
-        await page.goto('https://www.facebook.com/login/', { waitUntil: 'domcontentloaded', timeout: 25000 }).catch(() => {});
-      }
-    }
-
-    const emailInput = await page.$('input[name="email"]');
-    const passInput = await page.$('input[name="pass"]');
-    if (!emailInput || !passInput) return false;
-
-    await emailInput.click({ clickCount: 3 }).catch(() => {});
-    await page.keyboard.press('Backspace').catch(() => {});
-    await emailInput.type(loginId, { delay: 25 });
-    await passInput.click({ clickCount: 3 }).catch(() => {});
-    await page.keyboard.press('Backspace').catch(() => {});
-    await passInput.type(password, { delay: 25 });
-
-    const loginBtn = await page.$('button[name="login"], button[type="submit"], input[type="submit"]');
-    if (loginBtn) {
-      await Promise.all([
-        page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => {}),
-        loginBtn.click().catch(() => {}),
-      ]);
-    } else {
-      await page.keyboard.press('Enter').catch(() => {});
-      await new Promise((r) => setTimeout(r, 4000));
-    }
-
-    if (row.fb_2fa_secret_encrypted) {
-      const secret = decryptToken(row.fb_2fa_secret_encrypted);
-      if (secret) {
-        const codeInput = await page.$('input[name="approvals_code"], input[autocomplete="one-time-code"], input[type="tel"], input[inputmode="numeric"]');
-        if (codeInput) {
-          const otp = generateTotp(secret);
-          if (otp) {
-            await codeInput.type(String(otp), { delay: 30 });
-            await page.keyboard.press('Enter').catch(() => {});
-            await new Promise((r) => setTimeout(r, 4500));
-          }
-        }
-      }
-    }
-
-    await page.goto('https://www.facebook.com/messages/', { waitUntil: 'domcontentloaded', timeout: 25000 }).catch(() => {});
-    await new Promise((r) => setTimeout(r, 2000));
-    return true;
-  } catch (_) {
-    return false;
+    const { tryAutoReloginIfLoggedOut } = require('../runtime/accountAutoRelogin');
+    return await tryAutoReloginIfLoggedOut({
+      accountId,
+      page,
+      db,
+      processManager: options?.processManager || null,
+      io: options?.io || null,
+      settleDelayMs: 0,
+      wasStartedHidden: Boolean(options?.wasStartedHidden),
+      bypassCooldown: Boolean(options?.bypassCooldown),
+    });
+  } catch (err) {
+    return { status: 'error', reason: err?.message || String(err) };
   }
 }
 
@@ -450,7 +402,7 @@ async function verifyBrowserSessionAndHarvestCookies(browser, page, db, accountI
   const inspectCurrentState = async () => {
     const currentUrl = String(page.url() || '');
     const isCheckpointUrl = /facebook\.com\/(?:checkpoint|recover)/i.test(currentUrl);
-    const isLoginUrl = /facebook\.com\/login(?:\.php|\/|\?|$)/i.test(currentUrl);
+    const isLoginUrl = /facebook\.com\/login(?:\.php|\/|\?|$)|facebook\.com\/index\.php\?.*(?:next=|deoia=)/i.test(currentUrl);
     const hasLoginForm = await page.evaluate(() => {
       const email = document.querySelector('input[name="email"]');
       const pass = document.querySelector('input[name="pass"]');
@@ -482,14 +434,17 @@ async function verifyBrowserSessionAndHarvestCookies(browser, page, db, accountI
 
   await new Promise((r) => setTimeout(r, 1800));
   let state = await inspectCurrentState();
+  let reloginStatus = null;
 
   if (!state.live && !state.isCheckpoint && options.allowCredentialRelogin !== false && db) {
-    const relogged = await tryAutoLoginWithSavedCredentials(page, db, accId);
-    if (relogged) {
+    const reloginRes = await tryAutoLoginWithSavedCredentials(page, db, accId, options);
+    reloginStatus = reloginRes?.status || null;
+    if (reloginStatus === 'logged_in') {
       state = await inspectCurrentState();
     }
   }
 
+  state.reloginStatus = reloginStatus;
   if (state.live && db && state.cookies.length) {
     saveAccountCookies(db, accId, state.cookies, { reason: 'HARVESTED_FROM_LIVE_SESSION' });
   }

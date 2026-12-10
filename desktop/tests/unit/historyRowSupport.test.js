@@ -78,7 +78,7 @@ test('history sync rejects DOM results when the tab changes user during parsing'
 test('a blank first-open conversation activates history and remains scroll-recoverable', () => {
   const background = fs.readFileSync('desktop/extension/background.js', 'utf8');
   const app = readFrontendAppSource();
-  assert.match(background, /\['ondemand_initial', 'ondemand_viewport', 'ondemand_older'\]\.includes\(mode\)/);
+  assert.match(background, /\['ondemand_initial', 'ondemand_viewport', 'ondemand_older', 'incremental', 'initial'\]\.includes\(mode\)/);
   assert.match(background, /emptyConfirmationMs = mode === 'ondemand_initial' \? 4000 : 1200/);
   assert.match(background, /domReadyStatus\.empty && mode === 'ondemand_older'[\s\S]+?loadOlderMessages\(mainContainer, mode\)/);
   assert.match(app, /onSyncThread=\{\(\) => requestThreadMessageSync\(activeThreadId, 'initial'\)\}/);

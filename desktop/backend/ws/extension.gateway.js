@@ -126,7 +126,12 @@ function registerExtensionGateway(ctx) {
                     page,
                     db,
                     closingAccountId,
-                    { allowCredentialRelogin: true }
+                    {
+                      allowCredentialRelogin: true,
+                      processManager,
+                      io,
+                      wasStartedHidden: processManager.getDisplayMode(closingAccountId) === 'BACKGROUND',
+                    }
                   );
                   if (!check.live) {
                     cookieDieDetected = true;

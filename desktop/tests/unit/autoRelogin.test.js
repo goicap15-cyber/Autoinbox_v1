@@ -62,7 +62,7 @@ test('listAccounts không rò rỉ fb_password_encrypted và chromeRunner có lu
   assert.match(runnerSrc, /data-crm-2fa-input/);
   assert.match(runnerSrc, /aria-disabled/);
   assert.match(runnerSrc, /detectCaptchaOrCheckpoint/);
-  assert.match(runnerSrc, /dùng trang cá nhân khác/);
+  assert.match(runnerSrc, /https:\/\/www\.facebook\.com\/login\//);
 });
 
 
