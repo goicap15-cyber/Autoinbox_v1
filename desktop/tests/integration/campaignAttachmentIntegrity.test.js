@@ -23,11 +23,25 @@ function withFixture(run) {
     database: db,
     getConnection: () => ws,
     campaignEnabled: () => true,
-    onQueueFail: () => {}
+    onQueueFail: () => {},
+    pageGraphSend: async (message, { attachment, attachmentManifest }) => {
+      sentEnvelopes.push({
+        type: 'SEND_MESSAGE',
+        data: {
+          contract_version: message.contract_version,
+          page_id: message.page_id,
+          source_type: message.source_type,
+          attachment: attachment || null,
+          attachment_manifest: attachmentManifest || null
+        }
+      });
+      return { dispatchedViaDom: true };
+    }
   });
   return Promise.resolve()
     .then(() => run({ db, storageDir, sentEnvelopes }))
     .finally(() => {
+      queueWorker.configure({ pageGraphSend: null });
       db.close();
       fs.rmSync(storageDir, { recursive: true, force: true });
     });

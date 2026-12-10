@@ -16,9 +16,25 @@ function withStorage(run) {
   const storageDir = fs.mkdtempSync(path.join(os.tmpdir(), 'campaign-file-transport-'));
   const sentEnvelopes = [];
   const ws = { readyState: 1, send: (value) => sentEnvelopes.push(JSON.parse(value)) };
+  const pageGraphSend = async (message, { attachment, attachmentManifest }) => {
+    sentEnvelopes.push({
+      type: 'SEND_MESSAGE',
+      data: {
+        contract_version: message.contract_version,
+        page_id: message.page_id,
+        source_type: message.source_type,
+        attachment: attachment || null,
+        attachment_manifest: attachmentManifest || null
+      }
+    });
+    return { dispatchedViaDom: true };
+  };
   return Promise.resolve()
-    .then(() => run({ storageDir, sentEnvelopes, ws }))
-    .finally(() => fs.rmSync(storageDir, { recursive: true, force: true }));
+    .then(() => run({ storageDir, sentEnvelopes, ws, pageGraphSend }))
+    .finally(() => {
+      queueWorker.configure({ pageGraphSend: null });
+      fs.rmSync(storageDir, { recursive: true, force: true });
+    });
 }
 
 const RICH_CONFIG = {
@@ -87,7 +103,7 @@ test('previewing a message with attachments split across two different manifests
   );
 })));
 
-test('a multi-file manifest dispatches as one queue item and the envelope carries every file', () => withCampaignDatabase((db) => withStorage(async ({ storageDir, sentEnvelopes, ws }) => {
+test('a multi-file manifest dispatches as one queue item and the envelope carries every file', () => withCampaignDatabase((db) => withStorage(async ({ storageDir, sentEnvelopes, ws, pageGraphSend }) => {
   seedPageThread(db, { id: 'thread-page-1', sourceId: 'src-page-1', pageId: 'page-1' });
   const campaign = CampaignService.createDraft({
     name: 'Files', thread_ids: ['thread-page-1'], message: 'Tài liệu', send_cap: 1
@@ -121,7 +137,7 @@ test('a multi-file manifest dispatches as one queue item and the envelope carrie
     idempotency_key: 'campaign:' + campaign.id + ':recipient:' + recipient.id + ':attempt:1'
   }, db);
 
-  queueWorker.configure({ database: db, getConnection: () => ws, campaignEnabled: () => true, onQueueFail: () => {} });
+  queueWorker.configure({ database: db, getConnection: () => ws, pageGraphSend, campaignEnabled: () => true, onQueueFail: () => {} });
   const dispatch = await queueWorker.processNext();
 
   assert.equal(dispatch.outcome, 'dispatched');
@@ -196,7 +212,7 @@ test('a personal route without file capability fails closed before a manifest di
   );
 }));
 
-test('Facebook confirmation of a manifest dispatch flips the queue and pending message to sent exactly once', () => withCampaignDatabase((db) => withStorage(async ({ storageDir, sentEnvelopes, ws }) => {
+test('Facebook confirmation of a manifest dispatch flips the queue and pending message to sent exactly once', () => withCampaignDatabase((db) => withStorage(async ({ storageDir, sentEnvelopes, ws, pageGraphSend }) => {
   seedPageThread(db, { id: 'thread-page-3', sourceId: 'src-page-3', pageId: 'page-3' });
   const campaign = CampaignService.createDraft({ name: 'Files3', thread_ids: ['thread-page-3'], message: 'Tài liệu gửi bạn', send_cap: 1 }, db);
   const messageId = campaign.messages[0].id;
@@ -219,7 +235,7 @@ test('Facebook confirmation of a manifest dispatch flips the queue and pending m
     idempotency_key: 'campaign:' + campaign.id + ':recipient:' + recipient.id + ':attempt:1'
   }, db);
 
-  queueWorker.configure({ database: db, getConnection: () => ws, campaignEnabled: () => true, onQueueFail: () => {} });
+  queueWorker.configure({ database: db, getConnection: () => ws, pageGraphSend, campaignEnabled: () => true, onQueueFail: () => {} });
   await queueWorker.processNext();
   assert.equal(MessageQueueRepository.getStatus(queueId, db).status, 'processing');
 
@@ -299,7 +315,7 @@ test('a caption-only DOM text match never confirms a pending manifest dispatch (
   assert.equal(messageRow.delivery_status, 'pending', 'must stay pending until a real media confirmation or timeout, never a false "sent"');
 })));
 
-test('retrying a failed manifest dispatch preserves the same route and manifest, and only one attempt is ever active', () => withCampaignDatabase((db) => withStorage(async ({ storageDir, sentEnvelopes, ws }) => {
+test('retrying a failed manifest dispatch preserves the same route and manifest, and only one attempt is ever active', () => withCampaignDatabase((db) => withStorage(async ({ storageDir, sentEnvelopes, ws, pageGraphSend }) => {
   seedPageThread(db, { id: 'thread-page-4', sourceId: 'src-page-4', pageId: 'page-4' });
   const campaign = CampaignService.createDraft({ name: 'Files4', thread_ids: ['thread-page-4'], message: 'x', send_cap: 1 }, db);
   const messageId = campaign.messages[0].id;
@@ -324,7 +340,13 @@ test('retrying a failed manifest dispatch preserves the same route and manifest,
     campaign_recipient_id: recipient.id, campaign_attempt_id: 'attempt-1',
     idempotency_key: 'campaign:' + campaign.id + ':recipient:' + recipient.id + ':attempt:1'
   }, db);
-  queueWorker.configure({ database: db, getConnection: () => null, campaignEnabled: () => true, onQueueFail: () => {} });
+  queueWorker.configure({
+    database: db,
+    getConnection: () => null,
+    pageGraphSend: async () => ({ success: false, errorCode: 'EXTENSION_NOT_CONNECTED' }),
+    campaignEnabled: () => true,
+    onQueueFail: () => {}
+  });
   const firstAttempt = await queueWorker.processNext();
   assert.equal(firstAttempt.outcome, 'failed', 'no extension connection must fail this attempt');
 
@@ -337,7 +359,7 @@ test('retrying a failed manifest dispatch preserves the same route and manifest,
     campaign_recipient_id: recipient.id, campaign_attempt_id: 'attempt-2',
     idempotency_key: 'campaign:' + campaign.id + ':recipient:' + recipient.id + ':attempt:2'
   }, db);
-  queueWorker.configure({ database: db, getConnection: () => ws, campaignEnabled: () => true, onQueueFail: () => {} });
+  queueWorker.configure({ database: db, getConnection: () => ws, pageGraphSend, campaignEnabled: () => true, onQueueFail: () => {} });
   const retryDispatch = await queueWorker.processNext();
 
   assert.equal(retryDispatch.outcome, 'dispatched');

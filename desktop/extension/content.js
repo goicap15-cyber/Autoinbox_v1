@@ -871,7 +871,7 @@
     } catch (e) { }
   }
 
-  // Ã¢â€â‚¬Ã¢â€â‚¬ DOM Observer with Avatar Extraction Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€€
+  // ── DOM Observer with Avatar Extraction ──────────────────────────────────────
   // Map<fbMessageId, lastForwardedIsOutgoing> rather than a plain Set: an id is
   // now stable across direction-unstable re-scans of the same message (spec
   // 045), so "already observed" alone can no longer gate resending - a re-scan
@@ -1018,9 +1018,9 @@
   // Personal Messenger renders many emoji as an image/SVG;
   // they are absent from textContent. Read only short pictographic labels so
   // avatar names and accessibility prose can never become chat content.
-  // NOTE: Quick-like (Ã°Å¸â€˜Â hover button / "Thích") detection is intentionally
-  // removed Ã¢â‚¬â€œ the floating reaction button shares the same aria-label as a
-  // real Like message, causing ghost Ã°Å¸â€˜Â entries in CRM every time a message
+  // NOTE: Quick-like (👍 hover button / "Thích") detection is intentionally
+  // removed — the floating reaction button shares the same aria-label as a
+  // real Like message, causing ghost 👍 entries in CRM every time a message
   // is sent. We no longer report quick-likes from the left side at all.
   function extractAllBubbleEmojis(container) {
     if (!container?.querySelectorAll) return [];
@@ -1244,10 +1244,10 @@
   function parseMessagesFromDOMNode(node, isRealtime = false) {
     if (!node || node.nodeType !== 1) return [];
 
-    // Ã¢â€â‚¬Ã¢â€€ Composer/UI exclusion tuyÃ¡Â»â€¡t Ã„â€˜Ã¡Â»â€˜i Ã¢â€â‚¬Ã¢â€€
-    const COMPOSER_EXCLUDE = 'form, [contenteditable="true"], [role="textbox"], [aria-label="Aa"], [aria-label="Tin nhắn"], [aria-label*="composer"], [aria-label*="Soạn"], [role="contentinfo"], header, nav, [role="complementary"], [aria-label*="ThÃƒÂ´ng tin vÃ¡Â»Â Ã„â€˜oÃ¡ÂºÂ¡n chat"], [aria-label*="Conversation information"], [aria-label*="Chi tiÃ¡ÂºÂ¿t cuÃ¡Â»â„¢c trÃƒÂ² chuyÃ¡Â»â€¡n"]';
+    // ── Composer/UI exclusion tuyệt đối ──
+    const COMPOSER_EXCLUDE = 'form, [contenteditable="true"], [role="textbox"], [aria-label="Aa"], [aria-label="Tin nhắn"], [aria-label*="composer"], [aria-label*="Soạn"], [role="contentinfo"], header, nav, [role="complementary"], [aria-label*="Thông tin về đoạn chat"], [aria-label*="Conversation information"], [aria-label*="Chi tiết cuộc trò chuyện"]';
 
-    // Ã„Âảm bảo node nằm trong vùng chat trung tâm main, không nằm trong composer/header/nav
+    // Đảm bảo node nằm trong vùng chat trung tâm main, không nằm trong composer/header/nav
     const inMain = node.closest?.('div[role="main"]');
     const inComposer = node.closest?.(COMPOSER_EXCLUDE);
     if (!inMain || inComposer || isInsideChatInfoDrawer(node, inMain)) return [];
@@ -1263,12 +1263,12 @@
       node = activeLogInMain;
     }
 
-    // Ã¢â€â‚¬Ã¢â€â‚¬ XÃƒÂ¡c minh node thuÃ¡Â»â„¢c hoÃ¡ÂºÂ·c chÃ¡Â»Â©a message row thÃ¡ÂºÂ­t Ã¢â€â‚¬Ã¢â€€
-    // Facebook Ã„â€˜ÃƒÂ£ chuyÃ¡Â»Æ’n message container tÃ¡Â»Â« role="row" sang role="article"
+    // ── Xác minh node thuộc hoặc chứa message row thật ──
+    // Facebook đã chuyển message container từ role="row" sang role="article"
     // (xác nhận qua live DOM inspection 2026-08-13) - một tin ảnh có caption
-    // hiÃ¡Â»Æ’n thÃ¡Â»â€¹ caption vÃƒÂ  <img> dÃ†Â°Ã¡Â»â€ºi dÃ¡ÂºÂ¡ng 2 node con riÃƒÂªng biÃ¡Â»â€¡t cÃ¡Â»Â§a cÃƒÂ¹ng 1
-    // article; MutationObserver chÃ¡Â»â€° bÃƒÂ¡o node vÃ¡Â»Â«a thÃƒÂªm (thÃ†Â°Ã¡Â»Âng là node caption
-    // nhÃ¡Â»Â), nÃƒÂªn phÃ¡ÂºÂ£i leo lÃƒÂªn article mÃ¡Â»â€ºi thÃ¡ÂºÂ¥y Ã„â€˜Ã†Â°Ã¡Â»Â£c cÃ¡ÂºÂ£ <img> anh em của nó.
+    // hiển thị caption và <img> dưới dạng 2 node con riêng biệt của cùng 1
+    // article; MutationObserver chỉ báo node vừa thêm (thường là node caption
+    // nhỏ), nên phải leo lên article mới thấy được cả <img> anh em của nó.
     const rawDirectArticle = node.closest?.('div[role="article"]');
     const safeDirectArticle = isSingleMessageWrapper(rawDirectArticle) ? rawDirectArticle : null;
     const rawDirectRow = node.closest?.('div[role="row"]');
@@ -1304,7 +1304,7 @@
     const rowEmojiList = extractAllBubbleEmojis(messageRow);
     let rowEmojiContent = rowEmojiList[0] || '';
 
-    // Ã¢â€â‚¬Ã¢â€€ STALE DOM GUARD (Self-Tagging Marker) Ã¢â€â‚¬Ã¢â€€
+    // ── STALE DOM GUARD (Self-Tagging Marker) ──
     if (messageRow && messageRow.dataset) {
       const currentUrlThreadId = extractThreadIdFromUrl();
       if (currentUrlThreadId) {
@@ -1319,12 +1319,12 @@
       }
     }
 
-    // Ã¢â€â‚¬Ã¢â€€ Media detection (ảnh gửi/nhận trên Messenger cá nhân) Ã¢â€â‚¬Ã¢â€€
+    // ── Media detection (ảnh gửi/nhận trên Messenger cá nhân) ──
     // Live DOM inspection (2026-08-13, real sent-photo message) found the
     // photo <img>'s alt is always the fixed UI action label "Mở ảnh" ("Open
     // photo") - not empty, and not a description. An avatar/read-receipt
     // <img> next to a bubble always carries the contact's real name instead
-    // (e.g. alt="Thu Oanh Nguyen" or "Thu Oanh Nguyen Ã„â€˜ÃƒÂ£ xem lÃƒÂºc..."), so
+    // (e.g. alt="Thu Oanh Nguyen" or "Thu Oanh Nguyen đã xem lúc..."), so
     // matching on this fixed label (rather than "alt is empty", which does
     // NOT hold here) reliably tells a sent/received photo apart from an
     // avatar without ever matching a real name. The <img> src for a
@@ -1539,7 +1539,7 @@
       }
     }
 
-    // Ã¢â€â‚¬Ã¢â€â‚¬ TÃƒÂ¬m tÃ¡ÂºÂ¥t cÃ¡ÂºÂ£ leaf bubbles Ã¢â€â‚¬Ã¢â€€
+    // ── Tìm tất cả leaf bubbles ──
     const searchRoot = messageRow || node;
     const isVisuallyHiddenScreenReaderNode = (el) => {
       if (!el || el.nodeType !== 1) return false;
@@ -1975,7 +1975,7 @@
       }));
     }
 
-    // Ã¢â€â‚¬Ã¢â€€ áº¢nh: trÃ¡ÂºÂ£ vÃ¡Â»Â Ã„â€˜ÃƒÂºng 1 kÃ¡ÂºÂ¿t quÃ¡ÂºÂ£ duy nhÃ¡ÂºÂ¥t cho cÃ¡ÂºÂ£ row Ã¢â€â‚¬Ã¢â€€
+    // ── Ảnh: trả về đúng 1 kết quả duy nhất cho cả row ──
     // Live DOM inspection found Facebook renders a sent photo+caption pair
     // as two SEPARATE message articles (an image-only one with no text
     // bubble, immediately followed by a text-only one for the caption) -
@@ -2103,7 +2103,7 @@
         continue;
       }
 
-      const PRESENCE_EXACT = /^(?:Ã„Âang hoÃ¡ÂºÂ¡t Ã„â€˜Ã¡Â»â„¢ng.*|HoÃ¡ÂºÂ¡t Ã„â€˜Ã¡Â»â„¢ng(?:\s+\d+.*)?|Ã„ÂÃƒÂ£ hoÃ¡ÂºÂ¡t Ã„â€˜Ã¡Â»â„¢ng.*|Active now|Active recently|Active \d+.*|Online|Offline|Ã„Âã gửi|Ã„Âã nhận|Ã„Âã xem|Sent|Delivered|Seen|Typing|Ã„Âã gửi\s+\d+\s+(?:giây|phút|giÃ¡Â»Â|ngày|tuần|tháng|năm)\s+trÃ†Â°Ã¡Â»â€ºc[.…]*|Ã„Âang nhập[.…]*|Ã„Âang gửi[.…]*|Ã„Âang tải[.…]*|Loading[.…]*|Sending[.…]*)$/i;
+      const PRESENCE_EXACT = /^(?:Đang hoạt động.*|Hoạt động(?:\s+\d+.*)?|Đã hoạt động.*|Active now|Active recently|Active \d+.*|Online|Offline|Đã gửi|Đã nhận|Đã xem|Sent|Delivered|Seen|Typing|Đã gửi\s+\d+\s+(?:giây|phút|giờ|ngày|tuần|tháng|năm)\s+trước[.…]*|Đang nhập[.…]*|Đang gửi[.…]*|Đang tải[.…]*|Loading[.…]*|Sending[.…]*)$/i;
       const PRESENCE_CLEAN_RE = /^(?:\u0110ang ho\u1ea1t \u0111\u1ed9ng.*|Ho\u1ea1t \u0111\u1ed9ng(?:\s+\d+.*)?|\u0110\u00e3 ho\u1ea1t \u0111\u1ed9ng.*|Active now.*|Active recently.*|Active \d+.*|Online|Offline|\u0110\u00e3 g\u1eedi|\u0110\u00e3 nh\u1eadn|\u0110\u00e3 xem|Sent|Delivered|Seen|Typing|\u0110ang nh\u1eadp[.\u2026]*|\u0110ang g\u1eedi[.\u2026]*|\u0110ang t\u1ea3i[.\u2026]*|Loading[.\u2026]*|Sending[.\u2026]*)$/i;
       if (PRESENCE_EXACT.test(cleanText) || PRESENCE_CLEAN_RE.test(cleanText)) {
         bubble_idx++;
@@ -2857,10 +2857,10 @@
       const activeUrl = activeSidebarItem.getAttribute('href') || '';
       const activeMatch = activeUrl.match(/\/messages\/(?:e2ee\/)?t\/([^\/?#]+)/);
       const activeId = activeMatch ? decodeURIComponent(activeMatch[1]) : null;
-      if (activeId && String(activeId) !== String(thread_id)) return; // BÃ¡Â»Â qua toÃƒÂ n bÃ¡Â»â„¢ mutation vÃƒÂ¬ DOM chÃ†Â°a Ã„â€˜Ã¡Â»â€œng bÃ¡Â»â„¢ vÃ¡Â»â€ºi URL
+      if (activeId && String(activeId) !== String(thread_id)) return; // Bỏ qua toàn bộ mutation vì DOM chưa đồng bộ với URL
     }
 
-    // PhÃƒÂ¡t hiÃ¡Â»â€¡n Ã„â€˜Ã¡Â»â€¢i thread NGAY TRONG TICK cÃ¡Â»Â§a MutationObserver, khÃƒÂ´ng dÃƒÂ¹ng setInterval Ã„â€˜Ã¡Â»Æ’ trÃƒÂ¡nh trÃ¡Â»â€¦
+    // Phát hiện đổi thread NGAY TRONG TICK của MutationObserver, không dùng setInterval để tránh trễ
     if (thread_id !== currentBaselineThreadId) {
       currentBaselineThreadId = thread_id;
       observerPaused = true;
@@ -3172,12 +3172,12 @@
 // 2 renderer Chrome ~100%/lõi). 1500ms vẫn đủ nhanh cho việc đối chiếu.
 setInterval(reconcileLatestIncomingMessages, 700);
 
-  // Ã¢â€â‚¬Ã¢â€â‚¬ Call Log Scanner Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€€
-  // Quét span[dir="auto"] chÃ¡Â»Â©a text cuÃ¡Â»â„¢c gÃ¡Â»Âi mÃ¡Â»â€”i 2 giÃƒÂ¢y.
+  // ── Call Log Scanner ──────────────────────────────────────────────────────
+  // Quét span[dir="auto"] chứa text cuộc gọi mỗi 2 giây.
   // Facebook Messenger (www.facebook.com) dùng cấu trúc:
-  //   <span dir="auto">CuÃ¡Â»â„¢c gÃ¡Â»Âi thoại</span>
-  //   <span dir="auto">Ã„ÂÃƒÂ£ nhÃ¡Â»Â¡ cuÃ¡Â»â„¢c gÃ¡Â»Âi thoại</span>
-  //   <span dir="auto">CuÃ¡Â»â„¢c gÃ¡Â»Âi video</span>
+  //   <span dir="auto">Cuộc gọi thoại</span>
+  //   <span dir="auto">Đã nhỡ cuộc gọi thoại</span>
+  //   <span dir="auto">Cuộc gọi video</span>
   var _callSentIds = new Set();
   var _callSeenCounts = new Map();
   var _callPendingDirections = new Map();
@@ -3240,7 +3240,7 @@ setInterval(reconcileLatestIncomingMessages, 700);
       var spans = mainContainer.querySelectorAll('span[dir="auto"], h3');
       var contactHeading = document.querySelector('header h1, header h2, [role="main"] h1, [role="main"] h2, span[aria-level="1"]');
       var rawHeadingText = (contactHeading ? contactHeading.textContent : '').replace(/\s+/g, ' ').trim();
-      rawHeadingText = rawHeadingText.replace(/(?:HoÃ¡ÂºÂ¡t Ã„â€˜Ã¡Â»â„¢ng|Active|Ã„Âang hoÃ¡ÂºÂ¡t Ã„â€˜Ã¡Â»â„¢ng).*$/i, '').trim();
+      rawHeadingText = rawHeadingText.replace(/(?:Hoạt động|Active|Đang hoạt động).*$/i, '').trim();
       var expectedContactName = rawHeadingText.toLowerCase();
       var scanCounts = new Map();
       var scanCalls = [];
@@ -3254,7 +3254,7 @@ setInterval(reconcileLatestIncomingMessages, 700);
           || /^(?:(?:missed|incoming|outgoing|unanswered|declined)\s+)?(?:audio|video|voice)\s+call\b|^missed\s+call\b|^call\s+ended\b/i.test(txt);
         if (!isUnicodeOrEnCall) continue;
         if (!lower.includes('video')) lower = lower + ' video';
-        if (!lower.includes('cuÃ¡Â»â„¢c gÃ¡Â»Âi') && !lower.includes('nhỡ') && !lower.includes('bÃ¡Â»Â lỡ') && !lower.includes('video')) continue;
+        if (!lower.includes('cuộc gọi') && !lower.includes('nhỡ') && !lower.includes('bỏ lỡ') && !lower.includes('video')) continue;
 
         var parentEl = spanEl.closest('[role="button"]') || spanEl.closest('div.x78zum5') || spanEl.parentElement;
         if (!parentEl || !mainContainer.contains(parentEl)) continue;
@@ -3264,7 +3264,7 @@ setInterval(reconcileLatestIncomingMessages, 700);
         if (seenCallRows.has(canonicalCallRow)) continue;
         seenCallRows.add(canonicalCallRow);
         var parentText = parentEl ? (parentEl.textContent || '').trim() : '';
-        var timeMatch = parentText.match(/(\d{1,2}:\d{2}|\d+\s*(?:giây|phút|giÃ¡Â»Â|ngày))/i);
+        var timeMatch = parentText.match(/(\d{1,2}:\d{2}|\d+\s*(?:giây|phút|giờ|ngày))/i);
         var timeStr = timeMatch ? timeMatch[1].replace(/[:\s]/g, '') : 'notime';
         // Missed is an outcome, not a sender direction. Avatar/position below
         // must decide which side owns the call row.
@@ -3272,7 +3272,7 @@ setInterval(reconcileLatestIncomingMessages, 700);
         var isOutgoing = false;
         if (lower.includes('của bạn') || lower.includes('bởi bạn') || lower.includes('do bạn')) {
           isOutgoing = true;
-        } else if (lower.includes('Ã„â€˜ÃƒÂ£ nhÃ¡Â»Â¡') || lower.includes('bÃ¡Â»Â lỡ')) {
+        } else if (lower.includes('đã nhỡ') || lower.includes('bỏ lỡ')) {
           isOutgoing = false;
         } else {
           var rowContainer = spanEl.parentElement;
@@ -3313,7 +3313,7 @@ setInterval(reconcileLatestIncomingMessages, 700);
           }
         }
 
-        var durationMatch = parentText.match(/(\d+\s*(?:giây|phút|giÃ¡Â»Â))/i);
+        var durationMatch = parentText.match(/(\d+\s*(?:giây|phút|giờ))/i);
         // The owner label can be on the article itself, a deep child, or a
         // wrapper above it (Facebook changes this during hydration). Inspect
         // all three instead of querySelector-only, which misses the row itself
@@ -3480,7 +3480,7 @@ setInterval(reconcileLatestIncomingMessages, 700);
   // visible modal dialog containing BOTH call action buttons and an SVG icon in
   // each button. Never scan page text: call-log messages also contain call words.
   function normalizeCallText(value) {
-    return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[Ã„â€˜Ã„Â]/g, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
+    return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
   }
 
   function isVisibleCallElement(element) {
@@ -3656,7 +3656,7 @@ setInterval(reconcileLatestIncomingMessages, 700);
       var normalized = normalizeCallText(raw);
       var marker = normalized.indexOf(' dang goi cho ban');
       if (marker > 0) {
-        var directMatch = raw.match(/^(.+?)\s+Ã„â€˜ang gÃ¡Â»Âi cho bạn(?:\s|$)/i);
+        var directMatch = raw.match(/^(.+?)\s+đang gọi cho bạn(?:\s|$)/i);
         return (directMatch ? directMatch[1] : raw.slice(0, marker)).trim().substring(0, 60);
       }
     }
@@ -3680,7 +3680,7 @@ setInterval(reconcileLatestIncomingMessages, 700);
       '[role="dialog"]',
       '[role="alertdialog"]',
       '[role="banner"]',
-      'div[aria-label*="gÃ¡Â»Âi"]',
+      'div[aria-label*="gọi"]',
       'div[aria-label*="call"]',
       'div[aria-label*="GỌI"]',
       'div[class*="call"]',
@@ -3794,7 +3794,7 @@ setInterval(reconcileLatestIncomingMessages, 700);
   });
   incomingCallObserver.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-label', 'aria-modal', 'role'] });
   setInterval(scanIncomingCallDialog, 1500);
-  // Ã¢â€â‚¬Ã¢â€â‚¬ End Call Log Scanner Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€€
+  // ── End Call Log Scanner ──────────────────────────────────────────────────
 
 // ─── CRM operator profile capture (2026-09-18) ───────────────────────────
 // Chỉ hoạt động trên tab profile do background mở với marker

@@ -139,7 +139,7 @@ class AssignmentManager {
       const storedActMs = parseStoredActMs(row.last_activity);
       const bestTs = Math.max(maxTs > 0 ? maxTs : 0, storedActMs);
       if (bestTs > 0) {
-        row.last_msg_ts = bestTs;
+        if (maxTs > 0) row.last_msg_ts = bestTs;
         row.last_activity = new Date(bestTs).toISOString();
       }
     }

@@ -1,45 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const Database = require('better-sqlite3');
+const { getTestDatabase } = require('./helpers/testDatabase');
 const ConversationRepository = require('../backend/repositories/ConversationRepository');
 
 function createTestDb() {
-  const db = new Database(':memory:');
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS threads (
-      id TEXT PRIMARY KEY,
-      external_thread_id TEXT,
-      account_id TEXT,
-      source_id TEXT,
-      thread_url TEXT,
-      contact_name TEXT DEFAULT 'Khách hàng',
-      last_message TEXT,
-      is_unread INTEGER DEFAULT 1,
-      inbox_folder TEXT DEFAULT 'INBOX',
-      last_activity DATETIME DEFAULT CURRENT_TIMESTAMP
-    );
-
-    CREATE TABLE IF NOT EXISTS messages (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      thread_id TEXT NOT NULL,
-      fb_message_id TEXT UNIQUE,
-      client_message_id TEXT,
-      sender_id TEXT,
-      content TEXT,
-      media_type TEXT DEFAULT 'text',
-      media_url TEXT,
-      local_media_path TEXT,
-      attachment_id TEXT,
-      timestamp_ms INTEGER,
-      timestamp_source TEXT DEFAULT 'unknown',
-      is_outgoing INTEGER DEFAULT 0,
-      sender_role TEXT,
-      sequence_order INTEGER,
-      delivery_status TEXT DEFAULT 'sent',
-      direction_status TEXT DEFAULT 'confirmed',
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-    );
-  `);
+  const db = getTestDatabase(':memory:');
+  db.prepare("INSERT OR IGNORE INTO accounts (id, name, profile_dir) VALUES ('acc_1', 'Test Account', '/tmp/acc_1')").run();
   return db;
 }
 

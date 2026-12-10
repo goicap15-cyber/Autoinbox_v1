@@ -74,7 +74,7 @@ test('capabilities are derived from the persisted source and connection, not cli
     config: TEST_CONFIG
   });
   assert.equal(noToken.text.enabled, false);
-  assert.equal(noToken.disabled_reason, 'Page chưa có Page Access Token. Hãy mở Quản lý → Fanpage → bấm "Lấy token".');
+  assert.equal(noToken.disabled_reason, 'Page chưa có Page Access Token. Bấm "Lấy lại token" để kết nối.');
 }));
 
 test('staged upload is bound to exactly one thread and cannot be discarded through another thread', () => withFixture(({ db, storageDir }) => {

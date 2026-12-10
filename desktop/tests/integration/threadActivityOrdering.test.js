@@ -63,7 +63,7 @@ test('server and client agree on pinned, stored, manual unread and empty preview
     insertMessage.run('stored-manual', 'mid-manual', 'Old', now - 86400000);
     insertMessage.run('stored-recent', 'mid-recent', 'Recent', now - 1000);
     const rows = new AssignmentManager(db).getThreadsByFilter('admin', 'ADMIN');
-    const expected = ['pinned', 'stored-manual', 'stored-recent', 'empty-newer', 'empty-unread'];
+    const expected = ['pinned', 'stored-recent', 'empty-unread', 'stored-manual', 'empty-newer'];
     assert.deepEqual(rows.map((row) => row.id), expected);
     assert.deepEqual(sortThreadsByActivity([...rows].reverse()).map((row) => row.id), expected);
   } finally {
