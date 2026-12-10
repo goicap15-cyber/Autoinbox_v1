@@ -110,6 +110,15 @@ if (!threadColumns.includes('history_completed')) {
   console.log('[DB] Added missing threads.history_completed column.');
 }
 
+// Migration version 20261014001 collided between legacy 'comment_lead_thread_after_send_only'
+// and 'add_messages_delivery_channel', causing pre-existing databases to skip adding
+// messages.delivery_channel and fail campaign snapshot queries (`no such column: dm.delivery_channel`).
+const messageColumns = db.prepare('PRAGMA table_info(messages)').all().map((column) => column.name);
+if (!messageColumns.includes('delivery_channel')) {
+  try { db.exec("ALTER TABLE messages ADD COLUMN delivery_channel TEXT NOT NULL DEFAULT 'graph';"); } catch (_) {}
+  console.log('[DB] Added missing messages.delivery_channel column.');
+}
+
 // Initialize migrations table
 db.exec(`
   CREATE TABLE IF NOT EXISTS migrations (

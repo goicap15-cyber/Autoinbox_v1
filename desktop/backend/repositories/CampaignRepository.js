@@ -104,9 +104,9 @@ class CampaignRepository {
         database,
         { actorUserId: created_by, actorType: 'operator' }
       );
+      return this.getCampaign(campaignId, database);
     });
-    transaction();
-    return this.getCampaign(campaignId, database);
+    return transaction();
   }
 
   static getCampaign(campaignId, database = getDefaultDb()) {

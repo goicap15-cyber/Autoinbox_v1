@@ -927,3 +927,76 @@ test('2026-12-09 v1.0.64: sorts conversations strictly chronologically like Mess
   assert.equal(tsJustNow0 > ts1m1 && ts1m1 > ts1m2 && ts1m2 > ts2h && ts2h > ts1w, true);
 });
 
+test('2026-12-10 v1.0.65: heals missing messages.delivery_channel from v20261014001 version collision so CampaignService.createDraft succeeds', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const Database = require('better-sqlite3');
+  const migrations = require('../../backend/database/migrations');
+  const ConversationRepository = require('../../backend/repositories/ConversationRepository');
+  const CampaignService = require('../../backend/services/CampaignService');
+
+  const db = new Database(':memory:');
+  try {
+    // Simulate a legacy DB created before delivery_channel existed in schema.sql
+    // and where migration version 20261014001 was already claimed by 'comment_lead_thread_after_send_only'.
+    const legacySchemaSql = fs
+      .readFileSync(path.resolve('desktop/backend/database/schema.sql'), 'utf8')
+      .replace(/delivery_channel\s+TEXT\s+NOT\s+NULL\s+DEFAULT\s+'graph',\s*/i, '');
+    db.exec(legacySchemaSql);
+    db.exec(fs.readFileSync(path.resolve('desktop/backend/database/campaignSchema.sql'), 'utf8'));
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS migrations (
+        version INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        applied_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    for (const m of migrations) {
+      if (m.version === 20261014001) {
+        db.prepare('INSERT INTO migrations (version, name) VALUES (?, ?)').run(20261014001, 'comment_lead_thread_after_send_only');
+        continue;
+      }
+      if (m.version === 20261210001) continue;
+      m.up(db);
+      db.prepare('INSERT OR IGNORE INTO migrations (version, name) VALUES (?, ?)').run(m.version, m.name);
+    }
+
+    assert.equal(
+      db.prepare('PRAGMA table_info(messages)').all().some((c) => c.name === 'delivery_channel'),
+      false
+    );
+
+    // Running pending migration v20261210001 heals messages.delivery_channel automatically
+    const healMigration = migrations.find((m) => m.version === 20261210001);
+    assert.ok(healMigration, 'Expected migration v20261210001 to exist');
+    healMigration.up(db);
+
+    assert.equal(
+      db.prepare('PRAGMA table_info(messages)').all().some((c) => c.name === 'delivery_channel'),
+      true
+    );
+
+    db.prepare('INSERT INTO users (id, username, password_hash, role, company_id, company_role) VALUES (1, ?, ?, ?, 1, ?)').run('admin', 'x', 'ADMIN', 'ADMIN');
+    db.prepare('INSERT INTO accounts (id, name, profile_dir, status, owner_user_id, company_id) VALUES (?, ?, ?, ?, 1, 1)').run('acc1', 'Lê Văn Khang', '/unused', 'ACTIVE');
+    db.prepare("INSERT OR IGNORE INTO inbox_sources (id, source_type, external_id, display_name, status) VALUES ('src_personal_acc1', 'personal_messenger', 'acc1', 'Lê Văn Khang', 'ACTIVE')").run();
+
+    ConversationRepository.upsertThread({ id: 't1', account_id: 'acc1', source_id: 'src_personal_acc1', contact_name: 'Trần Thị Sáng', last_message: 'Vậy mình cảm ơn nha' }, db);
+    ConversationRepository.upsertThread({ id: 't2', account_id: 'acc1', source_id: 'src_personal_acc1', contact_name: 'Thiều Minh Hoàng', last_message: 'You: Về chưa b' }, db);
+
+    const draft = CampaignService.createDraft({
+      name: 'Test Chiến Dịch v1.0.65',
+      thread_ids: ['t1', 't2'],
+      messages: [{ text_content: 'Tin 1' }, { text_content: 'Tin 2' }],
+      created_by: 1
+    }, db);
+
+    assert.equal(draft.name, 'Test Chiến Dịch v1.0.65');
+    assert.equal(draft.recipients.length, 2);
+    assert.equal(draft.messages.length, 2);
+    assert.equal(draft.recipients[0].delivery_channel, null);
+  } finally {
+    db.close();
+  }
+});
+

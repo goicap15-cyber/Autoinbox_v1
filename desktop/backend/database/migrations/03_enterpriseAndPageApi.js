@@ -754,5 +754,22 @@ module.exports = [
       }
       console.log('[DB] Migration v20261205001: Ensured 4 default lead tags (Tiềm năng, Quan tâm, Cần tư vấn, Đã chốt).');
     }
+  },
+  {
+    // 2026-12-10: Vá xung đột version 20261014001 (DB cũ đã ghi nhận
+    // 'comment_lead_thread_after_send_only' ở version 20261014001 nên bỏ qua
+    // 'add_messages_delivery_channel', gây lỗi "no such column: dm.delivery_channel"
+    // khi tạo snapshot chiến dịch hoặc đọc chi tiết chiến dịch).
+    version: 20261210001,
+    name: 'ensure_messages_delivery_channel_column',
+    up: (db) => {
+      const cols = db.prepare('PRAGMA table_info(messages)').all().map((c) => c.name);
+      if (!cols.includes('delivery_channel')) {
+        db.exec("ALTER TABLE messages ADD COLUMN delivery_channel TEXT NOT NULL DEFAULT 'graph';");
+        console.log('[DB] Migration v20261210001: Added missing messages.delivery_channel column.');
+      } else {
+        console.log('[DB] Migration v20261210001: messages.delivery_channel already present.');
+      }
+    }
   }
 ];

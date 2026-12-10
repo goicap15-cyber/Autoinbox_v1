@@ -11,7 +11,7 @@ module.exports = [
         try { db.exec("ALTER TABLE message_queue ADD COLUMN " + name + " " + type + ";"); } catch (e) { }
       }
       db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_message_queue_idempotency ON message_queue(idempotency_key) WHERE idempotency_key IS NOT NULL;");
-      db.exec(fs.readFileSync(path.join(__dirname, "campaignSchema.sql"), "utf8"));
+      db.exec(fs.readFileSync(path.join(__dirname, "../campaignSchema.sql"), "utf8"));
       console.log("[DB] Migration v14: Added bulk campaign persistence.");
     }
   },
