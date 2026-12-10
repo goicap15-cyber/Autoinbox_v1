@@ -3,6 +3,7 @@ const MessageQueueRepository = require('../repositories/MessageQueueRepository')
 const OutboundAttachmentRepository = require('../repositories/OutboundAttachmentRepository');
 const OutboundAttemptRepository = require('../repositories/OutboundAttemptRepository');
 const { checksumSha256 } = require('./attachmentValidation');
+const LocalAttachmentStageTokenStore = require('./LocalAttachmentStageTokenStore');
 
 class QueueWorker {
   constructor() {
@@ -223,7 +224,12 @@ class QueueWorker {
       // scriptable <input type="file">. A base64 byte payload has nothing to
       // attach to; a real local path lets the extension supply the file via
       // CDP's Page.handleFileChooser instead (see background.js).
-      local_path: message.attachment_path
+      local_path: message.attachment_path,
+      local_url: LocalAttachmentStageTokenStore.issueStageUrl(
+        message.attachment_path,
+        message.attachment_mime_type,
+        message.attachment_name
+      )
     };
   }
 
@@ -259,7 +265,12 @@ class QueueWorker {
         name: row.original_name,
         byte_size: bytes.length,
         checksum_sha256: row.checksum || checksumSha256(bytes),
-        local_path: row.storage_path
+        local_path: row.storage_path,
+        local_url: LocalAttachmentStageTokenStore.issueStageUrl(
+          row.storage_path,
+          row.mime_type,
+          row.original_name
+        )
       };
     });
   }

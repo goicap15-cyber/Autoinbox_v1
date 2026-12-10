@@ -1000,3 +1000,138 @@ test('2026-12-10 v1.0.65: heals missing messages.delivery_channel from v20261014
   }
 });
 
+test('2026-12-10 v1.0.66: campaign image & video staging issues loopback local_url, detaches Puppeteer CDP lock, and confirms campaign media dispatches', async () => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const { getTestDatabase } = require('../helpers/testDatabase');
+  const LocalAttachmentStageTokenStore = require('../../backend/services/LocalAttachmentStageTokenStore');
+  const QueueWorker = require('../../backend/services/QueueWorker');
+  const MessageQueueRepository = require('../../backend/repositories/MessageQueueRepository');
+  const { checksumSha256 } = require('../../backend/services/attachmentValidation');
+  const { validateQueuedEnvelope } = require('../../extension/queueEnvelopeValidation');
+  const { createOutboundQueueWsHandler } = require('../../backend/ws/handlers/outboundQueue.ws');
+
+  // 1. Verify ProcessManager releases Puppeteer CDP lock after startup verification
+  const pmSource = fs.readFileSync(path.resolve('desktop/backend/services/ProcessManager.js'), 'utf8');
+  assert.match(pmSource, /intentionallyDetachedDebugger\s*=\s*true/);
+  assert.match(pmSource, /browser\.disconnect\(\)/);
+
+  // 2. Verify QueueWorker.buildAttachment issues valid loopback local_url for both image & video and passes envelope validation
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-v66-'));
+  const imgBytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+  const vidBytes = Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32]);
+  const imgPath = path.join(tmpDir, 'sample.jpg');
+  const vidPath = path.join(tmpDir, 'sample.mp4');
+  fs.writeFileSync(imgPath, imgBytes);
+  fs.writeFileSync(vidPath, vidBytes);
+
+  const builtImg = QueueWorker.buildAttachment({
+    attachment_id: 'att_img_1',
+    attachment_path: imgPath,
+    attachment_mime_type: 'image/jpeg',
+    attachment_media_type: 'image',
+    attachment_name: 'sample.jpg',
+    attachment_byte_size: imgBytes.length,
+    attachment_checksum: checksumSha256(imgBytes),
+    contract_version: 2
+  });
+  const builtVid = QueueWorker.buildAttachment({
+    attachment_id: 'att_vid_1',
+    attachment_path: vidPath,
+    attachment_mime_type: 'video/mp4',
+    attachment_media_type: 'video',
+    attachment_name: 'sample.mp4',
+    attachment_byte_size: vidBytes.length,
+    attachment_checksum: checksumSha256(vidBytes),
+    contract_version: 2
+  });
+
+  assert.match(builtImg.local_url, /^http:\/\/127\.0\.0\.1:\d+\/api\/internal\/staged-attachment\/[a-f0-9]+$/);
+  assert.match(builtVid.local_url, /^http:\/\/127\.0\.0\.1:\d+\/api\/internal\/staged-attachment\/[a-f0-9]+$/);
+  const resolvedVidToken = LocalAttachmentStageTokenStore.resolveStageToken(builtVid.local_url.split('/').pop());
+  assert.equal(resolvedVidToken.filePath, vidPath);
+  assert.equal(resolvedVidToken.mimeType, 'video/mp4');
+
+  for (const att of [builtImg, builtVid]) {
+    assert.doesNotThrow(() => validateQueuedEnvelope({
+      contract_version: 2,
+      campaign_id: 'camp_1',
+      campaign_attempt_id: 'att_1',
+      queue_id: 'q_1',
+      thread_id: '1411372724455599',
+      account_id: '100066325187762',
+      source_type: 'personal_messenger',
+      source_id: 'personal:100066325187762',
+      page_id: null,
+      content: 'Caption test',
+      attachment: att
+    }, { expectedAccountId: '100066325187762' }));
+  }
+
+  // 3. Verify outboundQueue.ws confirms campaign image & video COMPOSER_DISPATCHED to 'sent' + delivery_channel='dom'
+  const db = getTestDatabase(':memory:');
+  try {
+    db.prepare('INSERT INTO users (id, username, password_hash, role, company_id, company_role) VALUES (1, ?, ?, ?, 1, ?)').run('admin', 'x', 'ADMIN', 'ADMIN');
+    db.prepare('INSERT INTO accounts (id, name, profile_dir, status, owner_user_id, company_id) VALUES (?, ?, ?, ?, 1, 1)').run('acc1', 'Lê Văn Khang', '/unused', 'ACTIVE');
+    db.prepare('INSERT INTO threads (id, account_id, contact_name) VALUES (?, ?, ?)').run('t_vid', 'acc1', 'Nguyễn Bảo Long');
+
+    const dispatched = MessageQueueRepository.insertCampaignDispatch({
+      thread_id: 't_vid',
+      account_id: 'acc1',
+      source_id: 'personal:acc1',
+      source_type: 'personal_messenger',
+      page_id: null,
+      content: 'Video chiến dịch',
+      attachment_id: 'att_vid_1',
+      attachment_path: vidPath,
+      attachment_mime_type: 'video/mp4',
+      attachment_name: 'sample.mp4',
+      attachment_media_type: 'video',
+      attachment_byte_size: vidBytes.length,
+      attachment_checksum: checksumSha256(vidBytes),
+      campaign_id: 'camp_v66',
+      campaign_recipient_id: 'rec_1',
+      campaign_attempt_id: 'catt_1',
+      idempotency_key: 'idem_v66_vid'
+    }, db);
+
+    MessageQueueRepository.popPending(db);
+
+    const wsHandler = createOutboundQueueWsHandler({
+      db,
+      io: { emit: () => {} },
+      queueWorker: { acknowledgeDispatch: () => {} },
+      MessageQueueRepository,
+      OutboundAttachmentRepository: {},
+      OutboundAttemptRepository: {},
+      OutboundDomCorrelationService: {},
+      messageDeliveryHelpers: {
+        deleteOutboundMessageRows: () => {},
+        updateQueueStatusFromClientMessage: (cid, st) => MessageQueueRepository.updateStatus(cid.replace(/^queue_/, ''), st, null, db)
+      }
+    });
+
+    await wsHandler({
+      type: 'SEND_MESSAGE_RESULT',
+      data: {
+        thread_id: 't_vid',
+        client_message_id: dispatched.clientMessageId,
+        success: false,
+        error: 'COMPOSER_DISPATCHED_WAITING_CONFIRMATION',
+        error_code: 'COMPOSER_DISPATCHED'
+      }
+    });
+
+    const qRow = MessageQueueRepository.getStatus(dispatched.queueId, db);
+    const mRow = db.prepare('SELECT delivery_status, delivery_channel, media_type FROM messages WHERE id = ?').get(dispatched.messageId);
+    assert.equal(qRow.status, 'sent');
+    assert.equal(mRow.delivery_status, 'sent');
+    assert.equal(mRow.delivery_channel, 'dom');
+    assert.equal(mRow.media_type, 'video');
+  } finally {
+    db.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+

@@ -962,10 +962,27 @@ async function refocusComposer(tabId) {
 async function dispatchTrustedText(tabId, text) {
   const target = { tabId };
   try {
+    try { await chrome.debugger.detach(target); } catch (_) {}
     await chrome.debugger.attach(target, '1.3');
     await chrome.debugger.sendCommand(target, 'Input.insertText', { text });
     return { success: true };
   } catch (error) {
+    // Fallback to execCommand('insertText') if another debugger is attached
+    const fallback = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: (txt) => {
+        try {
+          const active = document.activeElement;
+          if (active && (active.isContentEditable || active.getAttribute('role') === 'textbox')) {
+            const ok = document.execCommand('insertText', false, txt);
+            if (ok) return { success: true, method: 'execCommand' };
+          }
+        } catch (_) {}
+        return { success: false };
+      },
+      args: [String(text || '')]
+    }).then((r) => r?.[0]?.result).catch(() => null);
+    if (fallback?.success) return { success: true, method: 'execCommand_fallback' };
     return { success: false, error: error.message, error_code: 'CDP_INSERT_TEXT_FAILED' };
   } finally {
     try { await chrome.debugger.detach(target); } catch (error) {}
@@ -3869,7 +3886,7 @@ async function handleSendPersonalMessageWithAttachment({ thread_id, recipient_th
     }
     await typeAndSubmitComposer(tab.id, content, mentions);
     await delay(100);
-    confirmPersonalAttachmentFromRenderedBubble({
+    const confirmBubblePromise = confirmPersonalAttachmentFromRenderedBubble({
       tabId: tab.id,
       threadId: thread_id,
       accountId: account_id,
@@ -3877,6 +3894,10 @@ async function handleSendPersonalMessageWithAttachment({ thread_id, recipient_th
       mediaType,
       idsBefore: outgoingMediaIdsBefore
     }).catch(() => null);
+
+    if (strict_recipient_identity) {
+      await confirmBubblePromise;
+    }
 
     // Video: submit chỉ đưa bubble vào thread - Facebook vẫn xử lý phía server
     // ("Đang xử lý"). Nếu chuyển sang người nhận kế tiếp ngay, tab điều hướng
@@ -4805,11 +4826,12 @@ async function findAttachButtonCenter(tabId, timeoutMs = 6000, preferredKind = '
         'Đính kèm ảnh/video', 'Thêm ảnh/video', 'Attach photo or video', 'Attach video',
         'Đính kèm file hoặc ảnh', 'Đính kèm ảnh hoặc video', 'Mở tính năng chọn ảnh', 'Chọn ảnh',
         'Add a file', 'Add file', 'Add photos or videos', 'Add photo', 'Choose a photo or video',
-        'Choose photo', 'Send a photo or video', 'Upload file', 'Upload photo'
+        'Choose photo', 'Send a photo or video', 'Upload file', 'Upload photo',
+        'Add Media', 'Add media', 'Photo/video', 'Ảnh/video', 'Đính kèm phương tiện'
       ];
       const prefixLabels = [
         'Đính kèm file', 'Đính kèm tệp', 'Đính kèm ảnh', 'Đính kèm hình ảnh', 'Đính kèm', 'Thêm file', 'Thêm ảnh', 'Attach',
-        'Mở tính năng chọn ảnh', 'Chọn ảnh', 'Add a file', 'Add file', 'Add photo', 'Choose a photo', 'Choose photo', 'Send a photo', 'Upload'
+        'Mở tính năng chọn ảnh', 'Chọn ảnh', 'Add a file', 'Add file', 'Add photo', 'Add media', 'Add Media', 'Choose a photo', 'Choose photo', 'Send a photo', 'Upload'
       ];
       const isInsideDrawerOrNav = (el) => Boolean(
         el?.closest?.('[role="complementary"], [role="navigation"], nav, header, [aria-label*="Thông tin về đoạn chat" i], [aria-label*="Conversation information" i], [aria-label*="Chi tiết cuộc trò chuyện" i], [aria-label*="Tùy chỉnh đoạn chat" i], [aria-label*="Customize chat" i]')
@@ -4996,6 +5018,7 @@ async function stageAttachmentViaFileChooser(tabId, point, attachmentOrList, { p
       ? 'image'
       : 'file';
   const target = { tabId };
+  try { await chrome.debugger.detach(target); } catch (_) {}
   await chrome.debugger.attach(target, '1.3');
   try {
     await chrome.debugger.sendCommand(target, 'Page.enable');
@@ -5289,6 +5312,263 @@ async function stageBusinessSuiteAttachment(tabId, attachmentOrManifest) {
 // mechanism, but findAttachButtonCenter's personal-Messenger labels are best
 // guesses. Do not enable RICH_MESSAGE_PERSONAL_IMAGE_ENABLED until a live
 // send has actually been confirmed the same way Page's was.
+async function expandMessengerMoreActionsIfNeeded(tabId, preferredKind = 'file') {
+  try {
+    const res = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: (desiredKind) => {
+        const visible = (el) => {
+          const r = el?.getBoundingClientRect?.();
+          return Boolean(r && r.width > 0 && r.height > 0);
+        };
+        const isDrawerOrNav = (el) => Boolean(
+          el?.closest?.('[role="complementary"], [role="navigation"], nav, header, [aria-label*="Thông tin về đoạn chat" i], [aria-label*="Conversation information" i]')
+        );
+        const inputs = [...document.querySelectorAll('input[type="file"]')].filter((inp) => !isDrawerOrNav(inp));
+        const hasCompatibleInput = inputs.some((inp) => {
+          const acc = String(inp.getAttribute('accept') || '').toLowerCase();
+          if (!acc) return true;
+          if (desiredKind === 'video') return /video|mp4|mov|webm|avi|\*/.test(acc);
+          if (desiredKind === 'image') return /image|photo|png|jpe?g|webp|\*/.test(acc);
+          return true;
+        });
+        if (hasCompatibleInput) return { expanded: false, reason: 'input_already_present' };
+
+        const moreRe = /^(?:open more actions|more actions|more|mở thêm hành động|xem thêm hành động|thêm hành động|hành động khác)$/i;
+        const main = document.querySelector('div[role="main"]') || document;
+        const moreBtn = [...main.querySelectorAll('button, [role="button"]')].find((el) => {
+          if (!visible(el) || isDrawerOrNav(el)) return false;
+          const lbl = String(el.getAttribute('aria-label') || el.getAttribute('title') || '').trim();
+          return moreRe.test(lbl) && el.getAttribute('aria-expanded') !== 'true';
+        });
+        if (!moreBtn) return { expanded: false, reason: 'no_more_button' };
+        moreBtn.click();
+        return { expanded: true, label: moreBtn.getAttribute('aria-label') || '' };
+      },
+      args: [preferredKind]
+    });
+    const out = res?.[0]?.result || { expanded: false };
+    if (out.expanded) {
+      await delay(280);
+    }
+    return out;
+  } catch (_) {
+    return { expanded: false };
+  }
+}
+
+function arrayBufferToBase64Chunks(buffer, chunkBytes = 512 * 1024) {
+  const bytes = new Uint8Array(buffer);
+  const chunks = [];
+  const subStep = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkBytes) {
+    const slice = bytes.subarray(offset, Math.min(bytes.length, offset + chunkBytes));
+    let binary = '';
+    for (let i = 0; i < slice.length; i += subStep) {
+      binary += String.fromCharCode.apply(null, slice.subarray(i, i + subStep));
+    }
+    chunks.push(btoa(binary));
+  }
+  return chunks;
+}
+
+async function stageAttachmentViaClipboardOrDrop(tabId, attachmentOrManifest) {
+  const items = Array.isArray(attachmentOrManifest) ? attachmentOrManifest : [attachmentOrManifest];
+  if (!items.length || !items.every((item) => item?.local_url && item?.mime_type)) {
+    return { ok: false, reason: 'no_local_url' };
+  }
+  const totalBytes = items.reduce((sum, item) => sum + Number(item?.byte_size || 0), 0);
+  if (totalBytes <= 0 || totalBytes > 30 * 1024 * 1024) {
+    return { ok: false, reason: 'size_out_of_range' };
+  }
+
+  const preparedFiles = [];
+  for (let idx = 0; idx < items.length; idx += 1) {
+    const item = items[idx];
+    const resp = await fetch(item.local_url, { cache: 'no-store' });
+    if (!resp.ok) {
+      return { ok: false, reason: `fetch_status_${resp.status}` };
+    }
+    const buf = await resp.arrayBuffer();
+    if (!buf || buf.byteLength === 0) {
+      return { ok: false, reason: 'empty_buffer' };
+    }
+    preparedFiles.push({
+      key: `f_${Date.now()}_${idx}`,
+      name: String(item.name || `attachment_${idx + 1}`),
+      mimeType: String(item.mime_type || 'application/octet-stream'),
+      chunks: arrayBufferToBase64Chunks(buf)
+    });
+  }
+
+  // Stream base64 chunks into tab memory cleanly so multi-megabyte videos don't hit single-arg limits
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    func: () => { window.__crmStagedB64Map = {}; }
+  });
+  for (const pf of preparedFiles) {
+    for (const chunk of pf.chunks) {
+      await chrome.scripting.executeScript({
+        target: { tabId },
+        func: (k, c) => {
+          if (!window.__crmStagedB64Map) window.__crmStagedB64Map = {};
+          if (!window.__crmStagedB64Map[k]) window.__crmStagedB64Map[k] = [];
+          window.__crmStagedB64Map[k].push(c);
+        },
+        args: [pf.key, chunk]
+      });
+    }
+  }
+
+  const probeComposerSignals = () => chrome.scripting.executeScript({
+    target: { tabId },
+    func: () => {
+      const visible = (el) => {
+        const r = el?.getBoundingClientRect?.();
+        return Boolean(r && r.width > 0 && r.height > 0);
+      };
+      const composer = [...document.querySelectorAll('[contenteditable="true"], [role="textbox"]')]
+        .filter((el) => visible(el) && !/search|tìm kiếm/i.test(el.getAttribute('aria-label') || ''))
+        .sort((a, b) => (b.getBoundingClientRect().width * b.getBoundingClientRect().height) - (a.getBoundingClientRect().width * a.getBoundingClientRect().height))[0] || null;
+      const cr = composer?.getBoundingClientRect?.() || null;
+      const mainEl = composer?.closest?.('[role="main"]') || document.querySelector('div[role="main"]');
+      const mr = mainEl?.getBoundingClientRect?.() || null;
+      const near = (el) => {
+        if (!visible(el)) return false;
+        if (!cr) return true;
+        const r = el.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const minX = mr && mr.width > 0 ? mr.left - 40 : cr.left - 160;
+        const maxX = mr && mr.width > 0 ? mr.right + 40 : window.innerWidth;
+        return r.bottom >= cr.top - 650 && r.top <= cr.bottom + 140 && cx >= minX && cx <= maxX;
+      };
+      const getLbl = (el) => [
+        el?.getAttribute?.('aria-label') || '',
+        el?.getAttribute?.('title') || '',
+        el?.querySelector?.('svg[aria-label]')?.getAttribute('aria-label') || '',
+        el?.querySelector?.('[aria-label]')?.getAttribute('aria-label') || '',
+        el?.querySelector?.('title')?.textContent || ''
+      ].map((s) => String(s || '').trim()).filter(Boolean).join(' ').trim();
+      const remRe = /(?:gỡ|xóa|xoá|remove|delete|discard).*(?:file|tệp|ảnh|hình|video|attachment|photo)|(?:file|tệp|ảnh|hình|video|attachment|photo).*(?:gỡ|xóa|xoá|remove|delete|discard)/i;
+      const sendRe = /(?:nhấn|bấm)\s+(?:phím\s+)?enter\s+để\s+gửi|press\s+enter\s+to\s+send|gửi\s+tin\s+nhắn|send(?:\s+a)?\s+message|^(?:gửi|send)$/i;
+      return {
+        blobImgs: [...document.querySelectorAll('img[src^="blob:"]')].filter(near).length,
+        videos: [...document.querySelectorAll('video')].filter(near).length,
+        remChips: [...document.querySelectorAll('button, [role="button"]')].filter((el) => near(el) && remRe.test(getLbl(el))).length,
+        sendBtns: [...document.querySelectorAll('button, [role="button"]')].filter((el) => near(el) && !el.disabled && el.getAttribute('aria-disabled') !== 'true' && sendRe.test(getLbl(el)) && !/thích|like|sticker|emoji|thumbs/i.test(getLbl(el))).length,
+        progress: [...document.querySelectorAll('[role="progressbar"], [aria-busy="true"]')].filter(near).length
+      };
+    }
+  }).then((r) => r?.[0]?.result || { blobImgs: 0, videos: 0, remChips: 0, sendBtns: 0, progress: 0 }).catch(() => ({ blobImgs: 0, videos: 0, remChips: 0, sendBtns: 0, progress: 0 }));
+
+  const baseline = await probeComposerSignals();
+  const hasMounted = (cur) => (
+    cur.blobImgs > baseline.blobImgs
+    || cur.videos > baseline.videos
+    || cur.remChips > baseline.remChips
+    || cur.sendBtns > baseline.sendBtns
+    || cur.progress > baseline.progress
+  );
+
+  const fileSpecs = preparedFiles.map(({ key, name, mimeType }) => ({ key, name, mimeType }));
+
+  try {
+    // 1. Dispatch synthetic ClipboardEvent('paste') directly onto active Messenger composer
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      func: (specs) => {
+        const visible = (el) => {
+          const r = el?.getBoundingClientRect?.();
+          return Boolean(r && r.width > 0 && r.height > 0);
+        };
+        const composer = [...document.querySelectorAll('[contenteditable="true"], [role="textbox"]')]
+          .filter((el) => visible(el) && !/search|tìm kiếm/i.test(el.getAttribute('aria-label') || ''))
+          .sort((a, b) => (b.getBoundingClientRect().width * b.getBoundingClientRect().height) - (a.getBoundingClientRect().width * a.getBoundingClientRect().height))[0] || null;
+        if (!composer) return { ok: false, reason: 'no_composer' };
+        composer.focus();
+        const dt = new DataTransfer();
+        for (const spec of specs) {
+          const b64Parts = window.__crmStagedB64Map?.[spec.key] || [];
+          const byteParts = b64Parts.map((b64) => {
+            const bin = atob(b64);
+            const arr = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i += 1) arr[i] = bin.charCodeAt(i);
+            return arr;
+          });
+          const file = new File(byteParts, spec.name, { type: spec.mimeType, lastModified: Date.now() });
+          dt.items.add(file);
+        }
+        const pasteEvt = new ClipboardEvent('paste', {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          clipboardData: dt
+        });
+        composer.dispatchEvent(pasteEvt);
+        return { ok: true };
+      },
+      args: [fileSpecs]
+    });
+
+    const pasteDeadline = Date.now() + 2400;
+    while (Date.now() < pasteDeadline) {
+      await delay(200);
+      const cur = await probeComposerSignals();
+      if (hasMounted(cur)) {
+        return { ok: true, method: 'clipboard_paste', signals: cur };
+      }
+    }
+
+    // 2. Fallback: Dispatch DragEvent('drop') onto Messenger composer & main container
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      func: (specs) => {
+        const visible = (el) => {
+          const r = el?.getBoundingClientRect?.();
+          return Boolean(r && r.width > 0 && r.height > 0);
+        };
+        const composer = [...document.querySelectorAll('[contenteditable="true"], [role="textbox"]')]
+          .filter((el) => visible(el) && !/search|tìm kiếm/i.test(el.getAttribute('aria-label') || ''))
+          .sort((a, b) => (b.getBoundingClientRect().width * b.getBoundingClientRect().height) - (a.getBoundingClientRect().width * a.getBoundingClientRect().height))[0] || null;
+        const dropTarget = composer?.closest('div[role="main"]') || composer;
+        if (!dropTarget) return { ok: false };
+        const dt = new DataTransfer();
+        for (const spec of specs) {
+          const b64Parts = window.__crmStagedB64Map?.[spec.key] || [];
+          const byteParts = b64Parts.map((b64) => {
+            const bin = atob(b64);
+            const arr = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i += 1) arr[i] = bin.charCodeAt(i);
+            return arr;
+          });
+          dt.items.add(new File(byteParts, spec.name, { type: spec.mimeType, lastModified: Date.now() }));
+        }
+        for (const type of ['dragenter', 'dragover', 'drop']) {
+          const evt = new DragEvent(type, { bubbles: true, cancelable: true, composed: true, dataTransfer: dt });
+          (composer || dropTarget).dispatchEvent(evt);
+        }
+        return { ok: true };
+      },
+      args: [fileSpecs]
+    });
+
+    const dropDeadline = Date.now() + 2000;
+    while (Date.now() < dropDeadline) {
+      await delay(200);
+      const cur = await probeComposerSignals();
+      if (hasMounted(cur)) {
+        return { ok: true, method: 'drag_drop', signals: cur };
+      }
+    }
+    return { ok: false, reason: 'paste_and_drop_unverified' };
+  } finally {
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => { delete window.__crmStagedB64Map; }
+    }).catch(() => null);
+  }
+}
+
 async function stagePersonalMessengerAttachment(tabId, attachmentOrManifest) {
   if (!attachmentOrManifest) return;
   assertValidAttachmentOrManifest(attachmentOrManifest);
@@ -5300,21 +5580,33 @@ async function stagePersonalMessengerAttachment(tabId, attachmentOrManifest) {
       ? 'image'
       : 'file';
   try {
+    // Fast Path #1: Zero-click synthetic Clipboard paste / Drag-drop directly onto composer.
+    // Works for images, videos, and files even when Messenger's toolbar is collapsed behind '+'
+    // or running inside an off-screen background window.
+    try {
+      const pasted = await stageAttachmentViaClipboardOrDrop(tabId, attachmentOrManifest);
+      if (pasted?.ok) {
+        sendToBackend('COMPOSER_DEBUG', { stage: 'personal_attachment_staged', method: pasted.method, kind: preferredKind });
+        return;
+      }
+      sendToBackend('COMPOSER_DEBUG', { stage: 'personal_attachment_paste_fallback', reason: pasted?.reason || 'unknown', kind: preferredKind });
+    } catch (pasteErr) {
+      sendToBackend('COMPOSER_DEBUG', { stage: 'personal_attachment_paste_error', error: pasteErr?.message || String(pasteErr), kind: preferredKind });
+    }
+
     let lastError = null;
     for (let attempt = 1; attempt <= 2; attempt++) {
-      const point = await findAttachButtonCenter(tabId, 6000, preferredKind);
+      await expandMessengerMoreActionsIfNeeded(tabId, preferredKind);
+      const point = await findAttachButtonCenter(tabId, 4500, preferredKind);
       try {
-        // Video trước đây bị ép đi đường chặn hộp thoại chọn file - menu
-        // đính kèm của Messenger thường không mở native chooser kịp -> đạn
-        // CAMERA_STAGE chết cả 2 lượt. Đường set file trực tiếp vào input
-        // (đã chứng minh với ảnh) chấp nhận video khi accept cho phép, nên
-        // dùng làm đường chính cho mọi loại; chooser chỉ là fallback.
         await stageAttachmentViaFileChooser(tabId, point, attachmentOrManifest, {
           preferDirectInput: true
         });
+        sendToBackend('COMPOSER_DEBUG', { stage: 'personal_attachment_staged', method: 'cdp_file_input', attempt, kind: preferredKind });
         return;
       } catch (error) {
         lastError = error;
+        sendToBackend('COMPOSER_DEBUG', { stage: 'personal_attachment_attempt_failed', attempt, kind: preferredKind, error: error?.message || String(error) });
         if (attempt >= 2) break;
         console.warn(`[FB Engine] Attachment staging attempt ${attempt} failed (${error?.code || error?.message}); resetting composer draft and retrying once`);
         dirtyAttachmentDraftTabs.add(tabId);

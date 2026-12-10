@@ -18,6 +18,7 @@ import {
   Settings2,
   Timer,
   Trash2,
+  Video,
   Zap
 } from 'lucide-react';
 
@@ -289,7 +290,7 @@ export default function CampaignComposer({ campaign, config, onChanged, leadStat
                     ))}
                     {(message.attachments || []).map((attachment) => (
                       <span key={attachment.id} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-600">
-                        {attachment.media_type === 'image' ? <ImagePlus size={13} className="text-blue-500" /> : <FileText size={13} className="text-slate-500" />}
+                        {attachment.media_type === 'image' ? <ImagePlus size={13} className="text-blue-500" /> : attachment.media_type === 'video' ? <Video size={13} className="text-indigo-500" /> : <FileText size={13} className="text-slate-500" />}
                         <span className="max-w-44 truncate">{attachment.original_name}</span>
                         {editable && (
                           <button type="button" onClick={() => removeAttachment(attachment.id)} disabled={busy === 'attachment-' + attachment.id} aria-label={'Xóa ' + attachment.original_name} className="rounded text-slate-400 hover:text-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-200">
@@ -300,8 +301,8 @@ export default function CampaignComposer({ campaign, config, onChanged, leadStat
                     ))}
                     {editable && (
                       <label className={'inline-flex h-8 items-center gap-1.5 rounded-lg border border-dashed border-slate-300 px-2.5 text-xs font-semibold text-slate-500 ' + (!config?.imageEnabled || !message.id ? 'cursor-not-allowed opacity-45' : 'cursor-pointer hover:bg-white')}>
-                        <ImagePlus size={14} /> Thêm ảnh
-                        <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={!config?.imageEnabled || !message.id || busy.startsWith('attachment-')} onChange={(event) => uploadAttachment(message, event.target.files?.[0])} />
+                        <ImagePlus size={14} /> Thêm ảnh / video
+                        <input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/x-msvideo" className="sr-only" disabled={!config?.imageEnabled || !message.id || busy.startsWith('attachment-')} onChange={(event) => { const f = event.target.files?.[0]; event.target.value = ''; uploadAttachment(message, f); }} />
                       </label>
                     )}
                     {editable && config?.fileEnabled && (

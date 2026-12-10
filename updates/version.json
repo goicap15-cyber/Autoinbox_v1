@@ -1,9 +1,9 @@
 {
-  "version": "1.0.65",
-  "releasedAt": "2026-12-10T07:45:53.476Z",
-  "notes": "v1.0.65: Tự động vá cột messages.delivery_channel bị thiếu trên CSDL cũ khi tạo và xem chiến dịch",
+  "version": "1.0.66",
+  "releasedAt": "2026-12-10T08:35:10.649Z",
+  "notes": "v1.0.66: Sửa triệt để lỗi ATTACHMENT_STAGE_FAILED khi gửi ảnh và video trong Chiến dịch",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2513318,
-  "sha256": "651d027b9cbbf091dc9a06cbf0140b20fedccd1495416c1156f9f9cc217355d7"
+  "sizeBytes": 2517498,
+  "sha256": "dbfeb9c3ceef10f3e7f83dd71b5651dfcc4aa5e9b7102d1b22873c1027eb63c6"
 }

@@ -161,7 +161,9 @@ export default function CampaignRecipientTable({ campaign, onRetry, busyRecipien
                     ) : <span className="text-slate-300">—</span>}
                   </td>
                   <td className="px-4 py-3">
-                    {recipient.delivery_channel === 'dom' ? (
+                    {recipient.delivery_channel && (recipient.source_type_snapshot || recipient.source_type) === 'personal_messenger' ? (
+                      <span className="inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-600">Messenger Cá nhân</span>
+                    ) : recipient.delivery_channel === 'dom' ? (
                       <span className="inline-flex items-center rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-600">DOM Business Suite</span>
                     ) : recipient.delivery_channel === 'graph' ? (
                       <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-600">Graph API</span>

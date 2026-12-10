@@ -110,13 +110,26 @@ function createOutboundQueueWsHandler(ctx) {
               // watchdog cannot turn a real Messenger send into "Retry". The
               // late DOM observer still upgrades pending_* to the official mid.
               if (existingRow?.id) {
-                db.prepare(`
-                  UPDATE messages SET delivery_status = 'sent', delivery_error = NULL
-                  WHERE id = ? AND is_outgoing = 1
-                    AND attachment_id IS NULL
-                    AND (media_type IS NULL OR media_type = 'text')
-                `).run(existingRow.id);
-                updateQueueStatusFromClientMessage(client_message_id, 'sent');
+                if (richQueueResult?.campaign_id) {
+                  db.prepare(`
+                    UPDATE messages
+                    SET delivery_status = 'sent', delivery_error = NULL, delivery_channel = 'dom'
+                    WHERE id = ? AND is_outgoing = 1
+                  `).run(existingRow.id);
+                  if (resultQueueId) {
+                    MessageQueueRepository.confirmCampaignComposerDispatch(resultQueueId, db);
+                  } else {
+                    updateQueueStatusFromClientMessage(client_message_id, 'sent');
+                  }
+                } else {
+                  db.prepare(`
+                    UPDATE messages SET delivery_status = 'sent', delivery_error = NULL
+                    WHERE id = ? AND is_outgoing = 1
+                      AND attachment_id IS NULL
+                      AND (media_type IS NULL OR media_type = 'text')
+                  `).run(existingRow.id);
+                  updateQueueStatusFromClientMessage(client_message_id, 'sent');
+                }
                 ConversationRepository.promoteThreadToInbox(thread_id, db, io);
               }
               io.emit('MESSAGE_SENT', {

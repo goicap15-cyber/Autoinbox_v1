@@ -742,7 +742,7 @@ class ProcessManager {
 
     const rawBaseArgs = this.getCommonChromeArgs(nativeProfileDir);
     const baseArgs = options?.startHidden
-      ? [...rawBaseArgs.filter((a) => a !== '--start-maximized'), '--window-position=-32000,-32000', '--window-size=1280,800']
+      ? [...rawBaseArgs.filter((a) => a !== '--start-maximized'), '--window-position=-32000,-32000', '--window-size=1600,960']
       : rawBaseArgs;
     const bundledExe = resolveChromePath({
       repoRoot: resolveBinRoot(),
@@ -810,8 +810,8 @@ class ProcessManager {
           await this.ensureCrmExtensionLoaded(browser, nativeExtPath);
         } else {
           const launchArgs = cand.mode === 'flag'
-            ? [...baseArgs, '--enable-unsafe-extension-debugging', `--disable-extensions-except=${nativeExtPath}`, `--load-extension=${nativeExtPath}`]
-            : [...baseArgs, '--enable-unsafe-extension-debugging'];
+            ? [...baseArgs, '--remote-debugging-port=0', '--enable-unsafe-extension-debugging', `--disable-extensions-except=${nativeExtPath}`, `--load-extension=${nativeExtPath}`]
+            : [...baseArgs, '--remote-debugging-port=0', '--enable-unsafe-extension-debugging'];
           browser = await launchWithWindowVisibility(() => puppeteer.launch({
             executablePath: cand.exe,
             headless: false,
@@ -975,9 +975,19 @@ class ProcessManager {
       const child = browser.process();
       if (!child?.pid) throw new Error('Puppeteer không trả về PID Chrome');
 
+      if (typeof child.on === 'function') {
+        child.on('exit', () => {
+          const entry = this.processes.get(accountId);
+          if (entry && entry.pid === child.pid) {
+            console.log(`[ProcessManager] Chrome Stable [PID ${child.pid}] cho account ${accountId} đã tắt.`);
+            this.processes.delete(accountId);
+          }
+        });
+      }
+
       browser.on('disconnected', () => {
         const entry = this.processes.get(accountId);
-        if (entry && entry.pid === child.pid) {
+        if (entry && entry.pid === child.pid && !entry.intentionallyDetachedDebugger) {
           console.log(`[ProcessManager] Chrome Stable [PID ${child.pid}] cho account ${accountId} đã tắt.`);
           this.processes.delete(accountId);
         }
@@ -990,7 +1000,8 @@ class ProcessManager {
         pid: child.pid,
         status: 'RUNNING',
         displayMode: startHidden ? 'BACKGROUND' : 'VISIBLE',
-        launchedByThisRun: true
+        launchedByThisRun: true,
+        intentionallyDetachedDebugger: false
       });
       if (startHidden) {
         await this.hideAccountProcess(accountId).catch(() => {});
@@ -1037,6 +1048,19 @@ class ProcessManager {
             return false;
           }
         }
+      }
+
+      // Release Puppeteer's Target.setAutoAttach CDP lock on all tabs once cookie
+      // injection & session verification finish, so Chrome Extension's
+      // chrome.debugger.attach({ tabId }, '1.3') for image/video staging and
+      // trusted text/Enter input never fails with "Another debugger is already attached".
+      if (!String(accountId || '').startsWith('pending_')) {
+        const activeEntry = this.processes.get(accountId);
+        if (activeEntry) {
+          activeEntry.intentionallyDetachedDebugger = true;
+          activeEntry.browser = null;
+        }
+        try { browser.disconnect(); } catch (_) {}
       }
 
       console.log(`[ProcessManager] Chrome Stable [PID ${child.pid}] đã sẵn sàng cho account ${accountId}.`);
@@ -1158,20 +1182,39 @@ class ProcessManager {
     const targetUrl = `https://business.facebook.com/latest/inbox/all/?asset_id=${encodeURIComponent(safePageId)}&mailbox_id=${encodeURIComponent(safePageId)}&thread_type=FB_MESSAGE`;
 
     let entry = this.processes.get(safeAccountId);
-    if (!entry?.browser?.connected) {
+    const isRunningNow = Boolean(entry?.pid && this.isProcessAlive(entry.pid));
+    if (!isRunningNow) {
       // Chrome cá nhân chưa chạy -> khởi động nó trước (tự mở tab Messenger).
-      await this.startAccountProcess(safeAccountId, null, {});
+      await this.startAccountProcess(safeAccountId, null, { startHidden: Boolean(options?.skipUnhide) });
       entry = this.processes.get(safeAccountId);
     }
 
+    let tempBrowser = null;
     try {
       // Kết nối nền khi mở lại app (auto-reconnect) mở tab Page nhưng không
       // được bật sáng cửa sổ Chrome - nút "Mở Page" thủ công vẫn unhide như cũ.
       if (!options?.skipUnhide) this.unhideWindow(safeAccountId);
-      if (entry?.browser?.connected) {
+      let activeBrowser = entry?.browser?.connected ? entry.browser : null;
+      if (!activeBrowser && entry?.profileDir) {
+        try {
+          const portFile = path.join(path.resolve(entry.profileDir), 'DevToolsActivePort');
+          if (fs.existsSync(portFile)) {
+            const lines = fs.readFileSync(portFile, 'utf8').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+            if (lines.length >= 2 && Number(lines[0]) > 0) {
+              const puppeteer = await getPuppeteer();
+              tempBrowser = await puppeteer.connect({
+                browserWSEndpoint: `ws://127.0.0.1:${lines[0]}${lines[1]}`,
+                defaultViewport: null
+              });
+              activeBrowser = tempBrowser;
+            }
+          }
+        } catch (_) {}
+      }
+      if (activeBrowser?.connected) {
         // Đã có tab business cho page này -> kích hoạt lại, không mở trùng.
         // Tab đã fallback sang /messages/t/<page_id>/ cũng được nhận diện.
-        const openPages = await entry.browser.pages();
+        const openPages = await activeBrowser.pages();
         const existing = openPages.find((p) => {
           const u = String(p.url() || '');
           return u.includes(`asset_id=${safePageId}`) || u.includes(`/messages/t/${safePageId}`);
@@ -1182,7 +1225,7 @@ class ProcessManager {
           console.log(`[ProcessManager] Tab Business Suite cho Page ${safePageId} đã tồn tại - kích hoạt lại.`);
           return true;
         }
-        const bizPage = await entry.browser.newPage();
+        const bizPage = await activeBrowser.newPage();
         await bizPage.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
         await this.fallbackIfBusinessInboxBlocked(bizPage, safePageId);
         console.log(`[ProcessManager] Đã mở tab Business Suite cho Page ${safePageId} trong Chrome account ${safeAccountId}.`);
@@ -1202,6 +1245,9 @@ class ProcessManager {
       console.warn(`[ProcessManager] Không thể mở Business Suite cho Page ${safePageId}:`, error.message);
       return false;
     } finally {
+      if (tempBrowser) {
+        try { tempBrowser.disconnect(); } catch (_) {}
+      }
       release();
     }
   }
