@@ -1954,15 +1954,13 @@ function createNewMessageReceivedWsHandler(ctx) {
 
           // Auto Lead Extraction (avatar handled above, applies regardless of wasNewMessage)
           if (wasNewMessage && isConfirmedIncoming && m.content) {
-            const { emails } = extractLeadInfo(m.content);
-            if (emails.length > 0) {
-              db.prepare(`
-                INSERT INTO contacts (thread_id, name, email)
-                VALUES (?, ?, ?)
-                ON CONFLICT(thread_id) DO UPDATE SET
-                  email = COALESCE(NULLIF(excluded.email,''), contacts.email)
-              `).run(m.thread_id, m.contact_name || 'Khách hàng', emails[0] || null);
-            }
+            const { captureContactEmailIfEmpty } = require('../../../utils/leadExtractor');
+            const emailCapture = captureContactEmailIfEmpty(db, {
+              threadId: m.thread_id,
+              contactName: m.contact_name,
+              content: m.content
+            });
+            const { emails } = emailCapture;
 
             // Phone capture (spec 035): exact-prefix detection, immutable
             // evidence per candidate, fill-only contact phone (never
@@ -1984,6 +1982,12 @@ function createNewMessageReceivedWsHandler(ctx) {
                 thread_id: m.thread_id,
                 phones: createdCaptures.map((c) => c.normalized_phone),
                 emails
+              });
+            }
+            if (emailCapture.changed && createdCaptures.length === 0) {
+              io.emit('CONTACT_UPDATED', {
+                thread_id: m.thread_id,
+                email: emailCapture.savedEmail
               });
             }
             if (createdCaptures.length > 0) {
@@ -2038,7 +2042,11 @@ function createNewMessageReceivedWsHandler(ctx) {
                 phone_candidates: phoneView.phone_candidates
               });
               const immediateContactPatch = GlobalPhoneAutomationService.getContactStatusPatch(capturedThreadId, db);
-              io.emit('CONTACT_UPDATED', { thread_id: capturedThreadId, ...(immediateContactPatch || {}) });
+              io.emit('CONTACT_UPDATED', {
+                thread_id: capturedThreadId,
+                ...(immediateContactPatch || {}),
+                ...(emailCapture.changed ? { email: emailCapture.savedEmail } : {})
+              });
 
               // Campaign phone-capture policy (spec 035) - runs after the
               // capture is durably saved and broadcast, per the contract

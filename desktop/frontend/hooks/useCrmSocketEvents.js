@@ -737,9 +737,10 @@ export function useCrmSocketEvents({
     });
 
     socket.on('CONTACT_UPDATED', (contactUpdate = {}) => {
-      const { thread_id, avatar_url, name, nickname, phone, phone_category, phone_category_label, email, status_id, status_name, status_color, phone_source, phone_captured_at, profile_url } = contactUpdate;
+      const { thread_id, avatar_url, name, nickname, phone, phone_category, phone_category_label, email, tags, status_id, status_name, status_color, phone_source, phone_captured_at, profile_url } = contactUpdate;
       if (thread_id == null) return;
       const tidStr = String(thread_id);
+      const hasEmailPatch = email !== undefined && (email === '' || (email !== null && String(email).trim() !== ''));
       const contactPatch = {
         ...(avatar_url ? { avatar_url } : {}),
         ...(profile_url ? { profile_url } : {}),
@@ -748,7 +749,8 @@ export function useCrmSocketEvents({
         ...(phone ? { phone } : {}),
         ...(phone_category !== undefined ? { phone_category } : {}),
         ...(phone_category_label !== undefined ? { phone_category_label } : {}),
-        ...(email ? { email } : {}),
+        ...(hasEmailPatch ? { email: String(email).trim() } : {}),
+        ...(tags !== undefined ? { tags } : {}),
         ...(status_id !== undefined ? { status_id, status_name: status_name || null, status_color: status_color || null } : {}),
         ...(phone_source !== undefined ? { phone_source } : {}),
         ...(phone_captured_at !== undefined ? { phone_captured_at } : {})
@@ -762,6 +764,8 @@ export function useCrmSocketEvents({
         ...(phone ? { phone } : {}),
         ...(phone_category !== undefined ? { phone_category } : {}),
         ...(phone_category_label !== undefined ? { phone_category_label } : {}),
+        ...(hasEmailPatch ? { email: String(email).trim() } : {}),
+        ...(tags !== undefined ? { tags } : {}),
         ...(status_id !== undefined ? { status_id, status_name: status_name || null, status_color: status_color || null } : {})
       } : t));
       setContacts(prev => ({

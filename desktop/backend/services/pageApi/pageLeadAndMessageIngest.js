@@ -5,7 +5,7 @@ const CampaignPhoneCaptureService = require('../CampaignPhoneCaptureService');
 const CampaignResponseStatsService = require('../CampaignResponseStatsService');
 const CampaignEventService = require('../CampaignEventService');
 const CampaignRepository = require('../../repositories/CampaignRepository');
-const { extractLeadInfo } = require('../../utils/leadExtractor');
+const { extractLeadInfo, captureContactEmailIfEmpty } = require('../../utils/leadExtractor');
 const { isKnownPageSystemNotice } = require('../../utils/pageSystemNotice');
 const { isSystemOrMetadataText } = require('../../utils/textFilter');
 const { getDb } = require('./pageConfigStore');
@@ -37,14 +37,13 @@ function captureContactLeads({ threadId, accountId, messageId, content, timestam
   const results = { emails: [], createdCaptures: [], capturedThreadId: null };
   if (!messageId || !content) return results;
 
-  const { emails } = extractLeadInfo(content);
+  const emailCapture = captureContactEmailIfEmpty(database, {
+    threadId,
+    contactName,
+    content
+  });
+  const { emails } = emailCapture;
   if (emails.length > 0) {
-    database.prepare(`
-      INSERT INTO contacts (thread_id, name, email)
-      VALUES (?, ?, ?)
-      ON CONFLICT(thread_id) DO UPDATE SET
-        email = COALESCE(NULLIF(excluded.email,''), contacts.email)
-    `).run(threadId, contactName || 'Khách hàng', emails[0] || null);
     results.emails = emails;
   }
 
@@ -98,16 +97,25 @@ function captureContactLeads({ threadId, accountId, messageId, content, timestam
     }
     const targetThreadId = capturedThreadId || threadId;
     const contactPatch = GlobalPhoneAutomationService.getContactStatusPatch(targetThreadId, database);
-    io.emit('CONTACT_UPDATED', { thread_id: targetThreadId, ...(contactPatch || {}) });
+    io.emit('CONTACT_UPDATED', {
+      thread_id: targetThreadId,
+      ...(contactPatch || {}),
+      ...(emailCapture.changed ? { email: emailCapture.savedEmail } : {})
+    });
   }
   return results;
 }
 
 function captureLeadInfoFromGraph(threadId, source, messageId, text, tsMs, database, io) {
   let emails = [];
+  let emailCapture = { emails: [], savedEmail: null, changed: false };
   let createdCaptures = [];
   try {
-    ({ emails } = extractLeadInfo(text));
+    emailCapture = captureContactEmailIfEmpty(database, {
+      threadId,
+      content: text
+    });
+    emails = emailCapture.emails;
     ({ createdCaptures } = PhoneCaptureService.processIncomingMessage({
       threadId,
       accountId: source.owner_account_id || null,
@@ -115,21 +123,6 @@ function captureLeadInfoFromGraph(threadId, source, messageId, text, tsMs, datab
       content: text,
       messageTimestampMs: tsMs
     }, { database }));
-    if (emails.length > 0) {
-      const tRow = database.prepare('SELECT contact_name FROM threads WHERE id = ?').get(threadId);
-      const fallbackContactName = (tRow?.contact_name && tRow.contact_name !== 'Khách hàng') ? tRow.contact_name : 'Khách hàng';
-      database.prepare(`
-        INSERT INTO contacts (thread_id, name, email)
-        VALUES (?, ?, ?)
-        ON CONFLICT(thread_id) DO UPDATE SET
-          email = COALESCE(NULLIF(excluded.email,''), contacts.email),
-          name = CASE
-            WHEN contacts.name IS NULL OR TRIM(contacts.name) = '' OR contacts.name = 'Khách hàng' OR contacts.name LIKE 'Khách hàng (%'
-            THEN excluded.name
-            ELSE contacts.name
-          END
-      `).run(threadId, fallbackContactName, emails[0] || null);
-    }
   } catch (err) {
     console.warn('[PageApi] Bắt sdt/email lỗi:', err.message);
     return;
@@ -142,6 +135,12 @@ function captureLeadInfoFromGraph(threadId, source, messageId, text, tsMs, datab
       phones: createdCaptures.map((c) => c.normalized_phone),
       emails
     });
+    if (emailCapture.changed && !createdCaptures.length) {
+      io.emit('CONTACT_UPDATED', {
+        thread_id: threadId,
+        email: emailCapture.savedEmail
+      });
+    }
   }
 
   // Global CRM rule (opt-in) + policy campaign — copy khối xử lý sau-bắt-được
@@ -174,7 +173,11 @@ function captureLeadInfoFromGraph(threadId, source, messageId, text, tsMs, datab
       phone_candidates: phoneView.phone_candidates
     });
     const graphContactPatch = GlobalPhoneAutomationService.getContactStatusPatch(threadId, database);
-    io.emit('CONTACT_UPDATED', { thread_id: threadId, ...(graphContactPatch || {}) });
+    io.emit('CONTACT_UPDATED', {
+      thread_id: threadId,
+      ...(graphContactPatch || {}),
+      ...(emailCapture.changed ? { email: emailCapture.savedEmail } : {})
+    });
 
     // Thống kê campaign trả lời (tin có bắt được sdt tính là phản hồi).
     try {

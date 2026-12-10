@@ -395,6 +395,7 @@ function createThreadMessagesSyncedWsHandler(ctx) {
                     AND is_outgoing = 0
                 `).all(thread_id, ...persistence.insertedIds)
               : [];
+            const { captureContactEmailIfEmpty } = require('../../../utils/leadExtractor');
             for (const incomingRow of historyInsertedRows) {
               const observedAtMs = Number(incomingRow.timestamp_ms) || Date.parse(incomingRow.created_at || '') || Date.now();
               const campaignResponse = CampaignResponseStatsService.recordIncomingResponse({
@@ -403,6 +404,10 @@ function createThreadMessagesSyncedWsHandler(ctx) {
                 accountId: account_id,
                 observedAtMs
               }, db);
+              const emailCapture = captureContactEmailIfEmpty(db, {
+                threadId: thread_id,
+                content: incomingRow.content
+              });
               const { threadId: capturedThreadId, createdCaptures } = PhoneCaptureService.processIncomingMessage({
                 threadId: thread_id,
                 accountId: account_id,
@@ -410,6 +415,13 @@ function createThreadMessagesSyncedWsHandler(ctx) {
                 content: incomingRow.content,
                 messageTimestampMs: observedAtMs
               }, { database: db });
+              if (emailCapture.emails.length > 0 || createdCaptures.length > 0) {
+                io.emit('LEAD_EXTRACTED', {
+                  thread_id,
+                  phones: createdCaptures.map((c) => c.normalized_phone),
+                  emails: emailCapture.emails
+                });
+              }
               if (createdCaptures.length > 0) {
                 const globalPhoneAutomation = GlobalPhoneAutomationService.applyCaptures(capturedThreadId, createdCaptures, db);
                 if (globalPhoneAutomation.applied) {
@@ -428,7 +440,16 @@ function createThreadMessagesSyncedWsHandler(ctx) {
                   phone_candidates: phoneView.phone_candidates
                 });
                 const historyContactPatch = GlobalPhoneAutomationService.getContactStatusPatch(capturedThreadId, db);
-                io.emit('CONTACT_UPDATED', { thread_id: capturedThreadId, ...(historyContactPatch || {}) });
+                io.emit('CONTACT_UPDATED', {
+                  thread_id: capturedThreadId,
+                  ...(historyContactPatch || {}),
+                  ...(emailCapture.changed ? { email: emailCapture.savedEmail } : {})
+                });
+              } else if (emailCapture.changed) {
+                io.emit('CONTACT_UPDATED', {
+                  thread_id,
+                  email: emailCapture.savedEmail
+                });
               }
               if (campaignResponse) {
                 io.emit('CAMPAIGN_RESPONSE_UPDATED', {

@@ -718,6 +718,12 @@ function createSyncThreadsResultWsHandler(ctx) {
                         status: sync_status || null,
                         latency_ms: msg.data?.observed_at ? Date.now() - Number(msg.data.observed_at) : null
                       });
+                      const { captureContactEmailIfEmpty } = require('../../../utils/leadExtractor');
+                      const emailCapture = captureContactEmailIfEmpty(db, {
+                        threadId: canonicalThreadId,
+                        contactName: changed.contact_name,
+                        content: previewContent
+                      });
                       const { threadId: capturedThreadId, createdCaptures } = PhoneCaptureService.processIncomingMessage({
                         threadId: canonicalThreadId,
                         accountId: changed.account_id,
@@ -741,7 +747,16 @@ function createSyncThreadsResultWsHandler(ctx) {
                           phone_candidates: phoneView.phone_candidates
                         });
                         const previewContactPatch = GlobalPhoneAutomationService.getContactStatusPatch(capturedThreadId, db);
-                        io.emit('CONTACT_UPDATED', { thread_id: capturedThreadId, ...(previewContactPatch || {}) });
+                        io.emit('CONTACT_UPDATED', {
+                          thread_id: capturedThreadId,
+                          ...(previewContactPatch || {}),
+                          ...(emailCapture.changed ? { email: emailCapture.savedEmail } : {})
+                        });
+                      } else if (emailCapture.changed) {
+                        io.emit('CONTACT_UPDATED', {
+                          thread_id: canonicalThreadId,
+                          email: emailCapture.savedEmail
+                        });
                       }
                       const campaignResponse = CampaignResponseStatsService.recordIncomingResponse({
                         messageId: previewRow.id,

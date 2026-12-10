@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { BellRing, BellOff, Clock3, Archive, Check, Mail, MailOpen, Pin, PinOff, X, Phone } from 'lucide-react';
+import { BellRing, BellOff, Clock3, Archive, Check, Mail, MailOpen, Pin, PinOff, X, Phone, Star } from 'lucide-react';
 import { getStatusBadgeStyle } from '../utils/color.js';
 import { getReminderDueAriaLabel, getReminderDueState, reminderBellKey } from '../utils/reminderPresentation.js';
 import { isThreadActiveToday, normalizeThreadTimestamp } from '../utils/threadActivity.js';
+import { parseTags, hasTag } from '../utils/tags.js';
 
 const AVATAR_COLORS = ['#2684ff', '#a855f7', '#0fbd74', '#ec4899', '#ff6b2c', '#00b8a9', '#6366f1', '#ff3b4f', '#f5b51b', '#06b6d4'];
 
@@ -34,6 +35,7 @@ function ConversationItem({ thread, isSelected, onSelect, accounts = [], inboxSo
   const unreadVisible = !isManuallyRead && unreadCount > 0 && (isThreadActiveToday(thread) || Number(thread.unread_manual) === 1);
   const isThreadUnreadRow = unreadVisible;
   const isPinned = Number(thread.pinned) === 1;
+  const isVip = hasTag(parseTags(thread.tags), 'VIP');
   const [ctxMenu, setCtxMenu] = useState(null);
   const [bellMenu, setBellMenu] = useState(null);
   const handleContextMenu = (event) => {
@@ -140,9 +142,9 @@ function ConversationItem({ thread, isSelected, onSelect, accounts = [], inboxSo
       )}
       <div className="relative flex-shrink-0">
         {thread.avatar_url ? (
-          <img src={String(thread.avatar_url).startsWith('http') ? thread.avatar_url : '/api/avatars/' + thread.avatar_url} alt="" className="w-11 h-11 rounded-full object-cover border border-[var(--color-border)] shadow-sm" />
+          <img src={String(thread.avatar_url).startsWith('http') ? thread.avatar_url : '/api/avatars/' + thread.avatar_url} alt="" className={'w-11 h-11 rounded-full object-cover shadow-sm ' + (isVip ? 'border-2 border-[var(--color-warning)] ring-2 ring-[var(--color-warning)]/25' : 'border border-[var(--color-border)]')} />
         ) : (
-          <div className="w-11 h-11 rounded-full flex items-center justify-center text-[var(--color-text-on-accent)] font-semibold text-sm shadow-sm" style={{ backgroundColor: avatarColor }}>
+          <div className={'w-11 h-11 rounded-full flex items-center justify-center text-[var(--color-text-on-accent)] font-semibold text-sm shadow-sm ' + (isVip ? 'ring-2 ring-[var(--color-warning)]' : '')} style={{ backgroundColor: avatarColor }}>
             {title.charAt(0).toUpperCase()}
           </div>
         )}
@@ -195,7 +197,19 @@ function ConversationItem({ thread, isSelected, onSelect, accounts = [], inboxSo
 
       <div className="flex-1 min-w-0">
         <div className="flex items-center justify-between gap-2 mb-0.5">
-          <span className={'text-sm truncate ' + (unreadVisible ? 'font-bold' : 'font-semibold') + ' text-[var(--color-text-primary)]'}>{title}</span>
+          <span className="flex items-center gap-1.5 min-w-0">
+            <span className={'text-sm truncate ' + (unreadVisible ? 'font-bold' : 'font-semibold') + ' text-[var(--color-text-primary)]'}>{title}</span>
+            {isVip && (
+              <span
+                title="Khách hàng VIP"
+                aria-label="Khách hàng VIP"
+                className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[var(--color-warning)]/40 bg-[var(--color-warning-subtle)] px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide text-[var(--color-warning)] shadow-sm"
+              >
+                <Star size={10} strokeWidth={2.2} fill="currentColor" />
+                <span>VIP</span>
+              </span>
+            )}
+          </span>
           <span className="flex items-center gap-1 flex-shrink-0">
             {isPinned && (
               <span

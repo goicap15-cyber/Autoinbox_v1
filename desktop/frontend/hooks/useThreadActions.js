@@ -218,6 +218,8 @@ export function useThreadActions({
           ...thread,
           nickname: persistedContact.nickname || null,
           ...(persistedContact.tags !== undefined ? { tags: persistedContact.tags } : {}),
+          ...(persistedContact.email !== undefined ? { email: persistedContact.email } : {}),
+          ...(persistedContact.phone !== undefined ? { phone: persistedContact.phone } : {}),
         }
       : thread)));
     const verifiedName = getVerifiedContactName(persistedContact);

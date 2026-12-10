@@ -1,9 +1,9 @@
 {
-  "version": "1.0.69",
-  "releasedAt": "2026-12-10T09:50:50.922Z",
-  "notes": "v1.0.69: Hiển thị đầy đủ ảnh kèm lời nhắn khi gửi Messenger cá nhân trên Auto Inbox",
+  "version": "1.0.70",
+  "releasedAt": "2026-12-10T10:23:51.971Z",
+  "notes": "v1.0.70: Hiển thị huy hiệu VIP nổi bật ở cột danh sách hội thoại và tự động bắt/lưu Email khách hàng trên mọi luồng",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2522591,
-  "sha256": "d4e8e1ed1871ed67fb3c9f8e7d2ad65802bc3565a1c66d063c3fad000f211b46"
+  "sizeBytes": 2524228,
+  "sha256": "44f0dcd60f57bc3294f204a88c13ea30e3bf9ec2376a2ad8b78cc3624b4a0555"
 }

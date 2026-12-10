@@ -6,6 +6,7 @@ const LeadStatusService = require('../services/LeadStatusService');
 const GlobalPhoneAutomationService = require('../services/GlobalPhoneAutomationService');
 const { resolveActiveOnWindow } = require('../utils/activeOnWindow');
 const { parsePageIdFromInput } = require('../utils/pageIdParser');
+const { captureContactEmailIfEmpty } = require('../utils/leadExtractor');
 
 function createCrmResourcesController({
   db,
@@ -25,7 +26,7 @@ function createCrmResourcesController({
         return res.status(404).json({ error: 'Không tìm thấy hội thoại' });
       }
       let contact = db.prepare('SELECT * FROM contacts WHERE thread_id=?').get(req.params.thread_id) || {};
-      const threadRow = db.prepare('SELECT id, account_id, contact_name, avatar_url FROM threads WHERE id = ?').get(req.params.thread_id);
+      const threadRow = db.prepare('SELECT id, account_id, contact_name FROM threads WHERE id = ?').get(req.params.thread_id);
       // Tự quét bù tức thì (<1ms) nếu hội thoại đang mở chưa có SĐT trong contacts nhưng có tin nhắn khách chứa số
       if ((!contact.phone || !String(contact.phone).trim()) && threadRow) {
         try {
@@ -70,6 +71,35 @@ function createCrmResourcesController({
           }
         } catch (_) {}
       }
+      // Tự quét bù tức thì (<1ms) nếu hội thoại đang mở chưa có Email trong contacts nhưng có tin nhắn khách chứa email
+      if ((!contact.email || !String(contact.email).trim()) && threadRow) {
+        try {
+          const candidateEmailMsgs = db.prepare(`
+            SELECT content FROM messages
+            WHERE thread_id = ? AND is_outgoing = 0
+              AND content IS NOT NULL AND content LIKE '%@_%.%'
+            ORDER BY COALESCE(timestamp_ms, 0) DESC, id DESC
+            LIMIT 60
+          `).all(req.params.thread_id);
+          for (const em of candidateEmailMsgs) {
+            const emailRes = captureContactEmailIfEmpty(db, {
+              threadId: req.params.thread_id,
+              contactName: threadRow.contact_name,
+              content: em.content,
+            });
+            if (emailRes.changed) {
+              contact = db.prepare('SELECT * FROM contacts WHERE thread_id=?').get(req.params.thread_id) || {};
+              if (io) {
+                io.emit('CONTACT_UPDATED', {
+                  thread_id: req.params.thread_id,
+                  email: emailRes.savedEmail,
+                });
+              }
+              break;
+            }
+          }
+        } catch (_) {}
+      }
       const isPlaceholder = (v) => {
         const n = String(v || '').trim().toLocaleLowerCase('vi-VN');
         return !n || n === 'khách hàng' || n.startsWith('khách hàng (') || n === 'customer' || n === 'người dùng facebook' || n === 'facebook user';
@@ -79,9 +109,6 @@ function createCrmResourcesController({
         if (contact.thread_id) {
           db.prepare('UPDATE contacts SET name = ? WHERE thread_id = ?').run(threadRow.contact_name, req.params.thread_id);
         }
-      }
-      if (!contact.avatar_url && threadRow?.avatar_url) {
-        contact.avatar_url = threadRow.avatar_url;
       }
       const phoneView = PhoneCaptureService.getContactPhoneView(req.params.thread_id, db);
       return res.json({
@@ -111,6 +138,8 @@ function createCrmResourcesController({
       const contact = { ...updatedContact, ...phoneView, ...(status || {}) };
       io.emit('CONTACT_UPDATED', {
         thread_id: req.params.thread_id,
+        nickname: contact.nickname ?? null,
+        email: contact.email ?? '',
         phone: contact.phone,
         phone_category: contact.phone_category || null,
         phone_category_label: contact.phone_category_label || null,

@@ -1360,4 +1360,92 @@ test('2026-12-10 v1.0.69: dragging image + caption ("sdbvfbv") never triggers CO
   assert.ok(collapsed[0].media_url.includes('att_sdbvfbv'));
 });
 
+test('2026-12-10 v1.0.70: sidebar renders VIP badge from thread.tags and email auto-capture saves fill-only + backfills on getContact', async () => {
+  const fs = require('fs');
+  const path = require('path');
+  const Database = require('better-sqlite3');
+  const { extractLeadInfo, captureContactEmailIfEmpty } = require('../../backend/utils/leadExtractor');
+  const { createCrmResourcesController } = require('../../backend/controllers/crmResources.controller');
+
+  // 1. Verify ConversationItem VIP badge & CONTACT_UPDATED tags/email sync
+  const itemSrc = fs.readFileSync(
+    path.resolve(__dirname, '../../frontend/components/ConversationItem.jsx'),
+    'utf8'
+  );
+  assert.match(itemSrc, /const isVip = hasTag\(parseTags\(thread\.tags\), 'VIP'\);/);
+  assert.match(itemSrc, /Khách hàng VIP/);
+
+  const socketSrc = fs.readFileSync(
+    path.resolve(__dirname, '../../frontend/hooks/useCrmSocketEvents.js'),
+    'utf8'
+  );
+  assert.match(socketSrc, /\.\.\.\(tags !== undefined \? \{ tags \} : \{\}\)/);
+  assert.match(socketSrc, /hasEmailPatch \? \{ email: String\(email\)\.trim\(\) \} : \{\}/);
+
+  // 2. Verify extractLeadInfo filters asset false positives and captureContactEmailIfEmpty is fill-only
+  assert.deepEqual(extractLeadInfo('Ảnh retina icon@2x.png không phải email').emails, []);
+  assert.deepEqual(extractLeadInfo('Gửi vào mail Long.Nguyen99@Gmail.com giúp em').emails, ['Long.Nguyen99@Gmail.com']);
+
+  const { getTestDatabase } = require('../helpers/testDatabase');
+  const db = getTestDatabase(':memory:');
+  try {
+    db.prepare('INSERT INTO users (id, username, password_hash, role, company_id, company_role) VALUES (1, ?, ?, ?, 1, ?)').run('admin', 'x', 'ADMIN', 'ADMIN');
+    db.prepare('INSERT INTO accounts (id, name, profile_dir, status, owner_user_id, company_id) VALUES (?, ?, ?, ?, 1, 1)').run('acc1', 'Lê Văn Khang', '/unused', 'ACTIVE');
+    db.prepare('INSERT INTO threads (id, account_id, contact_name) VALUES (?, ?, ?)').run('t_vip_email', 'acc1', 'Nguyễn Bảo Long');
+
+    // First email auto-fills contacts.email normalized to lowercase
+    const first = captureContactEmailIfEmpty(db, {
+      threadId: 't_vip_email',
+      contactName: 'Nguyễn Bảo Long',
+      content: 'Email của mình là BaoLong.VIP@Gmail.com nha'
+    });
+    assert.equal(first.changed, true);
+    assert.equal(first.savedEmail, 'baolong.vip@gmail.com');
+
+    // Second email does NOT overwrite existing email (fill-only rule matching phone capture)
+    const second = captureContactEmailIfEmpty(db, {
+      threadId: 't_vip_email',
+      contactName: 'Nguyễn Bảo Long',
+      content: 'Mail phụ là other_mail@yahoo.com'
+    });
+    assert.equal(second.changed, false);
+    assert.equal(second.savedEmail, 'baolong.vip@gmail.com');
+    const savedRow = db.prepare('SELECT email, lead_captured FROM contacts WHERE thread_id = ?').get('t_vip_email');
+    assert.equal(savedRow.email, 'baolong.vip@gmail.com');
+    assert.equal(Number(savedRow.lead_captured), 1);
+
+    // 3. Verify getContact instant <1ms email backfill from historical incoming messages
+    db.prepare('INSERT INTO threads (id, account_id, contact_name) VALUES (?, ?, ?)').run('t_backfill_email', 'acc1', 'Đoàn Tuyền');
+    db.prepare(`
+      INSERT INTO messages (thread_id, fb_message_id, sender_id, content, is_outgoing, timestamp_ms)
+      VALUES ('t_backfill_email', 'mid.$hist_email_1', 'cust_dt', 'thế add nick này đi doantuyen200701@gmail.com', 0, ?)
+    `).run(Date.now());
+
+    const emittedEvents = [];
+    const ctrl = createCrmResourcesController({
+      db,
+      io: { emit: (ev, payload) => emittedEvents.push({ ev, payload }) },
+      enterpriseAccess: { canAccessThread: () => true },
+      assignmentManager: {},
+      processManager: {},
+      searchService: {},
+      exportService: {},
+      autoReplyEngine: {},
+      aiMediator: {},
+      serveAvatar: () => {}
+    });
+    let jsonResult = null;
+    ctrl.getContact(
+      { user: { id: 1, role: 'ADMIN' }, params: { thread_id: 't_backfill_email' } },
+      { status: () => ({ json: (d) => { jsonResult = d; } }), json: (d) => { jsonResult = d; } }
+    );
+    assert.ok(jsonResult);
+    assert.equal(jsonResult.email, 'doantuyen200701@gmail.com');
+    assert.ok(emittedEvents.some((e) => e.ev === 'CONTACT_UPDATED' && e.payload.email === 'doantuyen200701@gmail.com'));
+  } finally {
+    db.close();
+  }
+});
+
+
 
