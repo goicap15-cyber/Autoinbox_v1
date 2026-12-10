@@ -83,8 +83,15 @@ function normalizeRuleConfig(input = {}) {
   const cooldown_hours = Number.isFinite(rawCooldown) && rawCooldown > 0 ? Math.min(8760, rawCooldown) : 0;
   const rawDelay = Number(input.delay_seconds);
   const delay_seconds = Number.isFinite(rawDelay) && rawDelay > 0 ? Math.min(60, Math.round(rawDelay)) : 0;
-  const active_from = parseTimeToMinutes(input.active_from) !== null ? String(input.active_from).trim() : null;
-  const active_to = parseTimeToMinutes(input.active_to) !== null ? String(input.active_to).trim() : null;
+  const formatCanonical24h = (val) => {
+    const mins = parseTimeToMinutes(val);
+    if (mins === null) return null;
+    const h = String(Math.floor(mins / 60)).padStart(2, '0');
+    const m = String(mins % 60).padStart(2, '0');
+    return `${h}:${m}`;
+  };
+  const active_from = formatCanonical24h(input.active_from);
+  const active_to = formatCanonical24h(input.active_to);
   return {
     match_mode,
     accent_insensitive,

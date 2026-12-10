@@ -13,6 +13,8 @@ import {
   Timer,
   ShieldCheck,
 } from 'lucide-react';
+import Time24Input from './Time24Input.jsx';
+import { validateTime24Window } from '../utils/time24.js';
 
 // Đọc lỗi từ response JSON của server, fallback theo mã trạng thái
 async function readApiError(res) {
@@ -156,6 +158,12 @@ export default function AutoReplyModal({ accountId, onClose }) {
     const finalKeywords = mergeKeywordInput(pendingKeywords, keywordInput);
     if (finalKeywords.length === 0 || !responseTemplate.trim()) return;
 
+    const timeCheck = validateTime24Window(createConfig.active_from, createConfig.active_to);
+    if (!timeCheck.valid) {
+      setErrorMsg(timeCheck.error);
+      return;
+    }
+
     const payload = {
       keywords: finalKeywords,
       response_template: responseTemplate,
@@ -163,8 +171,8 @@ export default function AutoReplyModal({ accountId, onClose }) {
       accent_insensitive: createConfig.accent_insensitive ? 1 : 0,
       cooldown_hours: Number(createConfig.cooldown_hours || 0),
       delay_seconds: Math.max(0, Math.min(60, Number(createConfig.delay_seconds || 0))),
-      active_from: createConfig.active_from || null,
-      active_to: createConfig.active_to || null,
+      active_from: timeCheck.active_from,
+      active_to: timeCheck.active_to,
     };
 
     const res = await fetch(`/api/accounts/${selectedAccountId}/auto-replies`, {
@@ -206,6 +214,11 @@ export default function AutoReplyModal({ accountId, onClose }) {
 
   const handleSaveEditRule = async (ruleId) => {
     if (!editDraft || !editDraft.response_template.trim()) return;
+    const timeCheck = validateTime24Window(editDraft.active_from, editDraft.active_to);
+    if (!timeCheck.valid) {
+      setErrorMsg(timeCheck.error);
+      return;
+    }
     setSavingEdit(true);
     try {
       const res = await fetch(`/api/auto-replies/${ruleId}`, {
@@ -217,8 +230,8 @@ export default function AutoReplyModal({ accountId, onClose }) {
           accent_insensitive: editDraft.accent_insensitive ? 1 : 0,
           cooldown_hours: Number(editDraft.cooldown_hours || 0),
           delay_seconds: Math.max(0, Math.min(60, Number(editDraft.delay_seconds || 0))),
-          active_from: editDraft.active_from || null,
-          active_to: editDraft.active_to || null,
+          active_from: timeCheck.active_from,
+          active_to: timeCheck.active_to,
         }),
       });
       if (!res.ok) {
@@ -572,20 +585,20 @@ export default function AutoReplyModal({ accountId, onClose }) {
               </div>
 
               <div>
-                <label className="text-[11px] text-slate-400 mb-1 block">Khung giờ hoạt động (để trống = 24/7)</label>
+                <label className="text-[11px] text-slate-400 mb-1 block">Khung giờ hoạt động 24h (00:00 – 23:59, để trống = 24/7)</label>
                 <div className="flex items-center gap-1.5">
-                  <input
-                    type="time"
+                  <Time24Input
+                    ariaLabel="Giờ bắt đầu (00:00 - 23:59)"
+                    placeholder="00:00"
                     value={createConfig.active_from}
-                    onChange={(e) => setCreateConfig((p) => ({ ...p, active_from: e.target.value }))}
-                    className="flex-1 bg-slate-900 text-slate-200 text-xs px-2 py-1.5 rounded-md border border-slate-800 focus:outline-none focus:border-slate-700"
+                    onChange={(val) => setCreateConfig((p) => ({ ...p, active_from: val }))}
                   />
                   <span className="text-slate-500 text-xs">→</span>
-                  <input
-                    type="time"
+                  <Time24Input
+                    ariaLabel="Giờ kết thúc (00:00 - 23:59)"
+                    placeholder="23:59"
                     value={createConfig.active_to}
-                    onChange={(e) => setCreateConfig((p) => ({ ...p, active_to: e.target.value }))}
-                    className="flex-1 bg-slate-900 text-slate-200 text-xs px-2 py-1.5 rounded-md border border-slate-800 focus:outline-none focus:border-slate-700"
+                    onChange={(val) => setCreateConfig((p) => ({ ...p, active_to: val }))}
                   />
                 </div>
               </div>
@@ -911,20 +924,22 @@ export default function AutoReplyModal({ accountId, onClose }) {
                           />
                         </div>
                         <div>
-                          <label className="text-[10px] text-slate-400 mb-0.5 block">Khung giờ (trống = 24/7)</label>
+                          <label className="text-[10px] text-slate-400 mb-0.5 block">Khung giờ 24h (trống = 24/7)</label>
                           <div className="flex items-center gap-1">
-                            <input
-                              type="time"
+                            <Time24Input
+                              compact
+                              ariaLabel="Sửa giờ bắt đầu (00:00 - 23:59)"
+                              placeholder="00:00"
                               value={editDraft.active_from}
-                              onChange={(e) => setEditDraft((p) => ({ ...p, active_from: e.target.value }))}
-                              className="flex-1 bg-slate-900 text-slate-200 text-xs px-1.5 py-1 rounded border border-slate-700"
+                              onChange={(val) => setEditDraft((p) => ({ ...p, active_from: val }))}
                             />
                             <span className="text-slate-500 text-xs">→</span>
-                            <input
-                              type="time"
+                            <Time24Input
+                              compact
+                              ariaLabel="Sửa giờ kết thúc (00:00 - 23:59)"
+                              placeholder="23:59"
                               value={editDraft.active_to}
-                              onChange={(e) => setEditDraft((p) => ({ ...p, active_to: e.target.value }))}
-                              className="flex-1 bg-slate-900 text-slate-200 text-xs px-1.5 py-1 rounded border border-slate-700"
+                              onChange={(val) => setEditDraft((p) => ({ ...p, active_to: val }))}
                             />
                           </div>
                         </div>

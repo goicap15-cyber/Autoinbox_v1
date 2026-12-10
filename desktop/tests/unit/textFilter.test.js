@@ -1135,3 +1135,42 @@ test('2026-12-10 v1.0.66: campaign image & video staging issues loopback local_u
   }
 });
 
+test('2026-12-10 v1.0.67: 24-hour Time24Input utilities handle 00:00..23:59 without 12h AM/PM coercion and AutoReplyModal removes native type="time"', async () => {
+  const fs = require('fs');
+  const path = require('path');
+  const { pathToFileURL } = require('url');
+  const time24Mod = await import(pathToFileURL(path.resolve('desktop/frontend/utils/time24.js')).href);
+  const { formatTypedTime24, finalizeTime24OnBlur, validateTime24Window } = time24Mod;
+
+  // 1. Typing "00" keeps "00" (never turns into "12"), and 4-digit entry formats cleanly
+  assert.equal(formatTypedTime24('0', ''), '0');
+  assert.equal(formatTypedTime24('00', '0'), '00:');
+  assert.equal(formatTypedTime24('0000', ''), '00:00');
+  assert.equal(formatTypedTime24('0100', ''), '01:00');
+  assert.equal(formatTypedTime24('2359', ''), '23:59');
+  assert.equal(formatTypedTime24('830', ''), '08:30');
+  assert.equal(formatTypedTime24('29', '2'), '23');
+  assert.equal(formatTypedTime24('08:99', '08:9'), '08:59');
+  // Smooth backspace across colon
+  assert.equal(formatTypedTime24('08', '08:'), '08');
+
+  // 2. Blur finalization pads hours/minutes cleanly
+  assert.equal(finalizeTime24OnBlur(''), '');
+  assert.equal(finalizeTime24OnBlur('0'), '00:00');
+  assert.equal(finalizeTime24OnBlur('00:'), '00:00');
+  assert.equal(finalizeTime24OnBlur('8'), '08:00');
+  assert.equal(finalizeTime24OnBlur('23:5'), '23:05');
+
+  // 3. Window validation supports 24/7 empty, full day 00:00 -> 23:59, overnight 22:00 -> 06:00, and rejects half-filled
+  assert.deepEqual(validateTime24Window('', ''), { valid: true, active_from: null, active_to: null });
+  assert.deepEqual(validateTime24Window('00:00', '23:59'), { valid: true, active_from: '00:00', active_to: '23:59' });
+  assert.deepEqual(validateTime24Window('22:00', '06:00'), { valid: true, active_from: '22:00', active_to: '06:00' });
+  assert.equal(validateTime24Window('08:00', '').valid, false);
+  assert.equal(validateTime24Window('', '17:30').valid, false);
+
+  // 4. AutoReplyModal no longer contains locale-dependent <input type="time">
+  const modalSrc = fs.readFileSync(path.resolve('desktop/frontend/components/AutoReplyModal.jsx'), 'utf8');
+  assert.doesNotMatch(modalSrc, /type=["']time["']/);
+  assert.match(modalSrc, /Time24Input/);
+});
+
