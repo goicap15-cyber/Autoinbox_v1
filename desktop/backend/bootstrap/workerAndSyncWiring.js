@@ -210,9 +210,13 @@ function startBackgroundWorkers(ctx) {
         const captionText = String(message.content || '').trim();
         if (captionText) {
           const textResult = await pageApiService.sendPageMessage(threadRow.source_id, psid, captionText, db);
-          if (!textResult.success && attachmentList.length === 0) {
-            if (textResult.fallbackToDom) return await dispatchRichViaDom();
-            return { success: false, error: textResult.error, errorCode: textResult.errorCode || 'PAGE_SEND_FAILED' };
+          if (!textResult.success) {
+            if (textResult.fallbackToDom && attachmentList.length === 0) return await dispatchRichViaDom();
+            return {
+              success: false,
+              error: textResult.error || 'Đã gửi tệp nhưng gửi lời nhắn kèm theo thất bại.',
+              errorCode: textResult.errorCode || 'PAGE_SEND_FAILED'
+            };
           }
           if (textResult.messageId && !lastMessageId) lastMessageId = textResult.messageId;
         }

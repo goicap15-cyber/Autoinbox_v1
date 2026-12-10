@@ -275,11 +275,30 @@ function insertGraphMessage(threadId, source, msg, database = getDb(), opts = {}
   const trimmedText = text ? String(text).trim() : '';
   if (!mediaUrl && (!trimmedText || isKnownPageSystemNotice(trimmedText))) return null;
   if (isOutgoing && text) {
-    const existingPending = database.prepare("SELECT id, fb_message_id, delivery_status FROM messages WHERE thread_id = ? AND is_outgoing = 1 AND content = ? AND ABS(COALESCE(timestamp_ms, 0) - ?) <= 300000 AND (fb_message_id LIKE 'pending_%' OR fb_message_id LIKE 'dom_%' OR delivery_status != 'sent') ORDER BY (delivery_status = 'pending') DESC, id DESC LIMIT 1").get(threadId, text, ts);
+    const existingPending = database.prepare("SELECT id, fb_message_id, delivery_status FROM messages WHERE thread_id = ? AND is_outgoing = 1 AND attachment_id IS NULL AND (media_type IS NULL OR media_type = 'text') AND content = ? AND ABS(COALESCE(timestamp_ms, 0) - ?) <= 300000 AND (fb_message_id LIKE 'pending_%' OR fb_message_id LIKE 'dom_%' OR delivery_status != 'sent') ORDER BY (delivery_status = 'pending') DESC, id DESC LIMIT 1").get(threadId, text, ts);
     if (existingPending) {
       const wasUnsent = existingPending.delivery_status !== 'sent';
       database.prepare("UPDATE messages SET fb_message_id = ?, delivery_status = 'sent', delivery_error = NULL WHERE id = ?").run(messageId, existingPending.id);
       return wasUnsent ? existingPending.id : null;
+    }
+    // Gửi [Ảnh/Video/File + Text] trên Page bắn 2 lệnh Graph API riêng (mid_ảnh và mid_chữ),
+    // trong khi CRM lưu gộp trên 1 bản ghi (attachment_id IS NOT NULL + content = text).
+    // Khi webhook/poller kéo mid_chữ về, bỏ qua không tạo thêm bong bóng chữ trùng lặp.
+    if (!att && mediaType === 'text' && trimmedText) {
+      const companionAttachmentRow = database.prepare(`
+        SELECT id FROM messages
+        WHERE thread_id = ? AND is_outgoing = 1
+          AND (attachment_id IS NOT NULL OR (media_type IS NOT NULL AND media_type != 'text'))
+          AND TRIM(COALESCE(content, '')) = ?
+          AND (
+            ABS(COALESCE(timestamp_ms, 0) - ?) <= 180000
+            OR datetime(created_at) >= datetime('now', '-180 seconds')
+          )
+        ORDER BY id DESC LIMIT 1
+      `).get(threadId, trimmedText, ts);
+      if (companionAttachmentRow) {
+        return null;
+      }
     }
   }
 

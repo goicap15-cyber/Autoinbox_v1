@@ -433,7 +433,16 @@ function createOutboundQueueWsHandler(ctx) {
                 ORDER BY id DESC LIMIT 1
               `).get(domClientId, domPendingId, queue_id);
               if (domMessage) {
-                io.emit('NEW_MESSAGE', { ...domMessage, thread_id: domMessage.thread_id });
+                if (domMessage.attachment_id) {
+                  try {
+                    db.prepare("UPDATE outbound_attachments SET status = 'sent', consumed_by_message_id = COALESCE(consumed_by_message_id, ?) WHERE id = ?")
+                      .run(domMessage.id, domMessage.attachment_id);
+                  } catch (_) {}
+                }
+                const wrapAttUrl = typeof messageDeliveryHelpers?.withAttachmentAccessUrl === 'function'
+                  ? messageDeliveryHelpers.withAttachmentAccessUrl
+                  : (r) => r;
+                io.emit('NEW_MESSAGE', wrapAttUrl({ ...domMessage, thread_id: domMessage.thread_id }));
                 io.emit('THREAD_LIST_UPDATED', { thread_id: domMessage.thread_id });
               }
             }

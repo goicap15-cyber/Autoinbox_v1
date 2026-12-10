@@ -507,8 +507,10 @@ async function sendViaExtension(thread_id, text, client_message_id = null, menti
 }
 
   async function sendPageThreadViaGraphAttachment(thread_id, text, client_message_id, attachment_id, socket) {
+    const LocalAttachmentStageTokenStore = require('../services/LocalAttachmentStageTokenStore');
+    const { checksumSha256 } = require('../services/attachmentValidation');
     const threadRow = db.prepare(`
-      SELECT t.id, t.account_id, s.id AS source_id, s.external_id AS page_id, s.source_type
+      SELECT t.id, t.account_id, t.contact_name, t.thread_url, s.id AS source_id, s.external_id AS page_id, s.source_type, s.owner_account_id
       FROM threads t LEFT JOIN inbox_sources s ON s.id = t.source_id
       WHERE t.id = ?
     `).get(thread_id);
@@ -525,12 +527,29 @@ async function sendViaExtension(thread_id, text, client_message_id = null, menti
     const clientMsgId = client_message_id || `client_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const nowMs = Date.now();
     const pendingFbId = `pending_${clientMsgId}`;
+    const captionText = String(text || '').trim();
+    const storedMediaUrl = `/api/outbound-attachments/${att.id}/content`;
     const insert = db.prepare(`
-      INSERT INTO messages (thread_id, fb_message_id, client_message_id, sender_id, content, media_type, attachment_id, is_outgoing, sender_role, delivery_status, sequence_order, timestamp_ms, timestamp_source, created_at)
-      VALUES (?, ?, ?, 'SYSTEM', ?, ?, ?, 1, 'operator', 'pending', ?, ?, 'client_submit', ?)
-    `).run(thread_id, pendingFbId, clientMsgId, (text || null), att.media_type, att.id, nextSeq, nowMs, new Date(nowMs).toISOString());
+      INSERT INTO messages (thread_id, fb_message_id, client_message_id, sender_id, content, media_type, media_url, attachment_id, media_name, media_mime_type, media_size, is_outgoing, sender_role, delivery_status, sequence_order, timestamp_ms, timestamp_source, created_at)
+      VALUES (?, ?, ?, 'SYSTEM', ?, ?, ?, ?, ?, ?, ?, 1, 'operator', 'pending', ?, ?, 'client_submit', ?)
+    `).run(
+      thread_id,
+      pendingFbId,
+      clientMsgId,
+      captionText || null,
+      att.media_type,
+      storedMediaUrl,
+      att.id,
+      att.safe_name || att.original_name || null,
+      att.mime_type || null,
+      att.byte_size || null,
+      nextSeq,
+      nowMs,
+      new Date(nowMs).toISOString()
+    );
     const rowId = insert.lastInsertRowid;
-    db.prepare('UPDATE threads SET last_message = ?, last_activity = CURRENT_TIMESTAMP WHERE id = ?').run(text || ('[' + att.media_type + ']'), thread_id);
+    db.prepare('UPDATE threads SET last_message = ?, last_activity = CURRENT_TIMESTAMP WHERE id = ?')
+      .run(captionText || (att.media_type === 'image' ? '[Hình ảnh]' : ('[' + att.media_type + ']')), thread_id);
     const pendingRow = db.prepare('SELECT * FROM messages WHERE id = ?').get(rowId);
     io.emit('NEW_MESSAGE', withAttachmentAccessUrl({ ...pendingRow, status: 'pending' }));
 
@@ -541,39 +560,123 @@ async function sendViaExtension(thread_id, text, client_message_id = null, menti
       throw err;
     };
 
+    const fallbackToDom = async (reason, { textOnly = false } = {}) => {
+      console.log(`[PageApi] 🔄 Chuyển gửi attachment+text sang DOM Business Suite — reason=${reason} rowId=${rowId} page=${threadRow.page_id} psid=${psid} textOnly=${textOnly}`);
+      if (!threadRow.owner_account_id) {
+        const err = new Error('Page chưa gắn nick quản lý (owner_account_id).');
+        err.code = 'PAGE_OWNER_UNKNOWN';
+        return await failPageSend(err);
+      }
+      const adminWs = extensionConnections.get(threadRow.owner_account_id);
+      if (!adminWs || adminWs.readyState !== 1) {
+        db.prepare("UPDATE messages SET delivery_channel = 'dom' WHERE id = ?").run(rowId);
+        const err = new Error('Hội thoại ngoài khung 24h — cần mở Chrome của nick quản lý Page rồi thử lại.');
+        err.code = 'FAILED_ADMIN_OFFLINE';
+        return await failPageSend(err);
+      }
+      db.prepare("UPDATE messages SET delivery_channel = 'dom' WHERE id = ?").run(rowId);
+      const extractUid = (url) => {
+        if (!url) return null;
+        const m1 = String(url).match(/[?&]id=(\d+)/);
+        if (m1) return m1[1];
+        const m2 = String(url).match(/facebook\.com\/(?:profile\.php\?id=)?(\d+)/);
+        if (m2 && !['1000', 'pages'].includes(m2[1])) return m2[1];
+        return null;
+      };
+      let resolvedCustomerUid = null;
+      try {
+        const contactRow = db.prepare('SELECT profile_url FROM contacts WHERE thread_id = ?').get(thread_id);
+        resolvedCustomerUid = extractUid(contactRow?.profile_url);
+        if (!resolvedCustomerUid && threadRow.contact_name) {
+          const matchByName = db.prepare('SELECT profile_url FROM contacts WHERE name = ? AND profile_url IS NOT NULL LIMIT 1').get(threadRow.contact_name);
+          resolvedCustomerUid = extractUid(matchByName?.profile_url);
+        }
+      } catch (_) {}
+
+      let builtAttachment = null;
+      if (!textOnly) {
+        const fileBytes = fs.readFileSync(att.storage_path);
+        const fileName = att.original_name || att.safe_name || 'attachment';
+        builtAttachment = {
+          id: att.id,
+          media_type: String(att.mime_type || '').startsWith('video/') ? 'video' : (att.media_type || 'image'),
+          mime_type: att.mime_type,
+          name: fileName,
+          byte_size: fileBytes.length,
+          checksum_sha256: att.checksum_sha256 || checksumSha256(fileBytes),
+          local_path: att.storage_path,
+          local_url: LocalAttachmentStageTokenStore.issueStageUrl(att.storage_path, att.mime_type, fileName),
+        };
+      }
+
+      const envelope = {
+        type: 'SEND_QUEUED_MESSAGE',
+        data: {
+          contract_version: builtAttachment ? 2 : 1,
+          queue_id: String(rowId),
+          thread_id,
+          recipient_thread_id: psid,
+          thread_url: threadRow.thread_url || null,
+          expected_contact_name: threadRow.contact_name || null,
+          customer_uid: resolvedCustomerUid || null,
+          account_id: threadRow.owner_account_id,
+          content: captionText,
+          ...(builtAttachment ? { attachment: builtAttachment } : {}),
+          source_type: 'page_messenger',
+          page_id: threadRow.page_id,
+          source_id: threadRow.source_id,
+          dispatch_mode: 'business_suite_single_tab'
+        }
+      };
+      try {
+        adminWs.send(JSON.stringify(envelope));
+      } catch (_) {
+        const err = new Error('Không gửi được lệnh cho Chrome admin.');
+        err.code = 'DOM_DISPATCH_FAILED';
+        return await failPageSend(err);
+      }
+      return { success: true, dispatchedViaDom: true };
+    };
+
     try {
-      const token = InboxSourceService.getDecryptedToken(threadRow.source_id);
-      if (!token) throw new Error('Page chưa có Page Access Token — hãy bấm "Lấy token" trong modal Fanpage.');
-      const form = new FormData();
-      form.append('message', JSON.stringify({ attachment: { type: att.media_type, payload: {} } }));
-      form.append('filedata', new Blob([fs.readFileSync(att.storage_path)], { type: att.mime_type }), att.original_name || att.safe_name);
-      const upRes = await fetch(`https://graph.facebook.com/v21.0/${threadRow.page_id}/message_attachments?access_token=${encodeURIComponent(token)}`, { method: 'POST', body: form });
-      const upData = await upRes.json().catch(() => ({}));
-      if (upData.error) throw new Error('Upload tệp lên Facebook lỗi: ' + (upData.error.message || 'không rõ'));
-      if (!upData.attachment_id) throw new Error('Facebook không trả attachment_id sau khi upload.');
-      const sendRes = await fetch(`https://graph.facebook.com/v21.0/${threadRow.page_id}/messages`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          recipient: { id: psid },
-          message: { attachment: { type: att.media_type, payload: { attachment_id: upData.attachment_id } } },
-          access_token: token,
-        }),
-      });
-      const data = await sendRes.json().catch(() => ({}));
-      if (data.error) {
-        const err = new Error(data.error.error_data?.message || data.error.message || 'Gửi tệp thất bại.');
-        err.code = data.error.code ? `GRAPH_${data.error.code}` : 'GRAPH_ERROR';
+      const window = pageApiService.classifyReplyWindow(thread_id);
+      if (window.status === 'outside') {
+        return await fallbackToDom('REPLY_WINDOW_OUTSIDE_24H');
+      }
+
+      const mediaResult = await pageApiService.sendPageAttachment(threadRow.source_id, psid, att, db);
+      if (!mediaResult.success) {
+        if (mediaResult.fallbackToDom) {
+          return await fallbackToDom('GRAPH_2018001_OUTSIDE_WINDOW');
+        }
+        const err = new Error(mediaResult.error || 'Gửi tệp thất bại.');
+        err.code = mediaResult.errorCode || 'GRAPH_ERROR';
         throw err;
       }
+
+      // Meta Graph API yêu cầu tách riêng 2 request cho attachment và text.
+      // Ngay sau khi gửi ảnh/video/file thành công, gửi nối tiếp lời nhắn đi kèm.
+      if (captionText) {
+        const textResult = await pageApiService.sendPageMessage(threadRow.source_id, psid, captionText, db);
+        if (!textResult.success) {
+          if (textResult.fallbackToDom) {
+            return await fallbackToDom('GRAPH_2018001_CAPTION_OUTSIDE_WINDOW', { textOnly: true });
+          }
+          const err = new Error('Đã gửi tệp đính kèm nhưng gửi lời nhắn đi kèm thất bại: ' + (textResult.error || 'Graph API lỗi'));
+          err.code = textResult.errorCode || 'PAGE_CAPTION_SEND_FAILED';
+          throw err;
+        }
+      }
+
       db.prepare(`
-        UPDATE messages SET fb_message_id = ?, delivery_status = 'sent', delivery_error = NULL WHERE id = ?
-      `).run(data.message_id || pendingFbId, rowId);
+        UPDATE messages SET fb_message_id = ?, delivery_status = 'sent', delivery_error = NULL, delivery_channel = 'graph_api' WHERE id = ?
+      `).run(mediaResult.messageId || pendingFbId, rowId);
       try {
         db.prepare("UPDATE outbound_attachments SET status = 'sent', consumed_by_message_id = ? WHERE id = ?").run(rowId, attachment_id);
       } catch (_) {}
       const sentRow = db.prepare('SELECT * FROM messages WHERE id = ?').get(rowId);
-      console.log(`[PageApi] ✅ Đã gửi ${att.media_type} qua Page thread=${thread_id} mid=${data.message_id || 'n/a'}`);
+      console.log(`[PageApi] ✅ Đã gửi ${att.media_type}${captionText ? ' + text' : ''} qua Page thread=${thread_id} mid=${mediaResult.messageId || 'n/a'}`);
+      io.emit('MESSAGE_SENT', { thread_id, client_message_id: clientMsgId, fb_message_id: mediaResult.messageId || pendingFbId, status: 'sent' });
       io.emit('NEW_MESSAGE', withAttachmentAccessUrl({ ...sentRow, thread_id, account_id: threadRow.account_id }));
       io.emit('THREAD_LIST_UPDATED', { thread_id, account_id: threadRow.account_id });
     } catch (err) {

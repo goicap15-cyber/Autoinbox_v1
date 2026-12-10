@@ -1447,5 +1447,126 @@ test('2026-12-10 v1.0.70: sidebar renders VIP badge from thread.tags and email a
   }
 });
 
+test('2026-12-10 v1.0.71: Page send [Image + Text] dispatches both attachment and caption via Graph API, deduplicates caption webhook echo, and supports 24h DOM fallback', async () => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const { getTestDatabase } = require('../helpers/testDatabase');
+  const { runMigrations } = require('../../backend/database/migrations');
+  const { createMessageDeliveryHelpers } = require('../../backend/runtime/messageDeliveryHelpers');
+  const { insertGraphMessage } = require('../../backend/services/pageApi/pageLeadAndMessageIngest');
+
+  const db = getTestDatabase(':memory:');
+  if (typeof runMigrations === 'function') runMigrations(db);
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-page-att-v71-'));
+  const imgPath = path.join(tmpDir, 'banner.jpg');
+  const imgBytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+  fs.writeFileSync(imgPath, imgBytes);
+
+  try {
+    db.prepare('INSERT INTO users (id, username, password_hash, role) VALUES (1, ?, ?, ?)').run('admin_v71', 'x', 'ADMIN');
+    db.prepare('INSERT INTO accounts (id, name, profile_dir, status) VALUES (?, ?, ?, ?)').run('acc_admin', 'Lê Văn Khang', '/unused', 'ACTIVE');
+    db.prepare(`
+      INSERT INTO inbox_sources (id, source_type, owner_account_id, external_id, display_name, status)
+      VALUES ('src_page_999', 'page_messenger', 'acc_admin', '999888777', 'Fanpage EasyChat', 'ACTIVE')
+    `).run();
+    db.prepare(`
+      INSERT INTO threads (id, external_thread_id, account_id, source_id, contact_name)
+      VALUES ('page:999888777:555111', '555111', 'acc_admin', 'src_page_999', 'Trần Thị Sáng')
+    `).run();
+
+    const checksum = 'c'.repeat(64);
+    db.prepare(`
+      INSERT INTO outbound_attachments (id, thread_id, created_by, original_name, safe_name, media_type, mime_type, byte_size, storage_path, checksum_sha256, status)
+      VALUES ('att_page_1', 'page:999888777:555111', 1, 'banner.jpg', 'banner.jpg', 'image', 'image/jpeg', ?, ?, ?, 'staged')
+    `).run(imgBytes.length, imgPath, checksum);
+    db.prepare(`
+      INSERT INTO outbound_attachments (id, thread_id, created_by, original_name, safe_name, media_type, mime_type, byte_size, storage_path, checksum_sha256, status)
+      VALUES ('att_page_2', 'page:999888777:555111', 1, 'banner.jpg', 'banner.jpg', 'image', 'image/jpeg', ?, ?, ?, 'staged')
+    `).run(imgBytes.length, imgPath, checksum);
+
+    const graphCalls = [];
+    let replyWindowMode = 'within';
+    const wsSentPayloads = [];
+    const extensionConnections = new Map([
+      ['acc_admin', { readyState: 1, send: (raw) => wsSentPayloads.push(JSON.parse(raw)) }]
+    ]);
+
+    const helpers = createMessageDeliveryHelpers({
+      db,
+      io: { emit: () => {} },
+      mediaDownloader: {},
+      pageApiService: {
+        classifyReplyWindow: () => ({ status: replyWindowMode }),
+        sendPageAttachment: async (sourceId, psid, att) => {
+          graphCalls.push({ kind: 'attachment', sourceId, psid, attId: att.id });
+          return { success: true, messageId: 'm_page_att_1' };
+        },
+        sendPageMessage: async (sourceId, psid, text) => {
+          graphCalls.push({ kind: 'text', sourceId, psid, text });
+          return { success: true, messageId: 'm_page_txt_2' };
+        },
+        refreshMessageMediaUrl: async () => null
+      },
+      state: { extensionConnections }
+    });
+
+    // 1. Within 24h window: sends attachment FIRST, then sends caption text SECOND!
+    await helpers.sendPageThreadViaGraphAttachment(
+      'page:999888777:555111',
+      'Gửi chị bảng giá ưu đãi nhé!',
+      'client_page_v71_1',
+      'att_page_1',
+      null
+    );
+    assert.equal(graphCalls.length, 2);
+    assert.deepEqual(graphCalls[0], { kind: 'attachment', sourceId: 'src_page_999', psid: '555111', attId: 'att_page_1' });
+    assert.deepEqual(graphCalls[1], { kind: 'text', sourceId: 'src_page_999', psid: '555111', text: 'Gửi chị bảng giá ưu đãi nhé!' });
+
+    // 2. When Page poller/webhook ingests both Graph API messages back, ZERO duplicate caption rows are created!
+    const sourceObj = { id: 'src_page_999', external_id: '999888777', owner_account_id: 'acc_admin' };
+    const nowIso = new Date().toISOString();
+    insertGraphMessage('page:999888777:555111', sourceObj, {
+      id: 'm_page_att_1',
+      from: { id: '999888777' },
+      created_time: nowIso,
+      attachments: { data: [{ mime_type: 'image/jpeg', image_data: { url: 'https://scontent.xx.fbcdn.net/v/banner.jpg' } }] }
+    }, db);
+    const dupInsert = insertGraphMessage('page:999888777:555111', sourceObj, {
+      id: 'm_page_txt_2',
+      from: { id: '999888777' },
+      message: 'Gửi chị bảng giá ưu đãi nhé!',
+      created_time: nowIso
+    }, db);
+    assert.equal(dupInsert, null);
+
+    const storedRows = db.prepare('SELECT id, fb_message_id, content, media_type, attachment_id, delivery_status FROM messages WHERE thread_id = ?').all('page:999888777:555111');
+    assert.equal(storedRows.length, 1);
+    assert.equal(storedRows[0].fb_message_id, 'm_page_att_1');
+    assert.equal(storedRows[0].content, 'Gửi chị bảng giá ưu đãi nhé!');
+    assert.equal(storedRows[0].attachment_id, 'att_page_1');
+    assert.equal(storedRows[0].delivery_status, 'sent');
+
+    // 3. Outside 24h window: automatically falls back to Business Suite DOM with both attachment + content!
+    replyWindowMode = 'outside';
+    await helpers.sendPageThreadViaGraphAttachment(
+      'page:999888777:555111',
+      'Tin ngoài 24h kèm ảnh',
+      'client_page_v71_2',
+      'att_page_2',
+      null
+    );
+    assert.equal(wsSentPayloads.length, 1);
+    assert.equal(wsSentPayloads[0].type, 'SEND_QUEUED_MESSAGE');
+    assert.equal(wsSentPayloads[0].data.contract_version, 2);
+    assert.equal(wsSentPayloads[0].data.content, 'Tin ngoài 24h kèm ảnh');
+    assert.equal(wsSentPayloads[0].data.attachment.id, 'att_page_2');
+    assert.ok(wsSentPayloads[0].data.attachment.local_url.includes('/api/internal/staged-attachment/'));
+  } finally {
+    db.close();
+  }
+});
+
+
 
 
