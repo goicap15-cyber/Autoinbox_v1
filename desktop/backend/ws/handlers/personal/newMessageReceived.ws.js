@@ -1014,7 +1014,7 @@ function createNewMessageReceivedWsHandler(ctx) {
                 && !/__bubble_\d+$/.test(obsEchoMid);
               outgoingMatch = obsEchoHasRealMid
                 ? db.prepare(`
-                    SELECT id, fb_message_id, is_outgoing, delivery_status, direction_status, client_message_id, thread_id FROM messages
+                    SELECT id, fb_message_id, is_outgoing, delivery_status, direction_status, client_message_id, thread_id, attachment_id, media_type FROM messages
                     WHERE thread_id = ? AND is_outgoing = 1
                       AND (
                         fb_message_id = ?
@@ -1025,6 +1025,8 @@ function createNewMessageReceivedWsHandler(ctx) {
                             fb_message_id LIKE 'pending_%'
                             OR delivery_status = 'pending'
                             OR (fb_message_id GLOB '[0-9]*' AND fb_message_id NOT LIKE '%@msgr.%')
+                            OR attachment_id IS NOT NULL
+                            OR (media_type IS NOT NULL AND media_type != 'text')
                           )
                           AND datetime(created_at) >= datetime('now', '-120 seconds')
                         )
@@ -1032,7 +1034,7 @@ function createNewMessageReceivedWsHandler(ctx) {
                     ORDER BY id DESC LIMIT 1
                   `).get(canonicalThreadId, obsEchoMid, obsEchoBareSf, obsEchoBareSf, obsEchoBareSf, m.content)
                 : db.prepare(`
-                    SELECT id, fb_message_id, is_outgoing, delivery_status, direction_status, client_message_id, thread_id FROM messages
+                    SELECT id, fb_message_id, is_outgoing, delivery_status, direction_status, client_message_id, thread_id, attachment_id, media_type FROM messages
                     WHERE thread_id = ? AND content = ? AND is_outgoing = 1
                       AND datetime(created_at) >= datetime('now', '-300 seconds')
                     ORDER BY id DESC LIMIT 1
@@ -1042,7 +1044,10 @@ function createNewMessageReceivedWsHandler(ctx) {
             if (outgoingMatch) {
               console.log(`[WS] 🚫 Anti-ghost FINAL: DOM observer bắt lại tin outgoing (id=${outgoingMatch.id}, status=${outgoingMatch.delivery_status}). Discard hoàn toàn.`);
               const matchFbId = String(outgoingMatch.fb_message_id || '');
-              const needsIdUpgrade = m.fb_message_id && (
+              const outgoingHasMedia = Boolean(
+                outgoingMatch.attachment_id || (outgoingMatch.media_type && outgoingMatch.media_type !== 'text')
+              );
+              const needsIdUpgrade = m.fb_message_id && (!outgoingHasMedia || isMedia) && (
                 outgoingMatch.delivery_status === 'pending'
                 || matchFbId.startsWith('pending_')
                 || matchFbId.includes('__bubble_')

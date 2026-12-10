@@ -1,9 +1,9 @@
 {
-  "version": "1.0.67",
-  "releasedAt": "2026-12-10T08:49:09.809Z",
-  "notes": "v1.0.67: Chuyển khung giờ hoạt động Auto-Reply sang chuẩn 24h (00:00 - 23:59) kèm menu chọn nhanh",
+  "version": "1.0.68",
+  "releasedAt": "2026-12-10T09:21:31.499Z",
+  "notes": "v1.0.68: Chặn triệt để lỗi nhân đôi ảnh khi gửi Messenger cá nhân trên cả khung chat khách và giao diện CRM",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2519469,
-  "sha256": "e74c4e53c2361b800b758c66bd1ed85ff0ef5721e440ccb5522a88abade9914f"
+  "sizeBytes": 2522251,
+  "sha256": "1513d53fcbf977c38e6b549866dbb45436430d9bcb3a96d11e037e83b2daeaab"
 }

@@ -1174,3 +1174,133 @@ test('2026-12-10 v1.0.67: 24-hour Time24Input utilities handle 00:00..23:59 with
   assert.match(modalSrc, /Time24Input/);
 });
 
+test('2026-12-10 v1.0.68: eliminates duplicate personal Messenger image sends in composer tray and prevents text-caption echo from duplicating image rows in CRM', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const { getTestDatabase } = require('../helpers/testDatabase');
+  const ConversationRepository = require('../../backend/repositories/ConversationRepository');
+  const OutboundDomCorrelationService = require('../../backend/services/OutboundDomCorrelationService');
+  const { pickExcessRemovalDescriptors } = require('../../extension/composerAttachmentDedup');
+
+  // 1. Pre-submit composer tray deduplicator:
+  //    - Nested/overlapping remove icons on ONE card are not over-counted
+  const singleWithNested = pickExcessRemovalDescriptors([
+    { id: 'outer', cx: 412, cy: 640, label: 'Remove attachment', isContainedInAnother: false },
+    { id: 'inner_svg_btn', cx: 413, cy: 640, label: 'Remove attachment', isContainedInAnother: true },
+    { id: 'close_neighbor', cx: 416, cy: 641, label: 'Remove photo', isContainedInAnother: false },
+  ], 1);
+  assert.equal(singleWithNested.distinctCount, 1);
+  assert.equal(singleWithNested.excess.length, 0);
+
+  //    - Two genuinely distinct attachment cards when expectedCount=1 returns the 2nd card as excess
+  const twoDistinctCards = pickExcessRemovalDescriptors([
+    { id: 'card_1', cx: 412, cy: 640, label: 'Remove attachment', isContainedInAnother: false },
+    { id: 'card_2', cx: 496, cy: 640, label: 'Gỡ file đính kèm', isContainedInAnother: false },
+  ], 1);
+  assert.equal(twoDistinctCards.distinctCount, 2);
+  assert.deepEqual(twoDistinctCards.excess.map((x) => x.id), ['card_2']);
+
+  // 2. background.js source checks: no synthetic re-dispatch of 'change' on setFileInputFiles, and pre-submit dedupe wired
+  const bgSrc = fs.readFileSync(path.resolve('desktop/extension/background.js'), 'utf8');
+  assert.doesNotMatch(bgSrc, /dispatchedSyntheticChange/);
+  assert.match(bgSrc, /await dedupeExcessStagedAttachments\(tab\.id,/);
+  assert.match(bgSrc, /await clearComposerStagedAttachmentsOnly\(tabId\)/);
+
+  // 3. Exact 08:20:30 reproduction: [1 Image + Caption "fdfdfdfdf"]
+  //    Text caption echo arriving BEFORE image echo must NOT hijack the pending image row!
+  const db = getTestDatabase(':memory:');
+  try {
+    db.prepare('INSERT INTO users (id, username, password_hash, role, company_id, company_role) VALUES (1, ?, ?, ?, 1, ?)').run('admin', 'x', 'ADMIN', 'ADMIN');
+    db.prepare('INSERT INTO accounts (id, name, profile_dir, status, owner_user_id, company_id) VALUES (?, ?, ?, ?, 1, 1)').run('acc1', 'Lê Văn Khang', '/unused', 'ACTIVE');
+    db.prepare('INSERT INTO threads (id, account_id, contact_name) VALUES (?, ?, ?)').run('1411372724455599', 'acc1', 'Nguyễn Bảo Long');
+
+    const nowMs = Date.now();
+    const sfTextMid = `100034206860298@msgr.${((BigInt(nowMs + 1000) << 22n) | 111n).toString()}`;
+    const sfImgMid = `100034206860298@msgr.${((BigInt(nowMs + 2500) << 22n) | 222n).toString()}`;
+    const checksum = 'b'.repeat(64);
+    db.prepare(`
+      INSERT INTO outbound_attachments (id, thread_id, created_by, original_name, safe_name, media_type, mime_type, byte_size, storage_path, checksum_sha256, status)
+      VALUES ('att_img_v68', '1411372724455599', 1, 'photo.jpg', 'photo.jpg', 'image', 'image/jpeg', 12345, '/tmp/photo.jpg', ?, 'sending')
+    `).run(checksum);
+
+    const ins = db.prepare(`
+      INSERT INTO messages (thread_id, fb_message_id, client_message_id, sender_id, content, media_type, media_url, attachment_id, is_outgoing, sender_role, delivery_status, timestamp_ms, created_at)
+      VALUES ('1411372724455599', 'pending_client_v68', 'client_v68', 'acc1', 'fdfdfdfdf', 'image', '/api/outbound-attachments/att_img_v68/content', 'att_img_v68', 1, 'operator', 'pending', ?, ?)
+    `).run(nowMs, new Date(nowMs).toISOString());
+    const pendingRow = db.prepare('SELECT * FROM messages WHERE id = ?').get(ins.lastInsertRowid);
+
+    // Step A: Facebook emits text caption echo first — confirmPendingOutbound MUST reject it!
+    const textHijacked = OutboundDomCorrelationService.confirmPendingOutbound(db, null, pendingRow, {
+      fbMessageId: sfTextMid,
+      tsMs: nowMs + 1000,
+      tsSource: 'dom_observer',
+      rawMessage: {
+        thread_id: '1411372724455599',
+        fb_message_id: sfTextMid,
+        content: 'fdfdfdfdf',
+        media_type: 'text',
+        media_url: null,
+        is_outgoing: 1
+      }
+    });
+    assert.equal(textHijacked, false);
+
+    // Step B: Real image echo arrives 2s later — matches & confirms the pending image row!
+    const matchedMedia = OutboundDomCorrelationService.matchPendingImageOutbound(
+      db,
+      '1411372724455599',
+      'image',
+      nowMs + 2500,
+      sfImgMid
+    );
+    assert.ok(matchedMedia);
+    assert.equal(Number(matchedMedia.id), Number(pendingRow.id));
+
+    const mediaConfirmed = OutboundDomCorrelationService.confirmPendingOutbound(db, null, matchedMedia, {
+      fbMessageId: sfImgMid,
+      tsMs: nowMs + 2500,
+      tsSource: 'dom_observer',
+      rawMessage: {
+        thread_id: '1411372724455599',
+        fb_message_id: sfImgMid,
+        content: '',
+        media_type: 'image',
+        media_url: '/data/media/1411372724455599/e2ee_v68.jpg',
+        is_outgoing: 1
+      }
+    });
+    assert.equal(mediaConfirmed, true);
+
+    // Step C: History sync scanning both Facebook bubbles produces ZERO duplicate image or duplicate caption rows!
+    ConversationRepository.saveMessagesTransaction('1411372724455599', [
+      {
+        fb_message_id: sfTextMid,
+        content: 'fdfdfdfdf',
+        media_type: 'text',
+        is_outgoing: 1,
+        timestamp_ms: nowMs + 1000,
+        timestamp_source: 'facebook_payload'
+      },
+      {
+        fb_message_id: sfImgMid,
+        content: '',
+        media_type: 'image',
+        media_url: '/data/media/1411372724455599/e2ee_v68.jpg',
+        local_media_path: '/data/media/1411372724455599/e2ee_v68.jpg',
+        is_outgoing: 1,
+        timestamp_ms: nowMs + 2500,
+        timestamp_source: 'facebook_payload'
+      }
+    ], db);
+
+    const allRows = db.prepare('SELECT id, fb_message_id, content, media_type, delivery_status FROM messages WHERE thread_id = ?').all('1411372724455599');
+    assert.equal(allRows.length, 1);
+    assert.equal(allRows[0].fb_message_id, sfImgMid);
+    assert.equal(allRows[0].media_type, 'image');
+    assert.equal(allRows[0].content, 'fdfdfdfdf');
+    assert.equal(allRows[0].delivery_status, 'sent');
+  } finally {
+    db.close();
+  }
+});
+

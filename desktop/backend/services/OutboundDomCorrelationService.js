@@ -466,6 +466,11 @@ class OutboundDomCorrelationService {
 
     const expectedMediaKind = normalizeMediaKind(fullPending.attachment_media_type || fullPending.media_type);
     const observedMediaKind = normalizeMediaKind(rawMessage?.media_type);
+    const hasObservedMedia = Boolean(rawMessage?.media_url || rawMessage?.local_media_path || observedMediaKind);
+    if ((expectedMediaKind || fullPending.attachment_id) && !hasObservedMedia) {
+      console.log(`[WS] Rejecting text-only confirmation ${confirmedId} for pending media outbound #${pendingRow.id} (expected=${expectedMediaKind || 'attachment'})`);
+      return false;
+    }
     if (expectedMediaKind && observedMediaKind && expectedMediaKind !== observedMediaKind) {
       console.log(`[WS] Rejecting media-type mismatch confirmation ${confirmedId}: expected=${expectedMediaKind} observed=${observedMediaKind} for pending #${pendingRow.id}`);
       return false;

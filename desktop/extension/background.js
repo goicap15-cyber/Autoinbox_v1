@@ -503,16 +503,26 @@ async function resetFailedMessengerComposerDraft(tabId) {
           composer.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward', data: null }));
         }
         const composerRect = composer?.getBoundingClientRect?.() || { top: window.innerHeight * 0.65 };
-        const removalPattern = /(?:gỡ|xóa|xoá|remove|delete|discard).*(?:file|tệp|ảnh|hình|video|attachment|photo)|(?:file|tệp|ảnh|hình|video|attachment|photo).*(?:gỡ|xóa|xoá|remove|delete|discard)/i;
-        const controls = [...document.querySelectorAll('button, [role="button"]')]
+        const removalPattern = /(?:gỡ|xóa|xoá|remove|delete|discard).*(?:file|tệp|ảnh|hình|video|attachment|photo|media)|(?:file|tệp|ảnh|hình|video|attachment|photo|media).*(?:gỡ|xóa|xoá|remove|delete|discard)/i;
+        const getControlLbl = (el) => [
+          el?.getAttribute?.('aria-label') || '',
+          el?.getAttribute?.('title') || '',
+          el?.querySelector?.('svg[aria-label]')?.getAttribute('aria-label') || '',
+          el?.querySelector?.('[aria-label]')?.getAttribute('aria-label') || '',
+          el?.querySelector?.('title')?.textContent || ''
+        ].map((s) => String(s || '').trim()).filter(Boolean).join(' ').trim();
+        const rawControls = [...document.querySelectorAll('button, [role="button"]')]
           .filter((element) => {
             if (!visible(element)) return false;
             const rect = element.getBoundingClientRect();
             if (rect.top < composerRect.top - 600) return false;
-            const label = `${element.getAttribute('aria-label') || ''} ${element.getAttribute('title') || ''}`;
-            return removalPattern.test(label);
+            return removalPattern.test(getControlLbl(element));
           });
+        const controls = rawControls.filter((el) => !rawControls.some((other) => other !== el && other.contains(el)));
         controls.forEach((element) => element.click());
+        document.querySelectorAll('input[type="file"]').forEach((inp) => {
+          try { inp.value = ''; } catch (_) {}
+        });
         await new Promise((resolve) => setTimeout(resolve, 350));
         const staleSendControl = [...document.querySelectorAll('button, [role="button"]')].some((el) => {
           if (!visible(el)) return false;
@@ -3878,6 +3888,7 @@ async function handleSendPersonalMessageWithAttachment({ thread_id, recipient_th
     const outgoingMediaIdsBefore = await snapshotPersonalOutgoingMediaIds(tab.id);
     await stagePersonalMessengerAttachment(tab.id, attachmentPayload);
     await waitForMessengerAttachmentReady(tab.id, attachmentPayload);
+    await dedupeExcessStagedAttachments(tab.id, Math.max(1, attachmentItems.length));
     const verifiedThreadId = await getCurrentThreadIdInTab(tab.id);
     if (String(verifiedThreadId || '') !== String(recipientPsid)) {
       const routeError = new Error('Conversation changed while preparing attachment; send blocked');
@@ -5134,9 +5145,13 @@ async function stageAttachmentViaFileChooser(tabId, point, attachmentOrList, { p
               nodeId: nodeResult.nodeId
             });
 
+            // IMPORTANT: Chromium's DOM.setFileInputFiles natively dispatches
+            // 'input' and 'change' on <input type="file">. Never re-dispatch a
+            // synthetic 'change' event on the same input while input.files is
+            // populated — doing so causes Messenger's React onChange listener
+            // to stage a second duplicate copy of the image into the composer.
             let directVerified = false;
-            let dispatchedSyntheticChange = false;
-            const verifyDeadline = Date.now() + 2400;
+            const verifyDeadline = Date.now() + 3800;
             while (Date.now() < verifyDeadline) {
               await delay(200);
               const cur = await countComposerStagedSignals();
@@ -5150,24 +5165,17 @@ async function stageAttachmentViaFileChooser(tabId, point, attachmentOrList, { p
                 directVerified = true;
                 break;
               }
-              if (!dispatchedSyntheticChange && Date.now() + 1400 >= verifyDeadline) {
-                dispatchedSyntheticChange = true;
-                await chrome.debugger.sendCommand(target, 'Runtime.callFunctionOn', {
-                  objectId: evaluated.result.objectId,
-                  functionDeclaration: `function() {
-                    try {
-                      this.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
-                      this.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
-                    } catch (e) {}
-                  }`
-                }).catch(() => null);
-              }
             }
 
             if (directVerified) {
               chooserParams = { nodeId: nodeResult.nodeId, directSuccess: true };
             } else {
-              console.warn('[FB Engine] Direct input[type="file"] did not mount attachment preview in composer; falling back to native file chooser click.');
+              console.warn('[FB Engine] Direct input[type="file"] did not mount attachment preview in composer; clearing input before native file chooser fallback.');
+              await chrome.debugger.sendCommand(target, 'Runtime.callFunctionOn', {
+                objectId: evaluated.result.objectId,
+                functionDeclaration: `function() { try { this.value = ''; } catch (e) {} }`
+              }).catch(() => null);
+              await clearComposerStagedAttachmentsOnly(tabId);
               chooserParams = null;
             }
           }
@@ -5510,7 +5518,7 @@ async function stageAttachmentViaClipboardOrDrop(tabId, attachmentOrManifest) {
       args: [fileSpecs]
     });
 
-    const pasteDeadline = Date.now() + 2400;
+    const pasteDeadline = Date.now() + 3200;
     while (Date.now() < pasteDeadline) {
       await delay(200);
       const cur = await probeComposerSignals();
@@ -5518,6 +5526,20 @@ async function stageAttachmentViaClipboardOrDrop(tabId, attachmentOrManifest) {
         return { ok: true, method: 'clipboard_paste', signals: cur };
       }
     }
+
+    // Before trying DragEvent('drop'), ensure paste did not mount an attachment
+    // asynchronously and clear any partial tray items so we never stack 2 copies.
+    const postPasteCheck = await probeComposerSignals();
+    if (
+      hasMounted(postPasteCheck)
+      || postPasteCheck.blobImgs > 0
+      || postPasteCheck.videos > 0
+      || postPasteCheck.remChips > 0
+      || postPasteCheck.progress > 0
+    ) {
+      return { ok: true, method: 'clipboard_paste_late', signals: postPasteCheck };
+    }
+    await clearComposerStagedAttachmentsOnly(tabId);
 
     // 2. Fallback: Dispatch DragEvent('drop') onto Messenger composer & main container
     await chrome.scripting.executeScript({
@@ -5569,6 +5591,130 @@ async function stageAttachmentViaClipboardOrDrop(tabId, attachmentOrManifest) {
   }
 }
 
+async function clearComposerStagedAttachmentsOnly(tabId) {
+  try {
+    const res = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => {
+        const visible = (el) => {
+          const r = el?.getBoundingClientRect?.();
+          return Boolean(r && r.width > 0 && r.height > 0);
+        };
+        const composer = [...document.querySelectorAll('[contenteditable="true"], [role="textbox"]')]
+          .filter((el) => visible(el) && !/search|tìm kiếm/i.test(el.getAttribute('aria-label') || ''))
+          .sort((a, b) => (b.getBoundingClientRect().width * b.getBoundingClientRect().height) - (a.getBoundingClientRect().width * a.getBoundingClientRect().height))[0] || null;
+        const cr = composer?.getBoundingClientRect?.() || { top: window.innerHeight * 0.65, bottom: window.innerHeight, left: 260 };
+        const mainEl = composer?.closest?.('[role="main"]') || document.querySelector('div[role="main"]');
+        const mr = mainEl?.getBoundingClientRect?.() || null;
+        const near = (el) => {
+          if (!visible(el)) return false;
+          const r = el.getBoundingClientRect();
+          const cx = r.left + r.width / 2;
+          const minX = mr && mr.width > 0 ? mr.left - 40 : (cr.left || 200) - 160;
+          const maxX = mr && mr.width > 0 ? mr.right + 40 : window.innerWidth;
+          return r.bottom >= cr.top - 650 && r.top <= (cr.bottom || window.innerHeight) + 140 && cx >= minX && cx <= maxX;
+        };
+        const getLbl = (el) => [
+          el?.getAttribute?.('aria-label') || '',
+          el?.getAttribute?.('title') || '',
+          el?.querySelector?.('svg[aria-label]')?.getAttribute('aria-label') || '',
+          el?.querySelector?.('[aria-label]')?.getAttribute('aria-label') || '',
+          el?.querySelector?.('title')?.textContent || ''
+        ].map((s) => String(s || '').trim()).filter(Boolean).join(' ').trim();
+        const remRe = /(?:gỡ|xóa|xoá|remove|delete|discard).*(?:file|tệp|ảnh|hình|video|attachment|photo|media)|(?:file|tệp|ảnh|hình|video|attachment|photo|media).*(?:gỡ|xóa|xoá|remove|delete|discard)/i;
+        const raw = [...document.querySelectorAll('button, [role="button"]')].filter((el) => near(el) && remRe.test(getLbl(el)));
+        const distinct = raw.filter((el) => !raw.some((other) => other !== el && other.contains(el)));
+        distinct.forEach((btn) => btn.click());
+        document.querySelectorAll('input[type="file"]').forEach((inp) => {
+          if (!inp.closest('[role="complementary"], nav, header')) {
+            try { inp.value = ''; } catch (_) {}
+          }
+        });
+        return { cleared: distinct.length };
+      }
+    });
+    const cleared = res?.[0]?.result?.cleared || 0;
+    if (cleared > 0) await delay(280);
+    return { cleared };
+  } catch (_) {
+    return { cleared: 0 };
+  }
+}
+
+async function dedupeExcessStagedAttachments(tabId, expectedCount = 1) {
+  const targetCount = Math.max(1, Number(expectedCount) || 1);
+  await delay(180);
+  try {
+    const res = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: (wantCount) => {
+        const visible = (el) => {
+          const r = el?.getBoundingClientRect?.();
+          return Boolean(r && r.width > 0 && r.height > 0);
+        };
+        const composer = [...document.querySelectorAll('[contenteditable="true"], [role="textbox"]')]
+          .filter((el) => visible(el) && !/search|tìm kiếm/i.test(el.getAttribute('aria-label') || ''))
+          .sort((a, b) => (b.getBoundingClientRect().width * b.getBoundingClientRect().height) - (a.getBoundingClientRect().width * a.getBoundingClientRect().height))[0] || null;
+        if (!composer) return { distinctCount: 0, removedCount: 0 };
+        const cr = composer.getBoundingClientRect();
+        const mainEl = composer.closest('[role="main"]') || document.querySelector('div[role="main"]');
+        const mr = mainEl?.getBoundingClientRect?.() || null;
+        const near = (el) => {
+          if (!visible(el)) return false;
+          const r = el.getBoundingClientRect();
+          const cx = r.left + r.width / 2;
+          const minX = mr && mr.width > 0 ? mr.left - 40 : cr.left - 160;
+          const maxX = mr && mr.width > 0 ? mr.right + 40 : window.innerWidth;
+          return r.bottom >= cr.top - 650 && r.top <= cr.bottom + 140 && cx >= minX && cx <= maxX;
+        };
+        const getLbl = (el) => [
+          el?.getAttribute?.('aria-label') || '',
+          el?.getAttribute?.('title') || '',
+          el?.querySelector?.('svg[aria-label]')?.getAttribute('aria-label') || '',
+          el?.querySelector?.('[aria-label]')?.getAttribute('aria-label') || '',
+          el?.querySelector?.('title')?.textContent || ''
+        ].map((s) => String(s || '').trim()).filter(Boolean).join(' ').trim();
+        const remRe = /(?:gỡ|xóa|xoá|remove|delete|discard).*(?:file|tệp|ảnh|hình|video|attachment|photo|media)|(?:file|tệp|ảnh|hình|video|attachment|photo|media).*(?:gỡ|xóa|xoá|remove|delete|discard)/i;
+        const raw = [...document.querySelectorAll('button, [role="button"]')].filter((el) => near(el) && remRe.test(getLbl(el)));
+        const nonNested = raw
+          .filter((el) => !raw.some((other) => other !== el && other.contains(el)))
+          .map((el) => {
+            const r = el.getBoundingClientRect();
+            return { el, cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
+          })
+          .sort((a, b) => a.cx - b.cx || a.cy - b.cy);
+
+        const distinct = [];
+        for (const cand of nonNested) {
+          const overlaps = distinct.some((kept) => Math.hypot(cand.cx - kept.cx, cand.cy - kept.cy) <= 18);
+          if (!overlaps) distinct.push(cand);
+        }
+
+        if (distinct.length <= wantCount) {
+          return { distinctCount: distinct.length, removedCount: 0 };
+        }
+        const excess = distinct.slice(wantCount);
+        excess.forEach((item) => item.el.click());
+        return { distinctCount: distinct.length, removedCount: excess.length };
+      },
+      args: [targetCount]
+    });
+    const out = res?.[0]?.result || { distinctCount: 0, removedCount: 0 };
+    if (out.removedCount > 0) {
+      sendToBackend('COMPOSER_DEBUG', {
+        stage: 'deduped_excess_staged_attachments',
+        expected: targetCount,
+        found: out.distinctCount,
+        removed: out.removedCount
+      });
+      await delay(280);
+    }
+    return out;
+  } catch (_) {
+    return { distinctCount: 0, removedCount: 0 };
+  }
+}
+
 async function stagePersonalMessengerAttachment(tabId, attachmentOrManifest) {
   if (!attachmentOrManifest) return;
   assertValidAttachmentOrManifest(attachmentOrManifest);
@@ -5580,6 +5726,9 @@ async function stagePersonalMessengerAttachment(tabId, attachmentOrManifest) {
       ? 'image'
       : 'file';
   try {
+    // Ensure composer attachment tray starts completely clean before staging
+    await clearComposerStagedAttachmentsOnly(tabId);
+
     // Fast Path #1: Zero-click synthetic Clipboard paste / Drag-drop directly onto composer.
     // Works for images, videos, and files even when Messenger's toolbar is collapsed behind '+'
     // or running inside an off-screen background window.
@@ -5593,6 +5742,9 @@ async function stagePersonalMessengerAttachment(tabId, attachmentOrManifest) {
     } catch (pasteErr) {
       sendToBackend('COMPOSER_DEBUG', { stage: 'personal_attachment_paste_error', error: pasteErr?.message || String(pasteErr), kind: preferredKind });
     }
+
+    // Clean any partially-staged paste/drop draft before moving to CDP file input fallback
+    await clearComposerStagedAttachmentsOnly(tabId);
 
     let lastError = null;
     for (let attempt = 1; attempt <= 2; attempt++) {

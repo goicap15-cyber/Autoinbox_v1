@@ -587,6 +587,8 @@ function createMessageIngestMethods(ConversationRepository) {
                 const pendingCandidate = database.prepare(`
                   SELECT id, fb_message_id, client_message_id FROM messages
                   WHERE thread_id = ? AND is_outgoing = 1
+                    AND attachment_id IS NULL
+                    AND (media_type IS NULL OR media_type = 'text')
                     AND (
                       fb_message_id LIKE 'pending_%'
                       OR delivery_status = 'pending'
@@ -602,6 +604,25 @@ function createMessageIngestMethods(ConversationRepository) {
                   ).run(String(msg.fb_message_id), pendingCandidate.id);
                   stableId = String(msg.fb_message_id);
                   existing = database.prepare('SELECT content, media_type, media_url, timestamp_ms, timestamp_source, created_at, is_outgoing, sender_role, sequence_order, direction_status, sender_name FROM messages WHERE fb_message_id = ?').get(stableId);
+                } else {
+                  // Facebook separates an outgoing [Image/Video + Caption] send into a text bubble
+                  // plus a media bubble. If a CRM-sent outgoing media row already carries this exact
+                  // caption within ±60s, skip inserting the redundant text companion bubble.
+                  const captionCompanionMedia = database.prepare(`
+                    SELECT id FROM messages
+                    WHERE thread_id = ? AND is_outgoing = 1
+                      AND (attachment_id IS NOT NULL OR (media_type IS NOT NULL AND media_type != 'text'))
+                      AND COALESCE(content, '') = COALESCE(?, '')
+                      AND (
+                        (? > 0 AND timestamp_ms > 0 AND ABS(timestamp_ms - ?) <= 60000)
+                        OR datetime(created_at) >= datetime('now', '-90 seconds')
+                      )
+                    ORDER BY id DESC LIMIT 1
+                  `).get(threadId, content, observedTimestampMs, observedTimestampMs);
+                  if (captionCompanionMedia) {
+                    result.skippedCount += 1;
+                    continue;
+                  }
                 }
               } else if (mediaType !== 'text' || mediaUrl) {
                 const targetMediaType = mediaType !== 'text' ? String(mediaType).toLowerCase() : 'image';
