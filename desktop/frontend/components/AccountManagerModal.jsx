@@ -5,6 +5,7 @@ import PageSelectorModal from './PageSelectorModal';
 import VietSeedingImportPanel from './accountManager/VietSeedingImportPanel.jsx';
 import ConnectedPagesSection from './accountManager/ConnectedPagesSection.jsx';
 import AccountCardList from './accountManager/AccountCardList.jsx';
+import PerformanceModePanel from './accountManager/PerformanceModePanel.jsx';
 
 function readCachedArray(key) {
   try {
@@ -672,6 +673,8 @@ export default function AccountManagerModal({
               </button>
             </div>
           )}
+
+          <PerformanceModePanel />
 
             {isCompanyAdmin && (
               <div className="border-t border-slate-800 pt-4 space-y-2.5">

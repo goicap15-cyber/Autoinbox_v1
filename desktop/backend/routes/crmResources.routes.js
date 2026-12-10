@@ -45,6 +45,8 @@ function createCrmResourcesRouter(ctx) {
 
   router.get('/api/settings/phone-automation', ctrl.getPhoneAutomation);
   router.put('/api/settings/phone-automation', ctrl.updatePhoneAutomation);
+  router.get('/api/settings/performance-mode', ctrl.getPerformanceMode);
+  router.put('/api/settings/performance-mode', ctrl.updatePerformanceMode);
 
   router.get('/api/accounts/:id/ai-config', ctrl.getAiConfig);
   router.put('/api/accounts/:id/ai-config', ctrl.upsertAiConfig);

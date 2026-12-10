@@ -520,6 +520,14 @@ class ProcessManager {
   }
 
   getCommonChromeArgs(profileDir = null) {
+    let perf = null;
+    try {
+      const { getActivePerformanceProfile } = require('../runtime/performanceProfile');
+      perf = getActivePerformanceProfile();
+    } catch (_) {
+      perf = null;
+    }
+    const diskCacheBytes = perf?.chrome?.diskCacheBytes || 104857600;
     const args = [
       '--no-sandbox',
       '--disable-setuid-sandbox',
@@ -536,9 +544,24 @@ class ProcessManager {
       '--disable-popup-blocking',
       '--disable-notifications',
       '--unlimited-storage',
-      '--disk-cache-size=104857600',
+      `--disk-cache-size=${diskCacheBytes}`,
+      '--disable-dev-shm-usage',
+      '--disable-component-update',
+      '--disable-domain-reliability',
+      '--disable-sync',
+      '--metrics-recording-only',
+      '--no-pings',
       '--autoplay-policy=no-user-gesture-required'
     ];
+    if (perf?.chrome?.mediaCacheBytes > 0) {
+      args.push(`--media-cache-size=${perf.chrome.mediaCacheBytes}`);
+    }
+    if (perf?.chrome?.rendererProcessLimit > 0) {
+      args.push(`--renderer-process-limit=${perf.chrome.rendererProcessLimit}`);
+    }
+    if (perf?.chrome?.v8MaxOldSpaceMb > 0) {
+      args.push(`--js-flags=--max-old-space-size=${perf.chrome.v8MaxOldSpaceMb}`);
+    }
     if (profileDir) {
       try {
         const { readProfileChromeEnv, parseProxySpec } = require('./SessionBundleImportService');

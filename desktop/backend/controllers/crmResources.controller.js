@@ -522,6 +522,33 @@ function createCrmResourcesController({
       }
     },
 
+    getPerformanceMode(req, res) {
+      try {
+        const { getActivePerformanceProfile } = require('../runtime/performanceProfile');
+        res.json({ success: true, ...getActivePerformanceProfile(db) });
+      } catch (err) {
+        res.status(500).json({ error: err.message });
+      }
+    },
+
+    updatePerformanceMode(req, res) {
+      try {
+        const { VALID_MODES, setPerformanceMode } = require('../runtime/performanceProfile');
+        const requested = String(req.body?.mode || '').trim().toLowerCase();
+        if (!VALID_MODES.has(requested)) {
+          return res.status(400).json({ error: 'Chế độ hiệu năng không hợp lệ (auto | low | balanced | high).' });
+        }
+        const profile = setPerformanceMode(requested, db);
+        if (ctx.InboxSyncScheduler && typeof ctx.InboxSyncScheduler.applyPerformanceProfile === 'function') {
+          ctx.InboxSyncScheduler.applyPerformanceProfile(profile);
+        }
+        io?.emit?.('PERFORMANCE_MODE_UPDATED', profile);
+        return res.json({ success: true, ...profile });
+      } catch (err) {
+        return res.status(500).json({ error: err.message });
+      }
+    },
+
     getAiConfig(req, res) {
       const config = aiMediator.getConfig(req.params.id);
       if (config?.api_key) config.api_key = config.api_key.slice(0, 8) + '***';

@@ -32,6 +32,16 @@ const db = new Database(DB_PATH, dbOpts);
 db.pragma('journal_mode = WAL');
 db.pragma('synchronous = NORMAL');
 db.pragma('foreign_keys = ON');
+try {
+  const { resolvePerformanceProfile } = require('../runtime/performanceProfile');
+  const perf = resolvePerformanceProfile({ mode: process.env.FB_CRM_PERF_MODE || 'auto' });
+  db.pragma(`busy_timeout = ${perf.sqlite.busyTimeoutMs}`);
+  db.pragma('temp_store = MEMORY');
+  db.pragma(`cache_size = ${perf.sqlite.cacheSizeKb}`);
+} catch (_) {
+  db.pragma('busy_timeout = 5000');
+  db.pragma('temp_store = MEMORY');
+}
 
 // Backup legacy data before schema/migration code can alter the file.
 let preMigrationBackupPath = null;

@@ -583,9 +583,15 @@ function createSyncThreadsResultWsHandler(ctx) {
             txn(account_id, threads);
             syncDebug('PREVIEW_CHANGED', { status: sync_status || null, changed: changedUnreadThreads.length });
 
+const { getActivePerformanceProfile } = require('../../../runtime/performanceProfile');
+
             // Render the trusted unread/sidebar-Like preview immediately.
             // The repository later promotes this sidebar_preview_* row to
             // Facebook's native id when history sync confirms the same text.
+            if (changedUnreadThreads.length > 0 && typeof InboxSyncScheduler.markAccountActive === 'function') {
+              InboxSyncScheduler.markAccountActive(account_id);
+            }
+            const allowBgMediaPrefetch = getActivePerformanceProfile(db).backgroundMediaPrefetch !== false;
             for (const changed of changedUnreadThreads) {
               const canonicalThreadId = resolveInternalThreadId(db, changed.account_id, changed.thread_id, changed.page_id || null) || changed.thread_id;
               let previewContent = cleanMessageText(changed.preview_content);
@@ -608,14 +614,16 @@ function createSyncThreadsResultWsHandler(ctx) {
                   }
                   syncDebug('UNREAD_GUARD_SKIP', { stage: 'MEDIA_HINT', thread: String(canonicalThreadId).substring(0, 24), manual: mediaGuardRow?.unread_manual });
                 }
-                InboxSyncScheduler.enqueueThreadSync({
-                  ...changed,
-                  thread_id: canonicalThreadId,
-                  reason: 'sidebar_incoming',
-                  allow_navigation: true,
-                  priority: 'high',
-                  sync_mode: 'incremental'
-                });
+                if (allowBgMediaPrefetch) {
+                  InboxSyncScheduler.enqueueThreadSync({
+                    ...changed,
+                    thread_id: canonicalThreadId,
+                    reason: 'sidebar_incoming',
+                    allow_navigation: true,
+                    priority: 'high',
+                    sync_mode: 'incremental'
+                  });
+                }
                 continue;
               }
 

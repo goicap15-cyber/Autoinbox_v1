@@ -2332,6 +2332,9 @@ function scheduleReconnect() {
 }
 
 function sendToBackend(type, data) {
+  if (type === 'CONTENT_DEBUG' && !self.__FB_CRM_CONTENT_DEBUG) {
+    return false;
+  }
   if (QUEUED_BACKEND_TYPES.has(type) && !backendAccountRegistered) {
     enqueueBackendPayload(type, data);
     connectWebSocket();

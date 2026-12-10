@@ -20,13 +20,15 @@ const STALE_RESULT_REASONS = new Set([
   'url_mismatch', 'navigation_not_authorized'
 ]);
 
+const { getActivePerformanceProfile } = require('../runtime/performanceProfile');
+
 class InboxSyncScheduler {
   constructor({
     // Realtime network/DOM observation is the primary path. When Facebook
     // does not surface an inactive thread there, this lightweight one-round
-    // Inbox scan is the fallback. A two-second cadence keeps replies responsive
-    // while leaving Chrome capacity for manual and campaign sends.
-    sidebarIntervalMs = 2000,
+    // Inbox scan is the fallback. Adaptive backoff keeps active chats fast
+    // (~2s) while slowing idle accounts (5s–15s) to save CPU/RAM on low-spec PCs.
+    sidebarIntervalMs,
     sidebarCooldownMs = 1200,
     // Requests/Spam live on a separate Messenger surface with its own tab.
     // 2026-10-16: user muốn tin nhắn chờ về liên tục như hội thoại - lịch 30s
@@ -41,9 +43,15 @@ class InboxSyncScheduler {
     // mount older rows. Expiring it early dispatches a replay while the first
     // extension job is still alive, and the replay supersedes that navigation.
     threadTimeoutMs = 120000,
-    preemptRequeueDelayMs = 1500
+    preemptRequeueDelayMs = 1500,
+    adaptiveIntervals = null,
+    enableAdaptiveBackoff = true
   } = {}) {
-    this.sidebarIntervalMs = sidebarIntervalMs;
+    const perf = getActivePerformanceProfile();
+    const customIntervalProvided = Number.isFinite(Number(sidebarIntervalMs)) && Number(sidebarIntervalMs) > 0;
+    this.sidebarIntervalMs = customIntervalProvided ? Number(sidebarIntervalMs) : perf.syncIntervals.activeMs;
+    this.enableAdaptiveBackoff = enableAdaptiveBackoff !== false && (!customIntervalProvided || Boolean(adaptiveIntervals));
+    this.adaptiveConfig = adaptiveIntervals ? { ...adaptiveIntervals } : { ...perf.syncIntervals };
     this.sidebarCooldownMs = sidebarCooldownMs;
     this.requestsIntervalMs = requestsIntervalMs;
     this.sidebarTimeoutMs = sidebarTimeoutMs;
@@ -155,67 +163,132 @@ class InboxSyncScheduler {
         // do chính mình renew -> tưởng operator bấm -> bật lịch full + Requests
         // chạy tự động (reproduce 2026-10-01: tab /messages/requests tự mở
         // mỗi ~60s dù chưa bấm sync).
-        windowSource: null
+        windowSource: null,
+        lastActivityAt: Date.now(),
+        currentDelayMs: this.sidebarIntervalMs
       };
       this.accounts.set(accId, state);
     }
 
     if (!state.interval) {
-      state.interval = setInterval(() => {
-        const extensionLive = this.getConnection?.(accId)?.readyState === 1;
-        if (!this.isSyncWindowActive(accId)) {
-          // Không có cửa sổ operator: tự gia hạn cửa sổ lightweight để tin
-          // khách mới mọi thread đẩy lên cột trái trong ~2s thay vì chờ ai đó
-          // bấm sync. Chỉ quét sidebar, không đụng full discovery/Requests.
-          if (!extensionLive || state.operatorDisabled) return;
-          state.syncEnabledUntil = Date.now() + 60000;
-          state.autoRealtimeOnly = true;
-          state.windowSource = 'always_on';
-          // Timer cửa sổ operator cũ còn treo sẽ bắn CANCEL_THREADS_SYNC khi
-          // hết hạn - clear để không tự cản luồng quét always-on.
-          if (state.syncWindowTimer) {
-            clearTimeout(state.syncWindowTimer);
-            state.syncWindowTimer = null;
-          }
-        } else if (extensionLive && state.windowSource === 'operator') {
-          state.autoRealtimeOnly = false;
-        }
-        console.log(`[INBOX_SYNC_TICK] account=${accId}`);
-        state.quickTickCount = Number(state.quickTickCount || 0) + 1;
-        // Preserve periodic full discovery while polling Inbox quickly for replies.
-        // Keep the previous five-minute cadence for the expensive full scan
-        // even though lightweight realtime ticks now run once per second.
-        if (state.autoRealtimeOnly) {
-          // Tin nhắn chờ quét nền liên tục: đến hạn (30s) nhường lượt cho quét
-          // requests thay vì chỉ quét inbox. Không refresh lastRequestsSyncAt
-          // trên lượt realtime nữa - cũ nó là cơ chế ĐÈ requests mãi mãi trong
-          // always-on (reproduce 2026-10-16: tin chờ chỉ về khi bấm sync).
-          const requestsDue = Date.now() - Number(state.lastRequestsSyncAt || 0) >= this.requestsIntervalMs;
-          if (requestsDue) {
-            const dispatchedRequests = this.requestSidebarSync(accId, 'scheduler_requests', { scanMode: 'realtime_requests' });
-            if (dispatchedRequests) {
-              state.lastRequestsSyncAt = Date.now();
-              return;
-            }
-          }
-          this.requestSidebarSync(accId, 'scheduler_realtime_always_on', { scanMode: 'realtime' });
-          return;
-        }
-        const fullDiscoveryTicks = Math.max(1, Math.round(300000 / this.sidebarIntervalMs));
-        const fullDiscoveryDue = state.quickTickCount % fullDiscoveryTicks === 0;
-        const requestsDue = !fullDiscoveryDue
-          && Date.now() - Number(state.lastRequestsSyncAt || 0) >= this.requestsIntervalMs;
-        const scanMode = fullDiscoveryDue ? 'full' : (requestsDue ? 'realtime_requests' : 'realtime');
-        const reason = fullDiscoveryDue ? 'scheduler_full' : (requestsDue ? 'scheduler_requests' : 'scheduler_realtime');
-        const dispatched = this.requestSidebarSync(accId, reason, { scanMode });
-        if (dispatched && scanMode !== 'realtime') state.lastRequestsSyncAt = Date.now();
-      }, this.sidebarIntervalMs);
-      if (typeof state.interval.unref === 'function') state.interval.unref();
+      // Stagger initial tick across multiple accounts so 5-10 Chromes do not
+      // fire DOM scans at the exact same millisecond.
+      const staggerIndex = Math.max(0, this.accounts.size - 1);
+      const initialJitterMs = this.enableAdaptiveBackoff && staggerIndex > 0
+        ? Math.min(this.sidebarIntervalMs, staggerIndex * 350)
+        : 0;
+      this.scheduleNextTick(accId, this.getEffectiveTickDelayMs(state) + initialJitterMs);
     }
 
-    console.log(`[INBOX_SYNC_REGISTER] account=${accId} interval_ms=${this.sidebarIntervalMs}`);
+    console.log(`[INBOX_SYNC_REGISTER] account=${accId} interval_ms=${this.sidebarIntervalMs} adaptive=${this.enableAdaptiveBackoff}`);
     // Keep the extension connection ready for manual sends, but leave the two
     // expensive sidebar tabs asleep until the operator presses Refresh.
+  }
+
+  applyPerformanceProfile(profile) {
+    if (!profile || !profile.syncIntervals) return;
+    this.adaptiveConfig = { ...profile.syncIntervals };
+    this.sidebarIntervalMs = Number(profile.syncIntervals.activeMs) || 2000;
+    for (const [accId, state] of this.accounts.entries()) {
+      if (state.interval) {
+        clearTimeout(state.interval);
+        state.interval = null;
+        this.scheduleNextTick(accId, this.getEffectiveTickDelayMs(state));
+      }
+    }
+  }
+
+  getEffectiveTickDelayMs(state, now = Date.now()) {
+    if (!state) return this.sidebarIntervalMs;
+    if (!this.enableAdaptiveBackoff || !this.adaptiveConfig) return this.sidebarIntervalMs;
+    if (state.windowSource === 'operator' && Number(state.syncEnabledUntil || 0) > now) {
+      return this.adaptiveConfig.activeMs || this.sidebarIntervalMs;
+    }
+    const idleMs = Math.max(0, now - Number(state.lastActivityAt || 0));
+    const deepAfter = Number(this.adaptiveConfig.deepIdleAfterMs) || 300000;
+    const warmAfter = Number(this.adaptiveConfig.warmIdleAfterMs) || 60000;
+    if (idleMs >= deepAfter) {
+      return Number(this.adaptiveConfig.deepIdleMs) || Math.max(this.sidebarIntervalMs, 10000);
+    }
+    if (idleMs >= warmAfter) {
+      return Number(this.adaptiveConfig.warmIdleMs) || Math.max(this.sidebarIntervalMs, 5000);
+    }
+    return Number(this.adaptiveConfig.activeMs) || this.sidebarIntervalMs;
+  }
+
+  markAccountActive(accountId, now = Date.now()) {
+    const accId = String(accountId || '');
+    const state = this.accounts.get(accId);
+    if (!state) return false;
+    state.lastActivityAt = now;
+    const fastMs = Number(this.adaptiveConfig?.activeMs) || this.sidebarIntervalMs;
+    if (state.interval && Number(state.currentDelayMs || 0) > fastMs) {
+      clearTimeout(state.interval);
+      state.interval = null;
+      this.scheduleNextTick(accId, fastMs);
+    }
+    return true;
+  }
+
+  runAccountTick(accId) {
+    const state = this.accounts.get(accId);
+    if (!state) return;
+    const extensionLive = this.getConnection?.(accId)?.readyState === 1;
+    if (!this.isSyncWindowActive(accId)) {
+      if (!extensionLive || state.operatorDisabled) return;
+      state.syncEnabledUntil = Date.now() + 60000;
+      state.autoRealtimeOnly = true;
+      state.windowSource = 'always_on';
+      if (state.syncWindowTimer) {
+        clearTimeout(state.syncWindowTimer);
+        state.syncWindowTimer = null;
+      }
+    } else if (extensionLive && state.windowSource === 'operator') {
+      state.autoRealtimeOnly = false;
+    }
+    if (process.env.FB_CRM_VERBOSE_WS === '1') {
+      console.log(`[INBOX_SYNC_TICK] account=${accId} delay_ms=${state.currentDelayMs}`);
+    }
+    state.quickTickCount = Number(state.quickTickCount || 0) + 1;
+    if (state.autoRealtimeOnly) {
+      const requestsDue = Date.now() - Number(state.lastRequestsSyncAt || 0) >= this.requestsIntervalMs;
+      if (requestsDue) {
+        const dispatchedRequests = this.requestSidebarSync(accId, 'scheduler_requests', { scanMode: 'realtime_requests' });
+        if (dispatchedRequests) {
+          state.lastRequestsSyncAt = Date.now();
+          return;
+        }
+      }
+      this.requestSidebarSync(accId, 'scheduler_realtime_always_on', { scanMode: 'realtime' });
+      return;
+    }
+    const fullDiscoveryTicks = Math.max(1, Math.round(300000 / Math.max(1, this.sidebarIntervalMs)));
+    const fullDiscoveryDue = state.quickTickCount % fullDiscoveryTicks === 0;
+    const requestsDue = !fullDiscoveryDue
+      && Date.now() - Number(state.lastRequestsSyncAt || 0) >= this.requestsIntervalMs;
+    const scanMode = fullDiscoveryDue ? 'full' : (requestsDue ? 'realtime_requests' : 'realtime');
+    const reason = fullDiscoveryDue ? 'scheduler_full' : (requestsDue ? 'scheduler_requests' : 'scheduler_realtime');
+    const dispatched = this.requestSidebarSync(accId, reason, { scanMode });
+    if (dispatched && scanMode !== 'realtime') state.lastRequestsSyncAt = Date.now();
+  }
+
+  scheduleNextTick(accId, delayMs) {
+    const state = this.accounts.get(accId);
+    if (!state) return;
+    const nextDelay = Math.max(20, Number(delayMs) || this.sidebarIntervalMs);
+    state.currentDelayMs = nextDelay;
+    state.interval = setTimeout(() => {
+      state.interval = null;
+      if (!this.accounts.has(accId)) return;
+      try {
+        this.runAccountTick(accId);
+      } finally {
+        if (this.accounts.has(accId) && !state.interval) {
+          this.scheduleNextTick(accId, this.getEffectiveTickDelayMs(state));
+        }
+      }
+    }, nextDelay);
+    if (typeof state.interval.unref === 'function') state.interval.unref();
   }
 
   isSyncWindowActive(accountId) {
@@ -246,6 +319,7 @@ class InboxSyncScheduler {
     state.operatorDisabled = false;
     state.windowSource = 'operator';
     state.autoRealtimeOnly = false;
+    this.markAccountActive(accId);
     const boundedDuration = Math.max(5000, Math.min(Number(durationMs) || 120000, 120000));
     state.syncEnabledUntil = Date.now() + boundedDuration;
     if (state.syncWindowTimer) clearTimeout(state.syncWindowTimer);
@@ -298,7 +372,7 @@ class InboxSyncScheduler {
     const accId = String(accountId || '');
     const state = this.accounts.get(accId);
     if (!state) return;
-    if (state.interval) clearInterval(state.interval);
+    if (state.interval) clearTimeout(state.interval);
     if (state.timeout) clearTimeout(state.timeout);
     if (state.syncWindowTimer) clearTimeout(state.syncWindowTimer);
     this.accounts.delete(accId);

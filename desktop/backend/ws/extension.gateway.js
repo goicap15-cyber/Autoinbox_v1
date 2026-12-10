@@ -55,7 +55,10 @@ function registerExtensionGateway(ctx) {
     ws.on('message', async (raw) => {
       try {
         const msg = JSON.parse(raw.toString());
-        console.log('[WS] 📨 Nhận message:', msg.type, '| WS ID:', req.socket.remoteAddress);
+        const noisyWsTypes = new Set(['HEARTBEAT', 'CONTENT_DEBUG', 'THREAD_SEEN']);
+        if (process.env.FB_CRM_VERBOSE_WS === '1' || !noisyWsTypes.has(msg.type)) {
+          console.log('[WS] 📨 Nhận message:', msg.type, '| WS ID:', req.socket.remoteAddress);
+        }
 
         for (const handle of handlers) {
           if (await handle(msg, ws)) {
