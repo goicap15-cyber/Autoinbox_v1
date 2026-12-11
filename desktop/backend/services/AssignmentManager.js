@@ -122,7 +122,7 @@ class AssignmentManager {
     // 3. Sắp xếp thuần theo thời gian hoạt động tin nhắn mới nhất (MAX(last_msg_ts, last_activity)) DESC,
     //    bất kể đã đọc hay chưa đọc để tin nhắn mới vừa đến / vừa gửi luôn nhảy thẳng lên đầu.
     const hasRealPreviewSql = `(COALESCE(last_msg_ts, 0) > 0 OR (t.last_message IS NOT NULL AND TRIM(t.last_message) != '' AND LOWER(TRIM(t.last_message)) NOT IN ('chưa có tin nhắn', 'no messages yet') AND LOWER(TRIM(t.last_message)) NOT LIKE 'messages and calls are%end-to-end encrypt%' AND LOWER(TRIM(t.last_message)) NOT LIKE 'tin nhắn và cuộc gọi được bảo mật%'))`;
-    const effectiveTsSql = `MAX(COALESCE(last_msg_ts, 0), COALESCE(CAST(strftime('%s', t.last_activity) AS INTEGER) * 1000, 0))`;
+    const effectiveTsSql = `CASE WHEN COALESCE(t.is_unread, 0) = 0 AND COALESCE(t.unread_manual, 0) != 1 AND COALESCE(last_msg_ts, 0) > 0 AND (COALESCE(CAST(strftime('%s', t.last_activity) AS INTEGER) * 1000, 0) - COALESCE(last_msg_ts, 0)) > 300000 THEN COALESCE(last_msg_ts, 0) ELSE MAX(COALESCE(last_msg_ts, 0), COALESCE(CAST(strftime('%s', t.last_activity) AS INTEGER) * 1000, 0)) END`;
     query += ` ORDER BY CASE WHEN COALESCE(t.pinned, 0) = 1 THEN 0 ELSE 1 END ASC, CASE WHEN COALESCE(t.pinned, 0) = 1 THEN COALESCE(t.pinned_at, '9999') ELSE '' END DESC, CASE WHEN COALESCE(t.pinned, 0) = 1 THEN 0 WHEN ${hasRealPreviewSql} THEN 0 ELSE 1 END ASC, CASE WHEN COALESCE(t.pinned, 0) = 1 THEN 0 ELSE ${effectiveTsSql} END DESC, t.id DESC`;
     const rows = this.db.prepare(query).all(...params);
     const parseStoredActMs = (raw) => {
@@ -137,7 +137,9 @@ class AssignmentManager {
     for (const row of rows) {
       const maxTs = Number(row.last_msg_ts || 0);
       const storedActMs = parseStoredActMs(row.last_activity);
-      const bestTs = Math.max(maxTs > 0 ? maxTs : 0, storedActMs);
+      const bestTs = (Number(row.is_unread || 0) === 0 && Number(row.unread_manual || 0) !== 1 && maxTs > 0 && storedActMs - maxTs > 300000)
+        ? maxTs
+        : Math.max(maxTs > 0 ? maxTs : 0, storedActMs);
       if (bestTs > 0) {
         if (maxTs > 0) row.last_msg_ts = bestTs;
         row.last_activity = new Date(bestTs).toISOString();

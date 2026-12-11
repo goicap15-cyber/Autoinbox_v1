@@ -1,9 +1,9 @@
 {
-  "version": "1.0.73",
-  "releasedAt": "2026-12-11T04:23:53.047Z",
-  "notes": "v1.0.73: Chống checkpoint Warm-up & dùng chung profile Chrome, khởi động nhanh nhiều nick, tự đăng nhập lại Quick Login, tối ưu máy yếu <=4GB & đồng bộ thích ứng, sửa lỗi font và Auto-Reply",
+  "version": "1.0.74",
+  "releasedAt": "2026-12-11T07:23:41.645Z",
+  "notes": "v1.0.74: Chuẩn hóa sắp xếp hội thoại theo tin nhắn thật mới nhất, giữ nguyên xuống dòng nội dung chat và tự dọn tài khoản DISCONNECTED mồ côi",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2543678,
-  "sha256": "341e92ff8744f4e7cdaf9c9b00fb030cb56ba3b32a5665b7915c239aa8688fbc"
+  "sizeBytes": 2544100,
+  "sha256": "23cf6254a6a28d48c5bd462b4302668171446f3a9cc0cc13c895b3adc8e648b3"
 }

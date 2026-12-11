@@ -331,7 +331,9 @@ function createThreadQueryMethods(ConversationRepository) {
         const parsed = Date.parse(iso);
         if (Number.isFinite(parsed) && parsed > 0 && parsed <= capMs) storedActMs = parsed;
       }
-      const bestTs = Math.max(maxTs, storedActMs);
+      const bestTs = (Number(row?.is_unread || 0) === 0 && Number(row?.unread_manual || 0) !== 1 && maxTs > 0 && storedActMs - maxTs > 300000)
+        ? maxTs
+        : Math.max(maxTs, storedActMs);
       if (!bestTs) continue;
       row.last_msg_ts = bestTs;
       row.last_activity = new Date(bestTs).toISOString();

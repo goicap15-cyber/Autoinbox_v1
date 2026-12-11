@@ -6,17 +6,18 @@ function cleanupOrphanAccountsAndProfiles(ctx) {
   // và không có cookie đăng nhập Facebook) để tránh hiển thị hoặc khởi chạy Chrome rác.
   try {
     const candidateAccounts = db.prepare(`
-      SELECT a.id, a.name, a.profile_dir, a.owner_user_id, a.company_id,
+      SELECT a.id, a.name, a.profile_dir, a.owner_user_id, a.company_id, a.status,
              (SELECT COUNT(*) FROM threads t WHERE t.account_id = a.id) AS thread_count
       FROM accounts a
     `).all();
     for (const acc of candidateAccounts) {
       const resolvedDir = processManager.resolveAccountProfileDir(acc.profile_dir, acc.id);
       const hasValidProfile = processManager.hasValidFacebookProfile(resolvedDir);
-      const isUnowned = acc.owner_user_id == null && acc.company_id == null;
+      const isUnowned = acc.owner_user_id == null;
+      const isDisconnectedGhost = String(acc.status || '').toUpperCase() === 'DISCONNECTED' && isUnowned;
       const isIncompletePending = String(acc.profile_dir || '').includes('pending_')
         && /^FB Account \(/i.test(String(acc.name || ''));
-      if (Number(acc.thread_count || 0) === 0 && ((!hasValidProfile && isUnowned) || !hasValidProfile || isIncompletePending)) {
+      if (Number(acc.thread_count || 0) === 0 && ((!hasValidProfile && isUnowned) || !hasValidProfile || isIncompletePending || isDisconnectedGhost)) {
         AccountService.removeAccount(String(acc.id), db);
         console.log(`[StartupCleanup] Đã xóa tài khoản mồ côi/chưa hoàn tất đăng nhập: ${acc.id}`);
       }

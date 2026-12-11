@@ -1990,7 +1990,7 @@
       if (!bubble._crmPerNativeMap) {
         finalBubbles._crmPerNativeMap = finalBubbles._crmPerNativeMap || new Map();
       }
-        const cleaned = cleanBubbleText(bubble.textContent);
+        const cleaned = cleanBubbleText((bubble.innerText && bubble.innerText.includes('\n')) ? bubble.innerText : bubble.textContent);
         if (!cleaned || cleaned.length > 1000) continue;
         if (isClockMinuteFragment(cleaned, effectiveLabel || ownArticleLabel, rowMidTs)) continue;
         if (MEDIA_PLACEHOLDER_RE.test(cleaned)) continue;
@@ -2082,7 +2082,7 @@
       if (!bubble._crmPerNativeMap) {
         finalBubbles._crmPerNativeMap = finalBubbles._crmPerNativeMap || new Map();
       }
-      const textContent = cleanBubbleText(bubble.textContent);
+      const textContent = cleanBubbleText((bubble.innerText && bubble.innerText.includes('\n')) ? bubble.innerText : bubble.textContent);
       // Keep icon ownership scoped to this exact bubble.
       const isMinFrag = isClockMinuteFragment(textContent, effectiveLabel || ownArticleLabel, rowMidTs);
       const emojiContent = extractBubbleEmoji(bubble) || (isMinFrag ? rowEmojiContent : '');

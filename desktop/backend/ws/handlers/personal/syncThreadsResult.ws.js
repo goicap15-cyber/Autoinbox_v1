@@ -846,7 +846,10 @@ const { getActivePerformanceProfile } = require('../../../runtime/performancePro
               FROM messages WHERE timestamp_ms > 0 GROUP BY thread_id
             ) lm ON lm.thread_id = t.id
             WHERE t.account_id = ?
-            ORDER BY MAX(COALESCE(lm.max_ts, 0), COALESCE(CAST(strftime('%s', t.last_activity) AS INTEGER) * 1000, 0)) DESC, t.id DESC
+            ORDER BY CASE
+              WHEN COALESCE(t.is_unread, 0) = 0 AND COALESCE(t.unread_manual, 0) != 1 AND COALESCE(lm.max_ts, 0) > 0 AND (COALESCE(CAST(strftime('%s', t.last_activity) AS INTEGER) * 1000, 0) - COALESCE(lm.max_ts, 0)) > 300000 THEN COALESCE(lm.max_ts, 0)
+              ELSE MAX(COALESCE(lm.max_ts, 0), COALESCE(CAST(strftime('%s', t.last_activity) AS INTEGER) * 1000, 0))
+            END DESC, t.id DESC
           `).all(account_id);
           ConversationRepository.attachRealActivity(allThreads, db);
           // Realtime jobs used to emit every stored conversation every 350ms.

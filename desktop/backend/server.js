@@ -351,29 +351,30 @@ function startServer() {
       console.log(`[Server] http://localhost:${PORT}`);
       console.log(`[Server] WebSocket ws://localhost:${PORT}`);
 
-      // Căn chỉnh 1 lần mốc last_activity bị lệch từ các đợt import cũ về đúng timestamp tin nhắn thật mới nhất (< 5ms)
+      // Căn chỉnh mốc last_activity bị lệch từ các đợt sync/import về đúng timestamp tin nhắn thật mới nhất (< 5ms)
       try {
         db.exec('CREATE TABLE IF NOT EXISTS system_settings (key TEXT PRIMARY KEY, value TEXT, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)');
-        const alignedV64 = db.prepare("SELECT value FROM system_settings WHERE key = 'heal_thread_activity_v64'").get();
-        if (alignedV64?.value !== '1') {
-          db.prepare(`
-            UPDATE threads
-            SET last_activity = strftime('%Y-%m-%d %H:%M:%S', (
-              SELECT MAX(m.timestamp_ms) / 1000 FROM messages m
-              WHERE m.thread_id = threads.id AND m.timestamp_ms > 0 AND m.timestamp_ms <= ?
-            ), 'unixepoch')
-            WHERE EXISTS (
-              SELECT 1 FROM messages m2
-              WHERE m2.thread_id = threads.id AND m2.timestamp_ms > 0 AND m2.timestamp_ms <= ?
-            )
-          `).run(Date.now() + 60000, Date.now() + 60000);
-          db.prepare(`
-            INSERT INTO system_settings (key, value, updated_at) VALUES ('heal_thread_activity_v64', '1', CURRENT_TIMESTAMP)
-            ON CONFLICT(key) DO UPDATE SET value = '1', updated_at = CURRENT_TIMESTAMP
-          `).run();
-        }
+        const nowCapMs = Date.now() + 60000;
+        db.prepare(`
+          UPDATE threads
+          SET last_activity = strftime('%Y-%m-%d %H:%M:%S', (
+            SELECT MAX(m.timestamp_ms) / 1000 FROM messages m
+            WHERE m.thread_id = threads.id
+              AND (m.fb_message_id IS NULL OR m.fb_message_id NOT LIKE 'sidebar_preview_%')
+              AND m.timestamp_ms > 0 AND m.timestamp_ms <= ?
+          ), 'unixepoch')
+          WHERE COALESCE(threads.is_unread, 0) = 0
+            AND COALESCE(threads.unread_manual, 0) != 1
+            AND EXISTS (
+            SELECT 1 FROM messages m2
+            WHERE m2.thread_id = threads.id
+              AND (m2.fb_message_id IS NULL OR m2.fb_message_id NOT LIKE 'sidebar_preview_%')
+              AND m2.timestamp_ms > 0 AND m2.timestamp_ms <= ?
+            HAVING (COALESCE(CAST(strftime('%s', threads.last_activity) AS INTEGER) * 1000, 0) - MAX(m2.timestamp_ms)) > 300000
+          )
+        `).run(nowCapMs, nowCapMs);
       } catch (alignErr) {
-        console.warn('[Startup] heal_thread_activity_v64 warning:', alignErr?.message);
+        console.warn('[Startup] heal_thread_activity warning:', alignErr?.message);
       }
 
       // Dọn sạch ngay lập tức các nguồn Fanpage/hội thoại mồ côi của tài khoản FB đã bị gỡ từ bản cũ (< 2ms),

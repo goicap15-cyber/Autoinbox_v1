@@ -1693,6 +1693,50 @@ test('2026-12-11 v1.0.72: rapid message bursts serialize strictly FIFO without c
   }
 });
 
+test('2026-12-11 v1.0.74: inflated last_activity on old threads does not outrank newer real messages', () => {
+  const { getTestDatabase } = require('../helpers/testDatabase');
+  const { AssignmentManager } = require('../../backend/services/AssignmentManager');
+  const ConversationRepository = require('../../backend/repositories/ConversationRepository');
+
+  const db = getTestDatabase();
+  try {
+    db.prepare('INSERT INTO users (id, username, password_hash, role, company_id, company_role) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(1, 'admin_v74', 'hash', 'ADMIN', 1, 'ADMIN');
+    db.prepare('INSERT INTO accounts (id, name, profile_dir, status) VALUES (?, ?, ?, ?)')
+      .run('acc_v74', 'Account Test', 'data/profiles/acc_v74', 'ACTIVE');
+
+    const oldTs = Date.now() - 25 * 24 * 60 * 60 * 1000;
+    const recentTs = Date.now() - 10 * 60 * 60 * 1000;
+    const inflatedNow = new Date().toISOString().slice(0, 19).replace('T', ' ');
+
+    db.prepare(`
+      INSERT INTO threads (id, external_thread_id, account_id, contact_name, last_message, last_activity, is_unread, inbox_folder)
+      VALUES ('t_old_inflated', 't_old_inflated', 'acc_v74', 'Công', 'K', ?, 0, 'INBOX'),
+             ('t_recent_real', 't_recent_real', 'acc_v74', '000. ORDER TIỀN QC', '[Ảnh]', ?, 0, 'INBOX')
+    `).run(inflatedNow, new Date(recentTs).toISOString().slice(0, 19).replace('T', ' '));
+
+    db.prepare(`
+      INSERT INTO messages (thread_id, fb_message_id, sender_id, content, is_outgoing, timestamp_ms, sequence_order)
+      VALUES ('t_old_inflated', 'm_old_1', 'cust1', 'K', 0, ?, 1),
+             ('t_recent_real', 'm_recent_1', 'cust2', '[Ảnh]', 0, ?, 1)
+    `).run(oldTs, recentTs);
+
+    const am = new AssignmentManager(db);
+    const list = am.getThreadsByFilter(1, 'ADMIN', 'ALL', 'all', 1, 'ADMIN', 'admin_v74');
+    assert.equal(list[0].id, 't_recent_real');
+    assert.equal(list[1].id, 't_old_inflated');
+
+    const rows = [
+      { id: 't_old_inflated', last_activity: inflatedNow },
+      { id: 't_recent_real', last_activity: new Date(recentTs).toISOString().slice(0, 19).replace('T', ' ') },
+    ];
+    ConversationRepository.attachRealActivity(rows, db);
+    assert.ok(rows[0].last_msg_ts < rows[1].last_msg_ts);
+  } finally {
+    db.close();
+  }
+});
+
 
 
 
