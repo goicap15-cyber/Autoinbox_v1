@@ -40,7 +40,7 @@
       try {
         const nextUrl = new URL(nextParam, window.location.origin);
         pendingKeyFromUrl = nextUrl.searchParams.get('crm_pending_key');
-      } catch (_) {}
+      } catch (_) { }
     }
   }
   if (pendingKeyFromUrl) {
@@ -63,7 +63,7 @@
       console.log('[FB Content] Heavy observers skipped during account setup.');
       return;
     }
-  } catch (_) {}
+  } catch (_) { }
 
   // 2026-10-09: tab ẩn vẫn render liên tục (occlusion bị tắt để quét DOM nền)
   // -> 1-2 lõi CPU. DOM mutation + observer không cần animation: dừng animation
@@ -81,7 +81,7 @@
       };
       document.addEventListener('visibilitychange', applyHiddenAnimState);
       applyHiddenAnimState();
-    } catch (_) {}
+    } catch (_) { }
   })();
 
   function stopAllRingtoneAudio() {
@@ -93,10 +93,10 @@
           try {
             el.pause();
             el.currentTime = 0;
-          } catch (_) {}
+          } catch (_) { }
         }
       }
-    } catch (_) {}
+    } catch (_) { }
   }
 
   function triggerCallAnswer(action, callback) {
@@ -144,7 +144,7 @@
           // retries with a trusted CDP click before declaring success.
           finish(true);
           return;
-        } catch (_) {}
+        } catch (_) { }
       }
       if (Date.now() < deadline) window.setTimeout(attempt, 100);
       else finish(false);
@@ -155,47 +155,47 @@
   try {
     if (chrome?.runtime?.onMessage) {
       chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  // CRM_FETCH_LINK_PREVIEW: doc og:image + og:title cho link preview card
-  // (dung indexOf thay regex de tranh loi nhay quote trong chuoi XML meta)
-  if (msg && msg.type === 'CRM_FETCH_LINK_PREVIEW' && msg.url && msg.hash) {
-    (async () => {
-      let image = null, title = null;
-      try {
-        const res = await fetch(msg.url, { credentials: 'include' });
-        const html = (await res.text()).slice(0, 2000000);
-        const pickOg = (prop) => {
-          let idx = html.indexOf('"' + prop + '"');
-          while (idx >= 0) {
-            const win = html.slice(Math.max(0, idx - 140), idx + 220);
-            const ci = win.indexOf('content="');
-            if (ci >= 0) {
-              const start = ci + 9;
-              const endQ = win.indexOf('"', start);
-              if (endQ > start) {
-                return win.slice(start, endQ)
-                  .replace('&amp;', '&').replace('&quot;', '"')
-                  .replace(/&#0?39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
-              }
-            }
-            idx = html.indexOf('"' + prop + '"', idx + 1);
-          }
-          return '';
-        };
-        title = pickOg('og:title') || null;
-        image = pickOg('og:image') || null;
-      } catch (_) {}
-      try {
-        chrome.runtime.sendMessage({ type: 'CRM_LINK_IMAGE', hash: msg.hash, image: image, title: title });
-      } catch (_) {}
-    })();
-  }
+        // CRM_FETCH_LINK_PREVIEW: doc og:image + og:title cho link preview card
+        // (dung indexOf thay regex de tranh loi nhay quote trong chuoi XML meta)
+        if (msg && msg.type === 'CRM_FETCH_LINK_PREVIEW' && msg.url && msg.hash) {
+          (async () => {
+            let image = null, title = null;
+            try {
+              const res = await fetch(msg.url, { credentials: 'include' });
+              const html = (await res.text()).slice(0, 2000000);
+              const pickOg = (prop) => {
+                let idx = html.indexOf('"' + prop + '"');
+                while (idx >= 0) {
+                  const win = html.slice(Math.max(0, idx - 140), idx + 220);
+                  const ci = win.indexOf('content="');
+                  if (ci >= 0) {
+                    const start = ci + 9;
+                    const endQ = win.indexOf('"', start);
+                    if (endQ > start) {
+                      return win.slice(start, endQ)
+                        .replace('&amp;', '&').replace('&quot;', '"')
+                        .replace(/&#0?39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+                    }
+                  }
+                  idx = html.indexOf('"' + prop + '"', idx + 1);
+                }
+                return '';
+              };
+              title = pickOg('og:title') || null;
+              image = pickOg('og:image') || null;
+            } catch (_) { }
+            try {
+              chrome.runtime.sendMessage({ type: 'CRM_LINK_IMAGE', hash: msg.hash, image: image, title: title });
+            } catch (_) { }
+          })();
+        }
 
         if (msg.type === 'CRM_FETCH_THREAD') {
-          try { window.postMessage({ type: 'CRM_FETCH_THREAD', data: msg.data || {} }, '*'); } catch (e) {}
+          try { window.postMessage({ type: 'CRM_FETCH_THREAD', data: msg.data || {} }, '*'); } catch (e) { }
           return;
         }
         if (msg.type === 'CRM_QUERY_TEMPLATE_RESTORE') {
-          try { window.postMessage({ type: 'CRM_QUERY_TEMPLATE_RESTORE', data: msg.data || {} }, '*'); } catch (e) {}
+          try { window.postMessage({ type: 'CRM_QUERY_TEMPLATE_RESTORE', data: msg.data || {} }, '*'); } catch (e) { }
           return;
         }
         if (msg.type === 'FB_CRM_HEALTH_CHECK') {
@@ -209,7 +209,7 @@
             if (chrome?.storage?.local) {
               chrome.storage.local.remove(['crm_pending_key']);
             }
-          } catch (e) {}
+          } catch (e) { }
         }
         if (msg.type === 'ANSWER_INCOMING_CALL') {
           triggerCallAnswer(msg.action, (success) => sendResponse?.({ success }));
@@ -230,7 +230,7 @@
         }
       });
     }
-  } catch (e) {}
+  } catch (e) { }
 
   function normalizeTimestampMs(ts) {
     if (!ts) return null;
@@ -250,7 +250,7 @@
         if (chrome?.runtime?.id) {
           chrome.runtime.sendMessage({ type: 'CONTENT_DEBUG', data: { kind: 'mqtt', ...event.data.data } });
         }
-      } catch (e) {}
+      } catch (e) { }
       return;
     }
     if (event.data && (event.data.type === 'CRM_QUERY_TEMPLATE' || event.data.type === 'CRM_FETCH_RESULT')) {
@@ -258,7 +258,7 @@
         if (chrome?.runtime?.id) {
           chrome.runtime.sendMessage({ type: event.data.type, data: event.data.data });
         }
-      } catch (e) {}
+      } catch (e) { }
       return;
     }
     if (event.data && event.data.type === 'FB_NETWORK_MESSAGE') {
@@ -272,7 +272,7 @@
           if (chrome?.runtime?.id) {
             chrome.runtime.sendMessage({ type: 'CONTENT_DEBUG', data: { kind: 'netmsg', stage, ...(extra || {}) } });
           }
-        } catch (e) {}
+        } catch (e) { }
       };
       if (!netMsg || !netMsg.thread_id || !netMsg.fb_message_id) {
         netDbg('NO_THREAD_OR_MID', { hasThread: Boolean(netMsg?.thread_id), hasMid: Boolean(netMsg?.fb_message_id), hasContent: Boolean(netMsg?.content), hasUrl: Boolean(netMsg?.media_url), mediaType: netMsg?.media_type });
@@ -288,8 +288,8 @@
       capturedUserId = capturedUserId || sanitizeUserId(document.cookie.match(/c_user=(\d+)/)?.[1]);
       let sender_id = netMsg.sender_id || (netMsg.is_outgoing ? capturedUserId : null);
       let is_outgoing = netMsg.is_outgoing || false;
-       // Ignore incomplete main-world fragments; DOM/history will provide the canonical row.
-       if (!sender_id) {
+      // Ignore incomplete main-world fragments; DOM/history will provide the canonical row.
+      if (!sender_id) {
         netDbg('NO_SENDER', { mid: String(netMsg.fb_message_id).substring(0, 30), isOutgoing: netMsg.is_outgoing, cookieUser: capturedUserId ? String(capturedUserId).substring(0, 12) : null });
         return;
       }
@@ -334,7 +334,7 @@
             }
           });
         }
-      } catch (e) {}
+      } catch (e) { }
     }
     if (event.data && event.data.type === 'CRM_BLOB_DATA') {
       const pending = videoBlobHydration.pending.get(event.data.rid);
@@ -377,7 +377,7 @@
             }
           });
         }
-      } catch (_) {}
+      } catch (_) { }
     }
     if (event.data && event.data.type === 'FB_READ_RECEIPT') {
       // Read receipt MQTT từ injected.js: khách đã đọc tới watermark - dữ
@@ -393,7 +393,7 @@
             actor: rr.actor ? String(rr.actor) : ''
           });
         }
-      } catch (e) {}
+      } catch (e) { }
     }
     if (event.data && event.data.type === 'FB_TOKEN_DISCOVERED') {
       if (event.data.fb_dtsg) {
@@ -464,9 +464,9 @@
             || (String(lateContainer?.id || '').startsWith('mid.') ? lateContainer.id : null)
             || `dom_${threadId}_blob_${stringHash(String(meta.blobUrl))}`;
           dispatchFetch(lateId);
-        } catch (_) {}
+        } catch (_) { }
       }, 350);
-    } catch (_) {}
+    } catch (_) { }
   }
   const isDedicatedBackgroundTab = /(?:[?&])crm_tab_role=(?:requests|request_action)\b/i.test(window.location.search);
   function extractMidTimestampMs(nativeId) {
@@ -487,14 +487,14 @@
           const ts = Number(sf >> 22n);
           if (ts >= 1577836800000 && ts <= Date.now() + 86400000) return ts;
         }
-      } catch (_) {}
+      } catch (_) { }
     }
     const sfMatch = raw.match(/(?:@(?:msgr|g\.us)\.|^)(\d{15,21})$/);
     if (sfMatch) {
       try {
         const ts = Number(BigInt(sfMatch[1]) >> 22n);
         if (ts >= 1577836800000 && ts <= Date.now() + 86400000) return ts;
-      } catch (_) {}
+      } catch (_) { }
     }
     return 0;
   }
@@ -510,7 +510,7 @@
         }
         probe = probe.parentElement;
       }
-    } catch (_) {}
+    } catch (_) { }
     return false;
   }
   // Direction ledger: Messenger may replay a rendered outgoing bubble as an
@@ -610,7 +610,7 @@
         const href = (navAvatarEl.getAttribute('xlink:href') || navAvatarEl.getAttribute('href') || navAvatarEl.src || '').trim();
         if (/^https?:\/\//i.test(href) && /scontent|fbcdn/i.test(href)) return href;
       }
-    } catch (_) {}
+    } catch (_) { }
     return '';
   }
   // Every facebook.com tab re-runs extraction every 3s. Reporting identical
@@ -623,7 +623,7 @@
       const p = String(window.location.pathname || '').toLowerCase();
       if (/^\/(?:login|login\.php|recover|checkpoint|reg|r\.php)(?:\/|$)/i.test(p)) return true;
       if (document.querySelector('input[name="pass"][type="password"], form[action*="/login"] input[type="password"]')) return true;
-    } catch (_) {}
+    } catch (_) { }
     return false;
   }
   function reportTokens(fb_dtsg, user_id) {
@@ -739,15 +739,15 @@
                 const packetId = networkPacketIdentity('mercury', thread_id, mut.args[0], tsMs);
                 const cacheKey = packetId;
                 if (!processedKeys.has(cacheKey)) {
-                  processedKeys.add(cacheKey); 
+                  processedKeys.add(cacheKey);
                   recentNetworkEmits.set(`${thread_id}:${content}`, Date.now());
                   if (recentNetworkEmits.size > 500) recentNetworkEmits.delete(recentNetworkEmits.keys().next().value);
                   try {
                     if (chrome?.runtime?.id) {
                       capturedUserId = capturedUserId || document.cookie.match(/c_user=(\d+)/)?.[1] || null;
                       const is_outgoing = !!(sender_id && capturedUserId && String(sender_id) === String(capturedUserId));
-      if (is_outgoing) markObservedOutgoing(thread_id, content);
-                                  if (is_outgoing) markObservedOutgoing(thread_id, content);
+                      if (is_outgoing) markObservedOutgoing(thread_id, content);
+                      if (is_outgoing) markObservedOutgoing(thread_id, content);
                       console.log(`[Content Interceptor] mercury mutation intercepted message: thread_id=${thread_id} | content="${content.substring(0, 40)}"`);
                       chrome.runtime.sendMessage({
                         type: 'NEW_MESSAGE_FROM_FB',
@@ -835,10 +835,10 @@
       if (bodies.length === 0) return;
       const content = bodies[bodies.length - 1];
       const rawMessageIdMatch = text.match(/"(?:message_id|messageId)"\s*:\s*"([^"]+)"/);
-       // A generic XHR response can contain an unrelated final body. Require
-       // actor and durable id; DOM/history covers any incomplete frame.
-       if (!sender_id || !rawMessageIdMatch?.[1]) return;
-       const packetId = networkPacketIdentity('xhr', thread_id, { message_id: rawMessageIdMatch[1] }, timestampMs);
+      // A generic XHR response can contain an unrelated final body. Require
+      // actor and durable id; DOM/history covers any incomplete frame.
+      if (!sender_id || !rawMessageIdMatch?.[1]) return;
+      const packetId = networkPacketIdentity('xhr', thread_id, { message_id: rawMessageIdMatch[1] }, timestampMs);
       const cacheKey = packetId;
       if (processedKeys.has(cacheKey)) return;
       processedKeys.add(cacheKey);
@@ -898,8 +898,8 @@
   function obsDebug(info) {
     try {
       if (!chrome?.runtime?.id) return;
-      chrome.runtime.sendMessage({ type: 'CONTENT_DEBUG', data: { kind: 'obs', ...info } }).catch(() => {});
-    } catch (_) {}
+      chrome.runtime.sendMessage({ type: 'CONTENT_DEBUG', data: { kind: 'obs', ...info } }).catch(() => { });
+    } catch (_) { }
   }
 
   // ===== Bản dùng thật của createBubbleFamilyTracker trong domMessageDedup.js
@@ -959,8 +959,8 @@
   }
 
   function extractThreadIdFromUrl() {
-    const match = document.location.href.match(/\/messages\/(?:e2ee\/)?t\/(\d+)/) || 
-                  document.location.href.match(/\/messages\/t\/(\d+)/);
+    const match = document.location.href.match(/\/messages\/(?:e2ee\/)?t\/(\d+)/) ||
+      document.location.href.match(/\/messages\/t\/(\d+)/);
     if (match && /^\d+$/.test(match[1])) {
       return match[1];
     }
@@ -1368,7 +1368,7 @@
       const source = sourceCandidates.find((candidate) => /^https?:\/\//i.test(candidate)) || sourceCandidates[0] || '';
       if (!source && isRealtime && video.getAttribute('data-crm-vid-hooked') !== '1') {
         video.setAttribute('data-crm-vid-hooked', '1');
-        const triggerReparse = () => { try { setTimeout(reconcileLatestIncomingMessages, 80); } catch (_) {} };
+        const triggerReparse = () => { try { setTimeout(reconcileLatestIncomingMessages, 80); } catch (_) { } };
         video.addEventListener('loadedmetadata', triggerReparse, { once: true });
         video.addEventListener('loadeddata', triggerReparse, { once: true });
       }
@@ -1452,7 +1452,7 @@
       if (src && width === 0 && height === 0 && isRealtime && img.getAttribute('data-crm-load-hooked') !== '1') {
         img.setAttribute('data-crm-load-hooked', '1');
         img.addEventListener('load', () => {
-          try { setTimeout(reconcileLatestIncomingMessages, 60); } catch (_) {}
+          try { setTimeout(reconcileLatestIncomingMessages, 60); } catch (_) { }
         }, { once: true });
       }
       const isSmallAvatarOrIcon = width > 0 && height > 0 && width <= 68 && height <= 68;
@@ -1723,6 +1723,16 @@
               const mediaRect = mediaEl.getBoundingClientRect?.();
               if (mediaRect && mediaRect.width > 0 && mediaRect.height > 0) targetNode = mediaEl;
             }
+          } else if (finalBubbles.length > 0) {
+            const textBubbleEl = finalBubbles.find((el) => {
+              const r = el?.getBoundingClientRect?.();
+              if (!r || r.width <= 0 || r.height <= 0) return false;
+              const leafText = String(el.textContent || '').trim();
+              if (!leafText) return false;
+              if (/Enter,\s*(?:Message sent by|Tin nhắn do)/i.test(leafText) || /^(?:You sent|Message sent|Tin nhắn do|Enter,)/i.test(leafText)) return false;
+              return !logRect?.width || r.width < logRect.width * 0.9;
+            });
+            if (textBubbleEl) targetNode = textBubbleEl;
           } else if (finalBubbles.length === 0) {
             const iconVisualEl = Array.from(messageRow.querySelectorAll?.('svg, img[alt], [role="img"]') || []).find((el) => {
               if (el.closest(COMPOSER_EXCLUDE) || el.closest('[role="button"], button, a, h3, h4, header, nav')) return false;
@@ -1765,7 +1775,8 @@
       }
     }
 
-    if (finalBubbles.length > 0 && !isPhotoMessage && !isVideoMessage && direction_evidence !== 'label_name') {
+    let geometryConfirmedRight = false;
+    if (finalBubbles.length > 0 && !isPhotoMessage && !isVideoMessage) {
       const mainEl = messageRow.closest?.('div[role="main"]')
         || document.querySelector('div[role="main"]');
       const logEl = messageRow.closest?.('[role="log"], [role="grid"]')
@@ -1775,26 +1786,50 @@
       if (mainRect?.width > 0) {
         let sawDecisiveLeft = false;
         let sawDecisiveRight = false;
+        let sawStrongRightGap = false;
         const decisiveCenters = [];
         for (const candidate of finalBubbles) {
           const rect = candidate.getBoundingClientRect?.();
           if (!rect || rect.width <= 0 || rect.height <= 0) continue;
+          if (rect.width >= mainRect.width * 0.92) continue;
           const leafText = String(candidate.textContent || '').trim();
           const ariaChrome = /Enter,\s*(?:Message sent by|Tin nhắn do)/i.test(leafText)
             || /^(?:You sent|Message sent|Tin nhắn do|Enter,)/i.test(leafText);
           if (ariaChrome) continue;
+          const leftGap = Math.max(0, rect.left - mainRect.left);
+          const rightGap = Math.max(0, mainRect.right - rect.right);
           const relativeCenter = (rect.left + rect.width / 2 - mainRect.left) / mainRect.width;
-          if (relativeCenter <= 0.45) { sawDecisiveLeft = true; decisiveCenters.push(Math.round(relativeCenter * 100) / 100); }
-          else if (relativeCenter >= 0.55) { sawDecisiveRight = true; decisiveCenters.push(Math.round(relativeCenter * 100) / 100); }
+          if (relativeCenter <= 0.45 || (leftGap <= 96 && leftGap + 40 < rightGap)) {
+            sawDecisiveLeft = true;
+            decisiveCenters.push(Math.round(relativeCenter * 100) / 100);
+          } else if (relativeCenter >= 0.55 || (rightGap <= Math.max(96, mainRect.width * 0.2) && rightGap + 40 < leftGap)) {
+            sawDecisiveRight = true;
+            if (rightGap <= Math.max(96, mainRect.width * 0.2) && leftGap - rightGap >= 40) {
+              sawStrongRightGap = true;
+            }
+            decisiveCenters.push(Math.round(relativeCenter * 100) / 100);
+          }
         }
-        if (sawDecisiveLeft && !sawDecisiveRight) {
-          is_outgoing = false;
-          sender_name = contactNameStr || 'Khách hàng';
-          direction_evidence = 'geometry';
-        } else if (sawDecisiveRight && !sawDecisiveLeft) {
+        if (direction_evidence !== 'label_name') {
+          if (sawDecisiveLeft && !sawDecisiveRight) {
+            is_outgoing = false;
+            sender_name = contactNameStr || 'Khách hàng';
+            direction_evidence = 'geometry';
+          } else if (sawDecisiveRight && !sawDecisiveLeft) {
+            is_outgoing = true;
+            sender_name = 'Bạn';
+            direction_evidence = 'geometry';
+            geometryConfirmedRight = sawStrongRightGap;
+          }
+        } else if (sawStrongRightGap && !sawDecisiveLeft) {
+          // Messenger EN/VN đôi khi gắn aria-label bằng tên thật của chính acc
+          // thay vì "You"/"Bạn". Nếu bong bóng nằm hẳn sát mép phải (không dính mép trái),
+          // vẫn xác định đúng là tin gửi đi (outgoing).
           is_outgoing = true;
           sender_name = 'Bạn';
+          labelSenderName = '';
           direction_evidence = 'geometry';
+          geometryConfirmedRight = true;
         }
       }
     }
@@ -1807,7 +1842,7 @@
     const rowNativeIdForTs = nativeIdEl?.getAttribute('data-message-id') || nativeIdEl?.getAttribute('data-id') || nativeIdEl?.getAttribute('id') || messageRow.getAttribute?.('data-message-id') || messageRow.getAttribute?.('data-id') || null;
     const rowMidTs = extractMidTimestampMs(rowNativeIdForTs);
     const ownSenderMatch = ownArticleLabel.match(/^Lúc\s+(?:[^:\n]*?\d{1,2}:\d{2}(?::\d{2})?)?[^:\n]*,\s*([^,:\n]{1,60})(?::\s*([\s\S]*))?$/iu);
-    if (ownSenderMatch && !/^(?:Bạn|You)$/i.test(ownSenderMatch[1].trim())) {
+    if (ownSenderMatch && !/^(?:Bạn|You)$/i.test(ownSenderMatch[1].trim()) && !geometryConfirmedRight) {
       is_outgoing = false;
       sender_name = ownSenderMatch[1].trim();
       labelSenderName = ownSenderMatch[1].trim();
@@ -1988,9 +2023,9 @@
       let caption = '';
       const MEDIA_PLACEHOLDER_RE = /^\[?(?:Ảnh|Photo|Image|Video|Tệp|File|Mở ảnh|Xem ảnh|Open photo|View photo|Attachment)\]?$/i;
       for (const bubble of finalBubbles) {
-      if (!bubble._crmPerNativeMap) {
-        finalBubbles._crmPerNativeMap = finalBubbles._crmPerNativeMap || new Map();
-      }
+        if (!bubble._crmPerNativeMap) {
+          finalBubbles._crmPerNativeMap = finalBubbles._crmPerNativeMap || new Map();
+        }
         const cleaned = cleanBubbleText((bubble.innerText && bubble.innerText.includes('\n')) ? bubble.innerText : bubble.textContent);
         if (!cleaned || cleaned.length > 1000) continue;
         if (isClockMinuteFragment(cleaned, effectiveLabel || ownArticleLabel, rowMidTs)) continue;
@@ -2243,7 +2278,7 @@
             finalUrl.searchParams.delete('__tn__');
             finalUrl.searchParams.delete('__cft__[0]');
             return finalUrl.toString();
-          } catch (_) {}
+          } catch (_) { }
         }
         return '';
       };
@@ -2483,7 +2518,7 @@
         console.log(`[CRM] Đã gửi link profile của khách cho backend: ${profileUrl}`);
         if (profileUrlScanTimer) { clearInterval(profileUrlScanTimer); profileUrlScanTimer = null; }
       }
-    } catch (_) {}
+    } catch (_) { }
     return profileUrl;
   }
   function scheduleCustomerProfileUrlScan(thread_id) {
@@ -2492,7 +2527,7 @@
     // tab Messenger có thể đã mở sẵn đúng thread này từ trước đó.
     if (profileUrlScanTimer) { clearInterval(profileUrlScanTimer); profileUrlScanTimer = null; }
     [600, 2000, 5000].forEach((delay) => setTimeout(() => {
-      try { maybeSendCustomerProfileUrl(thread_id); } catch (_) {}
+      try { maybeSendCustomerProfileUrl(thread_id); } catch (_) { }
     }, delay));
     profileUrlScanTimer = setInterval(() => {
       if (!isCurrentDomThread(thread_id)) {
@@ -2500,7 +2535,7 @@
         profileUrlScanTimer = null;
         return;
       }
-      try { maybeSendCustomerProfileUrl(thread_id); } catch (_) {}
+      try { maybeSendCustomerProfileUrl(thread_id); } catch (_) { }
     }, 12000);
   }
 
@@ -2537,7 +2572,7 @@
         return true;
       });
     }
-  } catch (_) {}
+  } catch (_) { }
 
   function makeDomMessageId(thread_id, parsed) {
     // Real Facebook native id (data-message-id/data-id/mid.*) is always the
@@ -2712,7 +2747,7 @@
             }
           });
           if (parsed.reply_quote_text) quotedReplyForwarded.add(String(fbMessageId).replace(/__bubble_\d+$/, ''));
-        } catch (_) {}
+        } catch (_) { }
       }
     }
   }
@@ -2732,7 +2767,7 @@
     setTimeout(() => {
       const batch = crmChatObserverBatch;
       crmChatObserverBatch = null;
-      try { processChatMutations(batch); } catch (_) {}
+      try { processChatMutations(batch); } catch (_) { }
     }, 80);
   });
 
@@ -2794,7 +2829,7 @@
         const dividerMs = parseDateDividerText(rows[i].textContent);
         if (dividerMs) return dividerMs;
       }
-    } catch (_) {}
+    } catch (_) { }
     return null;
   }
 
@@ -2888,7 +2923,7 @@
         });
         if (parsed.reply_quote_text) quotedReplyForwarded.add(String(fbMessageId).replace(/__bubble_\d+$/, ''));
       }
-    } catch (err) {}
+    } catch (err) { }
   }
 
   const processChatMutations = (mutations) => {
@@ -2926,9 +2961,9 @@
         if (globalThis.__fbCrmThreadMemberNotifyTimer) clearTimeout(globalThis.__fbCrmThreadMemberNotifyTimer);
         globalThis.__fbCrmThreadMemberNotifyTimer = setTimeout(() => {
           const p = chrome.runtime.sendMessage({ type: 'CHAT_THREAD_CHANGED', data: { thread_id } });
-          if (p?.catch) p.catch(() => {});
+          if (p?.catch) p.catch(() => { });
         }, 1200);
-      } catch (_) {}
+      } catch (_) { }
     }
 
     if (observerPaused) return;
@@ -2938,159 +2973,159 @@
         ? [mutation.target]
         : Array.from(mutation.addedNodes || []);
       changedNodes.forEach(node => {
-      if (node.nodeType !== 1) return;
+        if (node.nodeType !== 1) return;
 
-      const inMain = node.closest?.('div[role="main"]');
-      const inComposerOrHeader = node.closest?.('form, [role="contentinfo"], [aria-label*="composer"], [aria-label*="Soạn"], header, nav');
-      if (!inMain || inComposerOrHeader || isInsideChatInfoDrawer(node, inMain)) return;
-      const activeLogInMain = inMain.querySelector?.('[role="log"]');
-      if (
-        activeLogInMain
-        && activeLogInMain.querySelector?.('[data-message-id], div[role="row"], div[role="article"]')
-        && node !== activeLogInMain
-        && node.contains(activeLogInMain)
-        && !node.closest?.('div[role="article"], div[role="row"], [data-message-id]')
-      ) {
-        node = activeLogInMain;
-      }
+        const inMain = node.closest?.('div[role="main"]');
+        const inComposerOrHeader = node.closest?.('form, [role="contentinfo"], [aria-label*="composer"], [aria-label*="Soạn"], header, nav');
+        if (!inMain || inComposerOrHeader || isInsideChatInfoDrawer(node, inMain)) return;
+        const activeLogInMain = inMain.querySelector?.('[role="log"]');
+        if (
+          activeLogInMain
+          && activeLogInMain.querySelector?.('[data-message-id], div[role="row"], div[role="article"]')
+          && node !== activeLogInMain
+          && node.contains(activeLogInMain)
+          && !node.closest?.('div[role="article"], div[role="row"], [data-message-id]')
+        ) {
+          node = activeLogInMain;
+        }
 
-      const parsedMessages = parseMessagesFromDOMNode(node, true);
-      if (parsedMessages.length === 0) return;
+        const parsedMessages = parseMessagesFromDOMNode(node, true);
+        if (parsedMessages.length === 0) return;
 
-      // Baseline rows were already added to lastObservedMessages before the
-      // observer was unpaused. Do not suppress incoming bubbles here: the first
-      // customer reply often arrives while Messenger is still hydrating after
-      // our outgoing bubble, and suppressing all incoming rows in that window
-      // made the customer have to send a second message. Stable DOM/native IDs
-      // below remain the replay guard for old history.
-      const activeParsed = parsedMessages;
-      if (activeParsed.length === 0) return;
+        // Baseline rows were already added to lastObservedMessages before the
+        // observer was unpaused. Do not suppress incoming bubbles here: the first
+        // customer reply often arrives while Messenger is still hydrating after
+        // our outgoing bubble, and suppressing all incoming rows in that window
+        // made the customer have to send a second message. Stable DOM/native IDs
+        // below remain the replay guard for old history.
+        const activeParsed = parsedMessages;
+        if (activeParsed.length === 0) return;
 
-      const contactAvatar = extractContactAvatarFromNode(node);
+        const contactAvatar = extractContactAvatarFromNode(node);
 
-      // markDomOccurrence trước khi tính id: dom_ hash id có hậu tố _occ_N,
-      // idempotent theo anchor nên lần gọi trong vòng dưới vẫn như cũ.
-      activeParsed.forEach((parsed) => markDomOccurrence(parsed, node));
-      const batchVerdicts = bubbleFamilyTracker.resolveBatch(toTrackerItems(thread_id, activeParsed));
-      activeParsed.forEach((parsed, parsedIdx) => {
-        // Every physical bubble gets its own identity. Content/time based
-        // cooldowns incorrectly collapsed rapid messages such as c, c, c.
-        markDomOccurrence(parsed, node);
+        // markDomOccurrence trước khi tính id: dom_ hash id có hậu tố _occ_N,
+        // idempotent theo anchor nên lần gọi trong vòng dưới vẫn như cũ.
+        activeParsed.forEach((parsed) => markDomOccurrence(parsed, node));
+        const batchVerdicts = bubbleFamilyTracker.resolveBatch(toTrackerItems(thread_id, activeParsed));
+        activeParsed.forEach((parsed, parsedIdx) => {
+          // Every physical bubble gets its own identity. Content/time based
+          // cooldowns incorrectly collapsed rapid messages such as c, c, c.
+          markDomOccurrence(parsed, node);
 
-        const verdict = batchVerdicts[parsedIdx];
-        const fbMessageId = verdict.id;
-        const domPosition = getDomMessagePosition(node, thread_id, fbMessageId);
+          const verdict = batchVerdicts[parsedIdx];
+          const fbMessageId = verdict.id;
+          const domPosition = getDomMessagePosition(node, thread_id, fbMessageId);
 
-        // Skip only if THIS exact reading (same id, same direction) was already
-        // forwarded - a re-scan that now disagrees on direction is deliberately
-        // let through (with the same fbMessageId) so the server's existing
-        // reconcile/hysteresis path (spec 019) can settle it, rather than a new
-        // duplicate row being created or the correction being silently dropped.
-        const observationSignature = domObservationSignature(parsed);
-        const needsQuoteForward = Boolean(parsed.reply_quote_text) && !quotedReplyForwarded.has(String(fbMessageId).replace(/__bubble_\d+$/, ''));
-        if (verdict.duplicate) {
-          // Row CÓ quote chưa forward vẫn đi tiếp: server backfill theo
-          // fb_message_id, drift guard phía server chặn id trôi thành ghost.
-          if (!needsQuoteForward) {
-            // Chỉ log khi tracker là lý do DUY NHẤT chặn tin (lastObserved chưa
-            // ghi cùng chữ ký) - còn lại là re-scan bình thường của tin đã
-            // forward, không đáng log.
-            if (lastObservedMessages.get(fbMessageId) !== observationSignature) {
-              obsDebug({
-                stage: 'TRACKER_DUPLICATE',
-                thread: String(thread_id),
-                id: String(fbMessageId || '').substring(0, 50),
-                content: String(parsed.content || '').substring(0, 30)
-              });
+          // Skip only if THIS exact reading (same id, same direction) was already
+          // forwarded - a re-scan that now disagrees on direction is deliberately
+          // let through (with the same fbMessageId) so the server's existing
+          // reconcile/hysteresis path (spec 019) can settle it, rather than a new
+          // duplicate row being created or the correction being silently dropped.
+          const observationSignature = domObservationSignature(parsed);
+          const needsQuoteForward = Boolean(parsed.reply_quote_text) && !quotedReplyForwarded.has(String(fbMessageId).replace(/__bubble_\d+$/, ''));
+          if (verdict.duplicate) {
+            // Row CÓ quote chưa forward vẫn đi tiếp: server backfill theo
+            // fb_message_id, drift guard phía server chặn id trôi thành ghost.
+            if (!needsQuoteForward) {
+              // Chỉ log khi tracker là lý do DUY NHẤT chặn tin (lastObserved chưa
+              // ghi cùng chữ ký) - còn lại là re-scan bình thường của tin đã
+              // forward, không đáng log.
+              if (lastObservedMessages.get(fbMessageId) !== observationSignature) {
+                obsDebug({
+                  stage: 'TRACKER_DUPLICATE',
+                  thread: String(thread_id),
+                  id: String(fbMessageId || '').substring(0, 50),
+                  content: String(parsed.content || '').substring(0, 30)
+                });
+              }
+              return;
             }
+          }
+          if (lastObservedMessages.get(fbMessageId) === observationSignature && !needsQuoteForward) return;
+          // Tin outgoing text: bubble CHƯA có native id thì nhường cho composer/
+          // network confirmation (dom_hash trôi khi hydrate sẽ thành ghost nếu
+          // forward sớm). Đã có native id thì forward - server tự khớp theo mid:
+          // ghép vào row pending của composer hoặc nhận diện trùng mid rồi bỏ.
+          // Nhắn tay ngay trong Messenger không có đường confirmation nào khác,
+          // gate cũ nuốt sạch tin này (reproduce 2026-10-09: 5 tin "alo" nhắn tay
+          // chỉ còn 1 vào CRM).
+          // Gate phải đứng TRƯỚC lastObservedMessages.set/markSeen: mark trước
+          // làm lần đọc lại sau khi mid thật hydrate bị nuốt theo chữ ký cũ —
+          // tin của chính mình mất khỏi CRM (reproduce 2026-11-03: tin B không
+          // có row đối ứng ở thread B).
+          const isPlainOutgoingDomText = parsed.is_outgoing
+            && !parsed.media_url
+            && (!parsed.media_type || parsed.media_type === 'text');
+          if (isPlainOutgoingDomText && !parsed.native_id) {
+            markObservedOutgoing(thread_id, parsed.content);
             return;
           }
-        }
-        if (lastObservedMessages.get(fbMessageId) === observationSignature && !needsQuoteForward) return;
-        // Tin outgoing text: bubble CHƯA có native id thì nhường cho composer/
-        // network confirmation (dom_hash trôi khi hydrate sẽ thành ghost nếu
-        // forward sớm). Đã có native id thì forward - server tự khớp theo mid:
-        // ghép vào row pending của composer hoặc nhận diện trùng mid rồi bỏ.
-        // Nhắn tay ngay trong Messenger không có đường confirmation nào khác,
-        // gate cũ nuốt sạch tin này (reproduce 2026-10-09: 5 tin "alo" nhắn tay
-        // chỉ còn 1 vào CRM).
-        // Gate phải đứng TRƯỚC lastObservedMessages.set/markSeen: mark trước
-        // làm lần đọc lại sau khi mid thật hydrate bị nuốt theo chữ ký cũ —
-        // tin của chính mình mất khỏi CRM (reproduce 2026-11-03: tin B không
-        // có row đối ứng ở thread B).
-        const isPlainOutgoingDomText = parsed.is_outgoing
-          && !parsed.media_url
-          && (!parsed.media_type || parsed.media_type === 'text');
-        if (isPlainOutgoingDomText && !parsed.native_id) {
-          markObservedOutgoing(thread_id, parsed.content);
-          return;
-        }
-        if (parsed.is_outgoing) markObservedOutgoing(thread_id, parsed.content);
+          if (parsed.is_outgoing) markObservedOutgoing(thread_id, parsed.content);
 
-        // Row CHƯA có native id (React hydrate trễ): đợi ~200ms rồi đọc lại đúng
-        // node đó - nếu mid thật đã gắn thì forward bằng mid (server tự khớp,
-        // hết nhân đôi khi mở thread); vẫn không có thì forward bản dom_ ngay.
-        // KHÔNG gọi lastObservedMessages.set(fbMessageId) trước khi defer vì sẽ
-        // khiến điều kiện trong timeout thấy đã observed và drop mất tin khách!
-        if (!parsed.is_outgoing && !parsed.native_id && !parsed.media_url
-          && (!parsed.media_type || parsed.media_type === 'text')) {
-          if (pendingDeferredIncomingIds.has(fbMessageId)) return;
-          pendingDeferredIncomingIds.add(fbMessageId);
-          setTimeout(() => {
-            pendingDeferredIncomingIds.delete(fbMessageId);
-            try {
-              let toForward = parsed;
-              let idToUse = fbMessageId;
-              let positionToUse = domPosition;
-              let deferredVerdict = null;
-              const rereadScope = parsed.dom_anchor || node;
-              const rereadAll = parseMessagesFromDOMNode(rereadScope, true);
-              const rereadContentMatch = (item) => !item.is_outgoing
-                && String(item.content || '') === String(parsed.content || '');
-              const reread = rereadAll.find((item) => rereadContentMatch(item)
-                  && (Number(item.bubble_idx) || 0) === (Number(parsed.bubble_idx) || 0))
-                || rereadAll.find(rereadContentMatch);
-              if (reread && reread.native_id) {
-                markDomOccurrence(reread, node);
-                toForward = reread;
-                deferredVerdict = bubbleFamilyTracker.resolveBatch(toTrackerItems(thread_id, [reread]))[0];
-                idToUse = deferredVerdict.id;
-                positionToUse = getDomMessagePosition(node, thread_id, idToUse);
-              }
-              obsDebug({
-                stage: deferredVerdict ? 'REREAD_NATIVE_ID' : 'REREAD_SYNTHETIC',
-                thread: String(thread_id),
-                id: String(idToUse || '').substring(0, 50)
-              });
-              const deferredSignature = domObservationSignature(toForward);
-              if (deferredVerdict && deferredVerdict.duplicate) return;
-              if (lastObservedMessages.get(idToUse) !== deferredSignature) {
-                lastObservedMessages.set(idToUse, deferredSignature);
-                lastObservedMessages.set(fbMessageId, observationSignature);
-        bubbleFamilyTracker.markSeen(verdict.key);
-        if (isChatScrolledAwayFromBottom()) return;
-                bubbleFamilyTracker.markSeen(deferredVerdict ? deferredVerdict.key : verdict.key);
-                forwardIncomingDomObservation(thread_id, toForward, idToUse, contactAvatar, positionToUse);
-              }
-            } catch (_) {
+          // Row CHƯA có native id (React hydrate trễ): đợi ~200ms rồi đọc lại đúng
+          // node đó - nếu mid thật đã gắn thì forward bằng mid (server tự khớp,
+          // hết nhân đôi khi mở thread); vẫn không có thì forward bản dom_ ngay.
+          // KHÔNG gọi lastObservedMessages.set(fbMessageId) trước khi defer vì sẽ
+          // khiến điều kiện trong timeout thấy đã observed và drop mất tin khách!
+          if (!parsed.is_outgoing && !parsed.native_id && !parsed.media_url
+            && (!parsed.media_type || parsed.media_type === 'text')) {
+            if (pendingDeferredIncomingIds.has(fbMessageId)) return;
+            pendingDeferredIncomingIds.add(fbMessageId);
+            setTimeout(() => {
+              pendingDeferredIncomingIds.delete(fbMessageId);
               try {
-                lastObservedMessages.set(fbMessageId, observationSignature);
-        bubbleFamilyTracker.markSeen(verdict.key);
-        if (isChatScrolledAwayFromBottom()) return;
-                forwardIncomingDomObservation(thread_id, parsed, fbMessageId, contactAvatar, domPosition);
-              } catch (_) {}
-            }
-          }, 200);
-          return;
-        }
-        lastObservedMessages.set(fbMessageId, observationSignature);
-        bubbleFamilyTracker.markSeen(verdict.key);
-        if (isChatScrolledAwayFromBottom()) return;
-        bubbleFamilyTracker.markSeen(verdict.key);
-        if (lastObservedMessages.size > 2000) lastObservedMessages.delete(lastObservedMessages.keys().next().value);
-        forwardIncomingDomObservation(thread_id, parsed, fbMessageId, contactAvatar, domPosition);
+                let toForward = parsed;
+                let idToUse = fbMessageId;
+                let positionToUse = domPosition;
+                let deferredVerdict = null;
+                const rereadScope = parsed.dom_anchor || node;
+                const rereadAll = parseMessagesFromDOMNode(rereadScope, true);
+                const rereadContentMatch = (item) => !item.is_outgoing
+                  && String(item.content || '') === String(parsed.content || '');
+                const reread = rereadAll.find((item) => rereadContentMatch(item)
+                  && (Number(item.bubble_idx) || 0) === (Number(parsed.bubble_idx) || 0))
+                  || rereadAll.find(rereadContentMatch);
+                if (reread && reread.native_id) {
+                  markDomOccurrence(reread, node);
+                  toForward = reread;
+                  deferredVerdict = bubbleFamilyTracker.resolveBatch(toTrackerItems(thread_id, [reread]))[0];
+                  idToUse = deferredVerdict.id;
+                  positionToUse = getDomMessagePosition(node, thread_id, idToUse);
+                }
+                obsDebug({
+                  stage: deferredVerdict ? 'REREAD_NATIVE_ID' : 'REREAD_SYNTHETIC',
+                  thread: String(thread_id),
+                  id: String(idToUse || '').substring(0, 50)
+                });
+                const deferredSignature = domObservationSignature(toForward);
+                if (deferredVerdict && deferredVerdict.duplicate) return;
+                if (lastObservedMessages.get(idToUse) !== deferredSignature) {
+                  lastObservedMessages.set(idToUse, deferredSignature);
+                  lastObservedMessages.set(fbMessageId, observationSignature);
+                  bubbleFamilyTracker.markSeen(verdict.key);
+                  if (isChatScrolledAwayFromBottom()) return;
+                  bubbleFamilyTracker.markSeen(deferredVerdict ? deferredVerdict.key : verdict.key);
+                  forwardIncomingDomObservation(thread_id, toForward, idToUse, contactAvatar, positionToUse);
+                }
+              } catch (_) {
+                try {
+                  lastObservedMessages.set(fbMessageId, observationSignature);
+                  bubbleFamilyTracker.markSeen(verdict.key);
+                  if (isChatScrolledAwayFromBottom()) return;
+                  forwardIncomingDomObservation(thread_id, parsed, fbMessageId, contactAvatar, domPosition);
+                } catch (_) { }
+              }
+            }, 200);
+            return;
+          }
+          lastObservedMessages.set(fbMessageId, observationSignature);
+          bubbleFamilyTracker.markSeen(verdict.key);
+          if (isChatScrolledAwayFromBottom()) return;
+          bubbleFamilyTracker.markSeen(verdict.key);
+          if (lastObservedMessages.size > 2000) lastObservedMessages.delete(lastObservedMessages.keys().next().value);
+          forwardIncomingDomObservation(thread_id, parsed, fbMessageId, contactAvatar, domPosition);
+        });
       });
-    });
     });
   };
 
@@ -3182,7 +3217,7 @@
             }
           });
           if (parsed.reply_quote_text) quotedReplyForwarded.add(String(fbMessageId).replace(/__bubble_\d+$/, ''));
-        } catch (_) {}
+        } catch (_) { }
       }
     }
     while (lastObservedMessages.size > 2000) lastObservedMessages.delete(lastObservedMessages.keys().next().value);
@@ -3213,8 +3248,8 @@
   });
   observerPaused = false;
   // 250ms đốt CPU liên tục trên trang đông mutation (reproduced 2026-09-18:
-// 2 renderer Chrome ~100%/lõi). 1500ms vẫn đủ nhanh cho việc đối chiếu.
-setInterval(reconcileLatestIncomingMessages, 700);
+  // 2 renderer Chrome ~100%/lõi). 1500ms vẫn đủ nhanh cho việc đối chiếu.
+  setInterval(reconcileLatestIncomingMessages, 700);
 
   // ── Call Log Scanner ──────────────────────────────────────────────────────
   // Quét span[dir="auto"] chứa text cuộc gọi mỗi 2 giây.
@@ -3420,7 +3455,7 @@ setInterval(reconcileLatestIncomingMessages, 700);
       if (!_callBaselineReady) {
         // First scan establishes baseline: seed all existing calls as "already seen"
         // so only genuinely NEW calls after this point will trigger emission.
-        scanCounts.forEach(function(count, signature) {
+        scanCounts.forEach(function (count, signature) {
           _callSeenCounts.set(signature, count);
         });
         _callPendingDirections.clear();
@@ -3486,16 +3521,16 @@ setInterval(reconcileLatestIncomingMessages, 700);
               }
             });
           }
-        } catch(e) {}
+        } catch (e) { }
       }
-    } catch(e) {}
+    } catch (e) { }
   }
 
   // Messenger mounts the final call bubble asynchronously after its ringing
   // dialog disappears. Targeted short retries make that bubble realtime while
   // retaining scanCallLogsNow's existing baseline/direction/dedup guards.
   function scheduleFastCallLogSync() {
-    [0, 60, 140, 300, 600, 1000, 1600, 2500].forEach(function(delay) {
+    [0, 60, 140, 300, 600, 1000, 1600, 2500].forEach(function (delay) {
       window.setTimeout(scanCallLogsNow, delay);
     });
   }
@@ -3504,10 +3539,10 @@ setInterval(reconcileLatestIncomingMessages, 700);
   // (especially outbound/rejected calls). Observe the chat log itself so the
   // canonical call scanner runs immediately instead of waiting for history.
   var callLogScanTimer = null;
-  var callLogObserver = new MutationObserver(function(mutations) {
-    if (!mutations.some(function(mutation) { return mutation.addedNodes && mutation.addedNodes.length; })) return;
+  var callLogObserver = new MutationObserver(function (mutations) {
+    if (!mutations.some(function (mutation) { return mutation.addedNodes && mutation.addedNodes.length; })) return;
     if (callLogScanTimer) window.clearTimeout(callLogScanTimer);
-    callLogScanTimer = window.setTimeout(function() {
+    callLogScanTimer = window.setTimeout(function () {
       callLogScanTimer = null;
       scanCallLogsNow();
     }, 35);
@@ -3718,7 +3753,7 @@ setInterval(reconcileLatestIncomingMessages, 700);
           break;
         }
       }
-    } catch (_) {}
+    } catch (_) { }
 
     var candidateSelectors = [
       '[role="dialog"]',
@@ -3840,52 +3875,52 @@ setInterval(reconcileLatestIncomingMessages, 700);
   setInterval(scanIncomingCallDialog, 1500);
   // ── End Call Log Scanner ──────────────────────────────────────────────────
 
-// ─── CRM operator profile capture (2026-09-18) ───────────────────────────
-// Chỉ hoạt động trên tab profile do background mở với marker
-// crm_own_profile=1 (trang profile của chính operator). Đọc tên + avatar sau
-// khi Facebook hydrate xong rồi gửi về background qua runtime message. Tab
-// nền bị Facebook chặn hydration nên background mở tab ở chế độ active.
-try {
-  const crmLinkImageMatch = location.search.match(/[?&]crm_link_img=([0-9a-f]{40})/);
-  const crmPageProfileMatch = location.search.match(/[?&]crm_page_profile=(\d+)/);
-  // Link-preview fetch ngay trong trang Messenger (không mở tab): background
-  // gửi link cần đọc og:image/og:title — fetch same-origin có cookie FB.
-  if (/crm_fetch_link=1/.test('1') && false) { /* placeholder no-op */ }
-  if (/crm_own_profile=1/.test(location.search) || crmPageProfileMatch || crmLinkImageMatch) {
-    const crmTargetPageId = crmPageProfileMatch ? crmPageProfileMatch[1] : null;
-    const crmLinkHash = crmLinkImageMatch ? crmLinkImageMatch[1] : null;
-    let crmProfileTries = 0;
-    const crmPickOperatorProfile = () => {
-      const imgEl = document.querySelector('image') || document.querySelector('img[src*="scontent"]');
-      const avatarHref = imgEl ? (imgEl.getAttribute('xlink:href') || imgEl.getAttribute('href') || imgEl.src || '') : '';
-      const ogEl = document.querySelector('meta[property="og:title"]');
-      let raw = ((ogEl && ogEl.content) || '').trim()
-        || ((document.querySelector('h1') || {}).textContent || '').trim()
-        || (document.title || '').replace(/\s*[|\-–]\s*Facebook\s*$/i, '').trim();
-      let name = raw && !/^(?:facebook|log in|đăng nhập)/i.test(raw) ? raw : '';
-      if (!name) {
-        const descEl = document.querySelector('meta[name="description"]') || document.querySelector('meta[property="og:description"]');
-        const desc = ((descEl && descEl.content) || '').trim();
-        const mDesc = desc.match(/^([^.,!?]{2,80}?)\s+(?:is on Facebook|đang ở trên Facebook|đang trên Facebook)/i);
-        if (mDesc) name = mDesc[1].trim();
-      }
-      return { name: name || null, avatar: /^https?:\/\//.test(avatarHref) ? avatarHref : null };
-    };
-    const crmProfileTimer = setInterval(() => {
-      crmProfileTries += 1;
-      const profile = crmPickOperatorProfile();
-      const crmGotEnough = crmLinkHash ? Boolean(profile.avatar) : Boolean(profile.name || profile.avatar);
-      if (crmGotEnough || crmProfileTries >= 30) {
-        clearInterval(crmProfileTimer);
-        try {
-          if (crmTargetPageId) chrome.runtime.sendMessage({ type: 'CRM_PAGE_PROFILE', pageId: crmTargetPageId, data: profile });
-          else if (crmLinkHash) chrome.runtime.sendMessage({ type: 'CRM_LINK_IMAGE', hash: crmLinkHash, image: profile.avatar });
-          else chrome.runtime.sendMessage({ type: 'CRM_OPERATOR_PROFILE', data: profile });
-        } catch (_) {}
-      }
-    }, 2000);
-  }
-} catch (_) {}
+  // ─── CRM operator profile capture (2026-09-18) ───────────────────────────
+  // Chỉ hoạt động trên tab profile do background mở với marker
+  // crm_own_profile=1 (trang profile của chính operator). Đọc tên + avatar sau
+  // khi Facebook hydrate xong rồi gửi về background qua runtime message. Tab
+  // nền bị Facebook chặn hydration nên background mở tab ở chế độ active.
+  try {
+    const crmLinkImageMatch = location.search.match(/[?&]crm_link_img=([0-9a-f]{40})/);
+    const crmPageProfileMatch = location.search.match(/[?&]crm_page_profile=(\d+)/);
+    // Link-preview fetch ngay trong trang Messenger (không mở tab): background
+    // gửi link cần đọc og:image/og:title — fetch same-origin có cookie FB.
+    if (/crm_fetch_link=1/.test('1') && false) { /* placeholder no-op */ }
+    if (/crm_own_profile=1/.test(location.search) || crmPageProfileMatch || crmLinkImageMatch) {
+      const crmTargetPageId = crmPageProfileMatch ? crmPageProfileMatch[1] : null;
+      const crmLinkHash = crmLinkImageMatch ? crmLinkImageMatch[1] : null;
+      let crmProfileTries = 0;
+      const crmPickOperatorProfile = () => {
+        const imgEl = document.querySelector('image') || document.querySelector('img[src*="scontent"]');
+        const avatarHref = imgEl ? (imgEl.getAttribute('xlink:href') || imgEl.getAttribute('href') || imgEl.src || '') : '';
+        const ogEl = document.querySelector('meta[property="og:title"]');
+        let raw = ((ogEl && ogEl.content) || '').trim()
+          || ((document.querySelector('h1') || {}).textContent || '').trim()
+          || (document.title || '').replace(/\s*[|\-–]\s*Facebook\s*$/i, '').trim();
+        let name = raw && !/^(?:facebook|log in|đăng nhập)/i.test(raw) ? raw : '';
+        if (!name) {
+          const descEl = document.querySelector('meta[name="description"]') || document.querySelector('meta[property="og:description"]');
+          const desc = ((descEl && descEl.content) || '').trim();
+          const mDesc = desc.match(/^([^.,!?]{2,80}?)\s+(?:is on Facebook|đang ở trên Facebook|đang trên Facebook)/i);
+          if (mDesc) name = mDesc[1].trim();
+        }
+        return { name: name || null, avatar: /^https?:\/\//.test(avatarHref) ? avatarHref : null };
+      };
+      const crmProfileTimer = setInterval(() => {
+        crmProfileTries += 1;
+        const profile = crmPickOperatorProfile();
+        const crmGotEnough = crmLinkHash ? Boolean(profile.avatar) : Boolean(profile.name || profile.avatar);
+        if (crmGotEnough || crmProfileTries >= 30) {
+          clearInterval(crmProfileTimer);
+          try {
+            if (crmTargetPageId) chrome.runtime.sendMessage({ type: 'CRM_PAGE_PROFILE', pageId: crmTargetPageId, data: profile });
+            else if (crmLinkHash) chrome.runtime.sendMessage({ type: 'CRM_LINK_IMAGE', hash: crmLinkHash, image: profile.avatar });
+            else chrome.runtime.sendMessage({ type: 'CRM_OPERATOR_PROFILE', data: profile });
+          } catch (_) { }
+        }
+      }, 2000);
+    }
+  } catch (_) { }
 
 })();
 
@@ -3932,9 +3967,9 @@ try {
             && (r.left + r.width / 2 - mainRect.left) / Math.max(1, mainRect.width) <= 0.4) {
             known.add(normalizeAvatarSrc(src));
           }
-        } catch (_) {}
+        } catch (_) { }
       }
-    } catch (_) {}
+    } catch (_) { }
     return known;
   }
 
@@ -4020,9 +4055,9 @@ try {
         console.log('[SEEN_SCAN] avatar dưới bubble outgoing:', { thread: threadId, bubble: rowText.slice(0, 50), alt, avatar: avatarSrc.slice(0, 90) });
         try {
           chrome.runtime.sendMessage({ type: 'CRM_THREAD_SEEN', thread_id: threadId, alt, bubble_text: rowText, avatar_src: avatarSrc });
-        } catch (_) {}
+        } catch (_) { }
       }
-    } catch (_) {}
+    } catch (_) { }
   }
 
   setInterval(scanSeenAvatars, 3000);
