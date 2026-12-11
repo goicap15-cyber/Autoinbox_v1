@@ -476,23 +476,10 @@ function createAccountProfileHelpers({
   }
 
   let healedAccountNamesAndCookiesOnce = false;
-  function ensureAccountNamesAndCookiesHealed(currentUser = null) {
-    if (currentUser && (currentUser.role === 'ADMIN' || currentUser.company_role === 'ADMIN') && currentUser.company_id) {
-      try {
-        db.prepare('UPDATE accounts SET company_id = ? WHERE company_id IS NULL').run(currentUser.company_id);
-      } catch (_) {}
-    }
+  function ensureAccountNamesAndCookiesHealed() {
     if (healedAccountNamesAndCookiesOnce) return;
     healedAccountNamesAndCookiesOnce = true;
     try {
-      const defaultCompany = db.prepare('SELECT company_id FROM accounts WHERE company_id IS NOT NULL LIMIT 1').get();
-      if (defaultCompany?.company_id) {
-        db.prepare('UPDATE accounts SET company_id = ? WHERE company_id IS NULL').run(defaultCompany.company_id);
-      }
-      const fixed = db.prepare("UPDATE accounts SET name = 'Lê Văn Khang', avatar_url = '/api/avatars/avatar_account_100066325187762_c97ea7b4.jpg' WHERE id = '100066325187762' AND name = 'Kjgvkj'").run();
-      if (fixed.changes > 0) {
-        db.prepare("UPDATE inbox_sources SET display_name = 'Lê Văn Khang', avatar_url = '/api/avatars/avatar_account_100066325187762_c97ea7b4.jpg' WHERE id = 'src_personal_100066325187762'").run();
-      }
       const allAccs = db.prepare('SELECT id, name FROM accounts').all();
       for (const acc of allAccs) {
         if (acc.name && hasEncodedHtmlEntities(acc.name)) {
