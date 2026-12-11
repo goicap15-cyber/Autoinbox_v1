@@ -47,8 +47,8 @@ const PROFILE_PRESETS = {
     startupChromeConcurrency: 1,
     startupChromeStaggerMs: 4000,
     maxRecommendedChromes: 2,
-    lowFreeRamWarningMb: 450,
-    autoReconnectMinFreeRamMb: 350,
+    lowFreeRamWarningMb: 220,
+    autoReconnectMinFreeRamMb: 200,
     syncIntervals: {
       activeMs: 2000,
       warmIdleMs: 10000,
@@ -78,7 +78,7 @@ const PROFILE_PRESETS = {
     startupChromeConcurrency: 1,
     startupChromeStaggerMs: 2500,
     maxRecommendedChromes: 4,
-    lowFreeRamWarningMb: 450,
+    lowFreeRamWarningMb: 220,
     autoReconnectMinFreeRamMb: 0,
     syncIntervals: {
       activeMs: 2000,
@@ -90,8 +90,8 @@ const PROFILE_PRESETS = {
     chrome: {
       diskCacheBytes: 33554432, // 32 MB
       mediaCacheBytes: 16777216, // 16 MB
-      rendererProcessLimit: 2,
-      v8MaxOldSpaceMb: 384,
+      rendererProcessLimit: 0,
+      v8MaxOldSpaceMb: 0,
     },
     sqlite: {
       cacheSizeKb: -16000, // 16 MB
@@ -107,7 +107,7 @@ const PROFILE_PRESETS = {
     startupChromeConcurrency: 2,
     startupChromeStaggerMs: 1500,
     maxRecommendedChromes: 8,
-    lowFreeRamWarningMb: 400,
+    lowFreeRamWarningMb: 200,
     autoReconnectMinFreeRamMb: 0,
     syncIntervals: {
       activeMs: 2000,
@@ -119,8 +119,8 @@ const PROFILE_PRESETS = {
     chrome: {
       diskCacheBytes: 67108864, // 64 MB
       mediaCacheBytes: 33554432, // 32 MB
-      rendererProcessLimit: 4,
-      v8MaxOldSpaceMb: 512,
+      rendererProcessLimit: 0,
+      v8MaxOldSpaceMb: 0,
     },
     sqlite: {
       cacheSizeKb: -32000, // 32 MB
@@ -136,7 +136,7 @@ const PROFILE_PRESETS = {
     startupChromeConcurrency: 3,
     startupChromeStaggerMs: 1200,
     maxRecommendedChromes: 16,
-    lowFreeRamWarningMb: 350,
+    lowFreeRamWarningMb: 180,
     autoReconnectMinFreeRamMb: 0,
     syncIntervals: {
       activeMs: 2000,
@@ -164,7 +164,7 @@ const PROFILE_PRESETS = {
 };
 
 function checkMemoryGuard(profile, freeMemBytes = os.freemem()) {
-  const thresholdMb = Number(profile?.lowFreeRamWarningMb) || 450;
+  const thresholdMb = Number(profile?.lowFreeRamWarningMb) || 220;
   const freeRamMb = Math.max(0, Math.round((Number(freeMemBytes) || 0) / MB));
   const lowMemory = freeRamMb < thresholdMb;
   return {

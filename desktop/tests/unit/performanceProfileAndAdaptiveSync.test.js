@@ -57,13 +57,14 @@ test('ultra_low mode keeps Chrome fingerprint safe (no --disable-gpu / no images
     assert.ok(!args.some((a) => a.includes('imagesEnabled=false')));
     assert.ok(!args.some((a) => a.includes('--max-old-space-size=256')));
 
-    const ultraProfile = resolvePerformanceProfile({ mode: 'ultra_low', totalMemBytes: 4 * GB, cpuCount: 2, freeMemBytes: 300 * MB });
+    const ultraProfile = resolvePerformanceProfile({ mode: 'ultra_low', totalMemBytes: 4 * GB, cpuCount: 2, freeMemBytes: 150 * MB });
     assert.equal(ultraProfile.memoryGuard.lowMemory, true);
-    assert.match(ultraProfile.memoryGuard.warningMessage, /300 MB/);
+    assert.match(ultraProfile.memoryGuard.warningMessage, /150 MB/);
 
-    const okGuard = checkMemoryGuard(ultraProfile, 1200 * MB);
-    assert.equal(okGuard.lowMemory, false);
-    assert.equal(okGuard.warningMessage, null);
+    // 394 MB free on Windows (with Standby cache available) should NOT false-alarm
+    const okWindowsGuard = checkMemoryGuard(ultraProfile, 394 * MB);
+    assert.equal(okWindowsGuard.lowMemory, false);
+    assert.equal(okWindowsGuard.warningMessage, null);
 
     // Verify 2s -> 10s -> 30s adaptive backoff for ultra_low
     const scheduler = new InboxSyncScheduler({ adaptiveIntervals: ultraProfile.syncIntervals, enableAdaptiveBackoff: true });
@@ -147,17 +148,23 @@ test('InboxSyncScheduler backs off idle accounts and wakes immediately on markAc
   }
 });
 
-test('ProcessManager.getCommonChromeArgs applies Low-RAM Chrome flags in low performance mode', () => {
+test('ProcessManager.getCommonChromeArgs keeps safe cache sizing without squeezing V8 or renderer limits across all modes', () => {
   const prevEnv = process.env.FB_CRM_PERF_MODE;
-  process.env.FB_CRM_PERF_MODE = 'low';
-  resetPerformanceModeCache();
   try {
-    const args = processManager.getCommonChromeArgs();
-    assert.ok(args.includes('--disk-cache-size=33554432'));
-    assert.ok(args.includes('--media-cache-size=16777216'));
-    assert.ok(args.includes('--renderer-process-limit=2'));
-    assert.ok(args.includes('--js-flags=--max-old-space-size=384'));
-    assert.ok(args.includes('--disable-background-timer-throttling'));
+    for (const mode of ['ultra_low', 'low', 'balanced', 'high']) {
+      process.env.FB_CRM_PERF_MODE = mode;
+      resetPerformanceModeCache();
+      const args = processManager.getCommonChromeArgs();
+      assert.ok(!args.some((a) => a.startsWith('--renderer-process-limit=')));
+      assert.ok(!args.some((a) => a.includes('--max-old-space-size=')));
+      assert.ok(!args.includes('--disable-gpu'));
+      assert.ok(args.includes('--disable-background-timer-throttling'));
+    }
+    process.env.FB_CRM_PERF_MODE = 'low';
+    resetPerformanceModeCache();
+    const lowArgs = processManager.getCommonChromeArgs();
+    assert.ok(lowArgs.includes('--disk-cache-size=33554432'));
+    assert.ok(lowArgs.includes('--media-cache-size=16777216'));
   } finally {
     if (prevEnv === undefined) delete process.env.FB_CRM_PERF_MODE;
     else process.env.FB_CRM_PERF_MODE = prevEnv;
