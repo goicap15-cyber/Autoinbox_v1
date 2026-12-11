@@ -171,3 +171,36 @@ test('ProcessManager.getCommonChromeArgs keeps safe cache sizing without squeezi
     resetPerformanceModeCache();
   }
 });
+
+test('crmResources.controller updatePerformanceMode hot-applies new profile directly to InboxSyncScheduler singleton', () => {
+  const db = getTestDatabase(':memory:');
+  const prevEnv = process.env.FB_CRM_PERF_MODE;
+  delete process.env.FB_CRM_PERF_MODE;
+  const singletonScheduler = require('../../backend/services/InboxSyncScheduler');
+  const { createCrmResourcesController } = require('../../backend/controllers/crmResources.controller');
+  try {
+    resetPerformanceModeCache();
+    const emitted = [];
+    const ctrl = createCrmResourcesController({
+      db,
+      io: { emit: (ev, payload) => emitted.push({ ev, payload }) },
+    });
+    let jsonPayload = null;
+    ctrl.updatePerformanceMode(
+      { body: { mode: 'ultra_low' } },
+      {
+        status: () => ({ json: (v) => { jsonPayload = v; } }),
+        json: (v) => { jsonPayload = v; },
+      }
+    );
+    assert.equal(jsonPayload?.success, true);
+    assert.equal(jsonPayload?.effectiveProfile, 'ultra_low');
+    assert.equal(singletonScheduler.adaptiveConfig.deepIdleMs, 30000);
+    assert.equal(emitted.length, 1);
+    assert.equal(emitted[0].ev, 'PERFORMANCE_MODE_UPDATED');
+  } finally {
+    resetPerformanceModeCache();
+    if (prevEnv !== undefined) process.env.FB_CRM_PERF_MODE = prevEnv;
+    db.close();
+  }
+});

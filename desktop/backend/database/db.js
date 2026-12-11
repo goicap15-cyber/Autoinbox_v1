@@ -33,8 +33,8 @@ db.pragma('journal_mode = WAL');
 db.pragma('synchronous = NORMAL');
 db.pragma('foreign_keys = ON');
 try {
-  const { resolvePerformanceProfile } = require('../runtime/performanceProfile');
-  const perf = resolvePerformanceProfile({ mode: process.env.FB_CRM_PERF_MODE || 'auto' });
+  const { getActivePerformanceProfile } = require('../runtime/performanceProfile');
+  const perf = getActivePerformanceProfile(db);
   db.pragma(`busy_timeout = ${perf.sqlite.busyTimeoutMs}`);
   db.pragma('temp_store = MEMORY');
   db.pragma(`cache_size = ${perf.sqlite.cacheSizeKb}`);

@@ -250,7 +250,7 @@ function createAccountsController(ctx) {
   }
 
   function listAccounts(req, res) {
-    ensureAccountNamesAndCookiesHealed();
+    ensureAccountNamesAndCookiesHealed(req.user);
     const accounts = enterpriseAccess.listAccounts(req.user);
     triggerAutoReconnectForUser(req.user);
     const result = accounts.map(acc => {

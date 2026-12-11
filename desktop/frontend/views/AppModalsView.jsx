@@ -81,7 +81,10 @@ export default function AppModalsView({
         />
       )}
       {activeModal === 'autoReply' && hasPermission(sessionUser, PERMISSIONS.AUTOMATION_CONFIG) && (
-        <AutoReplyModal onClose={() => setActiveModal(null)} />
+        <AutoReplyModal
+          initialAccounts={accounts}
+          onClose={() => setActiveModal(null)}
+        />
       )}
       {activeModal === 'campaigns' && hasPermission(sessionUser, PERMISSIONS.CAMPAIGNS_MANAGE) && (
         <CampaignCreateModal

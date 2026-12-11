@@ -523,7 +523,7 @@ class ProcessManager {
     let perf = null;
     try {
       const { getActivePerformanceProfile } = require('../runtime/performanceProfile');
-      perf = getActivePerformanceProfile();
+      perf = getActivePerformanceProfile(this.db || null);
     } catch (_) {
       perf = null;
     }

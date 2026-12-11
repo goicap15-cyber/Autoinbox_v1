@@ -618,6 +618,11 @@ function configureSyncSchedulers(ctx) {
     extWs.send(JSON.stringify({ type: 'COMMAND_PROBE', data: { probe_id: probeId } }));
   }
 
+  try {
+    const { getActivePerformanceProfile } = require('../runtime/performanceProfile');
+    InboxSyncScheduler.applyPerformanceProfile(getActivePerformanceProfile(db));
+  } catch (_) {}
+
   InboxSyncScheduler.configure({
     getConnection: (accountId) => extensionConnections.get(String(accountId)),
     dispatchThreadMessagesSync: ({ account_id, thread_id, external_thread_id, thread_url, page_id, contact_name, reason, allow_navigation, sync_mode, scroll_delta }) => {

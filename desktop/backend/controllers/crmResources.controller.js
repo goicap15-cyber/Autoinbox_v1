@@ -539,8 +539,9 @@ function createCrmResourcesController({
           return res.status(400).json({ error: 'Chế độ hiệu năng không hợp lệ (auto | low | balanced | high).' });
         }
         const profile = setPerformanceMode(requested, db);
-        if (ctx.InboxSyncScheduler && typeof ctx.InboxSyncScheduler.applyPerformanceProfile === 'function') {
-          ctx.InboxSyncScheduler.applyPerformanceProfile(profile);
+        const scheduler = require('../services/InboxSyncScheduler');
+        if (scheduler && typeof scheduler.applyPerformanceProfile === 'function') {
+          scheduler.applyPerformanceProfile(profile);
         }
         io?.emit?.('PERFORMANCE_MODE_UPDATED', profile);
         return res.json({ success: true, ...profile });

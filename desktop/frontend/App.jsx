@@ -168,25 +168,6 @@ export default function App() {
     setShowExpiredPagesModal(false);
   }, [expiredPagesAlertList]);
 
-  useEffect(() => {
-    let mounted = true;
-    const applyPerf = (profile) => {
-      try {
-        document.documentElement.classList.toggle('perf-ultra-low', Boolean(profile?.ui?.reduceEffects));
-      } catch (_) {}
-    };
-    fetch('/api/settings/performance-mode')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => { if (mounted && data) applyPerf(data); })
-      .catch(() => {});
-    const onPerfUpdated = (profile) => applyPerf(profile);
-    socket?.on?.('PERFORMANCE_MODE_UPDATED', onPerfUpdated);
-    return () => {
-      mounted = false;
-      socket?.off?.('PERFORMANCE_MODE_UPDATED', onPerfUpdated);
-    };
-  }, []);
-
   const resetWorkspaceOnUserChange = useCallback(() => {
     try {
       localStorage.removeItem('crm_cached_threads_v1');
@@ -227,6 +208,27 @@ export default function App() {
     socket,
     isConnected,
   } = useAuthAndLicense({ onUserChanged: resetWorkspaceOnUserChange });
+
+  useEffect(() => {
+    let mounted = true;
+    const applyPerf = (profile) => {
+      try {
+        document.documentElement.classList.toggle('perf-ultra-low', Boolean(profile?.ui?.reduceEffects));
+      } catch (_) {}
+    };
+    if (sessionUser) {
+      fetch('/api/settings/performance-mode')
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => { if (mounted && data) applyPerf(data); })
+        .catch(() => {});
+    }
+    const onPerfUpdated = (profile) => applyPerf(profile);
+    socket?.on?.('PERFORMANCE_MODE_UPDATED', onPerfUpdated);
+    return () => {
+      mounted = false;
+      socket?.off?.('PERFORMANCE_MODE_UPDATED', onPerfUpdated);
+    };
+  }, [sessionUser?.id, socket]);
 
   const {
     loadInboxSources,

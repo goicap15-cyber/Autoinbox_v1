@@ -66,9 +66,12 @@ const DEFAULT_CONFIG = {
   active_to: '',
 };
 
-export default function AutoReplyModal({ accountId, onClose }) {
-  const [accounts, setAccounts] = useState([]);
-  const [selectedAccountId, setSelectedAccountId] = useState(accountId || '');
+export default function AutoReplyModal({ accountId, initialAccounts = [], onClose }) {
+  const seedAccounts = Array.isArray(initialAccounts) ? initialAccounts : [];
+  const [accounts, setAccounts] = useState(() => seedAccounts);
+  const [selectedAccountId, setSelectedAccountId] = useState(
+    () => accountId || (seedAccounts.length > 0 ? String(seedAccounts[0].id) : '')
+  );
   const [rules, setRules] = useState([]);
   const [keywordInput, setKeywordInput] = useState('');
   const [pendingKeywords, setPendingKeywords] = useState([]);
@@ -100,12 +103,13 @@ export default function AutoReplyModal({ accountId, onClose }) {
           return;
         }
         const data = await res.json();
-        const list = Array.isArray(data) ? data : [];
+        const list = Array.isArray(data) ? data : (Array.isArray(data?.accounts) ? data.accounts : []);
         setAccounts(list);
         setSelectedAccountId((prev) => {
           if (prev && list.some((a) => String(a.id) === String(prev))) return prev;
           return list.length > 0 ? String(list[0].id) : '';
         });
+        if (list.length === 0) setLoading(false);
       } catch {
         setErrorMsg('Không tải được danh sách tài khoản');
       }
