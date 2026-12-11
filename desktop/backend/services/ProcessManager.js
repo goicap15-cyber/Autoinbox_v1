@@ -1153,32 +1153,36 @@ class ProcessManager {
         return sessionState;
       };
 
+      const releasePuppeteerDebuggerLock = () => {
+        // Release Puppeteer's Target.setAutoAttach CDP lock on all tabs once cookie
+        // injection & session verification finish, so Chrome Extension's
+        // chrome.debugger.attach({ tabId }, '1.3') for image/video staging and
+        // trusted text/Enter input never fails with "Another debugger is already attached".
+        if (!String(accountId || '').startsWith('pending_')) {
+          const activeEntry = this.processes.get(accountId);
+          if (activeEntry) {
+            activeEntry.intentionallyDetachedDebugger = true;
+            activeEntry.browser = null;
+          }
+          try { browser.disconnect(); } catch (_) {}
+        }
+      };
+
       if (skipNavigationWait) {
         // Khi mở hàng loạt lúc khởi động (startupChromePool), kiểm tra session + auto-relogin chạy nền
         // để không chặn 8-20s trước khi mở Chrome tài khoản kế tiếp.
-        messagesLoad.then(() => verifyAndHarvestSession()).catch(() => {});
+        messagesLoad
+          .then(() => verifyAndHarvestSession())
+          .finally(() => releasePuppeteerDebuggerLock())
+          .catch(() => {});
         console.log(`[ProcessManager] Chrome Stable [PID ${child.pid}] đã khởi chạy cho account ${accountId} (xác minh phiên ở nền).`);
         return true;
       }
 
-<<<<<<< HEAD
-      // Release Puppeteer's Target.setAutoAttach CDP lock on all tabs once cookie
-      // injection & session verification finish, so Chrome Extension's
-      // chrome.debugger.attach({ tabId }, '1.3') for image/video staging and
-      // trusted text/Enter input never fails with "Another debugger is already attached".
-      if (!String(accountId || '').startsWith('pending_')) {
-        const activeEntry = this.processes.get(accountId);
-        if (activeEntry) {
-          activeEntry.intentionallyDetachedDebugger = true;
-          activeEntry.browser = null;
-        }
-        try { browser.disconnect(); } catch (_) {}
-      }
-=======
       await Promise.race([messagesLoad, new Promise((resolve) => setTimeout(resolve, 8000))]);
       const verified = await verifyAndHarvestSession();
       if (verified?.stopped) return false;
->>>>>>> fa2eca0 (feat: bounded startupChromePool, safe auto-relogin Quick Login and avatar_url SQL fix)
+      releasePuppeteerDebuggerLock();
 
       console.log(`[ProcessManager] Chrome Stable [PID ${child.pid}] đã sẵn sàng cho account ${accountId}.`);
       return true;
