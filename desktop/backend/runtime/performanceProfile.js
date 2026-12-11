@@ -6,6 +6,19 @@ const GB = 1024 * 1024 * 1024;
 const MB = 1024 * 1024;
 
 let cachedMode = null;
+let liveLoadState = null;
+
+function setLiveLoadState(snapshot) {
+  liveLoadState = snapshot ? { ...snapshot } : null;
+}
+
+function getLiveLoadState() {
+  return liveLoadState ? { ...liveLoadState } : null;
+}
+
+function resetLiveLoadState() {
+  liveLoadState = null;
+}
 
 function normalizeMode(value) {
   const raw = String(value || '').trim().toLowerCase();
@@ -182,10 +195,14 @@ function resolvePerformanceProfile({
   totalMemBytes = os.totalmem(),
   cpuCount = (os.cpus() || []).length,
   freeMemBytes = os.freemem(),
+  liveLoad = liveLoadState,
 } = {}) {
   const normalizedMode = normalizeMode(mode);
   const autoDetected = detectAutoProfile(totalMemBytes, cpuCount);
-  const effectiveProfile = normalizedMode === 'auto' ? autoDetected : normalizedMode;
+  const dynamicProfile = (normalizedMode === 'auto' && liveLoad?.dynamicProfile && PROFILE_PRESETS[liveLoad.dynamicProfile])
+    ? liveLoad.dynamicProfile
+    : null;
+  const effectiveProfile = normalizedMode === 'auto' ? (dynamicProfile || autoDetected) : normalizedMode;
   const preset = PROFILE_PRESETS[effectiveProfile] || PROFILE_PRESETS.balanced;
   const hardware = getHardwareInfo(totalMemBytes, cpuCount, freeMemBytes);
   const profile = {
@@ -193,6 +210,16 @@ function resolvePerformanceProfile({
     effectiveProfile,
     autoDetected,
     hardware,
+    liveMetrics: liveLoad ? {
+      cpuPercent: liveLoad.cpuPercent,
+      freeRamMb: liveLoad.freeRamMb,
+      freeRamGb: liveLoad.freeRamGb,
+      runningChromes: liveLoad.runningChromes,
+      pressure: normalizedMode === 'auto' ? liveLoad.pressure : 'normal',
+      throttledReason: normalizedMode === 'auto' ? liveLoad.throttledReason : null,
+      dynamicProfile: normalizedMode === 'auto' ? dynamicProfile : null,
+      sampledAt: liveLoad.sampledAt,
+    } : null,
     ...preset,
     syncIntervals: { ...preset.syncIntervals },
     chrome: { ...preset.chrome },
@@ -261,4 +288,7 @@ module.exports = {
   getActivePerformanceProfile,
   setPerformanceMode,
   resetPerformanceModeCache,
+  setLiveLoadState,
+  getLiveLoadState,
+  resetLiveLoadState,
 };

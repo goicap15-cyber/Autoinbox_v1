@@ -46,6 +46,17 @@ function startBackgroundWorkers(ctx) {
   pageApiService.startPageConversationWatcher(io, db, 5000);
   // Re-subscribe webhook fields mọi page có token
   pageApiService.resubscribeAllPages(db).catch(() => {});
+
+  // Theo dõi % CPU + RAM trống + số Chrome thực tế mỗi 10s để tự hạ/nâng tải trong chế độ Tự động
+  try {
+    const systemLoadMonitor = require('../runtime/systemLoadMonitor');
+    systemLoadMonitor.start({
+      db,
+      processManager,
+      InboxSyncScheduler: require('../services/InboxSyncScheduler'),
+      io,
+    });
+  } catch (_) {}
   // Kiểm tra sức khỏe Token Fanpage thực tế (tự hồi phục trang còn sống & bắn cảnh báo trang hết hạn thật)
   setTimeout(() => {
     pageApiService.verifyAllPageTokensHealth(io, db).catch((err) => {

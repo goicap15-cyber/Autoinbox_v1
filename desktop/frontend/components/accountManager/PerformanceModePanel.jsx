@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Cpu, AlertTriangle } from 'lucide-react';
+import { Cpu, AlertTriangle, Activity } from 'lucide-react';
 
 const MODE_OPTIONS = [
-  { id: 'auto', label: 'Tự động', hint: 'Tự chỉnh theo RAM/CPU máy' },
+  { id: 'auto', label: 'Tự động', hint: 'Tự chỉnh theo tải thực tế' },
   { id: 'ultra_low', label: 'Máy cổ ≤ 4GB', hint: 'Giãn nhịp sâu, tắt hiệu ứng' },
   { id: 'low', label: 'Máy yếu 8GB', hint: 'Tiết kiệm RAM & CPU' },
   { id: 'balanced', label: 'Cân bằng', hint: 'Ổn định máy 8–16GB' },
@@ -31,17 +31,22 @@ export default function PerformanceModePanel() {
 
   useEffect(() => {
     let active = true;
-    fetch('/api/settings/performance-mode')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (active && data && data.mode) {
-          setProfile(data);
-          applyDocumentPerfClass(data);
-        }
-      })
-      .catch(() => {});
+    const fetchProfile = () => {
+      fetch('/api/settings/performance-mode')
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (active && data && data.mode) {
+            setProfile(data);
+            applyDocumentPerfClass(data);
+          }
+        })
+        .catch(() => {});
+    };
+    fetchProfile();
+    const timer = setInterval(fetchProfile, 5000);
     return () => {
       active = false;
+      clearInterval(timer);
     };
   }, []);
 
@@ -74,6 +79,8 @@ export default function PerformanceModePanel() {
   const effectiveLabel = PROFILE_LABELS[profile.effectiveProfile] || profile.effectiveProfile;
   const hw = profile.hardware || {};
   const memGuard = profile.memoryGuard || {};
+  const live = profile.liveMetrics || null;
+  const isAutoThrottled = profile.mode === 'auto' && Boolean(live?.dynamicProfile && live?.throttledReason);
 
   return (
     <div className="border-t border-slate-800 pt-4 space-y-2.5">
@@ -85,8 +92,17 @@ export default function PerformanceModePanel() {
         <span className="text-[11px] text-slate-400">
           Máy: <strong className="text-slate-200">{hw.totalRamGb || '?'} GB RAM</strong>
           {hw.freeRamGb !== undefined ? ` (trống ${hw.freeRamGb} GB)` : ''} ·{' '}
-          <strong className="text-slate-200">{hw.cpuCores || '?'} luồng CPU</strong> →{' '}
-          <strong className="text-emerald-300">{effectiveLabel}</strong>
+          <strong className="text-slate-200">{hw.cpuCores || '?'} luồng CPU</strong>
+          {live && typeof live.cpuPercent === 'number' ? (
+            <>
+              {' '}(dùng <strong className={live.cpuPercent >= 75 ? 'text-amber-300' : 'text-slate-200'}>{live.cpuPercent}%</strong>)
+            </>
+          ) : null}
+          {live && typeof live.runningChromes === 'number' ? (
+            <> · <strong className="text-slate-200">{live.runningChromes} Chrome</strong></>
+          ) : null}
+          {' '}→{' '}
+          <strong className={isAutoThrottled ? 'text-amber-300' : 'text-emerald-300'}>{effectiveLabel}</strong>
         </span>
       </div>
 
@@ -114,6 +130,15 @@ export default function PerformanceModePanel() {
           );
         })}
       </div>
+
+      {isAutoThrottled && (
+        <div className="flex items-start gap-2 px-2.5 py-2 rounded-lg bg-sky-500/10 border border-sky-500/30 text-[11px] text-sky-200">
+          <Activity size={14} className="text-sky-400 shrink-0 mt-0.5" />
+          <span>
+            Đang tự động giảm tải nền vì <strong>{live.throttledReason}</strong> — sẽ tự khôi phục khi máy mát lại.
+          </span>
+        </div>
+      )}
 
       {memGuard.lowMemory && memGuard.warningMessage && (
         <div className="flex items-start gap-2 px-2.5 py-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200">
