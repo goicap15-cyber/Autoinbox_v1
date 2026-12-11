@@ -1424,6 +1424,63 @@ function untrackMarkerTab(tabId) {
   markerTabIds.delete(Number(tabId));
 }
 
+// Đóng toàn bộ tab about:blank rác khi trong cửa sổ đã có ít nhất 1 tab Facebook/Messenger thật,
+// hoặc tái sử dụng tab about:blank có sẵn khi cần mở tab Messenger mới.
+let blankTabSweepTimer = null;
+async function closeBlankTabsIfRealTabExists() {
+  try {
+    const wins = await chrome.windows.getAll({ populate: true });
+    for (const win of wins || []) {
+      const tabs = win.tabs || [];
+      const hasRealTab = tabs.some((t) => {
+        const u = String(t.url || t.pendingUrl || '').trim();
+        return Boolean(u) && u !== 'about:blank' && !u.startsWith('chrome://newtab');
+      });
+      if (!hasRealTab) continue;
+      for (const t of tabs) {
+        const u = String(t.url || t.pendingUrl || '').trim();
+        if (t.id != null && (!u || u === 'about:blank')) {
+          try { await chrome.tabs.remove(t.id); } catch (_) {}
+        }
+      }
+    }
+  } catch (_) {}
+}
+function scheduleBlankTabSweep(delayMs = 1500) {
+  if (blankTabSweepTimer) clearTimeout(blankTabSweepTimer);
+  blankTabSweepTimer = setTimeout(() => {
+    blankTabSweepTimer = null;
+    closeBlankTabsIfRealTabExists().catch(() => {});
+  }, delayMs);
+}
+try {
+  chrome.tabs.onCreated.addListener((tab) => {
+    const u = String(tab?.pendingUrl || tab?.url || '').trim();
+    if (!u || u === 'about:blank') scheduleBlankTabSweep(2000);
+  });
+  chrome.tabs.onUpdated.addListener((_tabId, changeInfo) => {
+    if (changeInfo?.status === 'complete' && changeInfo?.url && changeInfo.url !== 'about:blank') {
+      scheduleBlankTabSweep(800);
+    }
+  });
+} catch (_) {}
+
+async function openOrReuseBlankMessengerTab(targetUrl, { active = false, windowId = undefined } = {}) {
+  try {
+    const allTabs = await chrome.tabs.query(windowId != null ? { windowId } : {});
+    const blankTab = (allTabs || []).find((t) => {
+      const u = String(t.url || t.pendingUrl || '').trim();
+      return t.id != null && (!u || u === 'about:blank');
+    });
+    if (blankTab?.id) {
+      return await chrome.tabs.update(blankTab.id, { url: targetUrl, active });
+    }
+  } catch (_) {}
+  return await new Promise((resolve) => {
+    chrome.tabs.create({ url: targetUrl, active, ...(windowId != null ? { windowId } : {}) }, resolve);
+  });
+}
+
 async function openMarkerTabInMessengerWindow(url) {
   try {
     const wins = await chrome.windows.getAll({ populate: true });
@@ -1983,6 +2040,7 @@ function connectWebSocket() {
             break;
           }
           backendAccountRegistered = true;
+          closeBlankTabsIfRealTabExists().catch(() => {});
           console.log('[FB Engine] ✅ Backend ACK đăng ký tài khoản thành công:', message.data);
           if (user_id && (!account_name || !account_avatar_url)) {
             fetchAndApplyOwnFbProfile(user_id, { forceSend: true }).catch(() => {});
@@ -3407,9 +3465,7 @@ async function ensureFacebookMessagesTab(accountId, reason = 'background_sync') 
       role,
       () => getFacebookTab(accountId),
       async () => {
-        const created = await new Promise((resolve) => {
-          chrome.tabs.create({ url: 'https://www.facebook.com/messages', active: false }, resolve);
-        });
+        const created = await openOrReuseBlankMessengerTab('https://www.facebook.com/messages', { active: false });
         if (created?.id) {
           await registerTab(role, created.id);
           await Promise.race([waitForTabComplete(created.id, 12000), delay(4000)]);
@@ -3514,12 +3570,7 @@ async function ensureRoleMessengerTab(accountId, role, { freshOnly = false } = {
       const initialRoleUrl = normalizedRole === 'requests'
         ? 'https://www.facebook.com/messages/requests?crm_tab_role=requests'
         : `https://www.facebook.com/messages?crm_tab_role=${encodeURIComponent(normalizedRole)}`;
-      const created = await new Promise((resolve) => {
-        chrome.tabs.create({
-          url: initialRoleUrl,
-          active: false
-        }, resolve);
-      });
+      const created = await openOrReuseBlankMessengerTab(initialRoleUrl, { active: false });
       if (!created?.id) return null;
       await registerTab(roleKey, created.id);
       await Promise.race([waitForTabComplete(created.id, 12000), delay(4000)]);

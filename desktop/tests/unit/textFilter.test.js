@@ -1737,6 +1737,16 @@ test('2026-12-11 v1.0.74: inflated last_activity on old threads does not outrank
   }
 });
 
+test('2026-12-11 v1.0.75: closes extra about:blank tabs and reuses blank tabs when opening Messenger', () => {
+  const fs = require('fs');
+  const bgSource = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  const pmSource = fs.readFileSync('desktop/backend/services/ProcessManager.js', 'utf8');
+  assert.match(bgSource, /async function closeBlankTabsIfRealTabExists\(\)/);
+  assert.match(bgSource, /async function openOrReuseBlankMessengerTab\(/);
+  assert.match(bgSource, /closeBlankTabsIfRealTabExists\(\)\.catch/);
+  assert.match(pmSource, /if \(!u \|\| u === 'about:blank'\)[\s\S]{0,80}extraPage\.close/);
+});
+
 
 
 

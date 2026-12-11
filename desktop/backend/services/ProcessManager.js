@@ -1103,6 +1103,14 @@ class ProcessManager {
 
       const pages = await browser.pages();
       const page = pages[0] || await browser.newPage();
+      for (const extraPage of pages.slice(1)) {
+        try {
+          const u = String(extraPage.url() || '').trim();
+          if (!u || u === 'about:blank') {
+            await extraPage.close().catch(() => {});
+          }
+        } catch (_) {}
+      }
 
       if (options?.clearCookiesForReharvest === true) {
         try {
@@ -1499,6 +1507,14 @@ class ProcessManager {
       // pending-key capture runs on the first Facebook document.
       const pages = await browser.pages();
       const page = pages[0] || await browser.newPage();
+      for (const extraPage of pages.slice(1)) {
+        try {
+          const u = String(extraPage.url() || '').trim();
+          if (!u || u === 'about:blank') {
+            await extraPage.close().catch(() => {});
+          }
+        } catch (_) {}
+      }
       await page.goto(setupUrl, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(async (navErr) => {
         console.warn(`[ProcessManager] Điều hướng setupUrl cảnh báo nhẹ (vẫn giữ Chrome mở cho ${pendingKey}):`, navErr?.message || navErr);
         try {
