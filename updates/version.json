@@ -1,9 +1,9 @@
 {
-  "version": "1.0.72",
-  "releasedAt": "2026-12-11T02:43:15.017Z",
-  "notes": "v1.0.72: Xử lý triệt để lỗi nghẽn/Thử lại khi spam nhắn tin nhanh liên tiếp và dọn sạch dữ liệu/Page của tài khoản FB đã gỡ",
+  "version": "1.0.73",
+  "releasedAt": "2026-12-11T04:23:53.047Z",
+  "notes": "v1.0.73: Chống checkpoint Warm-up & dùng chung profile Chrome, khởi động nhanh nhiều nick, tự đăng nhập lại Quick Login, tối ưu máy yếu <=4GB & đồng bộ thích ứng, sửa lỗi font và Auto-Reply",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2528803,
-  "sha256": "300a685fdbbc04b36c14525f57d267458966b9b4a552dab398c2a56e2491aad6"
+  "sizeBytes": 2543678,
+  "sha256": "341e92ff8744f4e7cdaf9c9b00fb030cb56ba3b32a5665b7915c239aa8688fbc"
 }
