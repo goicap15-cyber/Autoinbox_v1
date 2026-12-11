@@ -38,6 +38,9 @@ try {
   db.pragma(`busy_timeout = ${perf.sqlite.busyTimeoutMs}`);
   db.pragma('temp_store = MEMORY');
   db.pragma(`cache_size = ${perf.sqlite.cacheSizeKb}`);
+  if (perf.sqlite.mmapSize === 0) {
+    db.pragma('mmap_size = 0');
+  }
 } catch (_) {
   db.pragma('busy_timeout = 5000');
   db.pragma('temp_store = MEMORY');

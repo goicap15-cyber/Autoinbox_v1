@@ -1,18 +1,28 @@
 import React, { useEffect, useState } from 'react';
-import { Cpu } from 'lucide-react';
+import { Cpu, AlertTriangle } from 'lucide-react';
 
 const MODE_OPTIONS = [
   { id: 'auto', label: 'Tự động', hint: 'Tự chỉnh theo RAM/CPU máy' },
-  { id: 'low', label: 'Máy yếu', hint: 'Tiết kiệm RAM & CPU tối đa' },
-  { id: 'balanced', label: 'Cân bằng', hint: 'Ổn định cho máy 8–16GB' },
-  { id: 'high', label: 'Hiệu năng cao', hint: 'Quét nhanh, mở 3 Chrome/lượt' },
+  { id: 'ultra_low', label: 'Máy cổ ≤ 4GB', hint: 'Giãn nhịp sâu, tắt hiệu ứng' },
+  { id: 'low', label: 'Máy yếu 8GB', hint: 'Tiết kiệm RAM & CPU' },
+  { id: 'balanced', label: 'Cân bằng', hint: 'Ổn định máy 8–16GB' },
+  { id: 'high', label: 'Hiệu năng cao', hint: 'Quét nhanh, mở 3 Chrome' },
 ];
 
 const PROFILE_LABELS = {
+  ultra_low: 'Máy cổ (≤ 4GB RAM)',
   low: 'Tiết kiệm RAM (Máy yếu)',
   balanced: 'Cân bằng',
   high: 'Hiệu năng cao',
 };
+
+function applyDocumentPerfClass(profile) {
+  try {
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.classList.toggle('perf-ultra-low', Boolean(profile?.ui?.reduceEffects));
+    }
+  } catch (_) {}
+}
 
 export default function PerformanceModePanel() {
   const [profile, setProfile] = useState(null);
@@ -24,7 +34,10 @@ export default function PerformanceModePanel() {
     fetch('/api/settings/performance-mode')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (active && data && data.mode) setProfile(data);
+        if (active && data && data.mode) {
+          setProfile(data);
+          applyDocumentPerfClass(data);
+        }
       })
       .catch(() => {});
     return () => {
@@ -47,7 +60,8 @@ export default function PerformanceModePanel() {
         throw new Error(data.error || 'Không thể lưu chế độ hiệu năng');
       }
       setProfile(data);
-      setFeedback('Đã áp dụng nhịp đồng bộ ngay; giới hạn RAM Chrome áp dụng cho Chrome mở mới.');
+      applyDocumentPerfClass(data);
+      setFeedback('Đã áp dụng nhịp đồng bộ và giao diện ngay lập tức.');
     } catch (err) {
       setFeedback(err?.message || 'Lỗi lưu cài đặt hiệu năng');
     } finally {
@@ -59,6 +73,7 @@ export default function PerformanceModePanel() {
 
   const effectiveLabel = PROFILE_LABELS[profile.effectiveProfile] || profile.effectiveProfile;
   const hw = profile.hardware || {};
+  const memGuard = profile.memoryGuard || {};
 
   return (
     <div className="border-t border-slate-800 pt-4 space-y-2.5">
@@ -68,13 +83,14 @@ export default function PerformanceModePanel() {
           <span>Chế độ hiệu năng &amp; máy yếu</span>
         </div>
         <span className="text-[11px] text-slate-400">
-          Máy: <strong className="text-slate-200">{hw.totalRamGb || '?'} GB RAM</strong> ·{' '}
+          Máy: <strong className="text-slate-200">{hw.totalRamGb || '?'} GB RAM</strong>
+          {hw.freeRamGb !== undefined ? ` (trống ${hw.freeRamGb} GB)` : ''} ·{' '}
           <strong className="text-slate-200">{hw.cpuCores || '?'} luồng CPU</strong> →{' '}
           <strong className="text-emerald-300">{effectiveLabel}</strong>
         </span>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5" role="group" aria-label="Chọn chế độ hiệu năng">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5" role="group" aria-label="Chọn chế độ hiệu năng">
         {MODE_OPTIONS.map((opt) => {
           const active = profile.mode === opt.id;
           return (
@@ -98,6 +114,13 @@ export default function PerformanceModePanel() {
           );
         })}
       </div>
+
+      {memGuard.lowMemory && memGuard.warningMessage && (
+        <div className="flex items-start gap-2 px-2.5 py-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200">
+          <AlertTriangle size={14} className="text-amber-400 shrink-0 mt-0.5" />
+          <span>{memGuard.warningMessage}</span>
+        </div>
+      )}
 
       {feedback && (
         <p className="text-[11px] text-emerald-300/90 leading-relaxed">{feedback}</p>

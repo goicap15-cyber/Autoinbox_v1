@@ -684,3 +684,17 @@ option {
   animation: reply-target-flash 0.9s ease-in-out 2;
   border-radius: 12px;
 }
+
+/* Ultra-Low Performance Mode (Máy cổ <= 4GB RAM):
+   Tắt hiệu ứng blur và rút gọn animation/transition nặng GPU để giao diện CRM mượt hơn. */
+html.perf-ultra-low *,
+html.perf-ultra-low *::before,
+html.perf-ultra-low *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition-duration: 0.01ms !important;
+}
+
+html.perf-ultra-low .fade-in {
+  animation: none !important;
+}

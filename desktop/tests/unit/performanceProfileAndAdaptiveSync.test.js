@@ -6,13 +6,27 @@ const {
   setPerformanceMode,
   getActivePerformanceProfile,
   resetPerformanceModeCache,
+  checkMemoryGuard,
 } = require('../../backend/runtime/performanceProfile');
 const { InboxSyncScheduler } = require('../../backend/services/InboxSyncScheduler');
 const processManager = require('../../backend/services/ProcessManager');
 
 const GB = 1024 * 1024 * 1024;
+const MB = 1024 * 1024;
 
-test('resolvePerformanceProfile auto-detects low, balanced, and high profiles from RAM & CPU', () => {
+test('resolvePerformanceProfile auto-detects ultra_low, low, balanced, and high profiles from RAM & CPU', () => {
+  const ultraLowRam = resolvePerformanceProfile({ mode: 'auto', totalMemBytes: 4 * GB, cpuCount: 4, freeMemBytes: 900 * MB });
+  assert.equal(ultraLowRam.effectiveProfile, 'ultra_low');
+  assert.equal(ultraLowRam.startupChromeConcurrency, 1);
+  assert.equal(ultraLowRam.startupChromeStaggerMs, 4000);
+  assert.equal(ultraLowRam.backgroundMediaPrefetch, false);
+  assert.equal(ultraLowRam.ui.reduceEffects, true);
+  assert.equal(ultraLowRam.sqlite.cacheSizeKb, -4000);
+  assert.equal(ultraLowRam.sqlite.mmapSize, 0);
+
+  const ultraLowCpu = resolvePerformanceProfile({ mode: 'auto', totalMemBytes: 8 * GB, cpuCount: 2 });
+  assert.equal(ultraLowCpu.effectiveProfile, 'ultra_low');
+
   const lowRam = resolvePerformanceProfile({ mode: 'auto', totalMemBytes: 8 * GB, cpuCount: 8 });
   assert.equal(lowRam.effectiveProfile, 'low');
   assert.equal(lowRam.startupChromeConcurrency, 1);
@@ -30,6 +44,47 @@ test('resolvePerformanceProfile auto-detects low, balanced, and high profiles fr
   assert.equal(high.effectiveProfile, 'high');
   assert.equal(high.startupChromeConcurrency, 3);
   assert.equal(high.backgroundMediaPrefetch, true);
+});
+
+test('ultra_low mode keeps Chrome fingerprint safe (no --disable-gpu / no imagesEnabled=false) and checkMemoryGuard warns below threshold', () => {
+  const prevEnv = process.env.FB_CRM_PERF_MODE;
+  process.env.FB_CRM_PERF_MODE = 'ultra_low';
+  resetPerformanceModeCache();
+  try {
+    const args = processManager.getCommonChromeArgs();
+    assert.ok(!args.includes('--disable-gpu'));
+    assert.ok(!args.includes('--disable-gpu-compositing'));
+    assert.ok(!args.some((a) => a.includes('imagesEnabled=false')));
+    assert.ok(!args.some((a) => a.includes('--max-old-space-size=256')));
+
+    const ultraProfile = resolvePerformanceProfile({ mode: 'ultra_low', totalMemBytes: 4 * GB, cpuCount: 2, freeMemBytes: 300 * MB });
+    assert.equal(ultraProfile.memoryGuard.lowMemory, true);
+    assert.match(ultraProfile.memoryGuard.warningMessage, /300 MB/);
+
+    const okGuard = checkMemoryGuard(ultraProfile, 1200 * MB);
+    assert.equal(okGuard.lowMemory, false);
+    assert.equal(okGuard.warningMessage, null);
+
+    // Verify 2s -> 10s -> 30s adaptive backoff for ultra_low
+    const scheduler = new InboxSyncScheduler({ adaptiveIntervals: ultraProfile.syncIntervals, enableAdaptiveBackoff: true });
+    scheduler.registerAccount('acc_old_pc');
+    try {
+      const state = scheduler.accounts.get('acc_old_pc');
+      const now = Date.now();
+      state.lastActivityAt = now - 5000;
+      assert.equal(scheduler.getEffectiveTickDelayMs(state, now), 2000);
+      state.lastActivityAt = now - 90000;
+      assert.equal(scheduler.getEffectiveTickDelayMs(state, now), 10000);
+      state.lastActivityAt = now - 400000;
+      assert.equal(scheduler.getEffectiveTickDelayMs(state, now), 30000);
+    } finally {
+      scheduler.unregisterAccount('acc_old_pc');
+    }
+  } finally {
+    if (prevEnv === undefined) delete process.env.FB_CRM_PERF_MODE;
+    else process.env.FB_CRM_PERF_MODE = prevEnv;
+    resetPerformanceModeCache();
+  }
 });
 
 test('setPerformanceMode persists to system_settings and overrides auto-detection', () => {

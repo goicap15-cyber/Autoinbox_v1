@@ -10,6 +10,10 @@ const {
   scheduleBackgroundHideAfterConnect,
   launchAccountsWithBoundedConcurrency,
 } = require('../runtime/startupChromePool');
+const {
+  getActivePerformanceProfile,
+  checkMemoryGuard,
+} = require('../runtime/performanceProfile');
 
 function createAccountsController(ctx) {
   const {
@@ -148,11 +152,30 @@ function createAccountsController(ctx) {
         const runningChromeSnapshot = typeof processManager.snapshotRunningChromeProfilesAsync === 'function'
           ? await processManager.snapshotRunningChromeProfilesAsync().catch(() => null)
           : null;
-        const concurrency = resolveStartupChromeConcurrency();
+        const perf = getActivePerformanceProfile(db);
+        const concurrency = process.env.FB_CRM_STARTUP_CHROME_CONCURRENCY
+          ? resolveStartupChromeConcurrency()
+          : (perf.startupChromeConcurrency || resolveStartupChromeConcurrency());
+        const staggerMs = Number(perf.startupChromeStaggerMs) || 1500;
+        let launchedInBatch = 0;
 
         await launchAccountsWithBoundedConcurrency(eligibleItems, async ({ acc, savedCookies }) => {
           const accountId = String(acc.id);
           if (extensionConnections.has(accountId) || processManager.getStatus(accountId) === 'RUNNING') return;
+
+          if (perf.autoReconnectMinFreeRamMb > 0 && launchedInBatch >= 1) {
+            const memGuard = checkMemoryGuard({ lowFreeRamWarningMb: perf.autoReconnectMinFreeRamMb });
+            if (memGuard.lowMemory) {
+              console.warn(`[AUTO_RECONNECT] Tạm dừng tự mở thêm Chrome cho ${accountId}: ${memGuard.warningMessage}`);
+              io?.emit?.('SYSTEM_MEMORY_WARNING', {
+                account_id: accountId,
+                free_ram_mb: memGuard.freeRamMb,
+                threshold_mb: memGuard.thresholdMb,
+                message: memGuard.warningMessage,
+              });
+              return;
+            }
+          }
 
           const requestedAt = Date.now();
           try {
@@ -184,6 +207,7 @@ function createAccountsController(ctx) {
               }
               return;
             }
+            launchedInBatch += 1;
             scheduleBackgroundHideAfterConnect({
               accountId,
               requestedAt,
@@ -197,7 +221,7 @@ function createAccountsController(ctx) {
             backgroundAfterConnectRequests.delete(accountId);
             console.warn(`[AUTO_RECONNECT] Lỗi tự kết nối account ${accountId}:`, err.message);
           }
-        }, { concurrency, staggerMs: 1500 });
+        }, { concurrency, staggerMs });
       })();
     }, 2500);
   }
@@ -319,6 +343,17 @@ function createAccountsController(ctx) {
       backgroundAfterConnectRequests.set(accountId, Date.now());
     }
 
+    const perf = getActivePerformanceProfile(db);
+    const memoryGuard = checkMemoryGuard(perf);
+    if (memoryGuard.lowMemory) {
+      io?.emit?.('SYSTEM_MEMORY_WARNING', {
+        account_id: accountId,
+        free_ram_mb: memoryGuard.freeRamMb,
+        threshold_mb: memoryGuard.thresholdMb,
+        message: memoryGuard.warningMessage,
+      });
+    }
+
     const success = await processManager.startAccountProcess(accountId, null, {
       forceExtensionReload: true,
       startHidden: runHidden,
@@ -364,7 +399,12 @@ function createAccountsController(ctx) {
       });
     }
 
-    res.json({ success: true, hidden_cookie_login: runHidden, page_windows_requested: 0 });
+    res.json({
+      success: true,
+      hidden_cookie_login: runHidden,
+      page_windows_requested: 0,
+      memory_warning: memoryGuard.lowMemory ? memoryGuard.warningMessage : null,
+    });
   }
 
   async function refreshAccountCookie(req, res) {
@@ -384,6 +424,17 @@ function createAccountsController(ctx) {
       cookieRefreshRequests.set(accountId, Date.now());
     }
     processManager.stopAccountProcess(accountId);
+
+    const perf = getActivePerformanceProfile(db);
+    const memoryGuard = checkMemoryGuard(perf);
+    if (memoryGuard.lowMemory) {
+      io?.emit?.('SYSTEM_MEMORY_WARNING', {
+        account_id: accountId,
+        free_ram_mb: memoryGuard.freeRamMb,
+        threshold_mb: memoryGuard.thresholdMb,
+        message: memoryGuard.warningMessage,
+      });
+    }
 
     const success = await processManager.startAccountProcess(accountId, null, {
       forceExtensionReload: true,
