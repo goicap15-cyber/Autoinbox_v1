@@ -608,9 +608,16 @@ function createAccountsController(ctx) {
       if (deletedAccountDir) {
         setTimeout(() => { deleteChromeProfileDir(deletedAccountDir); }, 1500);
       }
+      const removedSourceIds = [
+        'src_personal_' + accountId,
+        ...(Array.isArray(result?.removedPageSourceIds) ? result.removedPageSourceIds : []),
+      ];
       io.emit('INCOMING_CALL_ENDED', { account_id: accountId, reason: 'ACCOUNT_REMOVED' });
-      io.emit('ACCOUNT_REMOVED', { account_id: accountId });
-      io.emit('INBOX_SOURCE_REMOVED', { id: 'src_personal_' + accountId });
+      io.emit('ACCOUNT_REMOVED', { account_id: accountId, removed_source_ids: removedSourceIds });
+      for (const sid of removedSourceIds) {
+        io.emit('INBOX_SOURCE_REMOVED', { id: sid });
+      }
+      io.emit('THREAD_LIST_UPDATED', { account_id: accountId, reason: 'ACCOUNT_REMOVED' });
       res.json({ success: true, data: result });
     } catch (error) {
       console.error('[API] Không thể xóa tài khoản Facebook:', error);

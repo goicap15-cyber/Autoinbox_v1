@@ -36,12 +36,13 @@ function resolveFallbackOwnerAccountId(pageId, database) {
     const exists = database.prepare('SELECT id FROM accounts WHERE id = ?').get(String(fromCfg));
     if (exists?.id) return String(exists.id);
   }
-  const active = database.prepare(`
-    SELECT id FROM accounts
-    ORDER BY CASE WHEN status = 'ACTIVE' THEN 0 WHEN status IS NULL THEN 1 ELSE 2 END ASC, created_at DESC
-    LIMIT 1
-  `).get();
-  return active?.id ? String(active.id) : null;
+  return null;
+}
+
+function hasActiveOwnerAccount(ownerAccountId, database) {
+  if (!ownerAccountId) return false;
+  const row = database.prepare('SELECT id FROM accounts WHERE id = ?').get(String(ownerAccountId));
+  return Boolean(row?.id);
 }
 
 function buildPageThreadSummary(thread, source) {
@@ -242,17 +243,14 @@ function handleWebhookBody(body, io, database = getDb()) {
 
   for (const entry of (body.entry || [])) {
     const pageId = String(entry.id || '');
-    let source = InboxSourceService.getSourceByExternalId('page_messenger', pageId, database);
+    const source = InboxSourceService.getSourceByExternalId('page_messenger', pageId, database);
     if (!source) {
-      // TỰ HỒI PHỤC: khách nhắn page chưa có trong CRM (mới, hoặc bị dọn khi
-      // gỡ app) — tự tạo source + gắn owner về account ACTIVE duy nhất (nếu
-      // rõ ràng) để tin KHÔNG BAO GIỜ bị bỏ qua (báo lỗi 2026-10-06: user mới
-      // nhắn lên page không thấy đồng bộ).
-      console.warn(`[PageApi] 🩹 Webhook cho page chưa có source (${pageId}) — tự tạo và tiếp nhận tin.`);
-      InboxSourceService.ensurePageSource({ pageId, pageName: 'Page ' + pageId }, database);
-      source = InboxSourceService.getSourceByExternalId('page_messenger', pageId, database);
+      // Tuyệt đối KHÔNG tự tạo nguồn Page mới từ sự kiện Webhook/Cloud Bridge khi
+      // ứng dụng Desktop này chưa từng kết nối Page đó (tránh lọt Page lạ từ cầu nối chung
+      // hoặc hồi sinh lại Page của tài khoản Facebook đã bị gỡ khỏi CRM).
+      continue;
     }
-    if (source && !source.owner_account_id) {
+    if (!source.owner_account_id) {
       const resolved = resolveFallbackOwnerAccountId(pageId, database);
       if (resolved) {
         database.prepare('UPDATE inbox_sources SET owner_account_id = ? WHERE id = ? AND owner_account_id IS NULL')
@@ -261,9 +259,7 @@ function handleWebhookBody(body, io, database = getDb()) {
         console.log('[PageApi] 🔗 Tự gắn owner ' + resolved + ' cho page ' + pageId);
       }
     }
-    if (!source) {
-      console.warn(`[PageApi] Nhận webhook cho page chưa kết nối: ${pageId} — bỏ qua.`);
-      result.errors++;
+    if (!hasActiveOwnerAccount(source.owner_account_id, database)) {
       continue;
     }
     if (source.status && source.status !== 'ACTIVE') {
@@ -782,7 +778,7 @@ function listExpiredPageSourcesPayload(database = getDb()) {
       SELECT s.id AS source_id, s.external_id AS page_id, s.display_name, s.avatar_url,
              s.owner_account_id, s.status, a.name AS owner_account_name
       FROM inbox_sources s
-      LEFT JOIN accounts a ON a.id = s.owner_account_id
+      JOIN accounts a ON a.id = s.owner_account_id
       WHERE s.source_type = 'page_messenger' AND s.status = 'TOKEN_EXPIRED'
       ORDER BY COALESCE(a.name, s.owner_account_id, '') ASC, COALESCE(s.display_name, s.external_id) ASC
     `).all();
@@ -817,7 +813,9 @@ async function verifyAllPageTokensHealth(io, database = getDb()) {
   const candidates = database.prepare(`
     SELECT id, external_id, display_name, owner_account_id, status, access_token_encrypted
     FROM inbox_sources
-    WHERE source_type = 'page_messenger' AND status IN ('ACTIVE', 'TOKEN_EXPIRED')
+    WHERE source_type = 'page_messenger'
+      AND status IN ('ACTIVE', 'TOKEN_EXPIRED')
+      AND owner_account_id IN (SELECT id FROM accounts)
   `).all();
   if (!candidates.length) return { checked: 0, healed: 0, expired: 0 };
 
@@ -1017,7 +1015,10 @@ function startPageConversationWatcher(io, database = getDb(), intervalMs = 3500)
     try {
       const sources = database.prepare(`
         SELECT id, external_id, display_name, owner_account_id FROM inbox_sources
-        WHERE source_type = 'page_messenger' AND status = 'ACTIVE' AND access_token_encrypted IS NOT NULL
+        WHERE source_type = 'page_messenger'
+          AND status = 'ACTIVE'
+          AND access_token_encrypted IS NOT NULL
+          AND owner_account_id IN (SELECT id FROM accounts)
       `).all();
       const WATCHER_CONCURRENCY = 4;
       let pageCursor = 0;

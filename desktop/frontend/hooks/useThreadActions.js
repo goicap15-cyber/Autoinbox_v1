@@ -151,7 +151,16 @@ export function useThreadActions({
       socket.emit('RETRY_MESSAGE', { thread_id: String(activeThreadId), message_id: msg.id, expected_latest_attempt_id: msg.latest_attempt_id || msg.attempt_id || null });
       return;
     }
-    if (msg.content) handleSendMessage(msg.content, 'retry_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8));
+    if (msg.content) {
+      if (activeThreadId && msg.client_message_id) {
+        const tid = String(activeThreadId);
+        setMessages((prev) => ({
+          ...prev,
+          [tid]: (prev[tid] || []).filter((m) => m.client_message_id !== msg.client_message_id)
+        }));
+      }
+      handleSendMessage(msg.content, 'retry_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8));
+    }
   };
 
   const handleAssignStaff = async (threadId) => {

@@ -860,11 +860,18 @@ export function useCrmSocketEvents({
       loadAccounts();
     });
 
-    socket.on('ACCOUNT_REMOVED', ({ account_id }) => {
+    socket.on('ACCOUNT_REMOVED', ({ account_id, removed_source_ids }) => {
       const removedAccountId = String(account_id || '');
+      const removedSourceIdSet = new Set(
+        Array.isArray(removed_source_ids) ? removed_source_ids.map((id) => String(id)) : [`src_personal_${removedAccountId}`]
+      );
+      const isRemovedThread = (thread) => (
+        String(thread?.account_id || '') === removedAccountId
+        || (thread?.source_id && removedSourceIdSet.has(String(thread.source_id)))
+      );
       const removedThreadIds = new Set(
         threadsRef.current
-          .filter((thread) => String(thread.account_id || '') === removedAccountId)
+          .filter(isRemovedThread)
           .map((thread) => String(thread.id))
       );
       setAccounts((previous) => {
@@ -872,11 +879,12 @@ export function useCrmSocketEvents({
         accountsRef.current = nextAccounts;
         return nextAccounts;
       });
-      setThreads((previous) => previous.filter((thread) => String(thread.account_id || '') !== removedAccountId));
+      setThreads((previous) => previous.filter((thread) => !isRemovedThread(thread)));
       setMessages((previous) => Object.fromEntries(
         Object.entries(previous).filter(([threadId]) => !removedThreadIds.has(String(threadId)))
       ));
       setActiveThreadId((previous) => removedThreadIds.has(String(previous || '')) ? null : previous);
+      loadInboxSources();
       loadThreadsRef.current();
       loadWaitingCount();
     });

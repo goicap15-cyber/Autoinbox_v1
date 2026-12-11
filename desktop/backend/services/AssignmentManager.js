@@ -49,10 +49,10 @@ class AssignmentManager {
         c.status_id, ls.name AS status_name, ls.color AS status_color, r.due_at AS reminder_due_at, r.note AS reminder_note, r.status AS reminder_status, t.unread_manual,
         (SELECT MAX(m.timestamp_ms) FROM messages m WHERE m.thread_id = t.id AND m.timestamp_ms > 0 AND m.timestamp_ms <= ${capTsMs}) AS last_msg_ts
       FROM threads t
-      LEFT JOIN accounts a ON a.id = t.account_id
+      LEFT JOIN inbox_sources s ON s.id = t.source_id
+      LEFT JOIN accounts a ON a.id = COALESCE(t.account_id, s.owner_account_id)
       LEFT JOIN contacts c ON c.thread_id = t.id
       LEFT JOIN contact_phone_captures pc_sel ON pc_sel.id = c.phone_capture_id
-      LEFT JOIN inbox_sources s ON s.id = t.source_id
       LEFT JOIN lead_statuses ls ON ls.id = c.status_id
       LEFT JOIN conversation_reminders r ON r.id = (
         SELECT r2.id FROM conversation_reminders r2
@@ -62,7 +62,10 @@ class AssignmentManager {
       )
     `;
     const params = [];
-    const where = ['(a.id IS NOT NULL OR s.source_type = \'page_messenger\')'];
+    const where = [
+      'a.id IS NOT NULL',
+      '(t.source_id IS NULL OR s.id IS NOT NULL)',
+    ];
 
     if (role !== 'ADMIN') {
       where.push('a.company_id = ?');

@@ -1,9 +1,9 @@
 {
-  "version": "1.0.71",
-  "releasedAt": "2026-12-10T10:51:53.869Z",
-  "notes": "v1.0.71: Gửi đầy đủ Ảnh kèm Text cùng lúc trên Fanpage và chống nhân đôi bong bóng chữ",
+  "version": "1.0.72",
+  "releasedAt": "2026-12-11T02:43:15.017Z",
+  "notes": "v1.0.72: Xử lý triệt để lỗi nghẽn/Thử lại khi spam nhắn tin nhanh liên tiếp và dọn sạch dữ liệu/Page của tài khoản FB đã gỡ",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2525138,
-  "sha256": "1cda35fae3620ecb54a897bfea67d7ca369868f449af1d4a86b48bdbfce3f5e0"
+  "sizeBytes": 2528803,
+  "sha256": "300a685fdbbc04b36c14525f57d267458966b9b4a552dab398c2a56e2491aad6"
 }

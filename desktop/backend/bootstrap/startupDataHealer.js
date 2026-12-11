@@ -1,5 +1,6 @@
 function cleanupOrphanAccountsAndProfiles(ctx) {
   const { db, processManager, accountProfileHelpers } = ctx;
+  const AccountService = require('../services/AccountService');
   const { sweepAbandonedPendingProfiles } = accountProfileHelpers;
   // Dọn các tài khoản mồ côi (không thuộc user/company nào, không có hội thoại
   // và không có cookie đăng nhập Facebook) để tránh hiển thị hoặc khởi chạy Chrome rác.
@@ -16,11 +17,11 @@ function cleanupOrphanAccountsAndProfiles(ctx) {
       const isIncompletePending = String(acc.profile_dir || '').includes('pending_')
         && /^FB Account \(/i.test(String(acc.name || ''));
       if (Number(acc.thread_count || 0) === 0 && ((!hasValidProfile && isUnowned) || !hasValidProfile || isIncompletePending)) {
-        db.prepare('DELETE FROM inbox_sources WHERE owner_account_id = ?').run(String(acc.id));
-        db.prepare('DELETE FROM accounts WHERE id = ?').run(String(acc.id));
+        AccountService.removeAccount(String(acc.id), db);
         console.log(`[StartupCleanup] Đã xóa tài khoản mồ côi/chưa hoàn tất đăng nhập: ${acc.id}`);
       }
     }
+    AccountService.purgeOrphanedAccountData(db);
   } catch (cleanupErr) {
     console.warn('[StartupCleanup] Lỗi khi dọn tài khoản mồ côi:', cleanupErr.message);
   }

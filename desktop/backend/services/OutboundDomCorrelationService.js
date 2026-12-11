@@ -178,9 +178,25 @@ class OutboundDomCorrelationService {
       return null;
     }
 
+    // Direct client_message_id match when confirmFromRenderedBubble carries the exact cmid
+    if (message.client_message_id) {
+      const exactCmidMatch = database.prepare(`
+        SELECT id, client_message_id, fb_message_id, timestamp_ms
+        FROM messages
+        WHERE thread_id = ? AND is_outgoing = 1 AND client_message_id = ?
+          AND fb_message_id IS NOT NULL AND fb_message_id != ?
+          AND attachment_id IS NULL AND (media_type IS NULL OR media_type = 'text')
+        LIMIT 1
+      `).get(threadId, String(message.client_message_id), message.fb_message_id);
+      if (exactCmidMatch) return exactCmidMatch;
+    }
+
     // Text upgrade: match a CRM text row that still holds a temporary ID
     // ('pending_*' or bare numeric OTID without '@msgr.' or delivery_status='pending')
-    // within 90s of the observed message.
+    // within 90s of the observed message. Prioritize pending_*/dom_confirmed_* in
+    // strict FIFO (id ASC) so rapid bursts of identical text ("alo", "alo") never
+    // overwrite each other out of order.
+    const incomingIsBareOtid = /^[0-9]+$/.test(String(message.fb_message_id || ''));
     return database.prepare(`
       SELECT id, client_message_id, fb_message_id, timestamp_ms
       FROM messages
@@ -188,20 +204,25 @@ class OutboundDomCorrelationService {
         AND fb_message_id IS NOT NULL AND fb_message_id != ?
         AND (
           fb_message_id LIKE 'pending_%'
+          OR fb_message_id LIKE 'dom_confirmed_%'
           OR delivery_status = 'pending'
-          OR (fb_message_id GLOB '[0-9]*' AND fb_message_id NOT LIKE '%@msgr.%')
+          OR (? = 0 AND fb_message_id GLOB '[0-9]*' AND fb_message_id NOT LIKE '%@msgr.%')
         )
         AND COALESCE(content, '') = COALESCE(?, '')
         AND attachment_id IS NULL AND (media_type IS NULL OR media_type = 'text')
         AND ABS(COALESCE(NULLIF(timestamp_ms, 0), ?) - ?) <= 90000
-      ORDER BY ABS(COALESCE(NULLIF(timestamp_ms, 0), ?) - ?) ASC, id DESC
+      ORDER BY
+        CASE
+          WHEN fb_message_id LIKE 'pending_%' OR fb_message_id LIKE 'dom_confirmed_%' OR delivery_status = 'pending' THEN 0
+          ELSE 1
+        END ASC,
+        id ASC
       LIMIT 1
     `).get(
       threadId,
       message.fb_message_id,
+      incomingIsBareOtid ? 1 : 0,
       message.content || '',
-      observedTimestamp,
-      observedTimestamp,
       observedTimestamp,
       observedTimestamp
     );

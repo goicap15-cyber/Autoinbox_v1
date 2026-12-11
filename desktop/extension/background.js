@@ -306,15 +306,46 @@ function withTimeout(promise, ms, code) {
   });
   return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timer));
 }
+const personalSendPendingCount = new Map();
 function runPersonalSendSerialized(accountId, operation) {
   const key = String(accountId || user_id || 'default');
+  personalSendPendingCount.set(key, (personalSendPendingCount.get(key) || 0) + 1);
   const previous = personalSendChains.get(key) || Promise.resolve();
   const current = previous.catch(() => {}).then(operation);
   personalSendChains.set(key, current);
   current.finally(() => {
+    const rem = Math.max(0, (personalSendPendingCount.get(key) || 1) - 1);
+    if (rem === 0) personalSendPendingCount.delete(key);
+    else personalSendPendingCount.set(key, rem);
     if (personalSendChains.get(key) === current) personalSendChains.delete(key);
   }).catch(() => {});
   return current;
+}
+
+const tabDebuggerChains = new Map();
+function runTabDebuggerSerialized(tabId, operation) {
+  const key = String(tabId || 'default');
+  const previous = tabDebuggerChains.get(key) || Promise.resolve();
+  const current = previous.catch(() => {}).then(operation);
+  tabDebuggerChains.set(key, current);
+  current.finally(() => {
+    if (tabDebuggerChains.get(key) === current) tabDebuggerChains.delete(key);
+  }).catch(() => {});
+  return current;
+}
+
+async function attachTabDebuggerWithRetry(target) {
+  try {
+    await chrome.debugger.attach(target, '1.3');
+  } catch (err) {
+    if (/already attached/i.test(String(err?.message || ''))) {
+      try { await chrome.debugger.detach(target); } catch (_) {}
+      await new Promise((r) => setTimeout(r, 50));
+      await chrome.debugger.attach(target, '1.3');
+    } else {
+      throw err;
+    }
+  }
 }
 function runPersonalHistorySerialized(accountId, operation, isPriority = false, isUserJob = false) {
   const key = String(accountId || user_id || 'default');
@@ -403,17 +434,38 @@ function isPersonalNavigationCurrent(token) {
 }
 
 async function dispatchTrustedEnter(tabId) {
-  const target = { tabId };
-  try {
-    await chrome.debugger.attach(target, '1.3');
-    await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
-    await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
-    return { success: true };
-  } catch (error) {
-    return { success: false, error: error.message, error_code: 'CDP_ENTER_FAILED' };
-  } finally {
-    try { await chrome.debugger.detach(target); } catch (error) {}
-  }
+  return runTabDebuggerSerialized(tabId, async () => {
+    const target = { tabId };
+    try {
+      await attachTabDebuggerWithRetry(target);
+      await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
+      await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
+      return { success: true };
+    } catch (error) {
+      const domFallback = await chrome.scripting.executeScript({
+        target: { tabId },
+        func: () => {
+          const SEND_ARIA_RE = /^(?:nhấn enter để gửi|press enter to send|gửi tin nhắn|send(?:\s+a)?\s+message|gửi|send)$/i;
+          const btn = [...document.querySelectorAll('button[aria-label], [role="button"][aria-label], button[title], [role="button"][title]')]
+            .find((el) => {
+              const r = el.getBoundingClientRect?.();
+              if (!r || r.width <= 0 || r.height <= 0) return false;
+              const lbl = String(el.getAttribute('aria-label') || el.getAttribute('title') || '').trim();
+              return SEND_ARIA_RE.test(lbl) && !/thích|like|sticker|emoji|thumbs/i.test(lbl);
+            });
+          if (btn) {
+            btn.click();
+            return { success: true, method: 'dom_send_btn_fallback' };
+          }
+          return { success: false };
+        }
+      }).then((rows) => rows?.[0]?.result || null).catch(() => null);
+      if (domFallback?.success) return domFallback;
+      return { success: false, error: error.message, error_code: 'CDP_ENTER_FAILED' };
+    } finally {
+      try { await chrome.debugger.detach(target); } catch (error) {}
+    }
+  });
 }
 
 // Ensures the message composer box has focus before a trusted Enter is
@@ -426,27 +478,29 @@ async function dispatchTrustedPointerClick(tabId, point) {
   if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) {
     return { success: false, error: 'Invalid trusted-click coordinates', error_code: 'CDP_CLICK_POINT_INVALID' };
   }
-  const target = { tabId };
-  try {
-    await chrome.debugger.attach(target, '1.3');
-    // mouseMoved trước press/release: FB Business Suite chỉ mở thread khi
-    // nhận đủ chuỗi di chuyển + nhấn chuột thật (CDP isTrusted) - thiếu
-    // mouseMoved, click không được tính là tương tác chuột hoàn chỉnh.
-    await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {
-      type: 'mouseMoved', x: point.x, y: point.y
-    });
-    await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {
-      type: 'mousePressed', x: point.x, y: point.y, button: 'left', clickCount: 1
-    });
-    await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {
-      type: 'mouseReleased', x: point.x, y: point.y, button: 'left', clickCount: 1
-    });
-    return { success: true };
-  } catch (error) {
-    return { success: false, error: error.message, error_code: 'CDP_POINTER_CLICK_FAILED' };
-  } finally {
-    try { await chrome.debugger.detach(target); } catch (error) {}
-  }
+  return runTabDebuggerSerialized(tabId, async () => {
+    const target = { tabId };
+    try {
+      await attachTabDebuggerWithRetry(target);
+      // mouseMoved trước press/release: FB Business Suite chỉ mở thread khi
+      // nhận đủ chuỗi di chuyển + nhấn chuột thật (CDP isTrusted) - thiếu
+      // mouseMoved, click không được tính là tương tác chuột hoàn chỉnh.
+      await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {
+        type: 'mouseMoved', x: point.x, y: point.y
+      });
+      await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {
+        type: 'mousePressed', x: point.x, y: point.y, button: 'left', clickCount: 1
+      });
+      await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {
+        type: 'mouseReleased', x: point.x, y: point.y, button: 'left', clickCount: 1
+      });
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error.message, error_code: 'CDP_POINTER_CLICK_FAILED' };
+    } finally {
+      try { await chrome.debugger.detach(target); } catch (error) {}
+    }
+  });
 }
 
 async function dispatchTrustedHistoryWheel(tabId, point, deltaY) {
@@ -970,33 +1024,34 @@ async function refocusComposer(tabId) {
   }
 }
 async function dispatchTrustedText(tabId, text) {
-  const target = { tabId };
-  try {
-    try { await chrome.debugger.detach(target); } catch (_) {}
-    await chrome.debugger.attach(target, '1.3');
-    await chrome.debugger.sendCommand(target, 'Input.insertText', { text });
-    return { success: true };
-  } catch (error) {
-    // Fallback to execCommand('insertText') if another debugger is attached
-    const fallback = await chrome.scripting.executeScript({
-      target: { tabId },
-      func: (txt) => {
-        try {
-          const active = document.activeElement;
-          if (active && (active.isContentEditable || active.getAttribute('role') === 'textbox')) {
-            const ok = document.execCommand('insertText', false, txt);
-            if (ok) return { success: true, method: 'execCommand' };
-          }
-        } catch (_) {}
-        return { success: false };
-      },
-      args: [String(text || '')]
-    }).then((r) => r?.[0]?.result).catch(() => null);
-    if (fallback?.success) return { success: true, method: 'execCommand_fallback' };
-    return { success: false, error: error.message, error_code: 'CDP_INSERT_TEXT_FAILED' };
-  } finally {
-    try { await chrome.debugger.detach(target); } catch (error) {}
-  }
+  return runTabDebuggerSerialized(tabId, async () => {
+    const target = { tabId };
+    try {
+      await attachTabDebuggerWithRetry(target);
+      await chrome.debugger.sendCommand(target, 'Input.insertText', { text });
+      return { success: true };
+    } catch (error) {
+      // Fallback to execCommand('insertText') if another debugger is attached
+      const fallback = await chrome.scripting.executeScript({
+        target: { tabId },
+        func: (txt) => {
+          try {
+            const active = document.activeElement;
+            if (active && (active.isContentEditable || active.getAttribute('role') === 'textbox')) {
+              const ok = document.execCommand('insertText', false, txt);
+              if (ok) return { success: true, method: 'execCommand' };
+            }
+          } catch (_) {}
+          return { success: false };
+        },
+        args: [String(text || '')]
+      }).then((r) => r?.[0]?.result).catch(() => null);
+      if (fallback?.success) return { success: true, method: 'execCommand_fallback' };
+      return { success: false, error: error.message, error_code: 'CDP_INSERT_TEXT_FAILED' };
+    } finally {
+      try { await chrome.debugger.detach(target); } catch (error) {}
+    }
+  });
 }
 
 const WS_URLS = ['ws://127.0.0.1:5050/extension', 'ws://localhost:5050/extension'];
@@ -1996,14 +2051,33 @@ function connectWebSocket() {
           console.log('[SEND_PREWARM] Skipped; the send command owns navigation.');
           break;
         }
-        case 'SEND_MESSAGE':
+        case 'SEND_MESSAGE': {
           // Cold Messenger navigation can take longer than 24 seconds. Reloading
           // the MV3 worker here destroys the command channel and the send.
-          await handleSendMessage(message.data);
+          // CRITICAL: Serialize every direct personal SEND_MESSAGE on the exact
+          // same `${accountId}:${role}` lane used by handleSendQueuedMessage so
+          // rapid operator message bursts ("spam tin nhắn") execute strictly
+          // one-by-one in FIFO order instead of colliding in the same composer
+          // and CDP debugger session.
+          const sendPayload = message.data || {};
+          const sendRole = (sendPayload.campaign_id || sendPayload.send_via_profile)
+            ? 'campaign'
+            : (sendPayload.tab_role || 'interaction');
+          const sendLaneKey = `${sendPayload.account_id || user_id}:${sendRole}`;
+          runPersonalSendSerialized(sendLaneKey, () => handleSendMessage({
+            ...sendPayload,
+            tab_role: sendRole
+          })).catch((err) => {
+            console.error('[FB Engine] Serialized SEND_MESSAGE unexpected error:', err);
+          });
           break;
-        case 'SEND_QUEUED_MESSAGE':
-          await handleSendQueuedMessage(message.data);
+        }
+        case 'SEND_QUEUED_MESSAGE': {
+          handleSendQueuedMessage(message.data).catch((err) => {
+            console.error('[FB Engine] SEND_QUEUED_MESSAGE unexpected error:', err);
+          });
           break;
+        }
         case 'SYNC_GROUP_MEMBERS':
           // CRM nhờ quét panel "Thành viên trong đoạn chat" của thread đang mở.
           // Fire-and-forget: kết quả đi qua SYNC_GROUP_MEMBERS_RESULT.
@@ -4149,16 +4223,27 @@ async function handleSendMessage({ thread_id, recipient_thread_id = null, thread
       });
     } catch (_) { /* relay best-effort */ }
   };
-  const confirmFromRenderedBubble = async (tabId, stage) => {
+  const activeSendLaneKey = `${account_id || user_id}:${tab_role || 'interaction'}`;
+  const confirmFromRenderedBubble = async (tabId, stage, knownIdsBefore = []) => {
+    const hasQueuedFollowup = () => !strict_recipient_identity && (personalSendPendingCount.get(activeSendLaneKey) || 0) > 1;
+    if (hasQueuedFollowup()) {
+      trace('COMPOSER_DOM_CONFIRMATION_SKIPPED_BURST', { stage });
+      return null;
+    }
     const deadline = Date.now() + 8000;
+    const knownArr = Array.isArray(knownIdsBefore) ? knownIdsBefore : [];
     while (Date.now() < deadline) {
+      if (hasQueuedFollowup()) return null;
       const result = await executeScriptWithTimeout({
         target: { tabId },
-        func: (expectedText) => {
+        func: (expectedText, priorIds) => {
+          const priorSet = new Set(Array.isArray(priorIds) ? priorIds : []);
           const normalize = (value) => String(value || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
           const wanted = normalize(expectedText);
           const rows = [...document.querySelectorAll('[data-message-id]')].reverse();
           const row = rows.find((element) => {
+            const mid = element.getAttribute('data-message-id') || '';
+            if (mid && priorSet.has(mid)) return false;
             const label = element.getAttribute('aria-label') || '';
             const text = normalize(element.textContent);
             return text === wanted && /(?:Bạn|You)(?::|\s|$)/i.test(label);
@@ -4172,6 +4257,8 @@ async function handleSendMessage({ thread_id, recipient_thread_id = null, thread
             const dirAutoNodes = [...main.querySelectorAll('div[dir="auto"], span[dir="auto"]')].reverse();
             const matchedBubble = dirAutoNodes.find((el) => {
               if (el.closest('[contenteditable="true"], [role="textbox"], header, [role="banner"]')) return false;
+              const parentMid = el.closest('[data-message-id]')?.getAttribute('data-message-id') || '';
+              if (parentMid && priorSet.has(parentMid)) return false;
               if (normalize(el.textContent) !== wanted) return false;
               const rect = el.getBoundingClientRect();
               if (rect.width <= 0 || rect.height <= 0 || mainRect.width <= 0) return false;
@@ -4185,12 +4272,13 @@ async function handleSendMessage({ thread_id, recipient_thread_id = null, thread
           }
           return null;
         },
-        args: [messageText]
+        args: [messageText, knownArr]
       }, 2000).then((rows) => rows?.[0]?.result || null).catch(() => null);
       if (result?.message_id && !String(result.message_id).startsWith('pending_')) {
         sendToBackend('NEW_MESSAGE_RECEIVED', {
           account_id,
           thread_id,
+          client_message_id,
           sender_id: account_id,
           sender_name: 'Bạn',
           content: result.content,
@@ -4206,6 +4294,7 @@ async function handleSendMessage({ thread_id, recipient_thread_id = null, thread
         trace('COMPOSER_DOM_CONFIRMED', { stage, fb_message_id: result.message_id });
         return result;
       }
+      if (hasQueuedFollowup()) return null;
       await delay(200);
     }
     trace('COMPOSER_DOM_CONFIRMATION_TIMEOUT', { stage });
@@ -4402,58 +4491,10 @@ async function handleSendMessage({ thread_id, recipient_thread_id = null, thread
     }
     trace('TAB_CONTEXT_SELECTED', { tab_id: tab.id, verified_thread_id: verifiedThreadId });
 
-    const tabSendResult = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: async (targetThreadId, msgTxt, clientMsgId, fallbackDtsg, actorId) => {
-        // Fail into the verified composer path. Facebook's private mutation can
-        // reinterpret legacy/E2EE IDs and has produced a confirmed send in a
-        // different conversation than targetThreadId.
-        return { success: false, error: 'PRIVATE_GRAPHQL_DISABLED', error_code: 'PRIVATE_GRAPHQL_DISABLED' };
-        try {
-          const dtsgToken = fallbackDtsg || window.require?.('DTSGInitialData')?.token || document.querySelector('[name="fb_dtsg"]')?.value;
-          if (!dtsgToken) return { success: false, error: 'Thiếu fb_dtsg token trong Tab Facebook' };
-
-          const formData = new URLSearchParams();
-          formData.append('fb_dtsg', dtsgToken);
-          formData.append('queries', JSON.stringify({
-            o0: {
-              doc_id: '3336396659757871',
-              query_params: {
-                data: {
-                  client_mutation_id: clientMsgId || Date.now().toString(),
-                  actor_id: actorId || document.cookie.match(/c_user=(\d+)/)?.[1],
-                  thread_id: targetThreadId,
-                  message: { text: msgTxt }
-                }
-              }
-            }
-          }));
-
-          const res = await fetch('https://www.facebook.com/api/graphql/', {
-            method: 'POST',
-            credentials: 'include',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: formData.toString()
-          });
-
-          const rawBody = await res.text();
-          let json = null;
-          try { json = rawBody.trim() ? JSON.parse(rawBody) : null; } catch (parseError) {
-            return { success: false, error: `Facebook response không phải JSON (HTTP ${res.status})`, error_code: 'FACEBOOK_NON_JSON_RESPONSE' };
-          }
-          if (!json) return { success: false, error: `Facebook trả response rỗng (HTTP ${res.status})`, error_code: 'FACEBOOK_EMPTY_RESPONSE' };
-          const msgId = json?.o0?.data?.message?.message_id || json?.data?.message?.message_id || json?.o0?.data?.message_id || json?.data?.send_message?.message?.message_id;
-          const errMsg = json?.errors?.[0]?.message || json?.o0?.errors?.[0]?.message;
-
-          return { success: !!msgId && res.ok && !errMsg, message_id: msgId, error: errMsg || (msgId ? null : `Facebook không trả message_id (HTTP ${res.status})`) };
-        } catch (err) {
-          return { success: false, error: err.message };
-        }
-      },
-      args: [recipientThreadId, messageText, client_message_id, fb_dtsg, account_id]
-    });
-
-    const tabRes = tabSendResult?.[0]?.result;
+    // Private GraphQL mutation is disabled because Facebook's private mutation
+    // can reinterpret legacy/E2EE IDs across conversations. Skip the unused
+    // executeScript IPC round-trip and go straight to verified composer send.
+    const tabRes = { success: false, error: 'PRIVATE_GRAPHQL_DISABLED', error_code: 'PRIVATE_GRAPHQL_DISABLED' };
     if (tabRes && tabRes.success && tabRes.message_id) {
       console.log('[SEND_MESSAGE] ✅ Tab Context GraphQL gửi thành công, message_id:', tabRes.message_id);
       sendToBackend('SEND_MESSAGE_RESULT', { thread_id, client_message_id, success: true, message_id: tabRes.message_id });
@@ -4463,7 +4504,8 @@ async function handleSendMessage({ thread_id, recipient_thread_id = null, thread
       // response JSON private API.
       const composerPrepResult = await chrome.scripting.executeScript({
         target: { tabId: tab.id },
-        func: (msgTxt, expectedCampaignThreadId) => {
+        func: async (msgTxt, expectedCampaignThreadId) => {
+          const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
           const normalizeComposerText = (text) => {
             if (!text) return '';
             let norm = String(text).replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\u00A0/g, ' ');
@@ -4504,25 +4546,50 @@ async function handleSendMessage({ thread_id, recipient_thread_id = null, thread
           }
           if (!box) return { success: false, error: 'Không tìm thấy ô soạn Messenger', error_code: 'COMPOSER_NOT_FOUND', candidates: candidates.length };
           box.focus();
-          const beforeText = normalizeComposerText(box.innerText || box.textContent || '');
+          let beforeText = normalizeComposerText(box.innerText || box.textContent || '');
+          // If a previous rapid send JUST clicked Send/Enter <200ms ago, wait briefly
+          // for Lexical/React to finish clearing the composer naturally before wiping.
+          for (let w = 0; beforeText !== '' && w < 5; w += 1) {
+            await sleep(40);
+            beforeText = normalizeComposerText(box.innerText || box.textContent || '');
+          }
           if (beforeText !== '') {
-            // Text thừa (thường từ lần gửi fail trước) — thử dọn 1 lần thay vì
-            // fail ngay để nút Thử lại không kẹt COMPOSER_NOT_EMPTY mãi.
+            // Text thừa (thường từ lần gửi fail trước hoặc user gõ dở trên tab) — dọn sạch triệt để
             try {
               box.focus();
               document.execCommand('selectAll', false, null);
               document.execCommand('delete', false, null);
             } catch (_e) { /* best-effort */ }
-            const cleaned = normalizeComposerText(box.innerText || box.textContent || '');
+            let cleaned = normalizeComposerText(box.innerText || box.textContent || '');
+            if (cleaned !== '') {
+              try {
+                const sel = window.getSelection();
+                if (sel) {
+                  const range = document.createRange();
+                  range.selectNodeContents(box);
+                  sel.removeAllRanges();
+                  sel.addRange(range);
+                  box.dispatchEvent(new InputEvent('beforeinput', { inputType: 'deleteContentBackward', bubbles: true, cancelable: true }));
+                  document.execCommand('delete', false, null);
+                }
+              } catch (_e2) {}
+              await sleep(40);
+              cleaned = normalizeComposerText(box.innerText || box.textContent || '');
+            }
             if (cleaned !== '') {
               return { success: false, error: 'Composer đang có text lạ', error_code: 'COMPOSER_NOT_EMPTY', composer_content_length: cleaned.length };
             }
           }
-          return { success: true, method: 'composer-ready' };
+          const knownMessageIds = [...document.querySelectorAll('[data-message-id]')]
+            .slice(-30)
+            .map((el) => el.getAttribute('data-message-id'))
+            .filter(Boolean);
+          return { success: true, method: 'composer-ready', known_message_ids: knownMessageIds };
         },
         args: [messageText, strict_recipient_identity ? recipientThreadId : null]
       });
       let composer = composerPrepResult?.[0]?.result;
+      const knownMessageIdsBefore = Array.isArray(composer?.known_message_ids) ? composer.known_message_ids : [];
 
       if (composer?.success) {
         // Path gửi text (không attachment) — phải tự tách mention vì KHÔNG đi qua
@@ -4674,10 +4741,12 @@ async function handleSendMessage({ thread_id, recipient_thread_id = null, thread
               }
               if (sendButton) {
                 sendButton.click();
-                await new Promise((resolve) => setTimeout(resolve, 500));
-                const remaining = normalizeComposerText(box.innerText || box.textContent || '');
-                if (remaining === '') {
-                  return { success: true, method: 'composer-dom-click', aria_label: sendButton.getAttribute('aria-label'), composer_after_click: remaining };
+                for (let k = 0; k < 18; k += 1) {
+                  await new Promise((resolve) => setTimeout(resolve, 35));
+                  const remaining = normalizeComposerText(box.innerText || box.textContent || '');
+                  if (remaining === '') {
+                    return { success: true, method: 'composer-dom-click', aria_label: sendButton.getAttribute('aria-label'), composer_after_click: remaining };
+                  }
                 }
               }
               return {
@@ -4725,10 +4794,54 @@ async function handleSendMessage({ thread_id, recipient_thread_id = null, thread
         const cdpResult = await dispatchTrustedEnter(tab.id);
         trace('CDP_ENTER_RESULT', { adapter_version: TRUSTED_SEND_ADAPTER_VERSION, success: !!cdpResult.success, error_code: cdpResult.error_code || null });
         if (cdpResult.success) {
-          sendToBackend('SEND_MESSAGE_RESULT', { thread_id, client_message_id, success: false, stage: 'CDP_ENTER', error: 'COMPOSER_DISPATCHED_WAITING_CONFIRMATION', error_code: 'COMPOSER_DISPATCHED' });
-          if (strict_recipient_identity) await confirmFromRenderedBubble(tab.id, 'CDP_ENTER');
-          else confirmFromRenderedBubble(tab.id, 'CDP_ENTER').catch(() => null);
-          return;
+          // Wait until Messenger actually clears the composer after Enter before
+          // releasing the serialized send lane so the next rapid message cannot
+          // wipe or overwrite an un-submitted message!
+          const enterCleared = await executeScriptWithTimeout({
+            target: { tabId: tab.id },
+            func: async () => {
+              const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+              const norm = (t) => {
+                const s = String(t || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
+                return /^(?:aa|tin nhắn|soạn tin nhắn|message)$/i.test(s) ? '' : s;
+              };
+              const findBox = () => {
+                const main = document.querySelector('div[role="main"]') || document;
+                const boxes = [...main.querySelectorAll('[contenteditable="true"], [role="textbox"]')]
+                  .filter((el) => {
+                    const r = el.getBoundingClientRect();
+                    const l = (el.getAttribute('aria-label') || '').toLowerCase();
+                    return r.width > 0 && r.height > 0 && !l.includes('search') && !l.includes('tìm kiếm');
+                  });
+                return boxes[boxes.length - 1] || null;
+              };
+              for (let i = 0; i < 15; i += 1) {
+                await sleep(40);
+                const b = findBox();
+                if (!b || norm(b.innerText || b.textContent || '') === '') return { cleared: true };
+                if (i === 5) {
+                  const SEND_RE = /^(?:nhấn enter để gửi|press enter to send|gửi tin nhắn|send(?:\s+a)?\s+message|gửi|send)$/i;
+                  const btn = [...document.querySelectorAll('button[aria-label], [role="button"][aria-label], button[title], [role="button"][title]')]
+                    .find((el) => {
+                      const r = el.getBoundingClientRect?.();
+                      const lbl = String(el.getAttribute('aria-label') || el.getAttribute('title') || '').trim();
+                      return r && r.width > 0 && r.height > 0 && SEND_RE.test(lbl) && !/thích|like|sticker|emoji|thumbs/i.test(lbl);
+                    });
+                  if (btn) btn.click();
+                }
+              }
+              const b = findBox();
+              return { cleared: !b || norm(b.innerText || b.textContent || '') === '' };
+            }
+          }, 2500).then((rows) => rows?.[0]?.result || null).catch(() => ({ cleared: true }));
+          if (enterCleared?.cleared !== false) {
+            sendToBackend('SEND_MESSAGE_RESULT', { thread_id, client_message_id, success: false, stage: 'CDP_ENTER', error: 'COMPOSER_DISPATCHED_WAITING_CONFIRMATION', error_code: 'COMPOSER_DISPATCHED' });
+            if (strict_recipient_identity) await confirmFromRenderedBubble(tab.id, 'CDP_ENTER', knownMessageIdsBefore);
+            else confirmFromRenderedBubble(tab.id, 'CDP_ENTER', knownMessageIdsBefore).catch(() => null);
+            return;
+          }
+          composer.error = 'Composer không trống sau khi gửi Enter';
+          composer.error_code = 'ENTER_SUBMIT_FAILED';
         }
         composer.error = cdpResult.error || composer.error;
         composer.error_code = cdpResult.error_code || composer.error_code;
@@ -4737,8 +4850,8 @@ async function handleSendMessage({ thread_id, recipient_thread_id = null, thread
         console.log('[SEND_MESSAGE] ✅ Đã gửi qua Messenger composer fallback');
         // Chờ DOM/network observer xác nhận message thật; không tự gán message_id giả.
         sendToBackend('SEND_MESSAGE_RESULT', { thread_id, client_message_id, success: false, error: 'COMPOSER_DISPATCHED_WAITING_CONFIRMATION', stage: composer?.method === 'composer-dom-click' ? 'DOM_CLICK' : 'POLL_COMPOSER', error_code: 'COMPOSER_DISPATCHED' });
-        if (strict_recipient_identity) await confirmFromRenderedBubble(tab.id, composer?.method || 'COMPOSER');
-        else confirmFromRenderedBubble(tab.id, composer?.method || 'COMPOSER').catch(() => null);
+        if (strict_recipient_identity) await confirmFromRenderedBubble(tab.id, composer?.method || 'COMPOSER', knownMessageIdsBefore);
+        else confirmFromRenderedBubble(tab.id, composer?.method || 'COMPOSER', knownMessageIdsBefore).catch(() => null);
       } else {
         const errMsg = composer?.error || tabRes?.error || lastSendError || 'Gửi tin nhắn qua Facebook thất bại';
         console.error('[SEND_MESSAGE] ❌ Gửi tin nhắn thất bại:', errMsg);

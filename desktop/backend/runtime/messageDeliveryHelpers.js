@@ -375,6 +375,19 @@ function deleteOutboundMessageRows({ messageId = null, threadId = null, clientMe
     return found;
   }
 
+const personalDirectSendChains = new Map();
+const pageThreadSendChains = new Map();
+function enqueueSerialChain(chainMap, rawKey, operation) {
+  const key = String(rawKey || 'default');
+  const prev = chainMap.get(key) || Promise.resolve();
+  const next = prev.catch(() => {}).then(operation);
+  chainMap.set(key, next);
+  next.finally(() => {
+    if (chainMap.get(key) === next) chainMap.delete(key);
+  }).catch(() => {});
+  return next;
+}
+
 async function sendViaExtension(thread_id, text, client_message_id = null, mentions = null) {
   let mentionList = Array.isArray(mentions)
     ? mentions.slice(0, 20)
@@ -396,18 +409,6 @@ async function sendViaExtension(thread_id, text, client_message_id = null, menti
   ).get(thread_id);
   if (!thread) throw new Error(`Thread ${thread_id} không tồn tại`);
 
-  let extWs = extensionConnections.get(thread.account_id);
-  if (!extWs || extWs.readyState !== WebSocket.OPEN) {
-    const startWait = Date.now();
-    while ((!extWs || extWs.readyState !== WebSocket.OPEN) && Date.now() - startWait < 8000) {
-      await new Promise(resolve => setTimeout(resolve, 500));
-      extWs = extensionConnections.get(thread.account_id);
-    }
-  }
-  if (!extWs || extWs.readyState !== WebSocket.OPEN) {
-    throw new Error(`Extension cho tài khoản ${thread.account_id} không kết nối`);
-  }
-
   const { sourceType } = ConversationRepository.getThreadSource(thread_id);
   const isPageThread = sourceType === 'page_messenger';
 
@@ -423,6 +424,8 @@ async function sendViaExtension(thread_id, text, client_message_id = null, menti
   const trace = (stage, extra = {}) => console.log('[OUTBOUND_TRACE]', JSON.stringify({ stage, thread_id: String(thread_id), client_message_id: clientMsgId, route: isPageThread ? 'page_queue' : 'direct_extension', at: new Date().toISOString(), ...extra }));
   trace('BACKEND_SEND_REQUEST', queueId ? { queue_id: queueId } : {});
 
+  // Insert optimistic DB row synchronously in strict arrival order BEFORE any
+  // async socket wait so rapid operator bursts always preserve exact sequence_order.
   const maxSeqRow = db.prepare('SELECT MAX(COALESCE(sequence_order, id)) AS max_seq FROM messages WHERE thread_id = ?').get(thread_id);
   const nextSeq = (Number.isFinite(Number(maxSeqRow?.max_seq)) && Number(maxSeqRow.max_seq) > 0) ? Number(maxSeqRow.max_seq) + 1 : 1;
   const nowMs = Date.now();
@@ -438,9 +441,36 @@ async function sendViaExtension(thread_id, text, client_message_id = null, menti
     UPDATE threads SET last_message = ?, last_activity = CURRENT_TIMESTAMP WHERE id = ?
   `).run(text, thread_id);
 
+  io.emit('NEW_MESSAGE', {
+    id: result.lastInsertRowid,
+    thread_id,
+    content: text,
+    is_outgoing: true,
+    status: 'pending',
+    created_at: nowIso,
+    client_message_id: clientMsgId,
+    original_client_message_id: client_message_id || clientMsgId
+  });
+
   if (isPageThread) {
     trace('BACKEND_QUEUED_FOR_PAGE_SEND');
-  } else {
+    return;
+  }
+
+  return enqueueSerialChain(personalDirectSendChains, thread.account_id, async () => {
+    let extWs = extensionConnections.get(thread.account_id);
+    if (!extWs || extWs.readyState !== WebSocket.OPEN) {
+      const startWait = Date.now();
+      while ((!extWs || extWs.readyState !== WebSocket.OPEN) && Date.now() - startWait < 8000) {
+        await new Promise(resolve => setTimeout(resolve, 500));
+        extWs = extensionConnections.get(thread.account_id);
+      }
+    }
+    if (!extWs || extWs.readyState !== WebSocket.OPEN) {
+      db.prepare('DELETE FROM messages WHERE id = ? AND is_outgoing = 1').run(result.lastInsertRowid);
+      throw new Error(`Extension cho tài khoản ${thread.account_id} không kết nối`);
+    }
+
     extWs.send(JSON.stringify({
       type: 'SEND_MESSAGE',
       data: {
@@ -458,7 +488,8 @@ async function sendViaExtension(thread_id, text, client_message_id = null, menti
     // Never leave the CRM bubble pending forever when an extension handler
     // stalls before returning SEND_MESSAGE_RESULT. Nhưng KHÔNG đánh failed để tránh hiện nút Thử lại.
     // Chỉ delete khi tin đã lưu ở chỗ khác (echo/history bắt được mid thật).
-    setTimeout(() => {
+    const sweeperTimer = setTimeout(() => {
+      try {
       const pending = db.prepare(`
         SELECT id, fb_message_id, content, created_at FROM messages
         WHERE client_message_id = ? AND delivery_status = 'pending'
@@ -477,12 +508,12 @@ async function sendViaExtension(thread_id, text, client_message_id = null, menti
           AND (fb_message_id LIKE 'mid.%' OR fb_message_id LIKE '%@msgr.%')
           AND datetime(created_at) >= datetime(?)
         LIMIT 1
-      `).get(thread.id, pending.id, pending.content ?? text, pending.created_at || new Date().toISOString());
+      `).get(thread_id, pending.id, pending.content ?? text, pending.created_at || new Date().toISOString());
 
       if (capturedElsewhere) {
         deleteOutboundMessageRows({ messageId: pending.id });
         io.emit('MESSAGE_SENT', {
-          thread_id: thread.id,
+          thread_id,
           client_message_id: clientMsgId,
           status: 'sent'
         });
@@ -491,18 +522,9 @@ async function sendViaExtension(thread_id, text, client_message_id = null, menti
       }
 
       console.log(`[WS] Sweeper giữ pending ${clientMsgId} (+30s), chờ echo/crawler.`);
+      } catch (_) {}
     }, 30000);
-  }
-
-  io.emit('NEW_MESSAGE', {
-    id: result.lastInsertRowid,
-    thread_id,
-    content: text,
-    is_outgoing: true,
-    status: 'pending',
-    created_at: new Date().toISOString(),
-    client_message_id: clientMsgId,
-    original_client_message_id: client_message_id || clientMsgId
+    if (typeof sweeperTimer.unref === 'function') sweeperTimer.unref();
   });
 }
 
@@ -710,6 +732,7 @@ async function sendViaExtension(thread_id, text, client_message_id = null, menti
     const pendingRow = db.prepare('SELECT * FROM messages WHERE id = ?').get(rowId);
     io.emit('NEW_MESSAGE', { ...pendingRow, status: 'pending' });
 
+    return enqueueSerialChain(pageThreadSendChains, thread_id, async () => {
     const fallbackToDom = async (reason) => {
       console.log(`[PageApi] 🔄 Quyết định chuyển luồng DOM — reason=${reason} rowId=${rowId} page=${threadRow.page_id} psid=${psid} owner_account_id=${threadRow.owner_account_id || 'none'} contact=${threadRow.contact_name || 'none'}`);
       if (!threadRow.owner_account_id) {
@@ -814,6 +837,7 @@ async function sendViaExtension(thread_id, text, client_message_id = null, menti
     const err = new Error(result.error || 'Gửi tin nhắn Page thất bại.');
     err.code = result.errorCode || 'SEND_FAILED';
     throw err;
+    });
   }
 
 function enqueueCampaignMessage({ campaign, recipient, attempt, content, attachment = null, manifest = null }) {

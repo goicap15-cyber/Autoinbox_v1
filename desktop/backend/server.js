@@ -376,6 +376,15 @@ function startServer() {
         console.warn('[Startup] heal_thread_activity_v64 warning:', alignErr?.message);
       }
 
+      // Dọn sạch ngay lập tức các nguồn Fanpage/hội thoại mồ côi của tài khoản FB đã bị gỡ từ bản cũ (< 2ms),
+      // trong khi giữ nguyên 100% dữ liệu của mọi tài khoản FB vẫn đang tồn tại trong bảng accounts.
+      try {
+        const AccountService = require('./services/AccountService');
+        AccountService.purgeOrphanedAccountData(db);
+      } catch (orphanErr) {
+        console.warn('[Startup] purgeOrphanedAccountData warning:', orphanErr?.message);
+      }
+
       resolve({ port: Number(PORT), pid: process.pid });
 
       // Chia nhỏ tác vụ khởi động sang các nhịp sau khi giao diện chính đã tải xong

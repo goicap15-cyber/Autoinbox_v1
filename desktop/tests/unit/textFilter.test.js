@@ -1567,6 +1567,132 @@ test('2026-12-10 v1.0.71: Page send [Image + Text] dispatches both attachment an
   }
 });
 
+test('2026-12-11 v1.0.72: rapid message bursts serialize strictly FIFO without composer/CDP collision, and orphan/foreign Pages are isolated', async () => {
+  const fs = require('fs');
+  const { getTestDatabase } = require('../helpers/testDatabase');
+  const { createMessageDeliveryHelpers } = require('../../backend/runtime/messageDeliveryHelpers');
+  const ConversationRepository = require('../../backend/repositories/ConversationRepository');
+  const MessageQueueRepository = require('../../backend/repositories/MessageQueueRepository');
+  const OutboundDomCorrelationService = require('../../backend/services/OutboundDomCorrelationService');
+  const AccountService = require('../../backend/services/AccountService');
+  const { AssignmentManager } = require('../../backend/services/AssignmentManager');
+  const { handleWebhookBody } = require('../../backend/services/pageApi/pageWebhookAndPoller');
+
+  // 1. Extension background.js must serialize direct SEND_MESSAGE on runPersonalSendSerialized and tab debugger on runTabDebuggerSerialized
+  const bgSource = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  const sendCaseIdx = bgSource.indexOf("case 'SEND_MESSAGE':");
+  const sendQueuedIdx = bgSource.indexOf("case 'SEND_QUEUED_MESSAGE':");
+  assert.ok(sendCaseIdx > 0 && sendQueuedIdx > sendCaseIdx);
+  const sendCaseBlock = bgSource.slice(sendCaseIdx, sendQueuedIdx);
+  assert.match(sendCaseBlock, /runPersonalSendSerialized\(sendLaneKey,\s*\(\)\s*=>\s*handleSendMessage\(/);
+  assert.match(bgSource, /function runTabDebuggerSerialized\(tabId,\s*operation\)/);
+
+  const db = getTestDatabase();
+  try {
+    db.prepare('INSERT INTO users (id, username, password_hash, role, company_id, company_role) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(1, 'admin_v72', 'hash', 'ADMIN', 1, 'ADMIN');
+    db.prepare('INSERT INTO accounts (id, name, profile_dir, status) VALUES (?, ?, ?, ?)')
+      .run('100066325187762', 'Lê Văn Khang', 'data/profiles/100066325187762', 'ACTIVE');
+    db.prepare(`
+      INSERT INTO inbox_sources (id, source_type, owner_account_id, external_id, display_name, status)
+      VALUES ('src_personal_100066325187762', 'personal_messenger', NULL, '100066325187762', 'Lê Văn Khang', 'ACTIVE')
+    `).run();
+    db.prepare(`
+      INSERT INTO threads (id, external_thread_id, account_id, source_id, contact_name, inbox_folder)
+      VALUES ('1411372724455599', '1411372724455599', '100066325187762', 'src_personal_100066325187762', 'Nguyễn Bảo Long', 'INBOX')
+    `).run();
+
+    // 2. Rapid burst of 6 messages ("alo", "sa", "sả", "s", "a", "alo") preserves strict sequence_order & FIFO WS dispatch even across socket reconnect
+    const extensionConnections = new Map();
+    const wsFrames = [];
+    setTimeout(() => {
+      extensionConnections.set('100066325187762', {
+        readyState: 1,
+        send(raw) { wsFrames.push(JSON.parse(raw)); }
+      });
+    }, 30);
+
+    const helpers = createMessageDeliveryHelpers({
+      db,
+      io: { emit() {} },
+      state: { extensionConnections },
+      ConversationRepository,
+      MessageQueueRepository,
+      CampaignEligibilityService: {},
+      CampaignService: {},
+      CampaignRepository: {},
+      CommentLeadsService: {},
+      InboxSourceService: {},
+      pageApiService: {},
+      isInvalidContactName: () => false,
+      cleanContactName: (n) => n,
+    });
+
+    const burstTexts = ['alo', 'sa', 'sả', 's', 'a', 'alo'];
+    await Promise.all(
+      burstTexts.map((txt, idx) => helpers.sendViaExtension('1411372724455599', txt, `client_burst_${idx + 1}`))
+    );
+
+    assert.equal(wsFrames.length, 6);
+    assert.deepEqual(wsFrames.map((f) => f.data.content), burstTexts);
+    assert.deepEqual(wsFrames.map((f) => f.data.client_message_id), burstTexts.map((_, i) => `client_burst_${i + 1}`));
+
+    const dbBurstRows = db.prepare('SELECT id, client_message_id, fb_message_id, content, sequence_order FROM messages WHERE thread_id = ? ORDER BY sequence_order ASC').all('1411372724455599');
+    assert.deepEqual(dbBurstRows.map((r) => r.content), burstTexts);
+
+    // 3. Duplicate rapid texts ("alo" #1 and "alo" #6) upgrade temporary IDs in strict FIFO order without overwriting #1
+    const liveSf1 = String((BigInt(Date.now()) << 22n) + 1n);
+    const liveSf6 = String((BigInt(Date.now()) << 22n) + 6n);
+    const upg1 = OutboundDomCorrelationService.findTemporaryIdUpgrade(db, '1411372724455599', {
+      fb_message_id: liveSf1,
+      content: 'alo',
+      timestamp_ms: Date.now()
+    }, false);
+    assert.equal(upg1?.client_message_id, 'client_burst_1');
+    db.prepare('UPDATE messages SET fb_message_id = ?, delivery_status = ? WHERE id = ?').run(liveSf1, 'sent', upg1.id);
+
+    const upg2 = OutboundDomCorrelationService.findTemporaryIdUpgrade(db, '1411372724455599', {
+      fb_message_id: liveSf6,
+      content: 'alo',
+      timestamp_ms: Date.now()
+    }, false);
+    assert.equal(upg2?.client_message_id, 'client_burst_6');
+
+    // 4. Foreign Page webhook from Cloud Bridge is never auto-created or attached to active FB account
+    handleWebhookBody({
+      object: 'page',
+      entry: [{
+        id: '888777666555',
+        messaging: [{ sender: { id: 'psid_stranger' }, recipient: { id: '888777666555' }, timestamp: Date.now(), message: { mid: 'm_stranger_1', text: 'Xin chào shop lạ' } }]
+      }]
+    }, null, db);
+    assert.equal(db.prepare("SELECT COUNT(*) AS cnt FROM inbox_sources WHERE external_id = '888777666555'").get().cnt, 0);
+    assert.equal(db.prepare("SELECT COUNT(*) AS cnt FROM threads WHERE id LIKE '%psid_stranger%'").get().cnt, 0);
+
+    // 5. Orphaned Page threads (owner_account_id = NULL, account_id = NULL) are hidden by AssignmentManager and purged by purgeOrphanedAccountData
+    db.prepare(`
+      INSERT INTO inbox_sources (id, source_type, owner_account_id, external_id, display_name, status)
+      VALUES ('src_page_orphan', 'page_messenger', NULL, '777000111', 'Orphan Old Page', 'ACTIVE')
+    `).run();
+    db.prepare(`
+      INSERT INTO threads (id, account_id, source_id, contact_name, inbox_folder)
+      VALUES ('thread_orphan_page', NULL, 'src_page_orphan', 'Old Customer', 'INBOX')
+    `).run();
+
+    const am = new AssignmentManager(db);
+    const visibleBeforePurge = am.getThreadsByFilter(1, 'ADMIN', 'ALL', 'all', 1, 'ADMIN', 'admin_v72');
+    assert.equal(visibleBeforePurge.some((t) => t.id === 'thread_orphan_page'), false);
+    assert.equal(visibleBeforePurge.some((t) => t.id === '1411372724455599'), true);
+
+    const purged = AccountService.purgeOrphanedAccountData(db);
+    assert.equal(purged.orphanSources, 1);
+    assert.equal(purged.orphanThreads, 1);
+    assert.equal(db.prepare("SELECT COUNT(*) AS cnt FROM threads WHERE id = '1411372724455599'").get().cnt, 1);
+  } finally {
+    db.close();
+  }
+});
+
 
 
 

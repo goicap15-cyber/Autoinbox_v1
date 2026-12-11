@@ -74,7 +74,10 @@ function startBackgroundWorkers(ctx) {
         db.exec(`CREATE TABLE IF NOT EXISTS system_settings (key TEXT PRIMARY KEY, value TEXT, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)`);
         const activePages = db.prepare(`
           SELECT id, external_id FROM inbox_sources
-          WHERE source_type = 'page_messenger' AND status = 'ACTIVE' AND access_token_encrypted IS NOT NULL
+          WHERE source_type = 'page_messenger'
+            AND status = 'ACTIVE'
+            AND access_token_encrypted IS NOT NULL
+            AND owner_account_id IN (SELECT id FROM accounts)
         `).all();
         for (const p of activePages) {
           const doneKey = `deep_page_lead_backfill_v1:${p.id}`;

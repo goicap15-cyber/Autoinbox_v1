@@ -34,16 +34,15 @@ class EnterpriseAccessService {
 
   canAccessThread(user, threadId) {
     if (!user) return false;
-    if (user.role === 'ADMIN') {
-      return Boolean(this.db.prepare('SELECT 1 FROM threads WHERE id=?').get(String(threadId)));
-    }
     const row = this.db.prepare(`
-      SELECT t.account_id, s.owner_account_id
+      SELECT t.account_id, s.owner_account_id, a.id AS active_owner_id
       FROM threads t
       LEFT JOIN inbox_sources s ON s.id = t.source_id
+      LEFT JOIN accounts a ON a.id = COALESCE(t.account_id, s.owner_account_id)
       WHERE t.id = ?
     `).get(String(threadId));
-    if (!row) return false;
+    if (!row || !row.active_owner_id) return false;
+    if (user.role === 'ADMIN') return true;
     return Boolean(
       (row.account_id && this.canAccessAccount(user, row.account_id))
       || (row.owner_account_id && this.canAccessAccount(user, row.owner_account_id))
