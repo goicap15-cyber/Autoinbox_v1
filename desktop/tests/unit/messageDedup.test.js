@@ -9,7 +9,7 @@ test('hides only a nearby provisional sidebar echo of an outbound text', async (
     { id: 3, fb_message_id: 'mid.$CUSTOMER', content: 'same text', is_outgoing: 0, timestamp_ms: 111000 },
     { id: 4, fb_message_id: 'sidebar_preview_old', content: 'same text', is_outgoing: 0, timestamp_ms: 5000000 }
   ]);
-  assert.deepEqual(rows.map((row) => row.id), [1, 3]);
+  assert.deepEqual(rows.map((row) => row.id), [1, 3, 4]);
 });
 
 test('collapses an exact Messenger _media companion into the base message', async () => {
@@ -95,4 +95,15 @@ test('removes a CRM video duplicate even when its Facebook timestamp is stale', 
   ]);
   assert.deepEqual(rows.map((row) => row.id), [2]);
   assert.equal(rows[0].sequence_order, 22);
+});
+
+test('2026-12-11 v1.0.77: does not hide a repeated link message >2m after an earlier outgoing send with the same URL', async () => {
+  const { collapseSidebarOutboundEchoes } = await import('../../frontend/utils/messageDedup.js');
+  const rows = collapseSidebarOutboundEchoes([
+    { id: 824515, fb_message_id: 'mid.$cAAAB_Lmi4FaolVPpIWiZA6dy22cb', content: 'https://www.facebook.com/profile.php?id=100004449999465', is_outgoing: 1, timestamp_ms: 1796975009238 },
+    { id: 824502, fb_message_id: 'sidebar_preview_b22b714b67091243', content: 'https://www.facebook.com/profile.php?id=100004449999465', is_outgoing: 0, timestamp_ms: 1796975764613 },
+    { id: 824540, fb_message_id: 'mid.$cAAAB_Lmi4FaolV-ULWiZBpItWJ55', content: 'https://www.facebook.com/le.van.khang.84358348', is_outgoing: 1, timestamp_ms: 1796975773877 },
+    { id: 824551, fb_message_id: 'mid.$cAAAB_Lmi4FaolV-vJWiZBpkAm1qK', content: 'https://www.facebook.com/le.van.khang.84358348', is_outgoing: 1, timestamp_ms: 1796975780866 }
+  ]);
+  assert.deepEqual(rows.map((row) => row.id), [824515, 824502, 824540, 824551]);
 });

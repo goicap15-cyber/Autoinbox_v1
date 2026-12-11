@@ -2,7 +2,7 @@
 // time. Keep an hour of exact outbound context; a real incoming repeat is kept
 // once native history replaces the provisional sidebar id.
 // Facebook sidebar timestamps can be stale by many hours. A sidebar row is provisional, so an exact outgoing match wins.
-const SIDEBAR_OUTBOUND_ECHO_WINDOW_MS = Number.POSITIVE_INFINITY;
+const SIDEBAR_OUTBOUND_ECHO_WINDOW_MS = 2 * 60 * 1000;
 const OUTGOING_MEDIA_ECHO_WINDOW_MS = 2 * 60 * 1000;
 
 function messageTimeMs(message) {
@@ -31,15 +31,19 @@ function mediaObservationTimeMs(message) {
   return messageTimeMs(message);
 }
 export function collapseSidebarOutboundEchoes(messages = []) {
-  const outgoingByContent = new Map();
+  const durableByContent = new Map();
   for (const message of messages) {
-    if (!(message?.is_outgoing === true || message?.is_outgoing === 1)) continue;
+    const fbId = String(message?.fb_message_id || '');
+    if (fbId.startsWith('sidebar_preview_')) continue;
+    const isOutgoing = message?.is_outgoing === true || message?.is_outgoing === 1;
+    const isDurableNative = fbId.startsWith('mid.');
+    if (!isOutgoing && !isDurableNative) continue;
     const content = String(message?.content || '').trim();
     const timestampMs = messageTimeMs(message);
     if (!content) continue;
-    const timestamps = outgoingByContent.get(content) || [];
+    const timestamps = durableByContent.get(content) || [];
     timestamps.push(timestampMs);
-    outgoingByContent.set(content, timestamps);
+    durableByContent.set(content, timestamps);
   }
 
   return messages.filter((message) => {
@@ -49,8 +53,8 @@ export function collapseSidebarOutboundEchoes(messages = []) {
     const content = String(message?.content || '').trim();
     const timestampMs = messageTimeMs(message);
     if (!content) return true;
-    return !(outgoingByContent.get(content) || []).some(
-      (outgoingTimestampMs) => Math.abs(timestampMs - outgoingTimestampMs) <= SIDEBAR_OUTBOUND_ECHO_WINDOW_MS
+    return !(durableByContent.get(content) || []).some(
+      (durableTimestampMs) => Math.abs(timestampMs - durableTimestampMs) <= SIDEBAR_OUTBOUND_ECHO_WINDOW_MS
     );
   });
 }

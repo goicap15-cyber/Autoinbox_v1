@@ -1,9 +1,9 @@
 {
-  "version": "1.0.76",
-  "releasedAt": "2026-12-11T07:54:13.916Z",
-  "notes": "v1.0.76: Chặn text 'Có một file đính kèm nội dung phong phú' và bóc đúng URL thẻ chia sẻ để bấm mở trực tiếp trong CRM",
+  "version": "1.0.77",
+  "releasedAt": "2026-12-11T08:06:47.717Z",
+  "notes": "v1.0.77: fix collapseSidebarOutboundEchoes hiding repeated messages",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2545212,
-  "sha256": "ab5a90fa0319ad0b332cbefd8e0506f699206c7b83e4aa8cba51424f0f489243"
+  "sizeBytes": 2545165,
+  "sha256": "9b5bfd0ca6347766f5c5bef341fb0eb26bd7c547c4e9c94cc56d68a8505421f2"
 }
