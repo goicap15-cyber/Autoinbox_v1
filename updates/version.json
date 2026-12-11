@@ -1,9 +1,9 @@
 {
-  "version": "1.0.79",
-  "releasedAt": "2026-12-11T09:59:00.777Z",
-  "notes": "v1.0.79: fix E2EE @msgr outgoing sync and MediaViewer lightbox portal",
+  "version": "1.0.80",
+  "releasedAt": "2026-12-11T11:41:26.421Z",
+  "notes": "v1.0.80: Sua loi tin nhan chu gui di bi lat sang trai khi xoa acc cai lai (do dung bong bong chu & chong nhan ten rieng ghi de)",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2559138,
-  "sha256": "4602f2e139bc8dd340ca7a03db464a796106d8b1a39fd9a22b239933312ccec1"
+  "sizeBytes": 2559564,
+  "sha256": "7fb1f102a724b22ca8b58183a3f7797cd88d6e7d085b329163d5cf8f55862ec4"
 }
