@@ -674,7 +674,7 @@ export default function AccountManagerModal({
             </div>
           )}
 
-          <PerformanceModePanel />
+          <PerformanceModePanel accounts={accounts} />
 
             {isCompanyAdmin && (
               <div className="border-t border-slate-800 pt-4 space-y-2.5">

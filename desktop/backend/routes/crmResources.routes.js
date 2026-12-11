@@ -47,6 +47,9 @@ function createCrmResourcesRouter(ctx) {
   router.put('/api/settings/phone-automation', ctrl.updatePhoneAutomation);
   router.get('/api/settings/performance-mode', ctrl.getPerformanceMode);
   router.put('/api/settings/performance-mode', ctrl.updatePerformanceMode);
+  router.get('/api/settings/rotation-pool', ctrl.getRotationPoolSettings);
+  router.put('/api/settings/rotation-pool', ctrl.updateRotationPoolSettings);
+  router.post('/api/settings/rotation-pool/wake/:accountId', ctrl.wakeRotationAccount);
 
   router.get('/api/accounts/:id/ai-config', ctrl.getAiConfig);
   router.put('/api/accounts/:id/ai-config', ctrl.upsertAiConfig);

@@ -46,6 +46,14 @@ function getHardwareInfo(
   };
 }
 
+function getRecommendedMaxActiveChromes(totalMemBytes = os.totalmem()) {
+  const bytes = Number(totalMemBytes) || 0;
+  if (bytes <= 4.5 * GB) return 2;
+  if (bytes <= 8.5 * GB) return 3;
+  if (bytes <= 17 * GB) return 6;
+  return 12;
+}
+
 function detectAutoProfile(totalMemBytes = os.totalmem(), cpuCount = (os.cpus() || []).length) {
   const bytes = Number(totalMemBytes) || 0;
   const cores = Math.max(1, Number(cpuCount) || 1);
@@ -205,11 +213,13 @@ function resolvePerformanceProfile({
   const effectiveProfile = normalizedMode === 'auto' ? (dynamicProfile || autoDetected) : normalizedMode;
   const preset = PROFILE_PRESETS[effectiveProfile] || PROFILE_PRESETS.balanced;
   const hardware = getHardwareInfo(totalMemBytes, cpuCount, freeMemBytes);
+  const recommendedMaxActiveChromes = getRecommendedMaxActiveChromes(totalMemBytes);
   const profile = {
     mode: normalizedMode,
     effectiveProfile,
     autoDetected,
     hardware,
+    recommendedMaxActiveChromes,
     liveMetrics: liveLoad ? {
       cpuPercent: liveLoad.cpuPercent,
       freeRamMb: liveLoad.freeRamMb,
@@ -282,6 +292,7 @@ module.exports = {
   PROFILE_PRESETS,
   normalizeMode,
   getHardwareInfo,
+  getRecommendedMaxActiveChromes,
   detectAutoProfile,
   checkMemoryGuard,
   resolvePerformanceProfile,

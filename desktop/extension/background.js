@@ -2185,6 +2185,40 @@ function connectWebSocket() {
           console.log('[FB Engine] SYNC_PAGE_SIDEBAR bị bỏ qua: chức năng Page đã chuyển sang Page API.');
           break;
         }
+        case 'SOFT_RELIEF_RELOAD': {
+          // Xả RAM tự nhiên cho tab Messenger đang phình DOM/cache + dọn tab Business Suite thừa (Page đã dùng API)
+          (async () => {
+            try {
+              if (message.data?.close_extra_business_tabs !== false) {
+                const bizTabs = await chrome.tabs.query({ url: ['*://business.facebook.com/*'] }).catch(() => []);
+                for (const bt of bizTabs || []) {
+                  if (bt?.id != null && !bt.active) {
+                    await chrome.tabs.remove(bt.id).catch(() => {});
+                  }
+                }
+              }
+              const msgTabs = await chrome.tabs.query({
+                url: ['*://www.facebook.com/messages*', '*://facebook.com/messages*', '*://*.messenger.com/*']
+              }).catch(() => []);
+              if (Array.isArray(msgTabs) && msgTabs.length > 0) {
+                const primary = msgTabs.find((t) => t.active) || msgTabs[0];
+                // Đóng các tab Messenger dư thừa nếu có >1 tab trùng
+                for (const extra of msgTabs) {
+                  if (extra?.id != null && extra.id !== primary.id) {
+                    await chrome.tabs.remove(extra.id).catch(() => {});
+                  }
+                }
+                if (primary?.id != null) {
+                  console.log(`[FB Engine] 🧹 SOFT_RELIEF_RELOAD tab=${primary.id} (${message.data?.reason || 'periodic'})`);
+                  await chrome.tabs.reload(primary.id).catch(() => {});
+                }
+              }
+            } catch (reliefErr) {
+              console.warn('[FB Engine] SOFT_RELIEF_RELOAD error:', reliefErr?.message || reliefErr);
+            }
+          })();
+          break;
+        }
         case 'SYNC_THREADS': {
           console.log("[FB Engine] Sync threads sidebar:", message.data);
           const syncUid = String(message.data?.account_id || user_id || '');

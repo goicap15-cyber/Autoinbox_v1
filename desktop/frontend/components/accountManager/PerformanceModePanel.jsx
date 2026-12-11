@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Cpu, AlertTriangle, Activity } from 'lucide-react';
+import { Cpu, AlertTriangle, Activity, RefreshCw, Star } from 'lucide-react';
 
 const MODE_OPTIONS = [
   { id: 'auto', label: 'Tự động', hint: 'Tự chỉnh theo tải thực tế' },
@@ -24,14 +24,16 @@ function applyDocumentPerfClass(profile) {
   } catch (_) {}
 }
 
-export default function PerformanceModePanel() {
+export default function PerformanceModePanel({ accounts = [] }) {
   const [profile, setProfile] = useState(null);
+  const [rotation, setRotation] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [savingRotation, setSavingRotation] = useState(false);
   const [feedback, setFeedback] = useState('');
 
   useEffect(() => {
     let active = true;
-    const fetchProfile = () => {
+    const fetchAll = () => {
       fetch('/api/settings/performance-mode')
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
@@ -41,14 +43,45 @@ export default function PerformanceModePanel() {
           }
         })
         .catch(() => {});
+      fetch('/api/settings/rotation-pool')
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (active && data && data.config) {
+            setRotation(data);
+          }
+        })
+        .catch(() => {});
     };
-    fetchProfile();
-    const timer = setInterval(fetchProfile, 5000);
+    fetchAll();
+    const timer = setInterval(fetchAll, 5000);
     return () => {
       active = false;
       clearInterval(timer);
     };
   }, []);
+
+  const updateRotation = async (patch, successMsg) => {
+    if (savingRotation) return;
+    setSavingRotation(true);
+    setFeedback('');
+    try {
+      const res = await fetch('/api/settings/rotation-pool', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Không thể lưu cài đặt xoay vòng');
+      }
+      setRotation(data);
+      if (successMsg) setFeedback(successMsg);
+    } catch (err) {
+      setFeedback(err?.message || 'Lỗi lưu cài đặt xoay vòng');
+    } finally {
+      setSavingRotation(false);
+    }
+  };
 
   const handleSelectMode = async (nextMode) => {
     if (saving || profile?.mode === nextMode) return;
@@ -144,6 +177,109 @@ export default function PerformanceModePanel() {
         <div className="flex items-start gap-2 px-2.5 py-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200">
           <AlertTriangle size={14} className="text-amber-400 shrink-0 mt-0.5" />
           <span>{memGuard.warningMessage}</span>
+        </div>
+      )}
+
+      {rotation?.config && (
+        <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-3 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <RefreshCw size={13} className="text-sky-400 shrink-0" />
+              <span className="text-xs font-semibold text-slate-100">
+                Xoay vòng Chrome thông minh (cho máy nhiều acc)
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={savingRotation}
+              role="switch"
+              aria-checked={Boolean(rotation.config.enabled)}
+              onClick={() => updateRotation(
+                { enabled: !rotation.config.enabled },
+                !rotation.config.enabled
+                  ? 'Đã bật chế độ xoay vòng Chrome để chống tràn RAM.'
+                  : 'Đã tắt chế độ xoay vòng Chrome.'
+              )}
+              className={
+                'px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer disabled:opacity-50 ' +
+                (rotation.config.enabled
+                  ? 'bg-sky-500/20 border-sky-500/50 text-sky-200'
+                  : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200')
+              }
+            >
+              {rotation.config.enabled ? 'Đang bật' : 'Đang tắt'}
+            </button>
+          </div>
+
+          {!rotation.config.enabled && accounts.length >= 8 && (hw.totalRamGb || 16) <= 16.5 && (
+            <div className="flex items-start gap-2 px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-200">
+              <AlertTriangle size={13} className="text-amber-400 shrink-0 mt-0.5" />
+              <span>
+                Máy {hw.totalRamGb} GB đang cầm <strong>{accounts.length} tài khoản</strong> — khuyên bật xoay vòng (tối đa{' '}
+                <strong>{rotation.recommendedMaxActiveChromes || 6} Chrome</strong> song song) để tránh đầy RAM sau 10 phút.
+              </span>
+            </div>
+          )}
+
+          {rotation.config.enabled && (
+            <div className="space-y-2 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300">
+                <span>
+                  Số Chrome tối đa chạy cùng lúc (gợi ý máy này:{' '}
+                  <strong className="text-sky-300">{rotation.recommendedMaxActiveChromes || 6}</strong>):
+                </span>
+                <select
+                  disabled={savingRotation}
+                  value={rotation.config.maxActiveChromes}
+                  onChange={(e) => updateRotation({ maxActiveChromes: Number(e.target.value) }, 'Đã cập nhật số Chrome chạy song song tối đa.')}
+                  className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-100 outline-none focus:border-sky-500"
+                >
+                  {[2, 3, 4, 5, 6, 8, 10, 12].map((n) => (
+                    <option key={n} value={n}>{n} Chrome</option>
+                  ))}
+                </select>
+              </div>
+
+              {accounts.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-[11px] text-slate-400">
+                    Bấm để <strong className="text-amber-300">★ Ghim luôn bật 24/7</strong> (các acc còn lại sẽ tự xoay vòng cào tin; khi nhân viên nhắn tin acc đang nghỉ sẽ tự bật nóng):
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {accounts.map((acc) => {
+                      const id = String(acc.id);
+                      const pinned = (rotation.config.pinnedAccountIds || []).map(String).includes(id);
+                      const isWaiting = (rotation.waitingAccountIds || []).map(String).includes(id);
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          disabled={savingRotation}
+                          onClick={() => {
+                            const current = (rotation.config.pinnedAccountIds || []).map(String);
+                            const next = pinned ? current.filter((x) => x !== id) : [...current, id];
+                            updateRotation({ pinnedAccountIds: next });
+                          }}
+                          className={
+                            'inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] transition-colors cursor-pointer ' +
+                            (pinned
+                              ? 'bg-amber-500/15 border-amber-500/40 text-amber-200'
+                              : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700')
+                          }
+                        >
+                          <Star size={11} className={pinned ? 'fill-amber-400 text-amber-400' : 'text-slate-500'} />
+                          <span className="max-w-[130px] truncate">{acc.name || id}</span>
+                          {isWaiting && !pinned && (
+                            <span className="text-[9px] px-1 rounded bg-slate-800 text-slate-400">chờ lượt</span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 

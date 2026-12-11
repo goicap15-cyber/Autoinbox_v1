@@ -945,7 +945,7 @@ async function watchPageConversations(source, io, database, opts = {}) {
   }
 
   let convCursor = 0;
-  const CONV_CONCURRENCY = 4;
+  const CONV_CONCURRENCY = Math.max(1, Number(opts.convConcurrency) || 4);
   const processChangedConv = async () => {
     while (convCursor < changedConvs.length) {
       const { conv, participant, psid, updated } = changedConvs[convCursor++];
@@ -980,9 +980,12 @@ async function watchPageConversations(source, io, database, opts = {}) {
         }
         alignPageThreadFromStoredMessages(thread.id, database);
         if (convInserted > 0 && io) {
-          const allThreadMsgs = database.prepare('SELECT * FROM messages WHERE thread_id = ? ORDER BY COALESCE(sequence_order, id) ASC, id ASC').all(thread.id);
-          io.emit('THREAD_MESSAGES_UPDATED', { thread_id: thread.id, account_id: thread.account_id || source.owner_account_id || null, messages: allThreadMsgs, authoritative: true });
-          io.emit('THREAD_LIST_UPDATED', { thread_id: thread.id, account_id: thread.account_id || source.owner_account_id || null, new_messages: convInserted, page_id: source.external_id });
+          // Chỉ gửi tối đa 40 tin gần nhất qua socket để tránh bão RAM/IPC trên Electron UI khi cầm 50+ Page
+          const recentThreadMsgs = database.prepare(
+            'SELECT * FROM messages WHERE thread_id = ? ORDER BY COALESCE(sequence_order, id) DESC, id DESC LIMIT 40'
+          ).all(thread.id).reverse();
+          io.emit('THREAD_MESSAGES_UPDATED', { thread_id: thread.id, account_id: thread.account_id || source.owner_account_id || null, messages: recentThreadMsgs, authoritative: true });
+          scheduleCoalescedThreadListUpdate(io, { thread_id: thread.id, account_id: thread.account_id || source.owner_account_id || null, new_messages: convInserted, page_id: source.external_id });
         }
         state.set(conv.id, updated);
       } catch (err) {
@@ -996,22 +999,93 @@ async function watchPageConversations(source, io, database, opts = {}) {
   }
   watcherLog(source.external_id + ': ' + (data.data || []).length + ' hội thoại, ' + insertedNew + ' tin mới' + (failed ? ', ' + failed + ' hội thoại lỗi' : ''));
   if (insertedNew > 0 && io) {
-    io.emit('THREAD_LIST_UPDATED', { account_id: source.owner_account_id, new_messages: insertedNew, page_id: source.external_id });
+    scheduleCoalescedThreadListUpdate(io, { account_id: source.owner_account_id, new_messages: insertedNew, page_id: source.external_id });
     console.log('[PageApi] 🔄 Page ' + source.external_id + ': +' + insertedNew + ' tin mới về CRM');
   }
 }
 
-function startPageConversationWatcher(io, database = getDb(), intervalMs = 3500) {
-  if (pageWatcherTimer) return;
-  pageWatcherTimer = setInterval(async () => {
+let coalescedThreadListTimer = null;
+let coalescedThreadListPayload = null;
+
+function scheduleCoalescedThreadListUpdate(io, payload = {}) {
+  if (!io) return;
+  if (!coalescedThreadListPayload) {
+    coalescedThreadListPayload = { ...payload };
+  } else {
+    coalescedThreadListPayload.new_messages = (Number(coalescedThreadListPayload.new_messages) || 0) + (Number(payload.new_messages) || 0);
+    if (payload.thread_id) coalescedThreadListPayload.thread_id = payload.thread_id;
+    if (payload.account_id) coalescedThreadListPayload.account_id = payload.account_id;
+    if (payload.page_id) coalescedThreadListPayload.page_id = payload.page_id;
+  }
+  if (coalescedThreadListTimer) return;
+  coalescedThreadListTimer = setTimeout(() => {
+    const out = coalescedThreadListPayload;
+    coalescedThreadListTimer = null;
+    coalescedThreadListPayload = null;
+    if (out) io.emit('THREAD_LIST_UPDATED', out);
+  }, 900);
+  if (typeof coalescedThreadListTimer.unref === 'function') coalescedThreadListTimer.unref();
+}
+
+function computePageWatcherTuning(pageCount, baseIntervalMs = 5000) {
+  const count = Math.max(0, Number(pageCount) || 0);
+  const base = Math.max(3000, Number(baseIntervalMs) || 5000);
+  if (count > 25) {
+    return {
+      intervalMs: Math.max(base, 25000),
+      watcherConcurrency: 2,
+      convConcurrency: 2,
+      interPageDelayMs: 120,
+      stuckTimeoutMs: Math.max(150000, count * 4000),
+    };
+  }
+  if (count > 10) {
+    return {
+      intervalMs: Math.max(base, 12000),
+      watcherConcurrency: 3,
+      convConcurrency: 2,
+      interPageDelayMs: 80,
+      stuckTimeoutMs: Math.max(120000, count * 4000),
+    };
+  }
+  return {
+    intervalMs: base,
+    watcherConcurrency: 4,
+    convConcurrency: 4,
+    interPageDelayMs: 50,
+    stuckTimeoutMs: Math.max(90000, count * 4000),
+  };
+}
+
+let pageWatcherRunning = false;
+let pageWatcherLastPageCount = 0;
+
+function startPageConversationWatcher(io, database = getDb(), intervalMs = 5000) {
+  if (pageWatcherRunning) return;
+  pageWatcherRunning = true;
+
+  const scheduleNext = (delayMs) => {
+    if (!pageWatcherRunning) return;
+    if (pageWatcherTimer) clearTimeout(pageWatcherTimer);
+    pageWatcherTimer = setTimeout(runCycle, delayMs);
+    if (typeof pageWatcherTimer.unref === 'function') pageWatcherTimer.unref();
+  };
+
+  const runCycle = async () => {
+    if (!pageWatcherRunning) return;
+    const preTuning = computePageWatcherTuning(pageWatcherLastPageCount, intervalMs);
     if (pageWatcherBusy) {
       const stuckMs = Date.now() - pageWatcherCycleStartedAt;
-      if (stuckMs < 45000) return; // chu kỳ trước còn chạy — bỏ tick, KHÔNG chạy song song
-      console.warn('[PageApi] Chu kỳ watcher kẹt ' + stuckMs + 'ms — mở khóa cưỡng bức.');
+      if (stuckMs < preTuning.stuckTimeoutMs) {
+        scheduleNext(preTuning.intervalMs);
+        return;
+      }
+      console.warn('[PageApi] Chu kỳ watcher kẹt ' + stuckMs + 'ms (ngưỡng ' + preTuning.stuckTimeoutMs + 'ms) — mở khóa cưỡng bức.');
       pageWatcherBusy = false;
     }
     pageWatcherBusy = true;
     pageWatcherCycleStartedAt = Date.now();
+    let nextDelayMs = preTuning.intervalMs;
     try {
       const sources = database.prepare(`
         SELECT id, external_id, display_name, owner_account_id FROM inbox_sources
@@ -1020,35 +1094,43 @@ function startPageConversationWatcher(io, database = getDb(), intervalMs = 3500)
           AND access_token_encrypted IS NOT NULL
           AND owner_account_id IN (SELECT id FROM accounts)
       `).all();
-      const WATCHER_CONCURRENCY = 4;
+      pageWatcherLastPageCount = sources.length;
+      const tuning = computePageWatcherTuning(sources.length, intervalMs);
+      nextDelayMs = tuning.intervalMs;
       let pageCursor = 0;
       const watcherWorker = async () => {
-        while (pageCursor < sources.length) {
+        while (pageCursor < sources.length && pageWatcherRunning) {
           const s = sources[pageCursor++];
           try {
-            await watchPageConversations(s, io, database);
+            await watchPageConversations(s, io, database, { convConcurrency: tuning.convConcurrency });
           } catch (err) {
             watcherLog('CHU KỲ LỖI page ' + s.external_id + ': ' + String(err && (err.stack || err.message || err)).slice(0, 400));
           }
-          await new Promise((r2) => setTimeout(r2, 50));
+          await new Promise((r2) => setTimeout(r2, tuning.interPageDelayMs));
         }
       };
       const workers = [];
-      for (let i = 0; i < Math.min(WATCHER_CONCURRENCY, sources.length); i++) workers.push(watcherWorker());
+      for (let i = 0; i < Math.min(tuning.watcherConcurrency, sources.length); i++) workers.push(watcherWorker());
       await Promise.all(workers);
     } catch (err) {
       watcherLog('CHU KỲ LỖI chung: ' + String(err && (err.stack || err.message || err)).slice(0, 400));
-    }
-    finally {
+    } finally {
       pageWatcherBusy = false;
+      scheduleNext(nextDelayMs);
     }
-  }, intervalMs);
-  console.log('[PageApi] 👀 Theo dõi hội thoại page mỗi ' + (intervalMs / 1000) + 's — khách nhắn là tin tự về CRM.');
+  };
+
+  scheduleNext(intervalMs);
+  console.log('[PageApi] 👀 Theo dõi hội thoại page thích ứng (khởi điểm ' + (intervalMs / 1000) + 's, tự giãn khi >10/>25 page) — khách nhắn là tin tự về CRM.');
 }
 
 function stopPageConversationWatcher() {
-  if (pageWatcherTimer) clearInterval(pageWatcherTimer);
+  pageWatcherRunning = false;
+  if (pageWatcherTimer) clearTimeout(pageWatcherTimer);
   pageWatcherTimer = null;
+  if (coalescedThreadListTimer) clearTimeout(coalescedThreadListTimer);
+  coalescedThreadListTimer = null;
+  coalescedThreadListPayload = null;
 }
 
 module.exports = {
@@ -1062,6 +1144,7 @@ module.exports = {
   watchPageConversations,
   startPageConversationWatcher,
   stopPageConversationWatcher,
+  computePageWatcherTuning,
   verifyAllPageTokensHealth,
   isPageBackedOff,
   recordTransientPageError,

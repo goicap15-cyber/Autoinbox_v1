@@ -6,12 +6,30 @@ import ConfirmModal from './ConfirmModal';
 let _cachedData = null;
 let _cacheLoaded = false;
 
+const EMPLOYEE_USERNAME_PATTERN = /^[a-zA-Z0-9._-]{3,32}$/;
+
+function getUsernameValidationError(raw) {
+  const value = String(raw || '');
+  if (!value) return '';
+  if (/\s/.test(value)) {
+    return 'Tên đăng nhập không được chứa khoảng trắng.';
+  }
+  if (/[^a-zA-Z0-9._-]/.test(value)) {
+    return 'Tên đăng nhập không được có dấu hoặc ký tự đặc biệt (chỉ dùng chữ không dấu a–z, số 0–9, ., _, -).';
+  }
+  if (!EMPLOYEE_USERNAME_PATTERN.test(value)) {
+    return 'Tên đăng nhập phải có từ 3 đến 32 ký tự.';
+  }
+  return '';
+}
+
 export default function EmployeeManagementModal() {
   const [data, setData] = useState(_cachedData || { employees: [], accounts: [], assignments: {}, permission_catalog: [], permission_presets: [] });
   const [form, setForm] = useState({ username: '', password: '' });
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(!_cacheLoaded); // nếu đã có cache thì không cần loading
   const [error, setError] = useState('');
+  const [createError, setCreateError] = useState('');
   const [showCreate, setShowCreate] = useState(false);
   const [assigningEmployee, setAssigningEmployee] = useState(null);
   const [assignmentViewMode, setAssignmentViewMode] = useState('edit');
@@ -82,10 +100,18 @@ export default function EmployeeManagementModal() {
     });
   };
 
+  const usernameValidationError = getUsernameValidationError(form.username);
+
   const create = async (event) => {
     event.preventDefault();
+    const validationErr = getUsernameValidationError(form.username);
+    if (validationErr) {
+      setCreateError(validationErr);
+      return;
+    }
     setBusy(true);
     setError('');
+    setCreateError('');
     try {
       const response = await fetch('/api/company/employees', {
         method: 'POST',
@@ -97,10 +123,11 @@ export default function EmployeeManagementModal() {
         throw new Error(payload.error || 'Không tạo được nhân viên.');
       }
       setForm({ username: '', password: '' });
+      setCreateError('');
       setShowCreate(false);
       await load();
-    } catch (createError) {
-      setError(createError.message);
+    } catch (createErr) {
+      setCreateError(createErr.message);
     } finally {
       setBusy(false);
     }
@@ -267,7 +294,7 @@ export default function EmployeeManagementModal() {
               )}
               <button
                 type="button"
-                onClick={() => setShowCreate(true)}
+                onClick={() => { setCreateError(''); setShowCreate(true); }}
                 className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
               >
                 <Plus size={18} /> Thêm nhân viên
@@ -419,9 +446,64 @@ export default function EmployeeManagementModal() {
               <button type="button" aria-label="Đóng" onClick={() => setShowCreate(false)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X size={18} /></button>
             </header>
             <form onSubmit={create} className="space-y-4 p-5">
-              <label className="grid gap-1.5 text-sm font-semibold text-slate-700">Tên đăng nhập<input autoFocus required minLength={3} maxLength={32} value={form.username} onChange={(event) => setForm({ ...form, username: event.target.value })} placeholder="Nhập tên đăng nhập" className="rounded-lg border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" /></label>
-              <label className="grid gap-1.5 text-sm font-semibold text-slate-700">Mật khẩu<input required minLength={8} type="password" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} placeholder="Tối thiểu 8 ký tự" className="rounded-lg border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" /></label>
-              <div className="flex justify-end gap-2 pt-2"><button type="button" onClick={() => setShowCreate(false)} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Hủy</button><button disabled={busy} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50">{busy ? <RefreshCw size={16} className="animate-spin" /> : <UserPlus size={16} />} Tạo nhân viên</button></div>
+              {createError && (
+                <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
+                  {createError}
+                </p>
+              )}
+              <label className="grid gap-1.5 text-sm font-semibold text-slate-700">
+                Tên đăng nhập
+                <input
+                  autoFocus
+                  required
+                  minLength={3}
+                  maxLength={32}
+                  autoComplete="off"
+                  value={form.username}
+                  onChange={(event) => {
+                    setForm({ ...form, username: event.target.value });
+                    if (createError) setCreateError('');
+                  }}
+                  placeholder="VD: nhanvien01, sale.hung"
+                  aria-invalid={Boolean(usernameValidationError)}
+                  aria-describedby="employee-username-hint"
+                  className={`rounded-lg border px-3 py-2.5 font-normal outline-none focus:ring-2 ${
+                    usernameValidationError
+                      ? 'border-red-400 focus:border-red-500 focus:ring-red-100'
+                      : 'border-slate-300 focus:border-blue-500 focus:ring-blue-100'
+                  }`}
+                />
+                {usernameValidationError ? (
+                  <span role="alert" className="text-xs font-medium text-red-600">
+                    {usernameValidationError}
+                  </span>
+                ) : (
+                  <span id="employee-username-hint" className="text-xs font-normal text-slate-500">
+                    Viết liền không dấu, không khoảng trắng (3–32 ký tự: chữ a–z, số 0–9, dấu chấm ., gạch dưới _ hoặc gạch ngang -).
+                  </span>
+                )}
+              </label>
+              <label className="grid gap-1.5 text-sm font-semibold text-slate-700">
+                Mật khẩu
+                <input
+                  required
+                  minLength={8}
+                  type="password"
+                  value={form.password}
+                  onChange={(event) => {
+                    setForm({ ...form, password: event.target.value });
+                    if (createError) setCreateError('');
+                  }}
+                  placeholder="Tối thiểu 8 ký tự"
+                  className="rounded-lg border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                />
+              </label>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setShowCreate(false)} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Hủy</button>
+                <button disabled={busy || Boolean(usernameValidationError)} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">
+                  {busy ? <RefreshCw size={16} className="animate-spin" /> : <UserPlus size={16} />} Tạo nhân viên
+                </button>
+              </div>
             </form>
           </section>
         </div>

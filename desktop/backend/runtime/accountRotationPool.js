@@ -1,0 +1,436 @@
+const { getRecommendedMaxActiveChromes } = require('./performanceProfile');
+const { scheduleBackgroundHideAfterConnect } = require('./startupChromePool');
+
+const SETTINGS_KEY = 'account_rotation_config';
+const DEFAULT_SLICE_DURATION_MS = 180 * 1000; // 3 phút mỗi lượt xoay vòng
+const DEFAULT_MIN_SLICE_MS = 90 * 1000; // tối thiểu 90s để cào đủ tin trước khi nhường slot
+const DEFAULT_TICK_MS = 30 * 1000; // kiểm tra vòng xoay mỗi 30s
+const DEFAULT_TEMP_PIN_MS = 10 * 60 * 1000; // bật nóng 10 phút khi nhân viên thao tác
+
+function clampMaxActiveChromes(value, fallback = getRecommendedMaxActiveChromes()) {
+  const num = Number.parseInt(String(value ?? ''), 10);
+  if (!Number.isFinite(num) || num < 2) return Math.max(2, Number(fallback) || 6);
+  return Math.min(30, Math.max(2, num));
+}
+
+function clampSliceDurationMs(value) {
+  const num = Number.parseInt(String(value ?? ''), 10);
+  if (!Number.isFinite(num) || num < 60000) return DEFAULT_SLICE_DURATION_MS;
+  return Math.min(30 * 60 * 1000, Math.max(60000, num));
+}
+
+function normalizeConfig(raw = {}, fallbackMax = getRecommendedMaxActiveChromes()) {
+  const pinnedList = Array.isArray(raw.pinnedAccountIds)
+    ? [...new Set(raw.pinnedAccountIds.map((id) => String(id || '').trim()).filter(Boolean))]
+    : [];
+  return {
+    enabled: Boolean(raw.enabled),
+    maxActiveChromes: clampMaxActiveChromes(raw.maxActiveChromes, fallbackMax),
+    sliceDurationMs: clampSliceDurationMs(raw.sliceDurationMs),
+    pinnedAccountIds: pinnedList,
+  };
+}
+
+/**
+ * Pure planner cho cơ chế xoay vòng Chrome (dễ kiểm thử unit test).
+ * Chia tài khoản thành nhóm ghim cố định/tạm thời và nhóm xoay vòng theo slot.
+ */
+function computeRotationPlan({
+  allAccountIds = [],
+  pinnedAccountIds = [],
+  tempPinnedUntil = new Map(),
+  runningAccountIds = [],
+  startedAtByAccount = new Map(),
+  busyAccountIds = new Set(),
+  visibleAccountIds = new Set(),
+  maxActiveChromes = 6,
+  sliceDurationMs = DEFAULT_SLICE_DURATION_MS,
+  minSliceMs = DEFAULT_MIN_SLICE_MS,
+  rotationCursor = 0,
+  now = Date.now(),
+} = {}) {
+  const all = [...new Set(allAccountIds.map(String).filter(Boolean))];
+  const allSet = new Set(all);
+  const runningSet = new Set(runningAccountIds.map(String).filter((id) => allSet.has(id)));
+  const busySet = new Set([...busyAccountIds].map(String));
+  const visibleSet = new Set([...visibleAccountIds].map(String));
+
+  const pinnedSet = new Set(pinnedAccountIds.map(String).filter((id) => allSet.has(id)));
+  const activeTempPins = new Set();
+  for (const [accId, until] of tempPinnedUntil.entries()) {
+    const id = String(accId);
+    if (allSet.has(id) && Number(until) > now) {
+      activeTempPins.add(id);
+    }
+  }
+
+  // Nhóm được bảo vệ: ghim cố định + ghim tạm thời khi nhân viên gửi tin
+  const protectedIds = [...new Set([...pinnedSet, ...activeTempPins])];
+  const protectedSet = new Set(protectedIds);
+
+  // Nhóm xoay vòng
+  const rotatingPool = all.filter((id) => !protectedSet.has(id));
+  const maxSlots = Math.max(2, Number(maxActiveChromes) || 6);
+  const rotatingSlots = Math.max(0, maxSlots - protectedIds.length);
+
+  // Giữ các acc xoay vòng đang chạy mà chưa hết lượt hoặc đang bận/hiển thị
+  const runningRotating = rotatingPool.filter((id) => runningSet.has(id));
+  const mustKeepRotating = [];
+  const eligibleToRotateOut = [];
+
+  for (const id of runningRotating) {
+    const startedAt = Number(startedAtByAccount.get(id) || 0);
+    const elapsed = startedAt > 0 ? (now - startedAt) : sliceDurationMs;
+    const isProtectedByState = busySet.has(id) || visibleSet.has(id);
+    if (isProtectedByState || elapsed < minSliceMs || elapsed < sliceDurationMs) {
+      mustKeepRotating.push(id);
+    } else {
+      eligibleToRotateOut.push(id);
+    }
+  }
+
+  // Chọn acc xoay vòng cho các slot còn trống
+  const chosenRotating = [...mustKeepRotating];
+  const chosenSet = new Set(chosenRotating);
+  let nextCursor = rotatingPool.length > 0 ? (rotationCursor % rotatingPool.length) : 0;
+
+  if (rotatingPool.length > 0 && chosenRotating.length < rotatingSlots) {
+    for (let step = 0; step < rotatingPool.length && chosenRotating.length < rotatingSlots; step++) {
+      const idx = (nextCursor + step) % rotatingPool.length;
+      const candidate = rotatingPool[idx];
+      if (!chosenSet.has(candidate) && !eligibleToRotateOut.includes(candidate)) {
+        chosenRotating.push(candidate);
+        chosenSet.add(candidate);
+      }
+    }
+    // Nếu vẫn thiếu slot thì giữ lại từ eligibleToRotateOut
+    for (const id of eligibleToRotateOut) {
+      if (chosenRotating.length >= rotatingSlots) break;
+      if (!chosenSet.has(id)) {
+        chosenRotating.push(id);
+        chosenSet.add(id);
+      }
+    }
+    if (eligibleToRotateOut.length > 0) {
+      nextCursor = (nextCursor + Math.max(1, eligibleToRotateOut.length)) % rotatingPool.length;
+    }
+  }
+
+  const targetActiveIds = [...protectedIds, ...chosenRotating];
+  const targetSet = new Set(targetActiveIds);
+
+  const toStartIds = targetActiveIds.filter((id) => !runningSet.has(id));
+  const toStopIds = [...runningSet].filter((id) => {
+    if (targetSet.has(id)) return false;
+    if (busySet.has(id) || visibleSet.has(id)) return false;
+    return true;
+  });
+  const waitingIds = all.filter((id) => !targetSet.has(id));
+
+  return {
+    targetActiveIds,
+    toStartIds,
+    toStopIds,
+    waitingIds,
+    protectedIds,
+    nextCursor,
+  };
+}
+
+class AccountRotationPool {
+  constructor() {
+    this.timer = null;
+    this.deps = null;
+    this.cachedConfig = null;
+    this.rotationCursor = 0;
+    this.startedAtByAccount = new Map();
+    this.tempPinnedUntil = new Map();
+    this.reconciling = false;
+    this.lastPlan = null;
+  }
+
+  readConfig(db = this.deps?.db) {
+    if (this.cachedConfig) return { ...this.cachedConfig, pinnedAccountIds: [...this.cachedConfig.pinnedAccountIds] };
+    const fallbackMax = getRecommendedMaxActiveChromes();
+    if (!db || typeof db.prepare !== 'function') {
+      return normalizeConfig({}, fallbackMax);
+    }
+    try {
+      const row = db.prepare('SELECT value FROM system_settings WHERE key = ?').get(SETTINGS_KEY);
+      if (row?.value) {
+        const parsed = JSON.parse(row.value);
+        this.cachedConfig = normalizeConfig(parsed, fallbackMax);
+        return { ...this.cachedConfig, pinnedAccountIds: [...this.cachedConfig.pinnedAccountIds] };
+      }
+    } catch (_) {}
+    this.cachedConfig = normalizeConfig({}, fallbackMax);
+    return { ...this.cachedConfig, pinnedAccountIds: [...this.cachedConfig.pinnedAccountIds] };
+  }
+
+  saveConfig(patch = {}, db = this.deps?.db) {
+    const current = this.readConfig(db);
+    const next = normalizeConfig({ ...current, ...patch }, getRecommendedMaxActiveChromes());
+    this.cachedConfig = next;
+    if (db && typeof db.prepare === 'function') {
+      try {
+        db.exec(`
+          CREATE TABLE IF NOT EXISTS system_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+          )
+        `);
+        db.prepare(`
+          INSERT INTO system_settings (key, value, updated_at)
+          VALUES (?, ?, CURRENT_TIMESTAMP)
+          ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
+        `).run(SETTINGS_KEY, JSON.stringify(next));
+      } catch (_) {}
+    }
+    if (this.deps?.io) {
+      this.deps.io.emit('ROTATION_POOL_UPDATED', this.getStatusSnapshot(db));
+    }
+    if (next.enabled) {
+      this.reconcile().catch(() => {});
+    }
+    return next;
+  }
+
+  isEnabled(db = this.deps?.db) {
+    return Boolean(this.readConfig(db).enabled);
+  }
+
+  /**
+   * Lọc danh sách tài khoản cần mở ngay lúc khởi động khi chế độ xoay vòng đang bật.
+   */
+  filterInitialAccounts(validAccounts = [], db = this.deps?.db) {
+    const cfg = this.readConfig(db);
+    if (!cfg.enabled || validAccounts.length <= cfg.maxActiveChromes) {
+      return validAccounts;
+    }
+    const pinnedSet = new Set(cfg.pinnedAccountIds.map(String));
+    const pinned = validAccounts.filter((a) => pinnedSet.has(String(a.id)));
+    const rest = validAccounts.filter((a) => !pinnedSet.has(String(a.id)));
+    const remainingSlots = Math.max(0, cfg.maxActiveChromes - pinned.length);
+    const initial = [...pinned, ...rest.slice(0, remainingSlots)];
+    const now = Date.now();
+    for (const acc of initial) {
+      this.startedAtByAccount.set(String(acc.id), now);
+    }
+    this.rotationCursor = remainingSlots;
+    console.log(
+      `[RotationPool] 🔄 Khởi động theo vòng xoay: mở ${initial.length}/${validAccounts.length} tài khoản ` +
+      `(ghim=${pinned.length}, max=${cfg.maxActiveChromes}).`
+    );
+    return initial;
+  }
+
+  /**
+   * Bật nóng tạm thời 1 tài khoản đang chờ lượt xoay vòng (khi nhân viên gửi tin hoặc bấm Bật ngay).
+   */
+  pinTemporarily(accountId, ttlMs = DEFAULT_TEMP_PIN_MS) {
+    const id = String(accountId || '').trim();
+    if (!id) return false;
+    const cfg = this.readConfig();
+    if (!cfg.enabled) return false;
+    const now = Date.now();
+    const duration = Math.max(60000, Number(ttlMs) || DEFAULT_TEMP_PIN_MS);
+    const existingUntil = Number(this.tempPinnedUntil.get(id) || 0);
+    const alreadyActive = existingUntil > now + 60000;
+    this.tempPinnedUntil.set(id, now + duration);
+    if (!alreadyActive) {
+      console.log(`[RotationPool] ⚡ Bật nóng tạm thời account=${id} (${Math.round(duration / 60000)} phút).`);
+      this.reconcile().catch(() => {});
+    }
+    return true;
+  }
+
+  getStatusSnapshot(db = this.deps?.db) {
+    const cfg = this.readConfig(db);
+    const now = Date.now();
+    const activeTempPins = [];
+    for (const [id, until] of this.tempPinnedUntil.entries()) {
+      if (until > now) activeTempPins.push(id);
+    }
+    return {
+      config: cfg,
+      recommendedMaxActiveChromes: getRecommendedMaxActiveChromes(),
+      activeTempPins,
+      waitingAccountIds: this.lastPlan?.waitingIds || [],
+      targetActiveAccountIds: this.lastPlan?.targetActiveIds || [],
+    };
+  }
+
+  start(deps = {}) {
+    if (this.timer) return;
+    this.deps = deps;
+    const tickMs = Math.max(10000, Number(deps.tickMs) || DEFAULT_TICK_MS);
+    this.timer = setInterval(() => {
+      this.reconcile().catch(() => {});
+    }, tickMs);
+    if (typeof this.timer.unref === 'function') this.timer.unref();
+  }
+
+  stop() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
+
+  async reconcile(now = Date.now()) {
+    if (!this.deps || this.reconciling) return null;
+    const {
+      db,
+      processManager,
+      extensionConnections,
+      backgroundAfterConnectRequests,
+      KEEP_CONNECTED_FACEBOOK_CHROME_VISIBLE,
+      io,
+      autoReloginInFlight,
+    } = this.deps;
+    const cfg = this.readConfig(db);
+    if (!cfg.enabled || !db || !processManager) return null;
+
+    this.reconciling = true;
+    try {
+      // Dọn các temp pin hết hạn
+      for (const [id, until] of [...this.tempPinnedUntil.entries()]) {
+        if (until <= now) this.tempPinnedUntil.delete(id);
+      }
+
+      const rows = db.prepare("SELECT id, profile_dir FROM accounts WHERE profile_dir IS NOT NULL AND profile_dir != ''").all();
+      const validIds = [];
+      for (const acc of rows) {
+        const id = String(acc.id);
+        const resolved = processManager.resolveAccountProfileDir(acc.profile_dir, id);
+        if (processManager.hasValidFacebookProfile(resolved)) {
+          validIds.push(id);
+        }
+      }
+      if (validIds.length <= cfg.maxActiveChromes) {
+        this.lastPlan = { targetActiveIds: validIds, toStartIds: [], toStopIds: [], waitingIds: [] };
+        return this.lastPlan;
+      }
+
+      const runningIds = validIds.filter((id) => processManager.getStatus(id) === 'RUNNING');
+      for (const id of runningIds) {
+        if (!this.startedAtByAccount.has(id)) this.startedAtByAccount.set(id, now);
+      }
+
+      const busyIds = new Set([...(autoReloginInFlight || [])].map(String));
+      try {
+        const qRows = db.prepare(
+          "SELECT DISTINCT account_id FROM message_queue WHERE status IN ('pending', 'processing')"
+        ).all();
+        for (const r of qRows) {
+          if (r?.account_id) busyIds.add(String(r.account_id));
+        }
+      } catch (_) {}
+
+      const visibleIds = new Set();
+      for (const id of runningIds) {
+        const mode =
+          (typeof processManager?.getAccountDisplayMode === 'function'
+            ? processManager.getAccountDisplayMode(id)
+            : processManager?.processes?.get?.(id)?.displayMode) || 'BACKGROUND';
+        if (mode === 'FOREGROUND' || mode === 'VISIBLE') visibleIds.add(id);
+      }
+
+      const plan = computeRotationPlan({
+        allAccountIds: validIds,
+        pinnedAccountIds: cfg.pinnedAccountIds,
+        tempPinnedUntil: this.tempPinnedUntil,
+        runningAccountIds: runningIds,
+        startedAtByAccount: this.startedAtByAccount,
+        busyAccountIds: busyIds,
+        visibleAccountIds: visibleIds,
+        maxActiveChromes: cfg.maxActiveChromes,
+        sliceDurationMs: cfg.sliceDurationMs,
+        minSliceMs: DEFAULT_MIN_SLICE_MS,
+        rotationCursor: this.rotationCursor,
+        now,
+      });
+      this.rotationCursor = plan.nextCursor;
+      this.lastPlan = plan;
+
+      // 1. Đóng các acc hết lượt để giải phóng RAM trước
+      for (const accId of plan.toStopIds) {
+        try {
+          console.log(`[RotationPool] 💤 Tạm nghỉ account=${accId} để nhường RAM cho lượt xoay vòng tiếp theo.`);
+          if (typeof processManager.stopAccountProcess === 'function') {
+            await processManager.stopAccountProcess(accId);
+          } else if (typeof processManager.closeAccountProcess === 'function') {
+            await processManager.closeAccountProcess(accId);
+          }
+          this.startedAtByAccount.delete(accId);
+          await new Promise((r) => setTimeout(r, 2500));
+        } catch (stopErr) {
+          console.warn(`[RotationPool] Lỗi tạm nghỉ account=${accId}:`, stopErr?.message || stopErr);
+        }
+      }
+
+      // 2. Mở các acc tới lượt (tối đa 2 acc mỗi tick để không đột biến CPU)
+      for (const accId of plan.toStartIds.slice(0, 2)) {
+        if (processManager.getStatus(accId) === 'RUNNING') continue;
+        try {
+          const requestedAt = Date.now();
+          backgroundAfterConnectRequests?.set?.(accId, requestedAt);
+          const started = await processManager.startAccountProcess(accId, null, {
+            forceExtensionReload: !processManager.wasLaunchedByThisRun(accId),
+            startHidden: true,
+            skipNavigationWait: true,
+          });
+          if (started) {
+            this.startedAtByAccount.set(accId, Date.now());
+            if (!KEEP_CONNECTED_FACEBOOK_CHROME_VISIBLE) {
+              scheduleBackgroundHideAfterConnect({
+                accountId: accId,
+                requestedAt,
+                delays: [3000, 8000, 20000],
+                backgroundAfterConnectRequests,
+                extensionConnections,
+                processManager,
+                io,
+              });
+            }
+          } else {
+            backgroundAfterConnectRequests?.delete?.(accId);
+          }
+          await new Promise((r) => setTimeout(r, 2000));
+        } catch (startErr) {
+          backgroundAfterConnectRequests?.delete?.(accId);
+          console.warn(`[RotationPool] Lỗi mở account=${accId}:`, startErr?.message || startErr);
+        }
+      }
+
+      if (io && (plan.toStopIds.length > 0 || plan.toStartIds.length > 0)) {
+        io.emit('ROTATION_POOL_UPDATED', this.getStatusSnapshot(db));
+      }
+      return plan;
+    } finally {
+      this.reconciling = false;
+    }
+  }
+
+  resetCache() {
+    this.cachedConfig = null;
+  }
+}
+
+const instance = new AccountRotationPool();
+
+module.exports = {
+  SETTINGS_KEY,
+  AccountRotationPool,
+  computeRotationPlan,
+  normalizeConfig,
+  readConfig: (db) => instance.readConfig(db),
+  saveConfig: (patch, db) => instance.saveConfig(patch, db),
+  isEnabled: (db) => instance.isEnabled(db),
+  filterInitialAccounts: (accounts, db) => instance.filterInitialAccounts(accounts, db),
+  pinTemporarily: (accountId, ttlMs) => instance.pinTemporarily(accountId, ttlMs),
+  getStatusSnapshot: (db) => instance.getStatusSnapshot(db),
+  start: (deps) => instance.start(deps),
+  stop: () => instance.stop(),
+  reconcile: (now) => instance.reconcile(now),
+  resetCache: () => instance.resetCache(),
+};

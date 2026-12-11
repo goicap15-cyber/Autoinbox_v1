@@ -175,6 +175,8 @@ async function tryAutoReloginIfLoggedOut({
 
 module.exports = {
   DEFAULT_RELOGIN_COOLDOWN_MS,
+  reloginInFlight,
+  isAutoReloginInFlight: (accountId) => reloginInFlight.has(String(accountId || '')),
   tryAutoReloginIfLoggedOut,
   clearAutoReloginCooldown,
   resetAutoReloginStateForTests,

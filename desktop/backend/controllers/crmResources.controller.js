@@ -550,6 +550,43 @@ function createCrmResourcesController({
       }
     },
 
+    getRotationPoolSettings(req, res) {
+      try {
+        const accountRotationPool = require('../runtime/accountRotationPool');
+        return res.json({ success: true, ...accountRotationPool.getStatusSnapshot(db) });
+      } catch (err) {
+        return res.status(500).json({ error: err.message });
+      }
+    },
+
+    updateRotationPoolSettings(req, res) {
+      try {
+        const accountRotationPool = require('../runtime/accountRotationPool');
+        const body = req.body || {};
+        const patch = {};
+        if (body.enabled !== undefined) patch.enabled = Boolean(body.enabled);
+        if (body.maxActiveChromes !== undefined) patch.maxActiveChromes = body.maxActiveChromes;
+        if (body.sliceDurationMs !== undefined) patch.sliceDurationMs = body.sliceDurationMs;
+        if (Array.isArray(body.pinnedAccountIds)) patch.pinnedAccountIds = body.pinnedAccountIds;
+        accountRotationPool.saveConfig(patch, db);
+        return res.json({ success: true, ...accountRotationPool.getStatusSnapshot(db) });
+      } catch (err) {
+        return res.status(500).json({ error: err.message });
+      }
+    },
+
+    wakeRotationAccount(req, res) {
+      try {
+        const accountRotationPool = require('../runtime/accountRotationPool');
+        const accountId = String(req.params.accountId || '').trim();
+        if (!accountId) return res.status(400).json({ error: 'Thiếu accountId.' });
+        const woke = accountRotationPool.pinTemporarily(accountId);
+        return res.json({ success: true, woke, ...accountRotationPool.getStatusSnapshot(db) });
+      } catch (err) {
+        return res.status(500).json({ error: err.message });
+      }
+    },
+
     getAiConfig(req, res) {
       const config = aiMediator.getConfig(req.params.id);
       if (config?.api_key) config.api_key = config.api_key.slice(0, 8) + '***';

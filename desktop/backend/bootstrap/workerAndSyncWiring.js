@@ -57,6 +57,33 @@ function startBackgroundWorkers(ctx) {
       io,
     });
   } catch (_) {}
+
+  const { reloginInFlight } = require('../runtime/accountAutoRelogin');
+
+  // Tự xả RAM nhẹ luân phiên từng tab Chrome đang rảnh để chống phình DOM/GPU sau 10-30 phút
+  try {
+    const chromeMemoryRelief = require('../runtime/chromeMemoryRelief');
+    chromeMemoryRelief.start({
+      db,
+      processManager,
+      extensionConnections,
+      autoReloginInFlight: reloginInFlight,
+    });
+  } catch (_) {}
+
+  // Vòng xoay tài khoản Chrome thông minh (tắt mặc định, bật khi máy 16GB cầm >6-8 acc)
+  const accountRotationPool = require('../runtime/accountRotationPool');
+  try {
+    accountRotationPool.start({
+      db,
+      processManager,
+      extensionConnections,
+      backgroundAfterConnectRequests,
+      KEEP_CONNECTED_FACEBOOK_CHROME_VISIBLE,
+      io,
+      autoReloginInFlight: reloginInFlight,
+    });
+  } catch (_) {}
   // Kiểm tra sức khỏe Token Fanpage thực tế (tự hồi phục trang còn sống & bắn cảnh báo trang hết hạn thật)
   setTimeout(() => {
     pageApiService.verifyAllPageTokensHealth(io, db).catch((err) => {
@@ -95,10 +122,23 @@ function startBackgroundWorkers(ctx) {
             AND access_token_encrypted IS NOT NULL
             AND owner_account_id IN (SELECT id FROM accounts)
         `).all();
+        const os = require('os');
+        const perPageDelayMs = activePages.length > 20 ? 3000 : 1500;
+        let lowRamSkips = 0;
         for (const p of activePages) {
           const doneKey = `deep_page_lead_backfill_v1:${p.id}`;
           const alreadyDone = db.prepare('SELECT value FROM system_settings WHERE key = ?').get(doneKey);
           if (alreadyDone?.value === '1') continue;
+          // Bảo vệ RAM cho máy cầm 50+ Page: nếu RAM trống < 1.2 GB thì tạm hoãn kéo sâu
+          if (os.freemem() < 1.2 * 1024 * 1024 * 1024) {
+            lowRamSkips++;
+            if (lowRamSkips >= 3) {
+              console.warn('[PageLeads] Tạm hoãn deep page backfill do RAM trống thấp (< 1.2 GB).');
+              break;
+            }
+            await new Promise((r) => setTimeout(r, 8000));
+            continue;
+          }
           const res = await pageApiService.backfillConversations(p.id, null, { convLimit: 120, deepHistory: true }, db);
           if (res?.ok) {
             anySynced = true;
@@ -107,7 +147,7 @@ function startBackgroundWorkers(ctx) {
               ON CONFLICT(key) DO UPDATE SET value = '1', updated_at = CURRENT_TIMESTAMP
             `).run(doneKey);
           }
-          await new Promise((r) => setTimeout(r, 1500));
+          await new Promise((r) => setTimeout(r, perPageDelayMs));
         }
       } catch (deepErr) {
         console.warn('[PageLeads] Deep page backfill lỗi:', deepErr?.message || deepErr);
@@ -123,7 +163,13 @@ function startBackgroundWorkers(ctx) {
 
   queueWorker.configure({
     database: db,
-    getConnection: (accountId) => extensionConnections.get(accountId),
+    getConnection: (accountId) => {
+      const conn = extensionConnections.get(accountId);
+      if (!conn && accountId && accountRotationPool.isEnabled(db)) {
+        accountRotationPool.pinTemporarily(accountId);
+      }
+      return conn;
+    },
     campaignEnabled: () => CampaignService.getConfig().enabled,
     pageGraphSend: async (message, { attachment = null, attachmentManifest = null, isRich = false } = {}) => {
       const OutboundAttachmentRepository = require('../repositories/OutboundAttachmentRepository');
@@ -453,13 +499,16 @@ function startBackgroundWorkers(ctx) {
         });
         if (!validAccounts.length) return;
 
+        const accountsToLaunch = accountRotationPool.filterInitialAccounts(validAccounts, db);
+        if (!accountsToLaunch.length) return;
+
         const runningChromeSnapshot = typeof processManager.snapshotRunningChromeProfilesAsync === 'function'
           ? await processManager.snapshotRunningChromeProfilesAsync().catch(() => null)
           : null;
         const concurrency = resolveStartupChromeConcurrency();
-        console.log(`[AUTO_RECONNECT] Khởi chạy ${validAccounts.length} tài khoản (concurrency=${concurrency}, stagger=1500ms)...`);
+        console.log(`[AUTO_RECONNECT] Khởi chạy ${accountsToLaunch.length}/${validAccounts.length} tài khoản (concurrency=${concurrency}, stagger=1500ms)...`);
 
-        await launchAccountsWithBoundedConcurrency(validAccounts, async (acc) => {
+        await launchAccountsWithBoundedConcurrency(accountsToLaunch, async (acc) => {
           const accountId = String(acc.id);
           if (extensionConnections.has(accountId) || processManager.getStatus(accountId) === 'RUNNING') return;
           const requestedAt = Date.now();
