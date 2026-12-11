@@ -1,9 +1,9 @@
 {
-  "version": "1.0.77",
-  "releasedAt": "2026-12-11T08:06:47.717Z",
-  "notes": "v1.0.77: fix collapseSidebarOutboundEchoes hiding repeated messages",
+  "version": "1.0.78",
+  "releasedAt": "2026-12-11T08:58:19.114Z",
+  "notes": "v1.0.78: Tu dieu chinh tai thoi gian thuc, toi uu 50+ Page, tu xa RAM Chrome, che do xoay vong nhieu acc va huong dan tao nhan vien",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2545165,
-  "sha256": "9b5bfd0ca6347766f5c5bef341fb0eb26bd7c547c4e9c94cc56d68a8505421f2"
+  "sizeBytes": 2558957,
+  "sha256": "d082652da17070d9904fcb8249b47a0bc79e4186c03a890d817e0e73ddde815c"
 }
