@@ -1,9 +1,9 @@
 {
-  "version": "1.0.75",
-  "releasedAt": "2026-12-11T07:39:44.104Z",
-  "notes": "v1.0.75: Tự động đóng và tái sử dụng các tab about:blank thừa trong Chrome",
+  "version": "1.0.76",
+  "releasedAt": "2026-12-11T07:54:13.916Z",
+  "notes": "v1.0.76: Chặn text 'Có một file đính kèm nội dung phong phú' và bóc đúng URL thẻ chia sẻ để bấm mở trực tiếp trong CRM",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2544622,
-  "sha256": "b1adec2e558729324bb58877a891cfe494d50586d0705b01bf74dfefddcb2a89"
+  "sizeBytes": 2545212,
+  "sha256": "ab5a90fa0319ad0b332cbefd8e0506f699206c7b83e4aa8cba51424f0f489243"
 }

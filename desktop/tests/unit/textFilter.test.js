@@ -1747,6 +1747,19 @@ test('2026-12-11 v1.0.75: closes extra about:blank tabs and reuses blank tabs wh
   assert.match(pmSource, /if \(!u \|\| u === 'about:blank'\)[\s\S]{0,80}extraPage\.close/);
 });
 
+test('2026-12-11 v1.0.76: filters "Có một file đính kèm nội dung phong phú" and extracts shared card links in content.js', () => {
+  const fs = require('fs');
+  const backendFilter = require('../../backend/utils/textFilter');
+  assert.equal(backendFilter.isSystemOrMetadataText('Có một file đính kèm nội dung phong phú'), true);
+  assert.equal(backendFilter.cleanMessageText('Có một file đính kèm nội dung phong phú'), '');
+
+  const extFilterSrc = fs.readFileSync('desktop/extension/textFilter.js', 'utf8');
+  assert.match(extFilterSrc, /file\|tệp\|tập\\s\+tin\)\\s\+đính\\s\+kèm\\s\+nội\\s\+dung\\s\+phong\\s\+phú/);
+
+  const contentSrc = fs.readFileSync('desktop/extension/content.js', 'utf8');
+  assert.match(contentSrc, /extractSharedCardLink/);
+});
+
 
 
 

@@ -1008,7 +1008,8 @@
       if (/^(?:Có\s+một\s+nhãn\s+dán\s+đính\s+kèm,\s*tiêu\s+đề\s+là|(?:One|A)\s+sticker\s+attached,\s*titled)\s+(?:Like,\s*thumbs?\s*up|thumbs?\s*up|thích)\.?$/iu.test(cleanText)) {
         return '👍';
       }
-      if (/^Có\s+(?:một|\d+)\s+(?:hình\s+ảnh|ảnh|bức\s+ảnh|video|tệp|tập\s+tin|file|tệp\s+âm\s+thanh|tin\s+nhắn\s+thoại|liên\s+kết|nhãn\s+dán|nội\s+dung\s+phong\s+phú|file\s+đính\s+kèm)(?:\s+được)?\s+đính\s+kèm(?:\s*,\s*tiêu\s+đề\s+là\s+[^\n]+)?\.?$/iu.test(cleanText)) {
+      if (/^Có\s+(?:một|\d+)\s+(?:hình\s+ảnh|ảnh|bức\s+ảnh|video|tệp|tập\s+tin|file|tệp\s+âm\s+thanh|tin\s+nhắn\s+thoại|liên\s+kết|nhãn\s+dán|nội\s+dung\s+phong\s+phú|file\s+đính\s+kèm)(?:\s+được)?\s+đính\s+kèm(?:\s*,\s*tiêu\s+đề\s+là\s+[^\n]+)?\.?$/iu.test(cleanText)
+        || /^Có\s+(?:một|\d+)\s+(?:file|tệp|tập\s+tin)\s+đính\s+kèm\s+nội\s+dung\s+phong\s+phú(?:\s+được\s+đính\s+kèm)?\.?$/iu.test(cleanText)) {
         return '';
       }
     }
@@ -2218,6 +2219,49 @@
         });
         fallbackResults.forEach((parsed) => { parsed.dom_anchor = messageRow; });
         return fallbackResults;
+      }
+    }
+
+    if (results.length === 0) {
+      const extractSharedCardLink = (root) => {
+        if (!root?.querySelectorAll) return '';
+        const anchors = root.querySelectorAll('a[href]');
+        for (const a of anchors) {
+          if (a.closest('h3, h4, header, nav, [aria-label*="Đi đến tin nhắn" i], [aria-label*="Go to replied" i]')) continue;
+          let href = String(a.getAttribute('href') || a.href || '').trim();
+          if (!href || href.startsWith('#') || href.startsWith('javascript:')) continue;
+          if (href.startsWith('/')) href = 'https://www.facebook.com' + href;
+          try {
+            const parsed = new URL(href);
+            if (/^l\.facebook\.com$/i.test(parsed.hostname) && parsed.searchParams.get('u')) {
+              href = parsed.searchParams.get('u');
+            }
+            const finalUrl = new URL(href);
+            if (!/^https?:$/i.test(finalUrl.protocol)) continue;
+            if (/facebook\.com$/i.test(finalUrl.hostname.replace(/^www\./, '')) && /^\/messages\b/i.test(finalUrl.pathname)) continue;
+            finalUrl.searchParams.delete('fbclid');
+            finalUrl.searchParams.delete('__tn__');
+            finalUrl.searchParams.delete('__cft__[0]');
+            return finalUrl.toString();
+          } catch (_) {}
+        }
+        return '';
+      };
+      const sharedUrl = extractSharedCardLink(bubbleArticleEl || messageRow);
+      if (sharedUrl) {
+        results.push({
+          sender_name: sender_name || (is_outgoing ? 'Bạn' : ''),
+          member_name: memberName,
+          member_avatar: memberAvatarUrl || null,
+          content: sharedUrl,
+          is_outgoing,
+          direction_evidence,
+          native_id: nativeIdEl?.getAttribute('data-message-id') || nativeIdEl?.getAttribute('data-id') || nativeIdEl?.getAttribute('id') || messageRow.getAttribute?.('data-message-id') || messageRow.getAttribute?.('data-id') || null,
+          effective_label: effectiveLabel,
+          is_valid: true,
+          bubble_idx: 0,
+          reply_quote_text: replyQuoteText || null
+        });
       }
     }
 

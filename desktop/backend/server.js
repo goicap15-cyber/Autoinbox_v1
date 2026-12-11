@@ -382,6 +382,13 @@ function startServer() {
       try {
         const AccountService = require('./services/AccountService');
         AccountService.purgeOrphanedAccountData(db);
+        db.prepare(`
+          DELETE FROM messages
+          WHERE (media_url IS NULL OR TRIM(media_url) = '')
+            AND attachment_id IS NULL
+            AND (media_type IS NULL OR media_type = 'text')
+            AND TRIM(COALESCE(content, '')) LIKE 'Có một file đính kèm nội dung phong phú%'
+        `).run();
       } catch (orphanErr) {
         console.warn('[Startup] purgeOrphanedAccountData warning:', orphanErr?.message);
       }
