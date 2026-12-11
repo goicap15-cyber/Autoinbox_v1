@@ -22,7 +22,7 @@ test('send timeout reports failure without reloading the extension', () => {
   const commandHandler = extension.slice(commandStart, commandEnd);
   assert.doesNotMatch(sendHandler, /type: 'RELOAD_EXTENSION'/);
   assert.match(sendHandler, /Sweeper giữ pending/);
-  assert.match(commandHandler, /await handleSendMessage\(message\.data\)/);
+  assert.match(commandHandler, /runPersonalSendSerialized\(sendLaneKey,\s*\(\)\s*=>\s*handleSendMessage\(/);
   assert.doesNotMatch(commandHandler, /Promise\.race|runtime\.reload|TEXT_HANDLER_TIMEOUT/);
 });
 
