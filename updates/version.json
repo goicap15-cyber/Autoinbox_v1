@@ -1,9 +1,9 @@
 {
-  "version": "1.0.78",
-  "releasedAt": "2026-12-11T08:58:19.114Z",
-  "notes": "v1.0.78: Tu dieu chinh tai thoi gian thuc, toi uu 50+ Page, tu xa RAM Chrome, che do xoay vong nhieu acc va huong dan tao nhan vien",
+  "version": "1.0.79",
+  "releasedAt": "2026-12-11T09:59:00.777Z",
+  "notes": "v1.0.79: fix E2EE @msgr outgoing sync and MediaViewer lightbox portal",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2558957,
-  "sha256": "d082652da17070d9904fcb8249b47a0bc79e4186c03a890d817e0e73ddde815c"
+  "sizeBytes": 2559138,
+  "sha256": "4602f2e139bc8dd340ca7a03db464a796106d8b1a39fd9a22b239933312ccec1"
 }

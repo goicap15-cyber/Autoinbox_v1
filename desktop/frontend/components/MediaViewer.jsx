@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Volume2, FileText, Download, X, Play, ImageOff, RefreshCw } from 'lucide-react';
 
 export default function MediaViewer({ mediaType, mediaUrl, localMediaPath, messageId = null, threadId = null }) {
@@ -19,6 +20,15 @@ export default function MediaViewer({ mediaType, mediaUrl, localMediaPath, messa
     autoRetriedRef.current = false;
     refreshedAttemptedRef.current = false;
   }, [localMediaPath, mediaUrl, messageId]);
+
+  useEffect(() => {
+    if (!isLightboxOpen) return;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setIsLightboxOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isLightboxOpen]);
 
   const triggerRefresh = async () => {
     if (!threadId || !messageId) {
@@ -120,6 +130,39 @@ export default function MediaViewer({ mediaType, mediaUrl, localMediaPath, messa
       );
     }
 
+    const lightboxNode = isLightboxOpen && typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            className="fixed inset-0 bg-[var(--color-overlay)] z-[9999] flex items-center justify-center p-4 fade-in"
+            role="dialog"
+            aria-modal="true"
+            onClick={(event) => {
+              event.stopPropagation();
+              setIsLightboxOpen(false);
+            }}
+          >
+            <div
+              className="relative max-w-4xl max-h-[90vh]"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <button
+                type="button"
+                className="absolute -top-10 right-0 text-white hover:text-[var(--color-danger)] p-2 cursor-pointer"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setIsLightboxOpen(false);
+                }}
+                aria-label="Đóng ảnh"
+              >
+                <X size={24} />
+              </button>
+              <img src={displayUrl} alt="Xem ảnh phóng to" className="max-w-full max-h-[85vh] rounded-lg shadow-2xl object-contain" />
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
     return (
       <div className="my-0.5">
         <img
@@ -127,26 +170,12 @@ export default function MediaViewer({ mediaType, mediaUrl, localMediaPath, messa
           alt="Ảnh đính kèm"
           onError={handleImageError}
           className="max-w-xs max-h-60 rounded-lg object-cover cursor-pointer hover:opacity-90 transition-opacity border border-[var(--color-border)]"
-          onClick={() => setIsLightboxOpen(true)}
+          onClick={(event) => {
+            event.stopPropagation();
+            setIsLightboxOpen(true);
+          }}
         />
-
-        {isLightboxOpen && (
-          <div
-            className="fixed inset-0 bg-[var(--color-overlay)] z-50 flex items-center justify-center p-4 fade-in"
-            onClick={() => setIsLightboxOpen(false)}
-          >
-            <div className="relative max-w-4xl max-h-[90vh]">
-              <button
-                className="absolute -top-10 right-0 text-[var(--color-text-on-accent)] hover:text-[var(--color-danger)] p-2"
-                onClick={() => setIsLightboxOpen(false)}
-                aria-label="Đóng ảnh"
-              >
-                <X size={24} />
-              </button>
-              <img src={displayUrl} alt="Xem ảnh phóng to" className="max-w-full max-h-[85vh] rounded-lg shadow-2xl" />
-            </div>
-          </div>
-        )}
+        {lightboxNode}
       </div>
     );
   }

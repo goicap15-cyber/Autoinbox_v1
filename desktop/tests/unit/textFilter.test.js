@@ -1760,6 +1760,17 @@ test('2026-12-11 v1.0.76: filters "Có một file đính kèm nội dung phong p
   assert.match(contentSrc, /extractSharedCardLink/);
 });
 
+test('2026-12-11 v1.0.78: E2EE @msgr outgoing IDs are durable in content.js and MediaViewer lightbox renders via createPortal', () => {
+  const fs = require('fs');
+  const contentSrc = fs.readFileSync('desktop/extension/content.js', 'utf8');
+  assert.match(contentSrc, /hasDurableMidId\s*=\s*\/\^\(\?:mid\\.\|\\d\+@\(\?:msgr\|g\\.us\)\\.\\d\+\)\/\.test/);
+
+  const mediaViewerSrc = fs.readFileSync('desktop/frontend/components/MediaViewer.jsx', 'utf8');
+  assert.match(mediaViewerSrc, /createPortal\(/);
+  assert.match(mediaViewerSrc, /document\.body/);
+  assert.match(mediaViewerSrc, /z-\[9999\]/);
+});
+
 
 
 

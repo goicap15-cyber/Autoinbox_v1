@@ -3142,7 +3142,7 @@
         // phải được lượt quét đuôi này cứu - server khớp theo mid nên không thể
         // thành ghost (reproduce 2026-10-09 12:54: 3/4 tin "alo" mất vì echo
         // không bao giờ tới server).
-        const hasDurableMidId = /^mid\./.test(String(parsed.native_id || ''));
+        const hasDurableMidId = /^(?:mid\.|\d+@(?:msgr|g\.us)\.\d+)/.test(String(parsed.native_id || ''));
         if (parsed.is_outgoing && !isCallRow && !isMediaRow && !hasDurableMidId) continue;
         const fbMessageId = verdict.id;
         const domPosition = getDomMessagePosition(row, thread_id, fbMessageId);
