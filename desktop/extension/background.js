@@ -8354,18 +8354,20 @@ function moveMessengerDiscoverySidebar(action = 'step') {
   // Strategy 1: Find container by navigation grid/gridcell/role or sidebar aria labels
   let scroller = null;
   const linkSelector = 'a[href*="/messages/t/"], a[href*="/messages/e2ee/t/"], a[href*="/messages/requests/t/"], a[href*="/messages/e2ee/requests/t/"], a[href*="/messages/requests/spam/t/"], a[href*="/messages/e2ee/requests/spam/t/"], a[href*="/messages/spam/t/"]';
+  const isRequestsPage = /\/messages\/(?:e2ee\/)?(?:requests|spam)/i.test(String(location.pathname || ''));
+  const maxLeftBound = isRequestsPage ? Math.min(860, window.innerWidth * 0.78) : Math.min(680, window.innerWidth * 0.55);
   const visibleConversationLinks = [...document.querySelectorAll(linkSelector)].filter((link) => {
     const rect = link.getBoundingClientRect();
-    return rect.width > 0 && rect.height > 0 && rect.left < Math.min(680, window.innerWidth * 0.55);
+    return rect.width > 0 && rect.height > 0 && rect.left < maxLeftBound;
   });
   const navContainer = [
     ...document.querySelectorAll(
-      '[role="navigation"], nav, [role="grid"], [aria-label*="Đoạn chat" i], [aria-label*="Chats" i], [aria-label*="Hội thoại" i], [aria-label*="Conversations" i]'
+      '[role="navigation"], nav, [role="grid"], [aria-label*="Đoạn chat" i], [aria-label*="Chats" i], [aria-label*="Hội thoại" i], [aria-label*="Conversations" i], [aria-label*="Tin nhắn chờ" i], [aria-label*="Tin nhắn đang chờ" i], [aria-label*="Message requests" i], [aria-label*="Yêu cầu tin nhắn" i], [aria-label*="Spam" i], [aria-label*="Thư rác" i]'
     )
   ].filter((container) => {
     const rect = container.getBoundingClientRect();
     return rect.width > 180 && rect.height > 180
-      && rect.left < Math.min(680, window.innerWidth * 0.55)
+      && rect.left < maxLeftBound
       && Boolean(container.querySelector(linkSelector));
   }).sort((left, right) => (
     right.querySelectorAll(linkSelector).length - left.querySelectorAll(linkSelector).length
@@ -8377,7 +8379,7 @@ function moveMessengerDiscoverySidebar(action = 'step') {
       return (style.overflowY === 'auto' || style.overflowY === 'scroll' || style.overflowY === 'overlay' || d.scrollHeight > d.clientHeight + 10)
         && d.clientHeight > 150
         && rect.width > 180
-        && rect.left < Math.min(680, window.innerWidth * 0.55)
+        && rect.left < maxLeftBound
         && Boolean(d.querySelector(linkSelector));
     });
     // Prefer the narrow left-side element that actually owns the greatest
@@ -8407,7 +8409,7 @@ function moveMessengerDiscoverySidebar(action = 'step') {
       while (node && node !== document.body) {
         const rect = node.getBoundingClientRect();
         if (node.clientHeight > 150 && node.scrollHeight > node.clientHeight + 8
-          && rect.width > 180 && rect.left < Math.min(680, window.innerWidth * 0.55)) {
+          && rect.width > 180 && rect.left < maxLeftBound) {
           candidates.set(node, (candidates.get(node) || 0) + 1);
         }
         node = node.parentElement;
@@ -8867,7 +8869,10 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
           }
           const discovered = resume ? new Map(sectionCheckpoint.threads) : new Map();
           let roundsWithoutNew = 0;
-          const maxDiscoveryRounds = isRealtimeScan ? 1 : (target.requestSection ? (isRealtimeRequestScan ? 8 : 50) : 250);
+          let lastProgressAt = Date.now();
+          let lastScrollAfter = null;
+          const STUCK_DONE_MS = 60000;
+          const maxDiscoveryRounds = isRealtimeScan ? 1 : (target.requestSection ? (isRealtimeRequestScan ? 8 : 120) : 1000);
           if (isRealtimeInboxScan && !target.requestSection) {
             await chrome.scripting.executeScript({
               target: { tabId: target.tab.id },
@@ -8875,7 +8880,7 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
               args: ['restore']
             }).catch(() => {});
           }
-          for (let round = 0; round < maxDiscoveryRounds && discovered.size < 2000; round += 1) {
+          for (let round = 0; round < maxDiscoveryRounds && discovered.size < 5000; round += 1) {
             if (Date.now() >= deadline || discoverySyncCancelledAccounts.has(accountKey)) {
               budgetExpired = Date.now() >= deadline;
               cancelled = discoverySyncCancelledAccounts.has(accountKey);
@@ -9039,6 +9044,9 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
               });
             }
             roundsWithoutNew = discovered.size === beforeCount ? roundsWithoutNew + 1 : 0;
+            if (discovered.size > beforeCount) {
+              lastProgressAt = Date.now();
+            }
             sectionCheckpoint.threads = new Map(discovered);
             sectionCheckpoint.completed = false;
             sectionCheckpoint.updated_at = Date.now();
@@ -9058,6 +9066,15 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
             });
             if (!move) break;
             const moveState = move?.[0]?.result || {};
+            const scrollAdvanced = moveState.moved || (moveState.after !== undefined && moveState.after !== lastScrollAfter);
+            if (scrollAdvanced) {
+              lastProgressAt = Date.now();
+              lastScrollAfter = moveState.after;
+            }
+            if (!isRealtimeScan && (Date.now() - lastProgressAt >= STUCK_DONE_MS)) {
+              console.log(`[FB Engine] [DISCOVERY] Không có tiến triển/hội thoại mới sau 60s ở ${sectionKey} -> coi như đã đồng bộ xong.`);
+              break;
+            }
             // 2026-10-16: quét requests nền - list cạn (đụng đáy thật, hoặc
             // list ngắn không có vùng cuộn) sau 3 lượt không có row mới thì
             // TRẢ SCROLLER VỀ ĐẦU LIST trước khi break. Tin chờ mới luôn chèn

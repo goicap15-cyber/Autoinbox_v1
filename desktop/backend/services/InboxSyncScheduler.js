@@ -518,7 +518,7 @@ class InboxSyncScheduler {
     state.lastSidebarSyncAt = now;
     if (state.timeout) clearTimeout(state.timeout);
     const effectiveTimeoutMs = state.activeScanMode === 'full'
-      ? Math.max(this.sidebarTimeoutMs, 605000)
+      ? Math.max(this.sidebarTimeoutMs, 1805000)
       : this.sidebarTimeoutMs;
     state.timeout = setTimeout(() => {
       const current = this.accounts.get(accId);
@@ -540,7 +540,7 @@ class InboxSyncScheduler {
       // alive without changing the normal Inbox realtime budget.
       time_budget_ms: scanMode === 'realtime'
         ? 5000
-        : (scanMode === 'realtime_requests' ? 30000 : 600000)
+        : (scanMode === 'realtime_requests' ? 30000 : 1800000)
     } }));
     console.log(`[INBOX_SYNC_THREADS_DISPATCHED] account=${accId} reason=${reason}`);
     return true;

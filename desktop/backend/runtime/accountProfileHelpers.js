@@ -177,7 +177,7 @@ function createAccountProfileHelpers({
       const attempt = stateObj.attempt++;
       let syncRes = null;
       if (!InboxSyncScheduler.isSyncWindowActive(key)) {
-        syncRes = InboxSyncScheduler.startSyncWindow(key, 600000);
+        syncRes = InboxSyncScheduler.startSyncWindow(key, 1800000);
       }
       const dispatched = syncRes
         ? true

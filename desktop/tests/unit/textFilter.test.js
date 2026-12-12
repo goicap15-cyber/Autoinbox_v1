@@ -1788,11 +1788,11 @@ test('2026-12-12 v1.0.82: new/relogged accounts auto-scroll Inbox and Message Re
   assert.match(sessionSrc, /!isSameConnection && !AccountService\.hasCompletedInitialPersonalSync\(account_id, db\)[\s\S]{0,160}scheduleNewAccountBootstrapSync\(account_id\)/);
 
   const schedulerSrc = fs.readFileSync('desktop/backend/services/InboxSyncScheduler.js', 'utf8');
-  assert.match(schedulerSrc, /effectiveTimeoutMs\s*=\s*state\.activeScanMode === 'full'\s*\?\s*Math\.max\(this\.sidebarTimeoutMs,\s*605000\)/);
+  assert.match(schedulerSrc, /effectiveTimeoutMs\s*=\s*state\.activeScanMode === 'full'\s*\?\s*Math\.max\(this\.sidebarTimeoutMs,\s*1805000\)/);
 
   const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
   assert.match(bgSrc, /shouldStreamBatch\s*=\s*\(!isRealtimeInboxScan && \(\(target\.inboxFolder \|\| 'INBOX'\) === 'INBOX' \|\| Boolean\(target\.requestSection\)\)\)/);
-  assert.match(bgSrc, /maxDiscoveryRounds\s*=\s*isRealtimeScan \? 1 : \(target\.requestSection \? \(isRealtimeRequestScan \? 8 : 50\) : 250\)/);
+  assert.match(bgSrc, /maxDiscoveryRounds\s*=\s*isRealtimeScan \? 1 : \(target\.requestSection \? \(isRealtimeRequestScan \? 8 : 120\) : 1000\)/);
 });
 
 test('2026-12-12 v1.0.83: closes temporary requests/discovery/history tabs, allows personal initial_sweep, and requires scopedRequestIds for requests', () => {
@@ -1807,16 +1807,27 @@ test('2026-12-12 v1.0.83: closes temporary requests/discovery/history tabs, allo
 test('2026-12-12 v1.0.84: full conversation sync runs 10m budget (250 rounds / 2000 threads) and distinguishes completed vs paused', () => {
   const fs = require('fs');
   const schedulerSrc = fs.readFileSync('desktop/backend/services/InboxSyncScheduler.js', 'utf8');
-  assert.match(schedulerSrc, /605000/);
-  assert.match(schedulerSrc, /600000/);
+  assert.match(schedulerSrc, /1805000/);
+  assert.match(schedulerSrc, /1800000/);
 
   const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
-  assert.match(bgSrc, /250/);
-  assert.match(bgSrc, /discovered\.size\s*<\s*2000/);
+  assert.match(bgSrc, /1000/);
+  assert.match(bgSrc, /discovered\.size\s*<\s*5000/);
 
   const sidebarSrc = fs.readFileSync('desktop/frontend/components/ConversationSidebar.jsx', 'utf8');
   assert.match(sidebarSrc, /Đã đồng bộ hết toàn bộ hội thoại/);
   assert.match(sidebarSrc, /Tạm dừng đồng bộ/);
+});
+
+test('2026-12-12 v1.0.85: completes sync after 60s stuck without countdown timer and scrolls Message Requests container', () => {
+  const fs = require('fs');
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  assert.match(bgSrc, /STUCK_DONE_MS\s*=\s*60000/);
+  assert.match(bgSrc, /Tin nhắn chờ/);
+  assert.match(bgSrc, /Message requests/);
+
+  const sidebarSrc = fs.readFileSync('desktop/frontend/components/ConversationSidebar.jsx', 'utf8');
+  assert.doesNotMatch(sidebarSrc, /\{sidebarSyncSecondsRemaining\}s/);
 });
 
 

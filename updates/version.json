@@ -1,9 +1,9 @@
 {
-  "version": "1.0.84",
-  "releasedAt": "2026-12-12T03:55:15.315Z",
-  "notes": "v1.0.84: preserve distinct mid link-card messages sharing local_media_path and full 10m sidebar sync",
+  "version": "1.0.85",
+  "releasedAt": "2026-12-12T04:10:52.442Z",
+  "notes": "v1.0.85: complete sync after 60s stuck without countdown and fix Message Requests scrolling",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2559887,
-  "sha256": "ea3d2c0d7b54ba07e9463dabfb1d3921ee576496947740c53cd02c0b23c5504a"
+  "sizeBytes": 2560107,
+  "sha256": "1c5c5252ba8ce730236182011522ae624e16a9a1f599e25f2cc48c12fbf1e1ea"
 }

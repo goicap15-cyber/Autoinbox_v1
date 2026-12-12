@@ -352,7 +352,7 @@ export function useSidebarThreads({
     const enable = !sidebarSyncActive;
     socket.emit('SET_SIDEBAR_SYNC_WINDOW', {
       enabled: enable,
-      duration_ms: 600000,
+      duration_ms: 1800000,
       account_ids: accountsRef.current.map((account) => account.id).filter(Boolean)
     });
     // Optimistic feedback keeps the button responsive while the server starts

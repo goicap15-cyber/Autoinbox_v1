@@ -206,7 +206,7 @@ export default function ConversationSidebar({
                 disabled={!isConnected}
                 className={`relative p-1.5 rounded-full transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${(sidebarSyncActive || bulkHistoryProgress?.status === 'running' || isSyncMenuOpen) ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)]' : 'hover:bg-[var(--color-bg-hover)]'}`}
                 title={sidebarSyncActive
-                  ? `Đang đồng bộ Hội thoại + Tin nhắn chờ + Page (còn ${sidebarSyncSecondsRemaining}s) — Bấm để mở tùy chọn đồng bộ`
+                  ? 'Đang đồng bộ Hội thoại + Tin nhắn chờ + Page — Bấm để mở tùy chọn đồng bộ'
                   : 'Đồng bộ hội thoại Facebook & tin nhắn cũ'}
                 aria-label="Điều khiển đồng bộ Facebook"
                 aria-haspopup="menu"
@@ -214,11 +214,6 @@ export default function ConversationSidebar({
                 aria-pressed={sidebarSyncActive}
               >
                 <RefreshCw size={17} className={(sidebarSyncActive || bulkHistoryProgress?.status === 'running') ? 'animate-spin text-[var(--color-accent)]' : 'text-[var(--color-text-muted)]'} strokeWidth={1.75} />
-                {sidebarSyncActive && (
-                  <span className="absolute -right-2 -bottom-2 min-w-[22px] h-4 px-1 rounded-full bg-[var(--color-accent)] text-[var(--color-text-on-accent)] text-[8px] font-bold flex items-center justify-center shadow-sm">
-                    {sidebarSyncSecondsRemaining}s
-                  </span>
-                )}
               </button>
               {isSyncMenuOpen && (
                 <div role="menu" className="absolute right-0 top-9 z-50 w-60 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-panel)] p-1.5 shadow-xl">
@@ -229,7 +224,7 @@ export default function ConversationSidebar({
                     className="w-full rounded-lg px-3 py-2 text-left text-xs font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)]"
                   >
                     {sidebarSyncActive
-                      ? `Tắt quét tự động (${sidebarSyncSecondsRemaining}s)`
+                      ? 'Tắt đồng bộ tự động'
                       : 'Đồng bộ danh sách hội thoại mới & chờ'}
                   </button>
                   <button
