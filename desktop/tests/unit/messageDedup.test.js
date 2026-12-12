@@ -107,3 +107,14 @@ test('2026-12-11 v1.0.77: does not hide a repeated link message >2m after an ear
   ]);
   assert.deepEqual(rows.map((row) => row.id), [824515, 824502, 824540, 824551]);
 });
+
+test('2026-12-12 v1.0.84: never collapses distinct durable mid.$ outgoing link-card messages sharing the same local_media_path', async () => {
+  const { collapseMessengerMediaCompanions } = await import('../../frontend/utils/messageDedup.js');
+  const rows = collapseMessengerMediaCompanions([
+    { id: 1, fb_message_id: 'mid.$A1', content: 'https://www.facebook.com/profile.php?id=100004449999465', media_type: 'image', local_media_path: '/data/media/100/avatar.jpg', is_outgoing: 1 },
+    { id: 2, fb_message_id: 'mid.$A2', content: 'https://www.facebook.com/profile.php?id=100004449999465', media_type: 'image', local_media_path: '/data/media/100/avatar.jpg', is_outgoing: 1 },
+    { id: 3, fb_message_id: 'mid.$A3', content: 'https://www.facebook.com/le.van.khang.84358348', media_type: 'image', local_media_path: '/data/media/100/avatar.jpg', is_outgoing: 1 },
+    { id: 4, fb_message_id: 'mid.$A4', content: 'https://www.facebook.com/le.van.khang.84358348', media_type: 'image', local_media_path: '/data/media/100/avatar.jpg', is_outgoing: 1 }
+  ]);
+  assert.deepEqual(rows.map((row) => row.id), [1, 2, 3, 4]);
+});

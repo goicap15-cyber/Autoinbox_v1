@@ -338,8 +338,10 @@ export default function ConversationSidebar({
             <span className="flex items-center gap-1.5 font-medium">
               {facebookSyncInfo.status === 'running' && <RefreshCw size={12} className="animate-spin shrink-0" />}
               {facebookSyncInfo.status === 'running'
-                ? 'Đang tự động đồng bộ hội thoại Facebook...'
-                : 'Đã đồng bộ danh sách hội thoại'}
+                ? 'Đang đồng bộ toàn bộ hội thoại...'
+                : (facebookSyncInfo.status === 'paused'
+                  ? 'Tạm dừng đồng bộ (chưa hết hội thoại)'
+                  : 'Đã đồng bộ hết toàn bộ hội thoại')}
             </span>
             {Number(facebookSyncInfo.count) > 0 && (
               <span className="font-semibold tabular-nums">{facebookSyncInfo.count}</span>

@@ -8867,7 +8867,7 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
           }
           const discovered = resume ? new Map(sectionCheckpoint.threads) : new Map();
           let roundsWithoutNew = 0;
-          const maxDiscoveryRounds = isRealtimeScan ? 1 : (target.requestSection ? (isRealtimeRequestScan ? 8 : 20) : 60);
+          const maxDiscoveryRounds = isRealtimeScan ? 1 : (target.requestSection ? (isRealtimeRequestScan ? 8 : 50) : 250);
           if (isRealtimeInboxScan && !target.requestSection) {
             await chrome.scripting.executeScript({
               target: { tabId: target.tab.id },
@@ -8875,7 +8875,7 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
               args: ['restore']
             }).catch(() => {});
           }
-          for (let round = 0; round < maxDiscoveryRounds && discovered.size < 500; round += 1) {
+          for (let round = 0; round < maxDiscoveryRounds && discovered.size < 2000; round += 1) {
             if (Date.now() >= deadline || discoverySyncCancelledAccounts.has(accountKey)) {
               budgetExpired = Date.now() >= deadline;
               cancelled = discoverySyncCancelledAccounts.has(accountKey);

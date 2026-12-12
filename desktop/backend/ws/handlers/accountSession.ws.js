@@ -580,7 +580,7 @@ function createAccountSessionWsHandler(ctx) {
             } else if (!isSameConnection && !AccountService.hasCompletedInitialPersonalSync(account_id, db)) {
               AccountService.clearInitialPersonalSyncState(account_id, db);
               scheduleNewAccountBootstrapSync(account_id);
-              const syncRes = InboxSyncScheduler.startSyncWindow(account_id, 120000);
+              const syncRes = InboxSyncScheduler.startSyncWindow(account_id, 600000);
               if (syncRes?.enabled) {
                 io.emit('SIDEBAR_SYNC_WINDOW_STATE', { enabled: true, expires_at: syncRes.expires_at });
                 io.emit('FACEBOOK_SYNC_STATUS', { account_id: String(account_id), status: 'running', count: 0 });

@@ -325,15 +325,15 @@ export function useSidebarThreads({
           count: Math.max(Number(count || 0), Number(prev?.count || 0)),
         }));
       } else if (status === 'completed' || status === 'paused') {
-        setFacebookSyncInfo({
+        setFacebookSyncInfo((prev) => ({
           account_id,
-          status: 'completed',
-          count: Number(count || 0),
-        });
+          status,
+          count: Math.max(Number(count || 0), Number(prev?.count || 0)),
+        }));
         fbSyncClearTimerRef.current = setTimeout(() => {
           setFacebookSyncInfo(null);
           fbSyncClearTimerRef.current = null;
-        }, 4000);
+        }, 8000);
       } else if (status === 'cancelled') {
         setFacebookSyncInfo(null);
       }
@@ -352,7 +352,7 @@ export function useSidebarThreads({
     const enable = !sidebarSyncActive;
     socket.emit('SET_SIDEBAR_SYNC_WINDOW', {
       enabled: enable,
-      duration_ms: 120000,
+      duration_ms: 600000,
       account_ids: accountsRef.current.map((account) => account.id).filter(Boolean)
     });
     // Optimistic feedback keeps the button responsive while the server starts

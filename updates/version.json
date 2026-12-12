@@ -1,9 +1,9 @@
 {
-  "version": "1.0.83",
-  "releasedAt": "2026-12-12T03:40:38.948Z",
-  "notes": "v1.0.83: close temp tabs, fix requests leak, and enable personal initial_sweep",
+  "version": "1.0.84",
+  "releasedAt": "2026-12-12T03:55:15.315Z",
+  "notes": "v1.0.84: preserve distinct mid link-card messages sharing local_media_path and full 10m sidebar sync",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2559783,
-  "sha256": "75b039710cad26e3053cb4c374bf14fc8106e4514034a18cc1c8a6ac674383d5"
+  "sizeBytes": 2559887,
+  "sha256": "ea3d2c0d7b54ba07e9463dabfb1d3921ee576496947740c53cd02c0b23c5504a"
 }

@@ -130,8 +130,15 @@ export function collapseMessengerMediaCompanions(messages = []) {
       continue;
     }
     const existing = withoutOptimisticDuplicates[existingIndex];
-    const existingDurable = existing?.id != null || String(existing?.fb_message_id || '').startsWith('mid.');
-    const incomingDurable = message?.id != null || String(message?.fb_message_id || '').startsWith('mid.');
+    const isDurableFbId = (id) => /^(?:mid\.|\d+@(?:msgr|g\.us)\.\d+)/.test(String(id || ''));
+    const existingFbId = String(existing?.fb_message_id || '');
+    const incomingFbId = String(message?.fb_message_id || '');
+    if (isDurableFbId(existingFbId) && isDurableFbId(incomingFbId) && existingFbId !== incomingFbId) {
+      withoutOptimisticDuplicates.push(message);
+      continue;
+    }
+    const existingDurable = existing?.id != null || existingFbId.startsWith('mid.');
+    const incomingDurable = message?.id != null || incomingFbId.startsWith('mid.');
     if (!existingDurable || incomingDurable) {
       withoutOptimisticDuplicates[existingIndex] = {
         ...existing,
