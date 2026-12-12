@@ -184,3 +184,21 @@ test('2026-12-12 v1.0.92: collapses Messenger poll __bubble_1..4 rows into a sin
     ]
   });
 });
+
+test('2026-12-12 v1.0.93: prefers structured __CRM_POLL__ child over stale __bubble_N fragments', async () => {
+  const { collapseMessengerMediaCompanions } = await import('../../frontend/utils/messageDedup.js');
+  const rows = collapseMessengerMediaCompanions([
+    { id: 829100, fb_message_id: 'mid.$POLL1', content: 'Danh đã bình chọn cho "đá luôn" trong cuộc thăm dò ý kiến. Xem cuộc thăm dò ý kiến', is_outgoing: 0 },
+    { id: 829101, fb_message_id: 'mid.$POLL1__bubble_1', content: '__CRM_POLL__' + JSON.stringify({ question: 'đá nó', options: [{ label: 'đá luôn', votes: null }, { label: 'chưa đá', votes: null }] }), is_outgoing: 0 },
+    { id: 829103, fb_message_id: 'mid.$POLL1__bubble_3', content: 'chưa đá', is_outgoing: 0 },
+    { id: 829104, fb_message_id: 'mid.$POLL1__bubble_4', content: 'Bình chọn', is_outgoing: 0 }
+  ]);
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows[1].poll_card, {
+    question: 'đá nó',
+    options: [
+      { label: 'đá luôn', votes: null },
+      { label: 'chưa đá', votes: null }
+    ]
+  });
+});

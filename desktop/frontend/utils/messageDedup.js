@@ -209,7 +209,26 @@ export function collapseMessengerMediaCompanions(messages = []) {
     const parentText = String(parent?.content || '');
     if (!/cuộc thăm dò ý kiến|in the poll|created a poll|đã tạo cuộc thăm dò/i.test(parentText)) continue;
     items.sort((a, b) => a.idx - b.idx);
-    const texts = items.map((x) => String(x.msg?.content || '').trim()).filter(Boolean);
+    const structuredItem = items.find((x) => String(x.msg?.content || '').trim().startsWith('__CRM_POLL__'));
+    if (structuredItem) {
+      let parsedPoll = null;
+      try {
+        parsedPoll = JSON.parse(String(structuredItem.msg.content).trim().slice('__CRM_POLL__'.length));
+      } catch (_) {}
+      if (parsedPoll && parsedPoll.question) {
+        pollCollapsedById.set(String(structuredItem.msg.fb_message_id), {
+          ...structuredItem.msg,
+          poll_card: parsedPoll
+        });
+        for (const item of items) {
+          if (item !== structuredItem) {
+            pollDroppedIds.add(String(item.msg?.fb_message_id));
+          }
+        }
+        continue;
+      }
+    }
+    const texts = items.map((x) => String(x.msg?.content || '').trim()).filter((t) => t && !t.startsWith('__CRM_POLL__'));
     if (texts.length < 3) continue;
     const lastText = texts[texts.length - 1];
     if (!/^(?:Bình chọn|Vote|Xem cuộc thăm dò ý kiến|View poll)$/i.test(lastText)) continue;

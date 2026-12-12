@@ -1,9 +1,9 @@
 {
-  "version": "1.0.92",
-  "releasedAt": "2026-12-12T07:42:01.467Z",
-  "notes": "v1.0.92: collapse and render Messenger poll cards cleanly",
+  "version": "1.0.93",
+  "releasedAt": "2026-12-12T07:48:15.467Z",
+  "notes": "v1.0.93: prefer structured __CRM_POLL__ child over stale __bubble_N fragments",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2562863,
-  "sha256": "a6e72c1ae90374b629271906e92b36fc08bfc0c0f4ed5cd1301368e45b710fa9"
+  "sizeBytes": 2562961,
+  "sha256": "42509f863c0970d080b5de0a8c21414bc9d6c91cff6dcd680a421187a965cd9b"
 }
