@@ -3929,7 +3929,7 @@ function assertCampaignRecipientIdentity(expectedContactName, visibleContactName
 // Require the durable thread route plus an empty composer, then bind that exact
 // DOM node to the recipient. The route is checked again immediately before and
 // after insertion, so repeating this expensive Chrome probe only adds latency.
-async function prepareCampaignRecipientComposer(tabId, targetThreadId, timeoutMs = 10000) {
+async function prepareCampaignRecipientComposer(tabId, targetThreadId, timeoutMs = 25000) {
   const deadline = Date.now() + timeoutMs;
   let lastState = null;
   while (Date.now() < deadline) {
@@ -4555,7 +4555,7 @@ async function handleSendMessage({ thread_id, recipient_thread_id = null, thread
     // Gửi tin là hành động user: tab chat phải active NGAY và Page bị chặn
     // giành slot trong suốt quá trình gõ/gửi - tab nền bị throttle làm send
     // kéo dài hàng chục giây khi page lane đang stream.
-    setPersonalSyncBusy(25000);
+    setPersonalSyncBusy(strict_recipient_identity ? 35000 : 25000);
     if (tab_role === 'interaction' || tab_role === 'chat') {
       requestTabActivation(tab.id, { immediate: true, isMessengerHome: true });
     }
@@ -4577,7 +4577,7 @@ async function handleSendMessage({ thread_id, recipient_thread_id = null, thread
       return normExpected === normVisible || normExpected.includes(normVisible) || normVisible.includes(normExpected);
     };
     const identityAvailable = Boolean(expected_contact_name && !isGenericContactName(expected_contact_name));
-    const interactionDeadline = Date.now() + 10000;
+    const interactionDeadline = Date.now() + (strict_recipient_identity ? 25000 : 10000);
     let interactionState = null;
     while (onRecipientThread && Date.now() < interactionDeadline) {
       interactionState = await executeScriptWithTimeout({
@@ -4619,8 +4619,13 @@ async function handleSendMessage({ thread_id, recipient_thread_id = null, thread
       await delay(200);
     }
     const verifiedThreadId = interactionState?.current_thread_id || await getCurrentThreadIdInTab(tab.id);
-    if (!onRecipientThread || !interactionState?.route_ready || !interactionState?.composer_ready || String(verifiedThreadId || '') !== recipientThreadId) {
-      trace('THREAD_ROUTE_REJECTED', {
+    const routeMatched = Boolean(onRecipientThread && interactionState?.route_ready && String(verifiedThreadId || '') === recipientThreadId);
+    if (!routeMatched || !interactionState?.composer_ready) {
+      const errorCode = !routeMatched ? 'THREAD_ROUTE_MISMATCH' : 'CAMPAIGN_RECIPIENT_COMPOSER_NOT_READY';
+      const errorMessage = !routeMatched
+        ? 'Messenger tab is not on the requested conversation; send blocked to prevent a wrong recipient'
+        : 'Messenger composer did not become ready on the requested conversation';
+      trace(!routeMatched ? 'THREAD_ROUTE_REJECTED' : 'CAMPAIGN_COMPOSER_NOT_READY', {
         tab_id: tab.id,
         requested_thread_id: recipientThreadId,
         actual_thread_id: verifiedThreadId || null,
@@ -4630,13 +4635,13 @@ async function handleSendMessage({ thread_id, recipient_thread_id = null, thread
         thread_id,
         client_message_id,
         success: false,
-        error: 'Messenger tab is not on the requested conversation; send blocked to prevent a wrong recipient',
-        error_code: 'THREAD_ROUTE_MISMATCH'
+        error: errorMessage,
+        error_code: errorCode
       });
       if (strict_recipient_identity) {
-        const routeError = new Error('Messenger tab is not on the requested conversation; campaign send blocked');
-        routeError.code = 'THREAD_ROUTE_MISMATCH';
-        throw routeError;
+        const sendError = new Error(errorMessage);
+        sendError.code = errorCode;
+        throw sendError;
       }
       return;
     }
@@ -10127,7 +10132,8 @@ async function ensureTabOnThread(tab, targetThreadId, requestedThreadUrl, pageId
       contactName
     });
   }
-  if (!forceCleanViewport && (validTargetIds.includes(String(currentFromPage)) || (isBiz && contactName && looseBizNameMatch(contactName, await getVisibleBizContactNames(tab.id).then(n => n[0] || ''))))) {
+  const alreadyOnTarget = validTargetIds.includes(String(currentFromPage));
+  if ((!forceCleanViewport || alreadyOnTarget) && (alreadyOnTarget || (isBiz && contactName && looseBizNameMatch(contactName, await getVisibleBizContactNames(tab.id).then(n => n[0] || ''))))) {
     if (isBiz) {
       if (currentFromUrl && validTargetIds.includes(String(currentFromUrl))) return true; // URL khớp -> Facebook đã route đúng
       return await verifyBizIdentity();

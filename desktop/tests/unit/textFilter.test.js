@@ -1839,6 +1839,15 @@ test('2026-12-12 v1.0.87: redirects login.php tabs to Messenger immediately once
   assert.match(bgSrc, /redirectLoginTabsToMessages\(pending_key\)\.catch/);
 });
 
+test('2026-12-12 v1.0.88: avoids redundant reload when already on target thread, raises campaign composer wait to 25s, and separates composer timeout from THREAD_ROUTE_MISMATCH', () => {
+  const fs = require('fs');
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  assert.match(bgSrc, /prepareCampaignRecipientComposer\(tabId, targetThreadId, timeoutMs = 25000\)/);
+  assert.match(bgSrc, /strict_recipient_identity \? 25000 : 10000/);
+  assert.match(bgSrc, /const alreadyOnTarget = validTargetIds\.includes\(String\(currentFromPage\)\)/);
+  assert.match(bgSrc, /const errorCode = !routeMatched \? 'THREAD_ROUTE_MISMATCH' : 'CAMPAIGN_RECIPIENT_COMPOSER_NOT_READY'/);
+});
+
 
 
 

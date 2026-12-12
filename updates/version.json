@@ -1,9 +1,9 @@
 {
-  "version": "1.0.87",
-  "releasedAt": "2026-12-12T04:39:39.782Z",
-  "notes": "v1.0.87: auto-redirect login.php to Messenger on first cookie injection",
+  "version": "1.0.88",
+  "releasedAt": "2026-12-12T04:54:55.402Z",
+  "notes": "v1.0.88: fix campaign personal composer timeout and redundant thread reload",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2560490,
-  "sha256": "cac19105977ce9a1ab0d0301011781f4f449688487204222be32090f7ca003d7"
+  "sizeBytes": 2560621,
+  "sha256": "9e1ad8a7b3308ac62df6ed0f5484c22c79d63ae33747561a7a2131cbe36f444a"
 }
