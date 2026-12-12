@@ -1,9 +1,9 @@
 {
-  "version": "1.0.80",
-  "releasedAt": "2026-12-11T11:41:26.421Z",
-  "notes": "v1.0.80: Sua loi tin nhan chu gui di bi lat sang trai khi xoa acc cai lai (do dung bong bong chu & chong nhan ten rieng ghi de)",
+  "version": "1.0.81",
+  "releasedAt": "2026-12-12T02:14:36.583Z",
+  "notes": "v1.0.81: fix personal Messenger full history sync, rows_settling recovery, and scroll-older",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2559564,
-  "sha256": "7fb1f102a724b22ca8b58183a3f7797cd88d6e7d085b329163d5cf8f55862ec4"
+  "sizeBytes": 2559648,
+  "sha256": "cffb9717327fecd2beff2bd05b77fc9cc206a2dd2ae45197f91a0d8f1d723af0"
 }

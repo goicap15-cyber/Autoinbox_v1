@@ -1771,6 +1771,17 @@ test('2026-12-11 v1.0.78: E2EE @msgr outgoing IDs are durable in content.js and 
   assert.match(mediaViewerSrc, /z-\[9999\]/);
 });
 
+test('2026-12-12 v1.0.80: personal Messenger sync budgets, rows_settling recovery, and ondemand_older lazy-load', () => {
+  const fs = require('fs');
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  assert.match(bgSrc, /ROUND_BUDGET\s*=\s*\{\s*incremental:\s*1,\s*ondemand_initial:\s*1,\s*ondemand_older:\s*3,\s*initial:\s*12,\s*deep_backfill:\s*20,\s*bulk_full:\s*12\s*\}/);
+  assert.match(bgSrc, /if \(lastReason === 'rows_settling'\)/);
+  assert.match(bgSrc, /if \(loadOnePagePastBoundary && loadResult\.moved\)/);
+
+  const wsSrc = fs.readFileSync('desktop/backend/ws/handlers/personal/threadMessagesSynced.ws.js', 'utf8');
+  assert.match(wsSrc, /TRANSIENT_REASONS\s*=\s*new Set\(\[[^\]]*'rows_settling'/);
+});
+
 
 
 

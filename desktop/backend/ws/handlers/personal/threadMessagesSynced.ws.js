@@ -120,7 +120,7 @@ function createThreadMessagesSyncedWsHandler(ctx) {
             // marker_mismatch/sidebar_mismatch/no_rows/no_main_container are DOM-timing
             // flukes that usually clear up on their own; error_screen means Facebook
             // itself is blocking the content, which is permanent and must not retry.
-            const TRANSIENT_REASONS = new Set(['marker_mismatch', 'sidebar_mismatch', 'no_rows', 'no_main_container', 'url_mismatch', 'navigation_superseded']);
+            const TRANSIENT_REASONS = new Set(['marker_mismatch', 'sidebar_mismatch', 'no_rows', 'no_main_container', 'url_mismatch', 'navigation_superseded', 'rows_settling']);
             // Navigation-lock rejections are temporary by design: the extension
             // holds the history/Business Suite tab on the thread the operator just
             // clicked for a 30s window. Retrying while that window is still open

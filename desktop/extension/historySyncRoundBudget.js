@@ -8,7 +8,7 @@
 // duplication pattern as textFilter.js (extension copy vs server copy).
 
 (function () {
-  const ROUND_BUDGET = { incremental: 1, initial: 12, deep_backfill: 20 };
+  const ROUND_BUDGET = { incremental: 1, ondemand_initial: 1, ondemand_older: 3, initial: 12, deep_backfill: 20, bulk_full: 12 };
   const DEFAULT_MAX_ROUNDS = 5;
 
   function getMaxRounds(mode) {

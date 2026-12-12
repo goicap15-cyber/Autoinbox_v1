@@ -11082,6 +11082,12 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             lastReason = 'rows_settling';
             await new Promise(r => setTimeout(r, 250));
           }
+          if (lastReason === 'rows_settling') {
+            const finalMain = findMainContainer();
+            if (finalMain && collectMessageRows(finalMain).length > 0) {
+              return { ok: true, mainContainer: finalMain };
+            }
+          }
           return { ok: false, reason: lastReason };
         }
 
@@ -11119,7 +11125,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
         // unmounts the intermediate rows before the parser runs and CRM loses
         // them. Multi-page sync still works through the existing checkpoint /
         // next-batch loop, but every page is now extracted before continuing.
-        const ROUND_BUDGET = { incremental: 1, ondemand_initial: 1, ondemand_older: 1, initial: 1, deep_backfill: 1, bulk_full: 1 };
+        const ROUND_BUDGET = { incremental: 1, ondemand_initial: 1, ondemand_older: 3, initial: 12, deep_backfill: 20, bulk_full: 12 };
         function findHistoryScroller(container) {
           const rows = collectMessageRows(container);
           const candidates = new Set([container]);
@@ -11365,6 +11371,11 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           }
           // Reach the mounted page's top to trigger Messenger's lazy loader,
           // then wait below until both row identity and height settle.
+          if (scroller.scrollTop <= 2 && scroller.scrollHeight > scroller.clientHeight + 20) {
+            scroller.scrollTop = Math.min(120, Math.max(40, scroller.scrollHeight - scroller.clientHeight));
+            scroller.dispatchEvent(new Event('scroll', { bubbles: true }));
+            await new Promise((resolve) => setTimeout(resolve, 80));
+          }
           scroller.scrollTop = 0;
           scroller.dispatchEvent(new Event('scroll', { bubbles: true }));
           let lastHeight = beforeHeight;
@@ -11443,7 +11454,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
         }
 
         async function loadOlderMessages(container, modeStr) {
-          const maxRounds = modeStr === 'ondemand_older' && !boundaryId ? 1 : (ROUND_BUDGET[modeStr] || 5);
+          const maxRounds = ROUND_BUDGET[modeStr] || 5;
 
           let prevScrollHeight = 0;
           let roundsWithoutIncrease = 0;
@@ -11541,7 +11552,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
               stopReason = 'no_scroll_growth';
               break;
             }
-            if (loadOnePagePastBoundary) {
+            if (loadOnePagePastBoundary && loadResult.moved) {
               boundaryReached = true;
               stopReason = 'on_demand_page';
               break;
@@ -11569,15 +11580,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             stopReason = mirrorResult.moved ? 'on_demand_page' : 'no_scroll_growth';
           }
         } else if (mode === 'ondemand_older' || mode === 'deep_backfill') {
-          // Mirror the operator's upward CRM gesture in the visible Messenger
-          // tab first. If Facebook has not mounted a different virtual page,
-          // fall back to the existing top-trigger lazy-loader.
-          if (trustedViewportChanged) stopReason = 'on_demand_page';
-          else {
-            const mirrorResult = await mirrorCrmViewportScroll(mainContainer, Number(scrollDelta) || -1);
-            if (mirrorResult.moved) stopReason = 'on_demand_page';
-            else await loadOlderMessages(mainContainer, mode);
-          }
+          await loadOlderMessages(mainContainer, mode);
         } else {
           stopReason = 'on_demand_page';
         }
