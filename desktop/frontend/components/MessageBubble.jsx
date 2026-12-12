@@ -192,7 +192,7 @@ function MessageBubble({ msg, activeThread, onRetry, isLastSeenByCustomer = fals
     }
   })();
   const isPollActivityNotice = !pollCard && !hasMedia && !isCallMessage && (
-    /^(?:.+?)\s+(?:đã\s+(?:tạo|bình chọn(?:\s+cho)?)|created\s+a\s+poll|voted\s+for)\b.*?(?:cuộc thăm dò ý kiến|in\s+the\s+poll|\bpoll\b)/i.test(String(visibleContent || '').trim()) ||
+    /^(?:.+?)\s+(?:đã\s+(?:tạo|bình chọn(?:\s+cho)?|gỡ bình chọn(?:\s+cho)?|thay đổi bình chọn(?:\s+thành)?)|created\s+a\s+poll|voted\s+for|removed\s+(?:their\s+)?vote|changed\s+(?:their\s+)?vote)\b.*?(?:cuộc thăm dò ý kiến|in\s+the\s+poll|\bpoll\b)/i.test(String(visibleContent || '').trim()) ||
     /^(?:Cuộc thăm dò ý kiến của bạn|Your poll)\b/i.test(String(visibleContent || '').trim())
   );
   // Tin TRẢ LỜI: khối trích dẫn tin gốc lấy từ DOM Messenger (extension bóc

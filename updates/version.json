@@ -1,9 +1,9 @@
 {
-  "version": "1.0.95",
-  "releasedAt": "2026-12-12T08:10:40.235Z",
-  "notes": "v1.0.95: support Thay doi binh chon, poll update notices, and single latest poll card",
+  "version": "1.0.96",
+  "releasedAt": "2026-12-12T08:43:44.412Z",
+  "notes": "v1.0.96: center removed/changed vote poll notices and dedup sidebar poll echoes",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2563634,
-  "sha256": "e76ff2d72bd825e2512f7253d1efd0ace1f0c8c59010411b08dd926adbb51f5c"
+  "sizeBytes": 2563695,
+  "sha256": "4e4bdae667ec3a230eca93fe332df22eeb6d4b2ea48090077f03f797cecbca8a"
 }

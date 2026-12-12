@@ -48,6 +48,10 @@ export function collapseSidebarOutboundEchoes(messages = []) {
     const timestampMs = messageTimeMs(message);
     if (!content) continue;
     addDurableKey(content, timestampMs);
+    const pollWithoutAction = content.match(/^(.*?\b(?:cuộc thăm dò ý kiến|in the poll)\b)\.\s*(?:Xem cuộc thăm dò ý kiến|View poll)\.?$/i);
+    if (pollWithoutAction && pollWithoutAction[1]) {
+      addDurableKey(pollWithoutAction[1].trim(), timestampMs);
+    }
     const senderName = String(message?.sender_name || '').trim();
     if (senderName) {
       addDurableKey(`${senderName}: ${content}`, timestampMs);

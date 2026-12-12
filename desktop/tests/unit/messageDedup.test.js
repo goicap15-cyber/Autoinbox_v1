@@ -219,3 +219,12 @@ test('2026-12-12 v1.0.95: collapses "Thay đổi bình chọn" poll cards and ke
   assert.equal(rows[2].poll_card.question, 'Mxmkxkx');
   assert.equal(rows[2].poll_card.buttonLabel, 'Thay đổi bình chọn');
 });
+
+test('2026-12-12 v1.0.96: collapses sidebar_preview_ poll notices missing "Xem cuộc thăm dò ý kiến" suffix', async () => {
+  const { collapseSidebarOutboundEchoes } = await import('../../frontend/utils/messageDedup.js');
+  const rows = collapseSidebarOutboundEchoes([
+    { id: 1, fb_message_id: 'mid.$P1', content: 'Bạn đã bình chọn cho "Có" trong cuộc thăm dò ý kiến. Xem cuộc thăm dò ý kiến', is_outgoing: 1, timestamp_ms: 1797062500000 },
+    { id: 2, fb_message_id: 'sidebar_preview_p1', content: 'Bạn đã bình chọn cho "Có" trong cuộc thăm dò ý kiến', is_outgoing: 0, timestamp_ms: 1797062501000 }
+  ]);
+  assert.deepEqual(rows.map((r) => r.id), [1]);
+});
