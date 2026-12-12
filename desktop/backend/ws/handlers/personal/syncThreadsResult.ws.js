@@ -313,14 +313,12 @@ function createSyncThreadsResultWsHandler(ctx) {
                     if (newestRealMessage.is_outgoing === 1 || !newestIsToday) syncUnread = 0;
                   }
                 }
-                if (userReadOnFb) {
-                  syncUnread = 0;
-                  db.prepare('UPDATE threads SET is_unread = 0, unread_manual = -1 WHERE id = ?').run(existingInternalThreadId);
-                } else if (previousThread) {
+                if (previousThread) {
                   const manualRow = db.prepare('SELECT unread_manual FROM threads WHERE id = ?').get(existingInternalThreadId);
                   const manual = Number(manualRow?.unread_manual || 0);
                   if (manual === 1) syncUnread = 1;
                   else if (manual === -1) syncUnread = 0;
+                  else if (Number(previousThread.is_unread) === 1) syncUnread = 1;
                 }
                 // 2026-10-03: hội thoại hệ thống (kết nối/bạn bè/cuộc gọi) FB
                 // tự treo chấm xanh -> bộ dò chấm xanh mới bắt cả chấm này và
@@ -429,11 +427,11 @@ function createSyncThreadsResultWsHandler(ctx) {
                   io.emit('THREAD_INBOX_FOLDER_CHANGED', { thread_id: String(canonicalThreadId), inbox_folder: 'INBOX' });
                   io.emit('MESSAGE_REQUEST_REMOVED', { thread_id: String(canonicalThreadId) });
                 }
-                if ((previousThread && Number(previousThread.is_unread) === 1 && Number(syncUnread) === 0) || userReadOnFb) {
+                if (previousThread && Number(previousThread.is_unread) === 1 && Number(syncUnread) === 0) {
                   io.emit('THREAD_UNREAD_CHANGED', {
                     thread_id: String(canonicalThreadId),
                     is_unread: 0,
-                    unread_manual: userReadOnFb ? -1 : 0
+                    unread_manual: 0
                   });
                 }
 

@@ -1695,7 +1695,7 @@ function createNewMessageReceivedWsHandler(ctx) {
             } else {
               const isFreshIncoming = (Date.now() - incomingAt) <= 5 * 60 * 1000;
               const operatorReadAt = globalThis.__CRM_OPERATOR_READ_AT__?.get(String(canonicalThreadId)) || 0;
-              const justReadByOperator = operatorReadAt > 0 && (Date.now() - operatorReadAt) < 12000 && incomingAt <= operatorReadAt + 2000;
+              const justReadByOperator = operatorReadAt > 0 && (Date.now() - operatorReadAt) < 120000 && incomingAt <= operatorReadAt + 2000;
               if (isNewestInThread && isFreshIncoming && !justReadByOperator) {
                 const activityIso = new Date(incomingAt).toISOString();
                 db.prepare('UPDATE threads SET last_message = COALESCE(?, last_message), last_activity = ?, is_unread = 1, unread_manual = 1 WHERE id = ?')

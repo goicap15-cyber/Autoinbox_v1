@@ -1877,6 +1877,21 @@ test('2026-12-12 v1.0.97: attaches CDP browser from DevToolsActivePort on direct
   assert.match(importSrc, /initialUrl:\s*'about:blank'/);
 });
 
+test('2026-12-12 v1.0.98: filters non-friend Facebook banner, preserves CRM unread when Messenger is clicked, and extends operator read guard', () => {
+  require('../../extension/textFilter.js');
+  const f = globalThis.FbCrmTextFilter;
+  assert.equal(f.isSystemOrMetadataText('Các bạn không phải là bạn bè trên Facebook'), true);
+  assert.equal(f.isSystemOrMetadataText("You're not friends on Facebook"), true);
+
+  const fs = require('fs');
+  const syncWsSrc = fs.readFileSync('desktop/backend/ws/handlers/personal/syncThreadsResult.ws.js', 'utf8');
+  assert.doesNotMatch(syncWsSrc, /if\s*\(userReadOnFb\)\s*\{\s*syncUnread\s*=\s*0;/);
+  assert.match(syncWsSrc, /else if \(Number\(previousThread\.is_unread\) === 1\) syncUnread = 1;/);
+
+  const newMsgWsSrc = fs.readFileSync('desktop/backend/ws/handlers/personal/newMessageReceived.ws.js', 'utf8');
+  assert.match(newMsgWsSrc, /\(Date\.now\(\) - operatorReadAt\) < 120000/);
+});
+
 
 
 

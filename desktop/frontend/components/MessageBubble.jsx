@@ -203,6 +203,9 @@ function MessageBubble({ msg, activeThread, onRetry, isLastSeenByCustomer = fals
   // Never render an empty placeholder bubble.
   // A valid bubble must carry visible content text, playable media (displayUrl), or a call payload.
   if (!visibleContent && !displayUrl && !isCallMessage && !isQuickLike && !pollCard) return null;
+  if (/^(?:Các bạn không phải là bạn bè trên Facebook|You(?:'re| are) not friends on Facebook|Các bạn (?:chưa|không) kết nối trên Messenger)\.?$/i.test(String(visibleContent || '').trim())) {
+    return null;
+  }
 
   if (isPollActivityNotice) {
     const rawNotice = String(visibleContent || '').trim();

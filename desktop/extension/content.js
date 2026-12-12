@@ -1554,6 +1554,10 @@
     // of waiting for a second message to trigger a React re-render.
     const hasNativeId = !!nativeIdEl || messageRow.hasAttribute?.('data-message-id') ||
       messageRow.hasAttribute?.('data-id') || String(messageRow.id || '').startsWith('mid.');
+    const rowBannerText = (messageRow.textContent || '').replace(/\s+/g, ' ').trim();
+    if (!hasNativeId && /(?:Các bạn không phải là bạn bè trên Facebook|You(?:'re| are) not friends on Facebook|Các bạn (?:chưa|không) kết nối trên Messenger)/i.test(rowBannerText)) {
+      return [];
+    }
 
     if (!hasMessageLabel && !hasNativeId && !isPhotoMessage && !isVideoMessage && !rowEmojiContent) return []; // Không phải message row
 
