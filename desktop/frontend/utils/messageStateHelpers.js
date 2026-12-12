@@ -12,6 +12,27 @@ import {
 // every bubble already on screen at its exact array position, patch it only
 // when the same durable identity is observed, then append genuinely unseen
 // rows in the order supplied by the backend.
+/**
+ * Preserves an existing non-empty caption/text when a synced media DOM row
+ * or confirmation update arrives with an empty content string.
+ */
+export function resolveMergedMessageContent(incoming, existing) {
+  const incomingContent = incoming?.content;
+  const existingContent = existing?.content;
+  if (String(incomingContent || '').trim()) return incomingContent;
+  const hasMedia = Boolean(
+    incoming?.attachment_id || existing?.attachment_id ||
+    incoming?.local_media_path || existing?.local_media_path ||
+    incoming?.media_url || existing?.media_url ||
+    (incoming?.media_type && incoming.media_type !== 'text') ||
+    (existing?.media_type && existing.media_type !== 'text')
+  );
+  if (hasMedia && String(existingContent || '').trim()) {
+    return existingContent;
+  }
+  return incomingContent ?? existingContent;
+}
+
 const mergeMessagesWithoutReordering = (existing = [], incoming = []) => {
   const cleanIncoming = filterRenderableMessages(incoming);
   if (!existing.length) return sortMessagesChronologically(cleanIncoming);
@@ -94,9 +115,7 @@ const mergeMessagesWithoutReordering = (existing = [], incoming = []) => {
     result[matchedIndex] = {
       ...previous,
       ...message,
-      content: (mergedAttachmentId && !String(message.content || '').trim())
-        ? (previous.content || message.content || '')
-        : (message.content ?? previous.content),
+      content: resolveMergedMessageContent(message, previous),
       client_message_id: message.client_message_id || previous.client_message_id,
       attachment_id: mergedAttachmentId,
       local_media_path: mergedAttachmentId ? null : (message.local_media_path || previous.local_media_path),

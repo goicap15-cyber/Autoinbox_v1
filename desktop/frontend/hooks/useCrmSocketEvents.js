@@ -21,6 +21,7 @@ import {
   mergeSnapshotSelfHealing,
   isSyntheticId,
   reconcileOutgoingTextEchoes,
+  resolveMergedMessageContent,
 } from '../utils/messageStateHelpers.js';
 
 export function useCrmSocketEvents({
@@ -178,9 +179,7 @@ export function useCrmSocketEvents({
             updated[existsIdx] = {
               ...currentMsgs[existsIdx],
               ...newMsg,
-              content: (existingAttId && !String(newMsg.content || '').trim())
-                ? (currentMsgs[existsIdx].content || newMsg.content || '')
-                : (newMsg.content ?? currentMsgs[existsIdx].content),
+              content: resolveMergedMessageContent(newMsg, currentMsgs[existsIdx]),
               attachment_id: existingAttId,
               local_media_path: existingAttId ? null : (newMsg.local_media_path || currentMsgs[existsIdx].local_media_path),
               media_url: currentMsgs[existsIdx].attachment_id
@@ -200,9 +199,7 @@ export function useCrmSocketEvents({
             updated[optimisticIdx] = {
               ...currentMsgs[optimisticIdx],
               ...newMsg,
-              content: (existingAttId && !String(newMsg.content || '').trim())
-                ? (currentMsgs[optimisticIdx].content || newMsg.content || '')
-                : (newMsg.content ?? currentMsgs[optimisticIdx].content),
+              content: resolveMergedMessageContent(newMsg, currentMsgs[optimisticIdx]),
               attachment_id: existingAttId,
               local_media_path: existingAttId ? null : (newMsg.local_media_path || currentMsgs[optimisticIdx].local_media_path),
               media_url: currentMsgs[optimisticIdx].attachment_id
@@ -236,9 +233,7 @@ export function useCrmSocketEvents({
             updated[mergeIdx] = {
               ...currentMsgs[mergeIdx],
               ...newMsg,
-              content: (existingAttId && !String(newMsg.content || '').trim())
-                ? (currentMsgs[mergeIdx]?.content || newMsg.content || '')
-                : (newMsg.content ?? currentMsgs[mergeIdx]?.content),
+              content: resolveMergedMessageContent(newMsg, currentMsgs[mergeIdx]),
               client_message_id: newMsg.client_message_id || currentMsgs[mergeIdx]?.client_message_id,
               attachment_id: existingAttId,
               local_media_path: existingAttId ? null : (newMsg.local_media_path || currentMsgs[mergeIdx]?.local_media_path),
@@ -603,7 +598,7 @@ export function useCrmSocketEvents({
           // Messenger and the optimistic CRM image have different ids/URLs.
           // Fold the official observation into the recent pending bubble.
           if (m.is_outgoing) {
-            const syncedIsMedia = !!(m.attachment_id || m.media_url || (m.media_type && m.media_type !== 'text'));
+            const syncedIsMedia = !!(m.attachment_id || m.media_url || m.local_media_path || (m.media_type && m.media_type !== 'text'));
             const syncedAt = Number(m.timestamp_ms) || Date.parse(m.created_at || '') || 0;
             const syncedFbClean = String(m.fb_message_id || '').replace(/_media(?:_\d+)?$/, '').replace(/__bubble_\d+$/, '').trim();
             const syncedBareSf = extractBareSnowflakeId(syncedFbClean);
@@ -645,9 +640,7 @@ export function useCrmSocketEvents({
               reconciledMessage = {
                 ...optimistic,
                 ...m,
-                content: (mergedAttId && !String(m.content || '').trim())
-                  ? (optimistic.content || m.content || '')
-                  : (m.content ?? optimistic.content),
+                content: resolveMergedMessageContent(m, optimistic),
                 attachment_id: mergedAttId,
                 client_message_id: optimistic.client_message_id,
                 local_media_path: mergedAttId ? null : (m.local_media_path || optimistic.local_media_path),

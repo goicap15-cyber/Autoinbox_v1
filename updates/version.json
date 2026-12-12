@@ -1,9 +1,9 @@
 {
-  "version": "1.0.88",
-  "releasedAt": "2026-12-12T04:54:55.402Z",
-  "notes": "v1.0.88: fix campaign personal composer timeout and redundant thread reload",
+  "version": "1.0.89",
+  "releasedAt": "2026-12-12T05:06:53.508Z",
+  "notes": "v1.0.89: preserve media caption when synced DOM _media row arrives empty",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2560621,
-  "sha256": "9e1ad8a7b3308ac62df6ed0f5484c22c79d63ae33747561a7a2131cbe36f444a"
+  "sizeBytes": 2560606,
+  "sha256": "b99bcf0b2813cb9b6a3acc0711434cea3c28860fb654038759b76c0bf343d3be"
 }

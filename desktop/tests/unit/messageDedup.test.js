@@ -118,3 +118,28 @@ test('2026-12-12 v1.0.84: never collapses distinct durable mid.$ outgoing link-c
   ]);
   assert.deepEqual(rows.map((row) => row.id), [1, 2, 3, 4]);
 });
+
+test('2026-12-12 v1.0.89: preserves campaign/personal media caption when synced DOM _media row arrives with empty content', async () => {
+  const { resolveMergedMessageContent, mergeMessagesWithoutReordering } = await import('../../frontend/utils/messageStateHelpers.js');
+  const existingMsg = {
+    id: 827751,
+    fb_message_id: 'mid.$cAAAB_G0IEYuomeMWb2iaJ3JsjoES',
+    content: 'dsdsds',
+    media_type: 'image',
+    local_media_path: '/api/campaign-attachments/test.png',
+    is_outgoing: 1,
+    sequence_order: 24
+  };
+  const syncedDomMedia = {
+    fb_message_id: 'mid.$cAAAB_G0IEYuomeMWb2iaJ3JsjoES',
+    content: '',
+    media_type: 'image',
+    local_media_path: '/data/media/100091876592610/img.jpg',
+    is_outgoing: 1,
+    sequence_order: 24
+  };
+  assert.equal(resolveMergedMessageContent(syncedDomMedia, existingMsg), 'dsdsds');
+  const merged = mergeMessagesWithoutReordering([existingMsg], [syncedDomMedia]);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].content, 'dsdsds');
+});
