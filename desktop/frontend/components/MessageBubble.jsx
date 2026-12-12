@@ -191,6 +191,7 @@ function MessageBubble({ msg, activeThread, onRetry, isLastSeenByCustomer = fals
       return null;
     }
   })();
+  const isPollActivityNotice = !pollCard && !hasMedia && !isCallMessage && /^(?:.+?)\s+(?:đã\s+(?:tạo|bình chọn(?:\s+cho)?)|created\s+a\s+poll|voted\s+for)\b.*?(?:cuộc thăm dò ý kiến|in\s+the\s+poll|\bpoll\b)/i.test(String(visibleContent || '').trim());
   // Tin TRẢ LỜI: khối trích dẫn tin gốc lấy từ DOM Messenger (extension bóc
   // "Tin nhắn gốc: ..." lưu reply_to_text). Render quote trong bubble như
   // Messenger thay vì để text gốc chảy thành tin ảo trùng (2026-10-15).
@@ -198,7 +199,92 @@ function MessageBubble({ msg, activeThread, onRetry, isLastSeenByCustomer = fals
   const displayUrl = msg.local_media_path || mediaUrl || msg.attachment?.local_media_path || null;
   // Never render an empty placeholder bubble.
   // A valid bubble must carry visible content text, playable media (displayUrl), or a call payload.
-  if (!visibleContent && !displayUrl && !isCallMessage && !isQuickLike) return null;
+  if (!visibleContent && !displayUrl && !isCallMessage && !isQuickLike && !pollCard) return null;
+
+  if (isPollActivityNotice) {
+    const rawNotice = String(visibleContent || '').trim();
+    const actionMatch = rawNotice.match(/^(.*?)(\s*(?:Xem cuộc thăm dò ý kiến|View poll)\.?)$/i);
+    const mainText = actionMatch ? actionMatch[1].trim() : rawNotice;
+    const actionText = actionMatch ? actionMatch[2].trim() : '';
+    return (
+      <div
+        onClick={() => setIsTimePinned((current) => !current)}
+        className="flex flex-col items-center justify-center my-1.5 px-4 text-center select-none cursor-pointer"
+      >
+        <p className="text-xs text-[var(--color-text-muted)] leading-relaxed max-w-[520px]">
+          <span>{mainText}</span>
+          {actionText && (
+            <>
+              {' '}
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  const url = activeThread?.thread_url;
+                  if (url) {
+                    try { window.open(url, '_blank'); } catch (_) {}
+                  }
+                }}
+                className="text-[#0084ff] hover:underline font-medium cursor-pointer"
+              >
+                {actionText}
+              </button>
+            </>
+          )}
+        </p>
+        {isTimePinned && displayTime && (
+          <span className="text-[11px] text-[var(--color-text-muted)] mt-0.5">{displayTime}</span>
+        )}
+      </div>
+    );
+  }
+
+  if (pollCard) {
+    return (
+      <div
+        onClick={() => setIsTimePinned((current) => !current)}
+        className="flex flex-col items-center justify-center my-2 px-4 select-none cursor-pointer"
+      >
+        <div className="bg-[#f0f2f5] dark:bg-white/10 text-[var(--color-text-primary)] rounded-2xl px-4 py-3 min-w-[240px] max-w-[300px] shadow-sm space-y-2.5">
+          <div className="text-center font-semibold text-[13px] leading-snug">{pollCard.question}</div>
+          <div className="space-y-2">
+            {(pollCard.options || []).map((opt, idx) => (
+              <div key={idx} className="space-y-1">
+                <div className="flex items-center justify-between gap-2 text-xs font-medium">
+                  <span className="truncate">{opt.label}</span>
+                  {opt.votes != null && (
+                    <span className="text-[11px] opacity-70 shrink-0">+{opt.votes}</span>
+                  )}
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-black/10 dark:bg-white/15 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-[#0084ff] transition-all"
+                    style={{ width: opt.votes ? '65%' : '28%' }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              const url = activeThread?.thread_url;
+              if (url) {
+                try { window.open(url, '_blank'); } catch (_) {}
+              }
+            }}
+            className="w-full py-1.5 px-3 rounded-lg bg-black/10 dark:bg-white/15 hover:bg-black/15 dark:hover:bg-white/20 text-xs font-semibold text-center transition-colors cursor-pointer"
+          >
+            Bình chọn
+          </button>
+        </div>
+        {isTimePinned && displayTime && (
+          <span className="text-[11px] text-[var(--color-text-muted)] mt-1">{displayTime}</span>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div
