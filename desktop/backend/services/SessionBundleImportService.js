@@ -247,7 +247,7 @@ function saveCookieCacheToDb(accountId, cookies) {
   } catch (_) {}
 }
 
-async function waitForAttachedBrowser(processManager, pendingKey, timeoutMs = 25000) {
+async function waitForAttachedBrowser(processManager, pendingKey, timeoutMs = 35000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const browser = processManager.getAttachedBrowser(pendingKey);
@@ -296,9 +296,9 @@ async function importSessionBundle({
   try {
     registerOwner(pendingKey, ownerUserId);
 
-    // 2. Mở Chrome với profile mới (ProcessManager tự đọc .crm-chrome-env.json để set UA, lang, proxy, timezone)
+    // 2. Mở Chrome với profile mới (mở about:blank trước để bơm cookie xong mới vào Facebook)
     const launched = await Promise.race([
-      processManager.startNewAccountProcess(pendingKey),
+      processManager.startNewAccountProcess(pendingKey, { initialUrl: 'about:blank' }),
       rejectAfter(90000, 'Không khởi chạy được Chrome (quá thời gian chờ).')
     ]);
     if (!launched) throw new Error('Không khởi chạy được Chrome cho phiên nhập.');

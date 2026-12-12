@@ -737,7 +737,7 @@ class ProcessManager {
   }
 
   async ensureCrmExtensionLoaded(browser, nativeExtPath) {
-    let worker = await this.findCrmExtensionWorker(browser, 1800);
+    let worker = await this.findCrmExtensionWorker(browser, 4000);
     if (worker) return worker;
     if (typeof browser?.installExtension === 'function') {
       try {
@@ -745,10 +745,31 @@ class ProcessManager {
       } catch (e) {
         console.warn('[ProcessManager] installExtension fallback warning:', e?.message || e);
       }
-      worker = await this.findCrmExtensionWorker(browser, 2500);
+      worker = await this.findCrmExtensionWorker(browser, 6000);
       if (worker) return worker;
     }
     throw new Error('Tiện ích CRM (AutoChatbot FB Engine) chưa được nạp vào Chrome');
+  }
+
+  async connectBrowserFromProfilePortFile(nativeProfileDir, timeoutMs = 15000) {
+    const portFile = path.join(path.resolve(nativeProfileDir), 'DevToolsActivePort');
+    const puppeteer = await getPuppeteer();
+    const deadline = Date.now() + Math.max(1000, timeoutMs);
+    let wsUrl = null;
+    while (Date.now() < deadline) {
+      if (fs.existsSync(portFile)) {
+        try {
+          const lines = fs.readFileSync(portFile, 'utf8').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+          if (lines.length >= 2 && Number(lines[0]) > 0) {
+            wsUrl = `ws://127.0.0.1:${lines[0]}${lines[1]}`;
+            break;
+          }
+        } catch (_) {}
+      }
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    if (!wsUrl) return null;
+    return await puppeteer.connect({ browserWSEndpoint: wsUrl, defaultViewport: null });
   }
 
   async primePendingKeyInExtension(browser, pendingKey) {
@@ -855,27 +876,13 @@ class ProcessManager {
           if (options?.startHidden && directChild?.pid) {
             hideChromeWindowFromScreen(directChild.pid, nativeProfileDir).catch(() => {});
           }
-          let wsUrl = null;
-          const dl = Date.now() + 12000;
-          while (Date.now() < dl) {
-            if (fs.existsSync(portFile)) {
-              try {
-                const lines = fs.readFileSync(portFile, 'utf8').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-                if (lines.length >= 2 && Number(lines[0]) > 0) {
-                  wsUrl = `ws://127.0.0.1:${lines[0]}${lines[1]}`;
-                  break;
-                }
-              } catch (_) {}
-            }
-            await new Promise((r) => setTimeout(r, 120));
-          }
-          if (!wsUrl) {
+          browser = await this.connectBrowserFromProfilePortFile(nativeProfileDir, 20000);
+          if (!browser) {
             if (directChild.pid && process.platform === 'win32') {
               spawnSync('taskkill.exe', ['/PID', String(directChild.pid), '/T', '/F'], { windowsHide: true });
             }
             throw new Error('Không đọc được DevToolsActivePort sau khi mở Chrome');
           }
-          browser = await puppeteer.connect({ browserWSEndpoint: wsUrl, defaultViewport: null });
           try { directChild.unref(); } catch (_) {}
           browser.process = () => directChild;
           await this.ensureCrmExtensionLoaded(browser, nativeExtPath);
@@ -1421,7 +1428,7 @@ class ProcessManager {
   async startNewAccountProcess(pendingKey, options = {}) {
     this.lastLaunchError = null;
     this.refreshResourcePaths();
-    const setupUrl = `https://www.facebook.com/messages/?crm_pending_key=${encodeURIComponent(pendingKey)}`;
+    const setupUrl = options?.initialUrl || `https://www.facebook.com/messages/?crm_pending_key=${encodeURIComponent(pendingKey)}`;
     if (this.processes.has(pendingKey)) {
       console.log(`[ProcessManager] Phiên pending ${pendingKey} đã đang chạy.`);
       const existing = this.processes.get(pendingKey);
@@ -1548,10 +1555,16 @@ class ProcessManager {
             }
           }
         });
+        const attachedDirectBrowser = await this.connectBrowserFromProfilePortFile(profileDir, 15000).catch(() => null);
+        if (attachedDirectBrowser) {
+          attachedDirectBrowser.process = () => direct.child;
+          await this.primePendingKeyInExtension(attachedDirectBrowser, pendingKey).catch(() => {});
+          await this.applyProfileChromeEnvToBrowser(attachedDirectBrowser, profileDir).catch(() => {});
+        }
         this.processes.set(pendingKey, {
           launchedByThisRun: true,
           process: direct.child,
-          browser: null,
+          browser: attachedDirectBrowser,
           profileDir,
           pid: direct.pid,
           status: 'RUNNING',

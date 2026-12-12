@@ -1866,6 +1866,17 @@ test('2026-12-12 v1.0.91: captures 52px+ sticker/GIF images and CSS background-i
   assert.match(syncWsSrc, /\/\^\[\^:\\n\]\{1,80\}:\\s\*\$\/\.test\(previewContent\)/);
 });
 
+test('2026-12-12 v1.0.97: attaches CDP browser from DevToolsActivePort on direct fallback and skips login.php pre-navigation during cookie import', () => {
+  const fs = require('fs');
+  const pmSrc = fs.readFileSync('desktop/backend/services/ProcessManager.js', 'utf8');
+  assert.match(pmSrc, /async connectBrowserFromProfilePortFile\(/);
+  assert.match(pmSrc, /browser:\s*attachedDirectBrowser/);
+  assert.match(pmSrc, /findCrmExtensionWorker\(browser,\s*4000\)/);
+
+  const importSrc = fs.readFileSync('desktop/backend/services/SessionBundleImportService.js', 'utf8');
+  assert.match(importSrc, /initialUrl:\s*'about:blank'/);
+});
+
 
 
 
