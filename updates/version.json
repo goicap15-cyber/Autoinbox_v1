@@ -1,9 +1,9 @@
 {
-  "version": "1.0.91",
-  "releasedAt": "2026-12-12T07:27:43.731Z",
-  "notes": "v1.0.91: filter bare group sender previews and capture sticker/GIF media",
+  "version": "1.0.92",
+  "releasedAt": "2026-12-12T07:42:01.467Z",
+  "notes": "v1.0.92: collapse and render Messenger poll cards cleanly",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2561245,
-  "sha256": "58f69519a02b484aa75e117b7829989e544514eefb96abf4776c4041c6621098"
+  "sizeBytes": 2562863,
+  "sha256": "a6e72c1ae90374b629271906e92b36fc08bfc0c0f4ed5cd1301368e45b710fa9"
 }

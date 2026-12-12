@@ -163,3 +163,24 @@ test('2026-12-12 v1.0.91: drops bare "Sender:" sidebar_preview_ artefacts from g
   ]);
   assert.deepEqual(rows.map((r) => r.id), [828987]);
 });
+
+test('2026-12-12 v1.0.92: collapses Messenger poll __bubble_1..4 rows into a single poll_card bubble', async () => {
+  const { collapseMessengerMediaCompanions } = await import('../../frontend/utils/messageDedup.js');
+  const rows = collapseMessengerMediaCompanions([
+    { id: 829100, fb_message_id: 'mid.$POLL1', content: 'Danh đã bình chọn cho "đá luôn" trong cuộc thăm dò ý kiến. Xem cuộc thăm dò ý kiến', is_outgoing: 0 },
+    { id: 829101, fb_message_id: 'mid.$POLL1__bubble_1', content: 'đá nó', is_outgoing: 0 },
+    { id: 829102, fb_message_id: 'mid.$POLL1__bubble_2', content: 'đá luôn', is_outgoing: 0 },
+    { id: 829103, fb_message_id: 'mid.$POLL1__bubble_3', content: 'chưa đá', is_outgoing: 0 },
+    { id: 829104, fb_message_id: 'mid.$POLL1__bubble_4', content: 'Bình chọn', is_outgoing: 0 }
+  ]);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].id, 829100);
+  assert.equal(rows[1].id, 829101);
+  assert.deepEqual(rows[1].poll_card, {
+    question: 'đá nó',
+    options: [
+      { label: 'đá luôn', votes: null },
+      { label: 'chưa đá', votes: null }
+    ]
+  });
+});

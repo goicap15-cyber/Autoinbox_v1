@@ -2130,6 +2130,65 @@
     }
 
     const results = [];
+    // Poll card ("cuộc thăm dò ý kiến" + question + options + "Bình chọn"):
+    // collapse the card's leaf bubbles into a single __CRM_POLL__ payload
+    // instead of emitting separate text bubbles for each option and button.
+    const POLL_NOTICE_RE = /cuộc thăm dò ý kiến|in the poll|created a poll|đã tạo cuộc thăm dò/i;
+    const POLL_VOTE_BTN_RE = /^(?:Bình chọn|Vote)$/i;
+    if (finalBubbles.length >= 3) {
+      const bubbleTexts = finalBubbles.map((b) => cleanBubbleText((b.innerText && b.innerText.includes('\n')) ? b.innerText : b.textContent));
+      const lastNonEmptyIdx = (() => {
+        for (let i = bubbleTexts.length - 1; i >= 0; i--) {
+          if (bubbleTexts[i]) return i;
+        }
+        return -1;
+      })();
+      const noticeIdx = bubbleTexts.findIndex((t) => POLL_NOTICE_RE.test(t));
+      if (lastNonEmptyIdx >= 2 && POLL_VOTE_BTN_RE.test(bubbleTexts[lastNonEmptyIdx]) && (noticeIdx >= 0 || POLL_NOTICE_RE.test(effectiveLabel || ''))) {
+        const pollNativeId = nativeIdEl?.getAttribute('data-message-id') || nativeIdEl?.getAttribute('data-id') || nativeIdEl?.getAttribute('id') || messageRow.getAttribute?.('data-message-id') || messageRow.getAttribute?.('data-id') || null;
+        const cardStart = noticeIdx >= 0 ? noticeIdx + 1 : 0;
+        const cardTexts = bubbleTexts.slice(cardStart, lastNonEmptyIdx).filter((t) => t && !/^(?:Xem cuộc thăm dò ý kiến|View poll)$/i.test(t));
+        if (cardTexts.length >= 2) {
+          if (noticeIdx >= 0 && bubbleTexts[noticeIdx]) {
+            results.push({
+              sender_name: sender_name || (is_outgoing ? 'Bạn' : ''),
+              member_name: memberName,
+              member_avatar: memberAvatarUrl || null,
+              content: bubbleTexts[noticeIdx],
+              is_outgoing,
+              direction_evidence,
+              native_id: pollNativeId,
+              effective_label: effectiveLabel,
+              is_valid: true,
+              bubble_idx: 0,
+              media_type: 'text',
+              media_url: null,
+              dom_anchor: messageRow
+            });
+          }
+          results.push({
+            sender_name: sender_name || (is_outgoing ? 'Bạn' : ''),
+            member_name: memberName,
+            member_avatar: memberAvatarUrl || null,
+            content: '__CRM_POLL__' + JSON.stringify({
+              question: cardTexts[0],
+              options: cardTexts.slice(1).map((label) => ({ label, votes: null }))
+            }),
+            is_outgoing,
+            direction_evidence,
+            native_id: pollNativeId,
+            effective_label: effectiveLabel,
+            is_valid: true,
+            bubble_idx: noticeIdx >= 0 ? 1 : 0,
+            media_type: 'text',
+            media_url: null,
+            dom_anchor: messageRow
+          });
+          return results;
+        }
+      }
+    }
+
     // Header reply "X đã trả lời Y" / "X replied to Y": đa số render bằng h3
     // (đã skip phía trên) nhưng pass hydration nào đó render bằng div -> lọt
     // thành row ghost song song tin reply thật ("gộp 2 tin" 2026-10-15). Chặn

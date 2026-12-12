@@ -180,6 +180,17 @@ function MessageBubble({ msg, activeThread, onRetry, isLastSeenByCustomer = fals
   const isLikeText = (content?.trim() === '👍' || /^(?:thích|like|biểu tượng thích)$/i.test(content?.trim() || '')) ||
                      (visibleContent?.trim() === '👍' || /^(?:thích|like|biểu tượng thích)$/i.test(visibleContent?.trim() || ''));
   const isQuickLike = !isCallMessage && !isUnsent && !hasMedia && isLikeText;
+  const pollCard = (() => {
+    if (msg?.poll_card && msg.poll_card.question) return msg.poll_card;
+    const raw = String(content || '');
+    if (!raw.startsWith('__CRM_POLL__')) return null;
+    try {
+      const parsed = JSON.parse(raw.slice('__CRM_POLL__'.length));
+      return parsed && parsed.question ? parsed : null;
+    } catch (_) {
+      return null;
+    }
+  })();
   // Tin TRẢ LỜI: khối trích dẫn tin gốc lấy từ DOM Messenger (extension bóc
   // "Tin nhắn gốc: ..." lưu reply_to_text). Render quote trong bubble như
   // Messenger thay vì để text gốc chảy thành tin ảo trùng (2026-10-15).
@@ -244,7 +255,42 @@ function MessageBubble({ msg, activeThread, onRetry, isLastSeenByCustomer = fals
                   <span>Khách đã thu hồi</span>
                 </div>
               )}
-              {isCallMessage ? (
+              {pollCard ? (
+                <div className="min-w-[220px] max-w-[300px] space-y-2.5 py-0.5">
+                  <div className="text-center font-semibold text-[13px] leading-snug">{pollCard.question}</div>
+                  <div className="space-y-2">
+                    {(pollCard.options || []).map((opt, idx) => (
+                      <div key={idx} className="space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-xs font-medium">
+                          <span className="truncate">{opt.label}</span>
+                          {opt.votes != null && (
+                            <span className="text-[11px] opacity-70 shrink-0">+{opt.votes}</span>
+                          )}
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-black/10 dark:bg-white/15 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-[var(--color-accent)] transition-all"
+                            style={{ width: opt.votes ? '65%' : '28%' }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      const url = activeThread?.thread_url;
+                      if (url) {
+                        try { window.open(url, '_blank'); } catch (_) {}
+                      }
+                    }}
+                    className="w-full py-1.5 px-3 rounded-lg bg-black/10 dark:bg-white/15 hover:bg-black/15 dark:hover:bg-white/20 text-xs font-semibold text-center transition-colors cursor-pointer"
+                  >
+                    Bình chọn
+                  </button>
+                </div>
+              ) : isCallMessage ? (
                 <div className="flex items-center gap-2.5 py-0.5">
                   <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${isOutgoing ? 'bg-white/20 text-white' : 'bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200'}`}>
                     {isMissedCall ? <PhoneMissed size={16} /> : isVideoCall ? <Video size={16} /> : isOutgoing ? <PhoneCall size={16} /> : <PhoneIncoming size={16} />}

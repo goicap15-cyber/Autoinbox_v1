@@ -190,8 +190,48 @@ export function collapseMessengerMediaCompanions(messages = []) {
     return hasText || hasMediaUrl || isCall;
   });
 
+  // Group poll card __bubble_1..N fragments into one poll_card bubble.
+  const pollCollapsedById = new Map();
+  const pollDroppedIds = new Set();
+  const pollChildrenByParent = new Map();
+  for (const msg of messages) {
+    const fbId = String(msg?.fb_message_id || '');
+    const m = fbId.match(/^(.+)__bubble_(\d+)$/);
+    if (!m) continue;
+    const parentId = m[1];
+    const idx = Number(m[2]);
+    const list = pollChildrenByParent.get(parentId) || [];
+    list.push({ idx, msg });
+    pollChildrenByParent.set(parentId, list);
+  }
+  for (const [parentId, items] of pollChildrenByParent.entries()) {
+    const parent = byFacebookId.get(parentId);
+    const parentText = String(parent?.content || '');
+    if (!/cuộc thăm dò ý kiến|in the poll|created a poll|đã tạo cuộc thăm dò/i.test(parentText)) continue;
+    items.sort((a, b) => a.idx - b.idx);
+    const texts = items.map((x) => String(x.msg?.content || '').trim()).filter(Boolean);
+    if (texts.length < 3) continue;
+    const lastText = texts[texts.length - 1];
+    if (!/^(?:Bình chọn|Vote|Xem cuộc thăm dò ý kiến|View poll)$/i.test(lastText)) continue;
+    const optionTexts = texts.slice(1, -1);
+    if (optionTexts.length === 0) continue;
+    const firstMsg = items[0].msg;
+    pollCollapsedById.set(String(firstMsg.fb_message_id), {
+      ...firstMsg,
+      poll_card: {
+        question: texts[0],
+        options: optionTexts.map((label) => ({ label, votes: null }))
+      }
+    });
+    for (let i = 1; i < items.length; i++) {
+      pollDroppedIds.add(String(items[i].msg?.fb_message_id));
+    }
+  }
+
   return messages.flatMap((message) => {
     const facebookId = String(message?.fb_message_id || '');
+    if (pollDroppedIds.has(facebookId)) return [];
+    if (pollCollapsedById.has(facebookId)) return [pollCollapsedById.get(facebookId)];
     if (facebookId.endsWith('_media')) {
       const parentId = facebookId.slice(0, -'_media'.length);
       return byFacebookId.has(parentId) ? [] : [message];
