@@ -1782,6 +1782,19 @@ test('2026-12-12 v1.0.80: personal Messenger sync budgets, rows_settling recover
   assert.match(wsSrc, /TRANSIENT_REASONS\s*=\s*new Set\(\[[^\]]*'rows_settling'/);
 });
 
+test('2026-12-12 v1.0.82: new/relogged accounts auto-scroll Inbox and Message Requests with streaming batches', () => {
+  const fs = require('fs');
+  const sessionSrc = fs.readFileSync('desktop/backend/ws/handlers/accountSession.ws.js', 'utf8');
+  assert.match(sessionSrc, /!isSameConnection && !AccountService\.hasCompletedInitialPersonalSync\(account_id, db\)[\s\S]{0,160}scheduleNewAccountBootstrapSync\(account_id\)/);
+
+  const schedulerSrc = fs.readFileSync('desktop/backend/services/InboxSyncScheduler.js', 'utf8');
+  assert.match(schedulerSrc, /effectiveTimeoutMs\s*=\s*state\.activeScanMode === 'full'\s*\?\s*Math\.max\(this\.sidebarTimeoutMs,\s*125000\)/);
+
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  assert.match(bgSrc, /shouldStreamBatch\s*=\s*\(!isRealtimeInboxScan && \(\(target\.inboxFolder \|\| 'INBOX'\) === 'INBOX' \|\| Boolean\(target\.requestSection\)\)\)/);
+  assert.match(bgSrc, /maxDiscoveryRounds\s*=\s*isRealtimeScan \? 1 : \(target\.requestSection \? \(isRealtimeRequestScan \? 8 : 20\) : 60\)/);
+});
+
 
 
 

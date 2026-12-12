@@ -8867,7 +8867,7 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
           }
           const discovered = resume ? new Map(sectionCheckpoint.threads) : new Map();
           let roundsWithoutNew = 0;
-          const maxDiscoveryRounds = isRealtimeScan ? 1 : (target.requestSection ? 8 : 60);
+          const maxDiscoveryRounds = isRealtimeScan ? 1 : (target.requestSection ? (isRealtimeRequestScan ? 8 : 20) : 60);
           if (isRealtimeInboxScan && !target.requestSection) {
             await chrome.scripting.executeScript({
               target: { tabId: target.tab.id },
@@ -9008,7 +9008,7 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
             // Single-round realtime Inbox scans emit once at the end of the round
             // so the partial frame cannot consume previousThread.last_message /
             // hintUnreadTracker before the final frame arrives.
-            const shouldStreamBatch = (!isRealtimeInboxScan && (target.inboxFolder || 'INBOX') === 'INBOX')
+            const shouldStreamBatch = (!isRealtimeInboxScan && ((target.inboxFolder || 'INBOX') === 'INBOX' || Boolean(target.requestSection)))
               || (isRealtimeRequestScan && Boolean(target.requestSection));
             if (newBatch.length > 0 && shouldStreamBatch) {
               sendToBackend('SYNC_THREADS_RESULT', {

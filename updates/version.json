@@ -1,9 +1,9 @@
 {
-  "version": "1.0.81",
-  "releasedAt": "2026-12-12T02:14:36.583Z",
-  "notes": "v1.0.81: fix personal Messenger full history sync, rows_settling recovery, and scroll-older",
+  "version": "1.0.82",
+  "releasedAt": "2026-12-12T02:34:17.095Z",
+  "notes": "v1.0.82: auto-scroll Inbox and Message Requests for new and relogged accounts",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2559648,
-  "sha256": "cffb9717327fecd2beff2bd05b77fc9cc206a2dd2ae45197f91a0d8f1d723af0"
+  "sizeBytes": 2559695,
+  "sha256": "9501a6b99e1d818daa69a9c56954b5f130efee9c3f9e78845b15e3ecf072779d"
 }

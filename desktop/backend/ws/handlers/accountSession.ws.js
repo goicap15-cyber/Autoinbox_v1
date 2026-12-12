@@ -578,6 +578,8 @@ function createAccountSessionWsHandler(ctx) {
               newAccountBootstrapSyncs.delete(String(account_id));
               scheduleNewAccountBootstrapSync(account_id);
             } else if (!isSameConnection && !AccountService.hasCompletedInitialPersonalSync(account_id, db)) {
+              AccountService.clearInitialPersonalSyncState(account_id, db);
+              scheduleNewAccountBootstrapSync(account_id);
               const syncRes = InboxSyncScheduler.startSyncWindow(account_id, 120000);
               if (syncRes?.enabled) {
                 io.emit('SIDEBAR_SYNC_WINDOW_STATE', { enabled: true, expires_at: syncRes.expires_at });

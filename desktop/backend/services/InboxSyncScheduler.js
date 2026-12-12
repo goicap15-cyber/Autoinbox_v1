@@ -517,14 +517,17 @@ class InboxSyncScheduler {
     state.pending = false;
     state.lastSidebarSyncAt = now;
     if (state.timeout) clearTimeout(state.timeout);
+    const effectiveTimeoutMs = state.activeScanMode === 'full'
+      ? Math.max(this.sidebarTimeoutMs, 125000)
+      : this.sidebarTimeoutMs;
     state.timeout = setTimeout(() => {
       const current = this.accounts.get(accId);
       if (current?.inFlight) {
         current.inFlight = false;
-        console.warn(`[INBOX_SYNC_TIMEOUT] account=${accId} timeout_ms=${this.sidebarTimeoutMs}`);
+        console.warn(`[INBOX_SYNC_TIMEOUT] account=${accId} timeout_ms=${effectiveTimeoutMs}`);
         if (current.pending) this.requestSidebarSync(accId, 'timeout_replay', { force: true });
       }
-    }, this.sidebarTimeoutMs);
+    }, effectiveTimeoutMs);
     if (typeof state.timeout.unref === 'function') state.timeout.unref();
 
     extWs.send(JSON.stringify({ type: 'SYNC_THREADS', data: {
