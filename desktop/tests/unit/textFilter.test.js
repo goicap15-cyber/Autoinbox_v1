@@ -1832,6 +1832,13 @@ test('2026-12-12 v1.0.85: completes sync after 60s stuck without countdown timer
   assert.doesNotMatch(sidebarSrc, /\{sidebarSyncSecondsRemaining\}s/);
 });
 
+test('2026-12-12 v1.0.87: redirects login.php tabs to Messenger immediately once c_user+xs cookies are injected', () => {
+  const fs = require('fs');
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  assert.match(bgSrc, /async function redirectLoginTabsToMessages\(/);
+  assert.match(bgSrc, /redirectLoginTabsToMessages\(pending_key\)\.catch/);
+});
+
 
 
 

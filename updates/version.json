@@ -1,9 +1,9 @@
 {
-  "version": "1.0.86",
-  "releasedAt": "2026-12-12T04:21:49.413Z",
-  "notes": "v1.0.86: keep full sidebar sync running until 60s stuck without early exit",
+  "version": "1.0.87",
+  "releasedAt": "2026-12-12T04:39:39.782Z",
+  "notes": "v1.0.87: auto-redirect login.php to Messenger on first cookie injection",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2560065,
-  "sha256": "21c071a0692069ae9e846fb45e60ef25bc994e15470c3dc2fa67e1a7b758a242"
+  "sizeBytes": 2560490,
+  "sha256": "cac19105977ce9a1ab0d0301011781f4f449688487204222be32090f7ca003d7"
 }

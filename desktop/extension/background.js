@@ -1634,6 +1634,36 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
   } catch (_) {}
 });
 
+const loginCookieRedirectCooldown = new Map();
+async function redirectLoginTabsToMessages(activePendingKey = null) {
+  try {
+    if (!chrome?.tabs?.query || !chrome?.tabs?.update) return;
+    const tabs = await chrome.tabs.query({ url: ['*://*.facebook.com/*', '*://facebook.com/*'] });
+    const now = Date.now();
+    for (const t of tabs || []) {
+      const rawUrl = String(t?.url || '');
+      if (!t?.id || !/^https?:\/\/(?:www\.|m\.|mbasic\.|web\.)?facebook\.com\/login(?:\.php|\/|\?|$)/i.test(rawUrl)) continue;
+      const lastAt = loginCookieRedirectCooldown.get(t.id) || 0;
+      if (now - lastAt < 15000) continue;
+      loginCookieRedirectCooldown.set(t.id, now);
+      let keyFromUrl = activePendingKey || null;
+      try {
+        const parsed = new URL(rawUrl);
+        keyFromUrl = parsed.searchParams.get('crm_pending_key') || keyFromUrl;
+        if (!keyFromUrl && parsed.searchParams.get('next')) {
+          const nextParsed = new URL(parsed.searchParams.get('next'));
+          keyFromUrl = nextParsed.searchParams.get('crm_pending_key') || keyFromUrl;
+        }
+      } catch (_) {}
+      const targetUrl = keyFromUrl
+        ? `https://www.facebook.com/messages/?crm_pending_key=${encodeURIComponent(keyFromUrl)}`
+        : 'https://www.facebook.com/messages/';
+      console.log(`[FB Engine] 🍪 Phát hiện cookie đã nạp trên tab login.php -> chuyển hướng thẳng vào Messenger (tab=${t.id})`);
+      await chrome.tabs.update(t.id, { url: targetUrl }).catch(() => {});
+    }
+  } catch (_) {}
+}
+
 async function checkFacebookCookiesAndRegister() {
   try {
     if (!chrome?.cookies) return;
@@ -1661,6 +1691,7 @@ async function checkFacebookCookiesAndRegister() {
             pending_key = stored?.crm_pending_key || null;
           }
         }
+        redirectLoginTabsToMessages(pending_key).catch(() => {});
         flushPendingPageProfiles();
         if (ownProfileSendPending && backendAccountRegistered && ws && ws.readyState === WebSocket.OPEN) {
           ownProfileSendPending = false;
