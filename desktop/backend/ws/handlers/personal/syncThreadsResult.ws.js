@@ -655,7 +655,7 @@ const { getActivePerformanceProfile } = require('../../../runtime/performancePro
               const SIDEBAR_CHROME_RE = /^(?:trả\s*lời\s*\??|đang gõ(?: tin nhắn)?|đã xem(?: tin nhắn)?|đã nhìn(?: tin nhắn)?|xem tin nhắn|tin nhắn mới|gửi tin nhắn|hủy bỏ|đang gọi\W*|reply\s*\??|typing(?:\s*(?:…|\.{3}))*\s*|seen(?:\s+messages?)?|new\s+messages?|send\s+(?:a\s+)?message|cancel|calling\W*|call\s+back|active\s+now|view\s+message)$/i;
               const previewNameKey = String(changed.contact_name || '').toLowerCase().replace(/\s+/g, ' ').trim();
               const previewContentKey = previewContent.toLowerCase().replace(/\s+/g, ' ').trim();
-              if (!previewContent || SIDEBAR_CHROME_RE.test(previewContent)
+              if (!previewContent || /^[^:\n]{1,80}:\s*$/.test(previewContent) || SIDEBAR_CHROME_RE.test(previewContent)
                 || (previewNameKey && previewContentKey === previewNameKey)
                 || isSidebarActivityNotification(previewContent)
                 || changed.preview_is_outgoing === true) continue;

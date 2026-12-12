@@ -1,9 +1,9 @@
 {
-  "version": "1.0.90",
-  "releasedAt": "2026-12-12T07:07:55.729Z",
-  "notes": "v1.0.90: fix group sidebar_preview dedup and group member scanner for @mentions",
+  "version": "1.0.91",
+  "releasedAt": "2026-12-12T07:27:43.731Z",
+  "notes": "v1.0.91: filter bare group sender previews and capture sticker/GIF media",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2560961,
-  "sha256": "32fdb433c03f6c540a34163f0c97aac65feca63fe115758642722c14cc357494"
+  "sizeBytes": 2561245,
+  "sha256": "58f69519a02b484aa75e117b7829989e544514eefb96abf4776c4041c6621098"
 }

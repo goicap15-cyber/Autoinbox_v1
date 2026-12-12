@@ -1856,6 +1856,16 @@ test('2026-12-12 v1.0.90: group member scanner matches textContent headers, fall
   assert.match(bgSrc, /div\[role="listitem"\], \[role="listitem"\], \[role="row"\]/);
 });
 
+test('2026-12-12 v1.0.91: captures 52px+ sticker/GIF images and CSS background-image stickers while skipping bare "Sender:" previews', () => {
+  const fs = require('fs');
+  const contentSrc = fs.readFileSync('desktop/extension/content.js', 'utf8');
+  assert.match(contentSrc, /width >= 52 && height >= 52/);
+  assert.match(contentSrc, /\[role="img"\]\[style\*="background-image"\], div\[style\*="background-image"\]/);
+
+  const syncWsSrc = fs.readFileSync('desktop/backend/ws/handlers/personal/syncThreadsResult.ws.js', 'utf8');
+  assert.match(syncWsSrc, /\/\^\[\^:\\n\]\{1,80\}:\\s\*\$\/\.test\(previewContent\)/);
+});
+
 
 
 

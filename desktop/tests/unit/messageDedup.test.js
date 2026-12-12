@@ -154,3 +154,12 @@ test('2026-12-12 v1.0.90: collapses group sidebar_preview_ echoes prefixed with 
   ]);
   assert.deepEqual(rows.map((r) => r.id), [828549, 828552]);
 });
+
+test('2026-12-12 v1.0.91: drops bare "Sender:" sidebar_preview_ artefacts from group sticker/GIF messages', async () => {
+  const { collapseSidebarOutboundEchoes } = await import('../../frontend/utils/messageDedup.js');
+  const rows = collapseSidebarOutboundEchoes([
+    { id: 828987, fb_message_id: 'mid.$gAARCBQDNzUKommTgQmiaR-Xcw0WL', content: '💯', sender_name: 'Hai', is_outgoing: 0, timestamp_ms: 1797060007795 },
+    { id: 828988, fb_message_id: 'sidebar_preview_d77f7922f00eba00', content: 'Hai:', sender_name: null, is_outgoing: 0, timestamp_ms: 1797060009230 }
+  ]);
+  assert.deepEqual(rows.map((r) => r.id), [828987]);
+});

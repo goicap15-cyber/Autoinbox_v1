@@ -1455,11 +1455,11 @@
           try { setTimeout(reconcileLatestIncomingMessages, 60); } catch (_) { }
         }, { once: true });
       }
-      const isSmallAvatarOrIcon = width > 0 && height > 0 && width <= 68 && height <= 68;
+      const isSmallAvatarOrIcon = width > 0 && height > 0 && width <= 48 && height <= 48;
       const isOpenPhotoAlt = Boolean(src && OPEN_PHOTO_ALT_PATTERN.test(alt));
       const isExternalLinkCardImg = Boolean(img.closest('a[href*="l.facebook.com"], a[href*="drive.google.com"], a[href*="docs.google.com"], a[href*="youtube.com"], a[href*="youtu.be"]'));
       const isBlobAttachmentImg = Boolean(/^blob:/i.test(src) && !isSmallAvatarOrIcon && !img.closest('svg'));
-      const isLargePhoto = Boolean(src && !isSmallAvatarOrIcon && !isExternalLinkCardImg && ((width >= 76 && height >= 76) || isBlobAttachmentImg));
+      const isLargePhoto = Boolean(src && !isSmallAvatarOrIcon && !isExternalLinkCardImg && ((width >= 52 && height >= 52) || isBlobAttachmentImg));
       if (isOpenPhotoAlt || isLargePhoto) {
         seenMediaEls.add(img);
         const itemUrl = /^(?:https?:\/\/|data:image\/)/i.test(src) ? src : null;
@@ -1507,6 +1507,32 @@
           mediaUrl: itemUrl,
           blobUrl: itemBlobUrl,
           element: img
+        });
+      }
+    }
+
+    if (!isPhotoMessage && !isVideoMessage) {
+      const bgEls = messageRow.querySelectorAll?.('[role="img"][style*="background-image"], div[style*="background-image"]') || [];
+      for (const bgEl of bgEls) {
+        if (seenMediaEls.has(bgEl)) continue;
+        if (bgEl.closest(COMPOSER_EXCLUDE) || isInsideChatInfoDrawer(bgEl, inMain)) continue;
+        const style = String(bgEl.getAttribute?.('style') || '');
+        const match = style.match(/background-image\s*:\s*url\((['"]?)(https?:\/\/[^'")]+)\1\)/i);
+        if (!match) continue;
+        const bgUrl = match[2];
+        if (/(?:369239263222822|369239343222814|369239383222810|like_sticker|thumbs-up|thumbsup)/i.test(bgUrl)) continue;
+        const rect = bgEl.getBoundingClientRect?.();
+        const width = Number(rect?.width || 0);
+        const height = Number(rect?.height || 0);
+        if (width < 48 || height < 48) continue;
+        seenMediaEls.add(bgEl);
+        isPhotoMessage = true;
+        if (!mediaUrl) mediaUrl = bgUrl;
+        mediaItems.push({
+          mediaType: 'image',
+          mediaUrl: bgUrl,
+          blobUrl: null,
+          element: bgEl
         });
       }
     }

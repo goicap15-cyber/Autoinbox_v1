@@ -65,6 +65,7 @@ export function collapseSidebarOutboundEchoes(messages = []) {
     const content = String(message?.content || '').trim();
     const timestampMs = messageTimeMs(message);
     if (!content) return true;
+    if (/^[^:\n]{1,60}:\s*$/.test(content)) return false;
     const candidates = [content];
     const prefixed = content.match(/^[^:\n]{1,60}:\s+([\s\S]+)$/);
     if (prefixed && prefixed[1]) {
