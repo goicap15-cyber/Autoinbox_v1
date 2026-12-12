@@ -2434,12 +2434,15 @@
       const src = img.currentSrc || img.src || '';
       if (!src || src.length < 50) continue;
       if (!/fbcdn\.net|scontent|platform\.facebook\.com/.test(src)) continue;
-      if (/transparent|blank/.test(src)) continue;
+      if (/transparent|blank|\/emoji\.php|\/rsrc\.php|\/images\/emoji|\/stickers\//i.test(src)) continue;
+      if (img.closest?.('[dir="auto"]')) continue;
       const rect = img.getBoundingClientRect?.();
       const width = Number(rect?.width || img.width || 0);
       const height = Number(rect?.height || img.height || 0);
       if (!(width >= 20 && height >= 20 && width <= 68 && height <= 68)) continue;
-      const label = (String(img.getAttribute?.('alt') || '') + ' ' + String(img.getAttribute?.('aria-label') || '')).toLowerCase();
+      const altRaw = String(img.getAttribute?.('alt') || '').trim();
+      if (altRaw && !/[\p{L}\p{N}]/u.test(altRaw)) continue;
+      const label = (altRaw + ' ' + String(img.getAttribute?.('aria-label') || '')).toLowerCase();
       if (/open photo|view photo|mở ảnh|xem ảnh|video|đã xem|seen by/.test(label)) continue;
       if (nameLower && label.includes(nameLower)) return src;
       if (!fallback) fallback = src;

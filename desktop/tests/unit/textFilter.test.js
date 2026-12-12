@@ -1899,6 +1899,14 @@ test('2026-12-12 v1.0.99: NEW_MESSAGE updates unread_manual=1 for fresh incoming
   assert.match(sockSrc, /Number\(synced\.unread_manual\) !== 1 && Number\(updatedThreads\[idx\]\.unread_manual\) === -1/);
 });
 
+test('2026-12-12 v1.0.100: extractRowSenderAvatar skips emoji.php/rsrc.php assets, bubble [dir="auto"] imgs, and emoji-only alt labels', () => {
+  const fs = require('fs');
+  const contentSrc = fs.readFileSync('desktop/extension/content.js', 'utf8');
+  assert.match(contentSrc, /\/emoji\\\.php\|\\\/rsrc\\\.php\|\\\/images\\\/emoji\|\\\/stickers/);
+  assert.match(contentSrc, /img\.closest\?\.\('\[dir="auto"\]'\)/);
+  assert.ok(contentSrc.includes('!/[\\p{L}\\p{N}]/u.test(altRaw)'));
+});
+
 
 
 

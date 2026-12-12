@@ -1,9 +1,9 @@
 {
-  "version": "1.0.99",
-  "releasedAt": "2026-12-12T10:30:43.645Z",
-  "notes": "v1.0.99: fix 1s unread disappearance when THREADS_SYNCED follows NEW_MESSAGE",
+  "version": "1.0.100",
+  "releasedAt": "2026-12-12T10:41:27.438Z",
+  "notes": "v1.0.100: prevent emoji.php/sticker imgs from overwriting group sender avatars",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2564044,
-  "sha256": "6e3f2952f2fd55e2ffbd1a58bb77f55fe2d5b21e54c50ee28dddff116f3474c9"
+  "sizeBytes": 2564108,
+  "sha256": "34751a23aefdb12d984ef317512bd1d6a1ca5c2aa0778ae0352f1d164290b055"
 }
