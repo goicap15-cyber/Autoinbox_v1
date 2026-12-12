@@ -181,7 +181,8 @@ test('2026-12-12 v1.0.92: collapses Messenger poll __bubble_1..4 rows into a sin
     options: [
       { label: 'đá luôn', votes: null },
       { label: 'chưa đá', votes: null }
-    ]
+    ],
+    buttonLabel: 'Bình chọn'
   });
 });
 
@@ -201,4 +202,20 @@ test('2026-12-12 v1.0.93: prefers structured __CRM_POLL__ child over stale __bub
       { label: 'chưa đá', votes: null }
     ]
   });
+});
+
+test('2026-12-12 v1.0.95: collapses "Thay đổi bình chọn" poll cards and keeps only the latest poll_card per question', async () => {
+  const { collapseMessengerMediaCompanions } = await import('../../frontend/utils/messageDedup.js');
+  const rows = collapseMessengerMediaCompanions([
+    { id: 1, fb_message_id: 'mid.$P1', content: 'Bạn đã tạo cuộc thăm dò ý kiến: Mxmkxkx. Xem cuộc thăm dò ý kiến', is_outgoing: 1 },
+    { id: 2, fb_message_id: 'mid.$P1__bubble_1', content: '__CRM_POLL__' + JSON.stringify({ question: 'Mxmkxkx', options: [{ label: 'Có', votes: null }, { label: 'Không', votes: null }], buttonLabel: 'Bình chọn' }), is_outgoing: 1 },
+    { id: 3, fb_message_id: 'mid.$P2', content: 'Cuộc thăm dò ý kiến của bạn có nhiều điểm cập nhật. Xem cuộc thăm dò ý kiến', is_outgoing: 0 },
+    { id: 4, fb_message_id: 'mid.$P2__bubble_1', content: 'Mxmkxkx', is_outgoing: 0 },
+    { id: 5, fb_message_id: 'mid.$P2__bubble_2', content: 'Có', is_outgoing: 0 },
+    { id: 6, fb_message_id: 'mid.$P2__bubble_3', content: 'Không', is_outgoing: 0 },
+    { id: 7, fb_message_id: 'mid.$P2__bubble_4', content: 'Thay đổi bình chọn', is_outgoing: 0 }
+  ]);
+  assert.deepEqual(rows.map((r) => r.id), [1, 3, 4]);
+  assert.equal(rows[2].poll_card.question, 'Mxmkxkx');
+  assert.equal(rows[2].poll_card.buttonLabel, 'Thay đổi bình chọn');
 });

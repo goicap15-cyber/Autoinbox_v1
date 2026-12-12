@@ -191,7 +191,10 @@ function MessageBubble({ msg, activeThread, onRetry, isLastSeenByCustomer = fals
       return null;
     }
   })();
-  const isPollActivityNotice = !pollCard && !hasMedia && !isCallMessage && /^(?:.+?)\s+(?:đã\s+(?:tạo|bình chọn(?:\s+cho)?)|created\s+a\s+poll|voted\s+for)\b.*?(?:cuộc thăm dò ý kiến|in\s+the\s+poll|\bpoll\b)/i.test(String(visibleContent || '').trim());
+  const isPollActivityNotice = !pollCard && !hasMedia && !isCallMessage && (
+    /^(?:.+?)\s+(?:đã\s+(?:tạo|bình chọn(?:\s+cho)?)|created\s+a\s+poll|voted\s+for)\b.*?(?:cuộc thăm dò ý kiến|in\s+the\s+poll|\bpoll\b)/i.test(String(visibleContent || '').trim()) ||
+    /^(?:Cuộc thăm dò ý kiến của bạn|Your poll)\b/i.test(String(visibleContent || '').trim())
+  );
   // Tin TRẢ LỜI: khối trích dẫn tin gốc lấy từ DOM Messenger (extension bóc
   // "Tin nhắn gốc: ..." lưu reply_to_text). Render quote trong bubble như
   // Messenger thay vì để text gốc chảy thành tin ảo trùng (2026-10-15).
@@ -276,7 +279,7 @@ function MessageBubble({ msg, activeThread, onRetry, isLastSeenByCustomer = fals
             }}
             className="w-full py-1.5 px-3 rounded-lg bg-black/10 dark:bg-white/15 hover:bg-black/15 dark:hover:bg-white/20 text-xs font-semibold text-center transition-colors cursor-pointer"
           >
-            Bình chọn
+            {pollCard.buttonLabel || 'Bình chọn'}
           </button>
         </div>
         {isTimePinned && displayTime && (

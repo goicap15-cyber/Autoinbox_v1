@@ -2133,8 +2133,8 @@
     // Poll card ("cuộc thăm dò ý kiến" + question + options + "Bình chọn"):
     // collapse the card's leaf bubbles into a single __CRM_POLL__ payload
     // instead of emitting separate text bubbles for each option and button.
-    const POLL_NOTICE_RE = /cuộc thăm dò ý kiến|in the poll|created a poll|đã tạo cuộc thăm dò/i;
-    const POLL_VOTE_BTN_RE = /^(?:Bình chọn|Vote)$/i;
+    const POLL_NOTICE_RE = /cuộc thăm dò ý kiến|in the poll|created a poll|đã tạo cuộc thăm dò|your poll/i;
+    const POLL_VOTE_BTN_RE = /^(?:Bình chọn|Thay đổi bình chọn|Vote|Change vote)$/i;
     if (finalBubbles.length >= 3) {
       const bubbleTexts = finalBubbles.map((b) => cleanBubbleText((b.innerText && b.innerText.includes('\n')) ? b.innerText : b.textContent));
       const lastNonEmptyIdx = (() => {
@@ -2172,7 +2172,8 @@
             member_avatar: memberAvatarUrl || null,
             content: '__CRM_POLL__' + JSON.stringify({
               question: cardTexts[0],
-              options: cardTexts.slice(1).map((label) => ({ label, votes: null }))
+              options: cardTexts.slice(1).map((label) => ({ label, votes: null })),
+              buttonLabel: bubbleTexts[lastNonEmptyIdx]
             }),
             is_outgoing,
             direction_evidence,

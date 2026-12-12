@@ -1,9 +1,9 @@
 {
-  "version": "1.0.94",
-  "releasedAt": "2026-12-12T07:57:21.661Z",
-  "notes": "v1.0.94: center poll activity notices and poll cards with Messenger styling",
+  "version": "1.0.95",
+  "releasedAt": "2026-12-12T08:10:40.235Z",
+  "notes": "v1.0.95: support Thay doi binh chon, poll update notices, and single latest poll card",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2563367,
-  "sha256": "ffd8ce2763c684d68733ad1107ff9fc0aa59da5f910d503ba11624f1de0635aa"
+  "sizeBytes": 2563634,
+  "sha256": "e76ff2d72bd825e2512f7253d1efd0ace1f0c8c59010411b08dd926adbb51f5c"
 }

@@ -231,7 +231,7 @@ export function collapseMessengerMediaCompanions(messages = []) {
     const texts = items.map((x) => String(x.msg?.content || '').trim()).filter((t) => t && !t.startsWith('__CRM_POLL__'));
     if (texts.length < 3) continue;
     const lastText = texts[texts.length - 1];
-    if (!/^(?:Bình chọn|Vote|Xem cuộc thăm dò ý kiến|View poll)$/i.test(lastText)) continue;
+    if (!/^(?:Bình chọn|Thay đổi bình chọn|Vote|Change vote|Xem cuộc thăm dò ý kiến|View poll)$/i.test(lastText)) continue;
     const optionTexts = texts.slice(1, -1);
     if (optionTexts.length === 0) continue;
     const firstMsg = items[0].msg;
@@ -239,7 +239,8 @@ export function collapseMessengerMediaCompanions(messages = []) {
       ...firstMsg,
       poll_card: {
         question: texts[0],
-        options: optionTexts.map((label) => ({ label, votes: null }))
+        options: optionTexts.map((label) => ({ label, votes: null })),
+        buttonLabel: /^(?:Bình chọn|Thay đổi bình chọn|Vote|Change vote)$/i.test(lastText) ? lastText : 'Bình chọn'
       }
     });
     for (let i = 1; i < items.length; i++) {
@@ -247,7 +248,7 @@ export function collapseMessengerMediaCompanions(messages = []) {
     }
   }
 
-  return messages.flatMap((message) => {
+  const collapsed = messages.flatMap((message) => {
     const facebookId = String(message?.fb_message_id || '');
     if (pollDroppedIds.has(facebookId)) return [];
     if (pollCollapsedById.has(facebookId)) return [pollCollapsedById.get(facebookId)];
@@ -287,5 +288,25 @@ export function collapseMessengerMediaCompanions(messages = []) {
       media_url: message.attachment_id ? message.media_url : (companion.media_url || message.media_url),
       local_media_path: message.local_media_path || companion.local_media_path
     }];
+  });
+
+  // Messenger moves the live poll card to the latest poll event row, so keep
+  // only the latest poll_card per question to avoid duplicate cards in chat.
+  const latestPollIdxByQuestion = new Map();
+  collapsed.forEach((msg, idx) => {
+    let q = msg?.poll_card?.question;
+    if (!q && typeof msg?.content === 'string' && msg.content.startsWith('__CRM_POLL__')) {
+      try { q = JSON.parse(msg.content.slice('__CRM_POLL__'.length))?.question; } catch (_) {}
+    }
+    const key = String(q || '').trim().toLowerCase();
+    if (key) latestPollIdxByQuestion.set(key, idx);
+  });
+  return collapsed.filter((msg, idx) => {
+    let q = msg?.poll_card?.question;
+    if (!q && typeof msg?.content === 'string' && msg.content.startsWith('__CRM_POLL__')) {
+      try { q = JSON.parse(msg.content.slice('__CRM_POLL__'.length))?.question; } catch (_) {}
+    }
+    const key = String(q || '').trim().toLowerCase();
+    return !key || latestPollIdxByQuestion.get(key) === idx;
   });
 }
