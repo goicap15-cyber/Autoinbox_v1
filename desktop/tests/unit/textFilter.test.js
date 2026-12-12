@@ -1823,6 +1823,8 @@ test('2026-12-12 v1.0.85: completes sync after 60s stuck without countdown timer
   const fs = require('fs');
   const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
   assert.match(bgSrc, /STUCK_DONE_MS\s*=\s*60000/);
+  assert.match(bgSrc, /isRealtimeScan && roundsWithoutNew >= 8/);
+  assert.match(bgSrc, /isRealtimeScan && moveState\.atEnd && roundsWithoutNew >= 3/);
   assert.match(bgSrc, /Tin nhắn chờ/);
   assert.match(bgSrc, /Message requests/);
 

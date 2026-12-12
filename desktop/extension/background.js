@@ -9059,7 +9059,7 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
               // nhảy lên đầu đều nằm trong vùng DOM đang mount và được bắt tức thì.
               break;
             }
-            if (roundsWithoutNew >= 8) break;
+            if (isRealtimeScan && roundsWithoutNew >= 8) break;
             const move = await chrome.scripting.executeScript({ target: { tabId: target.tab.id }, func: moveMessengerDiscoverySidebar, args: ['step'] }).catch((err) => {
               console.warn(`[FB Engine] [DISCOVERY] Move sidebar tab ${target.tab.id} error:`, err.message);
               return null;
@@ -9091,11 +9091,10 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
               }).catch(() => {});
               break;
             }
-            // At the real bottom, allow three lazy-load windows and then move
-            // to the requests phase. Previously it waited eight identical
-            // bottom rounds, which looked like an endless re-scroll.
-            if (moveState.atEnd && roundsWithoutNew >= 3) break;
-            await delay(moveState.atEnd ? 1800 : 850);
+            // Only break on short 3-round bottom wait during lightweight realtime scans;
+            // full sync relies on STUCK_DONE_MS (60s with no scroll/thread progress).
+            if (isRealtimeScan && moveState.atEnd && roundsWithoutNew >= 3) break;
+            await delay(moveState.atEnd ? 2000 : 850);
           }
           scraped = [...discovered.values()];
           sectionCheckpoint.threads = new Map(discovered);

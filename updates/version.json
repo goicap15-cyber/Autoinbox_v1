@@ -1,9 +1,9 @@
 {
-  "version": "1.0.85",
-  "releasedAt": "2026-12-12T04:10:52.442Z",
-  "notes": "v1.0.85: complete sync after 60s stuck without countdown and fix Message Requests scrolling",
+  "version": "1.0.86",
+  "releasedAt": "2026-12-12T04:21:49.413Z",
+  "notes": "v1.0.86: keep full sidebar sync running until 60s stuck without early exit",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2560107,
-  "sha256": "1c5c5252ba8ce730236182011522ae624e16a9a1f599e25f2cc48c12fbf1e1ea"
+  "sizeBytes": 2560065,
+  "sha256": "21c071a0692069ae9e846fb45e60ef25bc994e15470c3dc2fa67e1a7b758a242"
 }
