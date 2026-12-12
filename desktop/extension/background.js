@@ -6215,9 +6215,21 @@ const groupMemberScanState = {
   queued: null
 };
 
-function findGroupMemberScanTab() {
+function findGroupMemberScanTab(expectedThreadId = null) {
   return chrome.tabs.query({ url: ['*://*.messenger.com/*', '*://*.facebook.com/*'] })
-    .then((tabs) => tabs.find((t) => t.active && t.highlighted) || tabs[0] || null)
+    .then((tabs) => {
+      const want = expectedThreadId ? '/t/' + encodeURIComponent(String(expectedThreadId)) : '';
+      if (want) {
+        const exact = tabs.find((t) => String(t.url || '').includes(want));
+        if (exact) return exact;
+      }
+      const isMsgTab = (t) => /\/messages(?:\/|$|\?)|messenger\.com/i.test(String(t.url || ''));
+      return tabs.find((t) => isMsgTab(t) && t.active && t.highlighted)
+        || tabs.find((t) => isMsgTab(t))
+        || tabs.find((t) => t.active && t.highlighted)
+        || tabs[0]
+        || null;
+    })
     .catch(() => null);
 }
 
@@ -6270,8 +6282,15 @@ async function scanGroupMembersInTab(tabId, expectedThreadId) {
       let headerEl = null;
       let regionEl = null;
 
-      const findHeader = () => [...document.querySelectorAll('[role="button"], button, div[tabindex="0"]')]
-        .find((el) => MEMBER_HEADER_RE.test(String(el.getAttribute('aria-label') || ''))) || null;
+      const findHeader = () => {
+        const buttons = [...document.querySelectorAll('[role="button"], button, div[tabindex="0"]')];
+        const byAria = buttons.find((el) => MEMBER_HEADER_RE.test(String(el.getAttribute('aria-label') || '')));
+        if (byAria) return byAria;
+        return buttons.find((el) => {
+          const text = norm(el.textContent || '');
+          return text.length > 0 && text.length <= 80 && MEMBER_HEADER_RE.test(text);
+        }) || null;
+      };
       const expandHeader = () => {
         const header = findHeader();
         if (!header) return false;
@@ -6297,11 +6316,16 @@ async function scanGroupMembersInTab(tabId, expectedThreadId) {
           const region = node?.querySelector?.('[role="region"]');
           if (region) return region;
         }
+        node = header;
+        for (let up = 0; up < 5 && node; up++) {
+          node = node.parentElement;
+          if (node && node.querySelector('[role="listitem"], [role="row"]')) return node;
+        }
         return null;
       };
       const collectRows = () => {
         const scope = regionEl || document;
-        const rows = [...scope.querySelectorAll('div[role="listitem"]')];
+        const rows = [...scope.querySelectorAll('div[role="listitem"], [role="listitem"], [role="row"]')];
         for (const row of rows) {
           const labels = [];
           const svgLabel = row.querySelector('svg[aria-label]')?.getAttribute('aria-label') || '';
@@ -6441,7 +6465,7 @@ async function runGroupMemberScan(expectedThreadId, source = 'auto', threadUrl =
     }
     return;
   }
-  const tab = await findGroupMemberScanTab();
+  const tab = await findGroupMemberScanTab(expectedThreadId);
   if (!tab?.id) {
     sendToBackend('CONTENT_DEBUG', { kind: 'group_members', stage: 'scan_skip', source, thread: String(expectedThreadId).slice(0, 30), reason: 'no_tab' });
     return;

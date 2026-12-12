@@ -32,18 +32,30 @@ function mediaObservationTimeMs(message) {
 }
 export function collapseSidebarOutboundEchoes(messages = []) {
   const durableByContent = new Map();
+  const addDurableKey = (key, timestampMs) => {
+    if (!key) return;
+    const timestamps = durableByContent.get(key) || [];
+    timestamps.push(timestampMs);
+    durableByContent.set(key, timestamps);
+  };
   for (const message of messages) {
     const fbId = String(message?.fb_message_id || '');
     if (fbId.startsWith('sidebar_preview_')) continue;
     const isOutgoing = message?.is_outgoing === true || message?.is_outgoing === 1;
-    const isDurableNative = fbId.startsWith('mid.');
+    const isDurableNative = fbId.startsWith('mid.') || fbId.includes('@msgr.');
     if (!isOutgoing && !isDurableNative) continue;
     const content = String(message?.content || '').trim();
     const timestampMs = messageTimeMs(message);
     if (!content) continue;
-    const timestamps = durableByContent.get(content) || [];
-    timestamps.push(timestampMs);
-    durableByContent.set(content, timestamps);
+    addDurableKey(content, timestampMs);
+    const senderName = String(message?.sender_name || '').trim();
+    if (senderName) {
+      addDurableKey(`${senderName}: ${content}`, timestampMs);
+    }
+    if (isOutgoing) {
+      addDurableKey(`Bạn: ${content}`, timestampMs);
+      addDurableKey(`You: ${content}`, timestampMs);
+    }
   }
 
   return messages.filter((message) => {
@@ -53,8 +65,15 @@ export function collapseSidebarOutboundEchoes(messages = []) {
     const content = String(message?.content || '').trim();
     const timestampMs = messageTimeMs(message);
     if (!content) return true;
-    return !(durableByContent.get(content) || []).some(
-      (durableTimestampMs) => Math.abs(timestampMs - durableTimestampMs) <= SIDEBAR_OUTBOUND_ECHO_WINDOW_MS
+    const candidates = [content];
+    const prefixed = content.match(/^[^:\n]{1,60}:\s+([\s\S]+)$/);
+    if (prefixed && prefixed[1]) {
+      candidates.push(prefixed[1].trim());
+    }
+    return !candidates.some((candidate) =>
+      (durableByContent.get(candidate) || []).some(
+        (durableTimestampMs) => Math.abs(timestampMs - durableTimestampMs) <= SIDEBAR_OUTBOUND_ECHO_WINDOW_MS
+      )
     );
   });
 }

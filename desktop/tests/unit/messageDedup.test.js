@@ -143,3 +143,14 @@ test('2026-12-12 v1.0.89: preserves campaign/personal media caption when synced 
   assert.equal(merged.length, 1);
   assert.equal(merged[0].content, 'dsdsds');
 });
+
+test('2026-12-12 v1.0.90: collapses group sidebar_preview_ echoes prefixed with "Sender: " when durable mid.$ messages exist', async () => {
+  const { collapseSidebarOutboundEchoes } = await import('../../frontend/utils/messageDedup.js');
+  const rows = collapseSidebarOutboundEchoes([
+    { id: 828549, fb_message_id: 'mid.$gAARCBQDNzUKomk1qA2iaQggpxjDC', content: 'zmmzmz', sender_name: 'Hai', is_outgoing: 0, timestamp_ms: 1797058470055 },
+    { id: 828552, fb_message_id: 'mid.$gAARCBQDNzUKomk1zjmiaQgq0uZGk', content: 'sksk', sender_name: 'Hai', is_outgoing: 0, timestamp_ms: 1797058472658 },
+    { id: 828550, fb_message_id: 'sidebar_preview_34961d4ed4273652', content: 'Hai: zmmzmz', sender_name: null, is_outgoing: 0, timestamp_ms: 1797058472128 },
+    { id: 828553, fb_message_id: 'sidebar_preview_0103ddbdbd7dff63', content: 'Hai: sksk', sender_name: null, is_outgoing: 0, timestamp_ms: 1797058475675 }
+  ]);
+  assert.deepEqual(rows.map((r) => r.id), [828549, 828552]);
+});

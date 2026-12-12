@@ -1848,6 +1848,14 @@ test('2026-12-12 v1.0.88: avoids redundant reload when already on target thread,
   assert.match(bgSrc, /const errorCode = !routeMatched \? 'THREAD_ROUTE_MISMATCH' : 'CAMPAIGN_RECIPIENT_COMPOSER_NOT_READY'/);
 });
 
+test('2026-12-12 v1.0.90: group member scanner matches textContent headers, fallback list containers, and thread-matching tab', () => {
+  const fs = require('fs');
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  assert.match(bgSrc, /function findGroupMemberScanTab\(expectedThreadId = null\)/);
+  assert.match(bgSrc, /MEMBER_HEADER_RE\.test\(text\)/);
+  assert.match(bgSrc, /div\[role="listitem"\], \[role="listitem"\], \[role="row"\]/);
+});
+
 
 
 

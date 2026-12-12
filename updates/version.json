@@ -1,9 +1,9 @@
 {
-  "version": "1.0.89",
-  "releasedAt": "2026-12-12T05:06:53.508Z",
-  "notes": "v1.0.89: preserve media caption when synced DOM _media row arrives empty",
+  "version": "1.0.90",
+  "releasedAt": "2026-12-12T07:07:55.729Z",
+  "notes": "v1.0.90: fix group sidebar_preview dedup and group member scanner for @mentions",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2560606,
-  "sha256": "b99bcf0b2813cb9b6a3acc0711434cea3c28860fb654038759b76c0bf343d3be"
+  "sizeBytes": 2560961,
+  "sha256": "32fdb433c03f6c540a34163f0c97aac65feca63fe115758642722c14cc357494"
 }
