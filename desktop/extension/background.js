@@ -3275,7 +3275,9 @@ async function getRegisteredTab(role) {
   const tabId = tabRegistry.get(role);
   if (!tabId) return null;
   try {
-    return await chrome.tabs.get(tabId);
+    const tab = await chrome.tabs.get(tabId);
+    if (tab?.id != null) markTabUsed(tab.id);
+    return tab;
   } catch (e) {
     await unregisterTab(role);
     return null;
