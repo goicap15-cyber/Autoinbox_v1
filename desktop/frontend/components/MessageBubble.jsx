@@ -127,12 +127,16 @@ function MessageBubble({ msg, activeThread, onRetry, isLastSeenByCustomer = fals
   // tên + avatar riêng của người đó thay vì avatar tổng của thread. Avatar
   // thành viên chưa kịp tải (sender_avatar_url rỗng) thì bỏ trống để không
   // lỡ gán nhầm avatar nhóm cho thành viên.
+  const isCleanAvatarUrl = (url) => Boolean(url && !/\/emoji\.php|\/rsrc\.php|\/images\/emoji|\/stickers\/|\/reaction/i.test(String(url)));
+  const cleanSenderAvatar = isCleanAvatarUrl(msg.sender_avatar_url)
+    ? msg.sender_avatar_url
+    : (isCleanAvatarUrl(msg.sender_avatar) ? msg.sender_avatar : null);
   const isGroupMemberMessage = !isOutgoing
     && Boolean(String(msg.sender_name || '').trim())
     && String(msg.sender_name).trim() !== String(activeThread?.contact_name || '').trim();
   const avatarUrl = isGroupMemberMessage
-    ? (msg.sender_avatar_url || msg.sender_avatar || null)
-    : (activeThread?.avatar_url || msg.sender_avatar_url || msg.sender_avatar || msg.avatar_url);
+    ? cleanSenderAvatar
+    : (activeThread?.avatar_url || cleanSenderAvatar || msg.avatar_url);
   const avatarSeed = String(senderName || activeThread?.contact_name || '').trim();
   const avatarInitial = (Array.from(avatarSeed)[0] || 'K').toUpperCase();
   const avatarColor = pickAvatarColor(activeThread?.id || senderName);

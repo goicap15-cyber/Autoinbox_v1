@@ -771,5 +771,20 @@ module.exports = [
         console.log('[DB] Migration v20261210001: messages.delivery_channel already present.');
       }
     }
+  },
+  {
+    // 2026-12-12: Xóa toàn bộ cache message_sender_avatars cũ (có thể đã lưu
+    // nhầm emoji/sticker trước bản v1.0.101) để app đồng bộ lại đúng avatar
+    // thật của từng người gửi khi mở hội thoại.
+    version: 20261212001,
+    name: 'purge_poisoned_sender_avatars',
+    up: (db) => {
+      try {
+        const res = db.prepare('DELETE FROM message_sender_avatars').run();
+        console.log(`[DB] Migration v20261212001: Purged ${res.changes || 0} cached message_sender_avatars rows for clean resync.`);
+      } catch (e) {
+        console.log('[DB] Migration v20261212001: message_sender_avatars cleanup skipped:', e.message);
+      }
+    }
   }
 ];

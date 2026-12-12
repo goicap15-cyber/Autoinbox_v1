@@ -1,9 +1,9 @@
 {
-  "version": "1.0.100",
-  "releasedAt": "2026-12-12T10:41:27.438Z",
-  "notes": "v1.0.100: prevent emoji.php/sticker imgs from overwriting group sender avatars",
+  "version": "1.0.101",
+  "releasedAt": "2026-12-12T10:49:37.229Z",
+  "notes": "v1.0.101: purge poisoned sender avatars for all users and enforce strict square name-matched avatar extraction",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2564108,
-  "sha256": "34751a23aefdb12d984ef317512bd1d6a1ca5c2aa0778ae0352f1d164290b055"
+  "sizeBytes": 2564503,
+  "sha256": "1336e1a2042bdb70f6fe3a3bdbc212a66ebcf7b2542e43b0e0da0d2f2b9f8774"
 }

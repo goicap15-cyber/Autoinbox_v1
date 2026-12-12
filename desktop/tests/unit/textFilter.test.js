@@ -1902,9 +1902,22 @@ test('2026-12-12 v1.0.99: NEW_MESSAGE updates unread_manual=1 for fresh incoming
 test('2026-12-12 v1.0.100: extractRowSenderAvatar skips emoji.php/rsrc.php assets, bubble [dir="auto"] imgs, and emoji-only alt labels', () => {
   const fs = require('fs');
   const contentSrc = fs.readFileSync('desktop/extension/content.js', 'utf8');
-  assert.match(contentSrc, /\/emoji\\\.php\|\\\/rsrc\\\.php\|\\\/images\\\/emoji\|\\\/stickers/);
-  assert.match(contentSrc, /img\.closest\?\.\('\[dir="auto"\]'\)/);
+  assert.ok(contentSrc.includes('/transparent|blank|\\/emoji\\.php|\\/rsrc\\.php|\\/images\\/emoji|\\/stickers\\/|\\/reaction/i.test(src)'));
+  assert.ok(contentSrc.includes("img.closest?.('[dir=\"auto\"], a[href], [role=\"link\"]"));
   assert.ok(contentSrc.includes('!/[\\p{L}\\p{N}]/u.test(altRaw)'));
+});
+
+test('2026-12-12 v1.0.101: purges poisoned message_sender_avatars via migration, guards upsertMemberAvatar, and requires square name-matched avatar', () => {
+  const fs = require('fs');
+  const migSrc = fs.readFileSync('desktop/backend/database/migrations/03_enterpriseAndPageApi.js', 'utf8');
+  const helperSrc = fs.readFileSync('desktop/backend/runtime/messageDeliveryHelpers.js', 'utf8');
+  const contentSrc = fs.readFileSync('desktop/extension/content.js', 'utf8');
+  const bubbleSrc = fs.readFileSync('desktop/frontend/components/MessageBubble.jsx', 'utf8');
+  assert.ok(migSrc.includes('purge_poisoned_sender_avatars'));
+  assert.ok(migSrc.includes('DELETE FROM message_sender_avatars'));
+  assert.ok(helperSrc.includes('upsertMemberAvatar') && helperSrc.includes('\\/emoji\\.php|\\/rsrc\\.php'));
+  assert.ok(contentSrc.includes('Math.abs(width - height) <= 4') && contentSrc.includes('label.includes(nameLower)'));
+  assert.ok(bubbleSrc.includes('isCleanAvatarUrl'));
 });
 
 

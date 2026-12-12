@@ -108,6 +108,9 @@ function createMessageDeliveryHelpers({
     const name = String(senderName || '').trim();
     const data = String(avatarData || '');
     if (!threadId || !name || !data) return null;
+    if (/^https?:\/\//i.test(data) && /transparent|blank|\/emoji\.php|\/rsrc\.php|\/images\/emoji|\/stickers\/|\/reaction/i.test(data)) {
+      return null;
+    }
     try {
       if (onlyIfMissing) {
         const existing = db.prepare(

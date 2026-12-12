@@ -2429,25 +2429,30 @@
     const imgs = messageRow?.querySelectorAll?.('img');
     if (!imgs || !imgs.length) return null;
     const nameLower = String(senderName || '').trim().toLowerCase();
-    let fallback = null;
     for (const img of imgs) {
       const src = img.currentSrc || img.src || '';
       if (!src || src.length < 50) continue;
       if (!/fbcdn\.net|scontent|platform\.facebook\.com/.test(src)) continue;
-      if (/transparent|blank|\/emoji\.php|\/rsrc\.php|\/images\/emoji|\/stickers\//i.test(src)) continue;
-      if (img.closest?.('[dir="auto"]')) continue;
+      if (/transparent|blank|\/emoji\.php|\/rsrc\.php|\/images\/emoji|\/stickers\/|\/reaction/i.test(src)) continue;
+      if (img.closest?.('[dir="auto"], a[href], [role="link"], [aria-label*="cảm xúc" i], [aria-label*="reaction" i], [aria-label*="đã xem" i], [aria-label*="seen by" i]')) continue;
       const rect = img.getBoundingClientRect?.();
       const width = Number(rect?.width || img.width || 0);
       const height = Number(rect?.height || img.height || 0);
-      if (!(width >= 20 && height >= 20 && width <= 68 && height <= 68)) continue;
+      if (!(width >= 20 && height >= 20 && width <= 44 && height <= 44 && Math.abs(width - height) <= 4)) continue;
       const altRaw = String(img.getAttribute?.('alt') || '').trim();
-      if (altRaw && !/[\p{L}\p{N}]/u.test(altRaw)) continue;
-      const label = (altRaw + ' ' + String(img.getAttribute?.('aria-label') || '')).toLowerCase();
-      if (/open photo|view photo|mở ảnh|xem ảnh|video|đã xem|seen by/.test(label)) continue;
-      if (nameLower && label.includes(nameLower)) return src;
-      if (!fallback) fallback = src;
+      if (!altRaw || !/[\p{L}\p{N}]/u.test(altRaw)) continue;
+      const altLower = altRaw.toLowerCase();
+      const label = (altLower + ' ' + String(img.getAttribute?.('aria-label') || '').toLowerCase()).trim();
+      if (/open photo|view photo|mở ảnh|xem ảnh|video|đã xem|seen by|cảm xúc|reaction/.test(label)) continue;
+      if (nameLower) {
+        if (label.includes(nameLower) || (altLower.length >= 2 && nameLower.includes(altLower))) {
+          return src;
+        }
+        continue;
+      }
+      return src;
     }
-    return fallback;
+    return null;
   }
 
   let currentBaselineThreadId = null;
