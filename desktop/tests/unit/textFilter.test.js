@@ -1892,6 +1892,13 @@ test('2026-12-12 v1.0.98: filters non-friend Facebook banner, preserves CRM unre
   assert.match(newMsgWsSrc, /\(Date\.now\(\) - operatorReadAt\) < 120000/);
 });
 
+test('2026-12-12 v1.0.99: NEW_MESSAGE updates unread_manual=1 for fresh incoming messages so THREADS_SYNCED does not clear unread 1s later', () => {
+  const fs = require('fs');
+  const sockSrc = fs.readFileSync('desktop/frontend/hooks/useCrmSocketEvents.js', 'utf8');
+  assert.match(sockSrc, /isFreshIncoming && isNewestMsg \? 1 : updated\[idx\]\.unread_manual/);
+  assert.match(sockSrc, /Number\(synced\.unread_manual\) !== 1 && Number\(updatedThreads\[idx\]\.unread_manual\) === -1/);
+});
+
 
 
 

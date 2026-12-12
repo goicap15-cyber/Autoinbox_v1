@@ -1,9 +1,9 @@
 {
-  "version": "1.0.98",
-  "releasedAt": "2026-12-12T10:22:01.437Z",
-  "notes": "v1.0.98: filter non-friend banner and keep CRM/Messenger unread states clean",
+  "version": "1.0.99",
+  "releasedAt": "2026-12-12T10:30:43.645Z",
+  "notes": "v1.0.99: fix 1s unread disappearance when THREADS_SYNCED follows NEW_MESSAGE",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2564024,
-  "sha256": "7f08fbce47e1196ceea87f76be8e9e41e751921ffbe3fda60e15a00311beeeea"
+  "sizeBytes": 2564044,
+  "sha256": "6e3f2952f2fd55e2ffbd1a58bb77f55fe2d5b21e54c50ee28dddff116f3474c9"
 }

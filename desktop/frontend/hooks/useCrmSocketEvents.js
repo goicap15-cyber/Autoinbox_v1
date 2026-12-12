@@ -322,7 +322,9 @@ export function useCrmSocketEvents({
             last_activity: isNewestMsg ? (new Date(nextMsgTs).toISOString()) : updated[idx].last_activity,
             last_msg_ts: Math.max(prevMsgTs, nextMsgTs),
             is_unread: nextUnread,
-            unread_manual: (newMsg.is_outgoing || isViewingThisThread) ? -1 : updated[idx].unread_manual,
+            unread_manual: (newMsg.is_outgoing || isViewingThisThread)
+              ? -1
+              : (isFreshIncoming && isNewestMsg ? 1 : updated[idx].unread_manual),
             unread_count: nextUnread ? 1 : 0
           };
           return sortThreadsByActivity(updated);
@@ -979,7 +981,7 @@ export function useCrmSocketEvents({
               avatar_url: synced.avatar_url || updatedThreads[idx].avatar_url,
               phone: synced.phone || updatedThreads[idx].phone,
               email: synced.email || updatedThreads[idx].email,
-              ...(String(syncedIdStr) === String(activeThreadIdRef.current) || (Number(updatedThreads[idx].unread_manual) === -1 && !(Number(synced.last_msg_ts || 0) > Number(updatedThreads[idx].last_msg_ts || 0)))
+              ...(String(syncedIdStr) === String(activeThreadIdRef.current) || (Number(synced.unread_manual) !== 1 && Number(updatedThreads[idx].unread_manual) === -1 && !(Number(synced.last_msg_ts || 0) > Number(updatedThreads[idx].last_msg_ts || 0)))
                 ? { is_unread: 0, unread_manual: -1, unread_count: 0 }
                 : {})
             };
