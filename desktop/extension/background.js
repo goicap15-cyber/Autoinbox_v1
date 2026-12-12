@@ -8961,7 +8961,8 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
                 .map(sanitizeRequestCandidate);
               const scopedRequestIds = new Set(scopedFallback.map((thread) => String(thread?.thread_id || '')).filter(Boolean));
               const verifiedPrimary = primaryVisible.filter((thread) =>
-                (scopedRequestIds.has(String(thread?.thread_id || '')) || isExplicitRequestUrl(thread?.thread_url))
+                scopedRequestIds.has(String(thread?.thread_id || ''))
+                && isExplicitRequestUrl(thread?.thread_url)
                 && isValidRequestRow(thread)
               ).map(sanitizeRequestCandidate);
               const combined = new Map();
@@ -9217,14 +9218,21 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
       const [nextAccountKey, nextScan] = nextEntry.value;
       pendingDiscoveryScans.delete(nextAccountKey);
       setTimeout(() => handleSync100Threads(nextScan).catch(() => {}), 0);
-    } else if (!isRealtimeScan && account_id) {
-      // Đóng tab discovery tạm sau khi hoàn tất quét full để tránh tích tụ nhiều tab Messenger
-      const discRole = FbCrmMessengerTabRoles.roleKey(account_id, 'discovery');
-      getRegisteredTab(discRole).then(async (discTab) => {
-        const chatTab = await getRegisteredTab(FbCrmMessengerTabRoles.roleKey(account_id, 'chat'));
-        await unregisterTab(discRole);
-        if (discTab?.id && discTab.id !== chatTab?.id) {
-          await chrome.tabs.remove(discTab.id).catch(() => {});
+    } else if (account_id) {
+      // Đóng tab discovery và tab requests tạm sau khi quét xong để tránh dư thừa nhiều tab Messenger
+      const rolesToClose = isRealtimeScan
+        ? [FbCrmMessengerTabRoles.roleKey(account_id, 'requests')]
+        : [
+            FbCrmMessengerTabRoles.roleKey(account_id, 'discovery'),
+            FbCrmMessengerTabRoles.roleKey(account_id, 'requests')
+          ];
+      getRegisteredTab(FbCrmMessengerTabRoles.roleKey(account_id, 'chat')).then(async (chatTab) => {
+        for (const tempRole of rolesToClose) {
+          const tempTab = await getRegisteredTab(tempRole).catch(() => null);
+          await unregisterTab(tempRole).catch(() => {});
+          if (tempTab?.id && tempTab.id !== chatTab?.id) {
+            await chrome.tabs.remove(tempTab.id).catch(() => {});
+          }
         }
       }).catch(() => {});
     }
@@ -10442,7 +10450,7 @@ function beginHistoryTabUse(accountId) {
           }
         }
       } catch (_) {}
-    }, 30000);
+    }, 5000);
   };
 }
 
@@ -10457,7 +10465,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
   // Page dùng tab Business Suite riêng. Preview + bump tin khách đã chạy ở
   // server; nội dung đầy đủ sync khi operator click/kéo hoặc khi hội thoại
   // đang mở sẵn ở tab chat (observer bắt trực tiếp).
-  const pageOnlyReasons = new Set(['initial_sweep']);
+  const pageOnlyReasons = new Set();
   const baseReason = FbCrmMessengerTabRoles.stripSyncReasonSuffix(reason);
   if (!_history_tab_id && (allow_navigation !== true || !allowedReasons.has(baseReason)
     || (!page_id && pageOnlyReasons.has(baseReason)))) {
@@ -13759,6 +13767,10 @@ async function runTabAudit() {
     }
     if (closed > 0 || verdict.closeIds.length > 0) {
       console.log(`[FB Engine] [TAB_AUDIT] keep=${verdict.keepIds.length} closed=${closed}/${verdict.closeIds.length}`);
+    }
+    await closeBlankTabsIfRealTabExists().catch(() => {});
+    if (!discoverySyncInFlight) {
+      await closeLeftoverTransientTabs().catch(() => {});
     }
   } catch (error) {
     console.warn('[FB Engine] [TAB_AUDIT] failed:', error?.message || error);

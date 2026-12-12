@@ -1795,6 +1795,15 @@ test('2026-12-12 v1.0.82: new/relogged accounts auto-scroll Inbox and Message Re
   assert.match(bgSrc, /maxDiscoveryRounds\s*=\s*isRealtimeScan \? 1 : \(target\.requestSection \? \(isRealtimeRequestScan \? 8 : 20\) : 60\)/);
 });
 
+test('2026-12-12 v1.0.83: closes temporary requests/discovery/history tabs, allows personal initial_sweep, and requires scopedRequestIds for requests', () => {
+  const fs = require('fs');
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  assert.match(bgSrc, /scopedRequestIds\.has\(String\(thread\?\.thread_id \|\| ''\)\)\s*&&\s*isExplicitRequestUrl\(thread\?\.thread_url\)/);
+  assert.match(bgSrc, /FbCrmMessengerTabRoles\.roleKey\(account_id,\s*'requests'\)/);
+  assert.match(bgSrc, /const pageOnlyReasons = new Set\(\);/);
+  assert.match(bgSrc, /closeLeftoverTransientTabs\(\)\.catch/);
+});
+
 
 
 
