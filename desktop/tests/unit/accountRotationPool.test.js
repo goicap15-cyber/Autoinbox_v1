@@ -1,6 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { computeRotationPlan } = require('../../backend/runtime/accountRotationPool');
+const {
+  DEFAULT_SLICE_DURATION_MS,
+  AccountRotationPool,
+  computeRotationPlan,
+  shouldAutoEnableRotation,
+} = require('../../backend/runtime/accountRotationPool');
 
 test('computeRotationPlan keeps pinned accounts always active and rotates remaining slots', () => {
   const now = 5_000_000;
@@ -70,4 +75,23 @@ test('computeRotationPlan wakes temp-pinned account immediately on demand', () =
 
   assert.ok(plan.targetActiveIds.includes('a5'));
   assert.ok(plan.toStartIds.includes('a5'));
+});
+
+test('AccountRotationPool defaults to 10-minute slice and smart auto-enables on <=16GB with >=8 accounts unless user opted out', () => {
+  assert.equal(DEFAULT_SLICE_DURATION_MS, 600_000);
+  const GB = 1024 * 1024 * 1024;
+  assert.equal(shouldAutoEnableRotation(10, 16 * GB), true);
+  assert.equal(shouldAutoEnableRotation(5, 16 * GB), false);
+  assert.equal(shouldAutoEnableRotation(10, 32 * GB), false);
+
+  const pool = new AccountRotationPool();
+  const autoCfg = pool.resolveEffectiveConfig(null, 10, 16 * GB);
+  assert.equal(autoCfg.enabled, true);
+  assert.equal(pool.autoEnabled, true);
+
+  // Explicit user opt-out must be respected
+  pool.saveConfig({ enabled: false }, null);
+  const afterOptOut = pool.resolveEffectiveConfig(null, 10, 16 * GB);
+  assert.equal(afterOptOut.enabled, false);
+  assert.equal(pool.autoEnabled, false);
 });

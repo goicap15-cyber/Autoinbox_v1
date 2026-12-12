@@ -59,10 +59,11 @@ function startBackgroundWorkers(ctx) {
   } catch (_) {}
 
   const { reloginInFlight } = require('../runtime/accountAutoRelogin');
+  const chromeMemoryRelief = require('../runtime/chromeMemoryRelief');
+  const inboxSyncScheduler = require('../services/InboxSyncScheduler');
 
   // Tự xả RAM nhẹ luân phiên từng tab Chrome đang rảnh để chống phình DOM/GPU sau 10-30 phút
   try {
-    const chromeMemoryRelief = require('../runtime/chromeMemoryRelief');
     chromeMemoryRelief.start({
       db,
       processManager,
@@ -71,7 +72,7 @@ function startBackgroundWorkers(ctx) {
     });
   } catch (_) {}
 
-  // Vòng xoay tài khoản Chrome thông minh (tắt mặc định, bật khi máy 16GB cầm >6-8 acc)
+  // Vòng xoay tài khoản Chrome thông minh (tự bật khi máy <=16GB cầm >=8 acc chưa cấu hình tay)
   const accountRotationPool = require('../runtime/accountRotationPool');
   try {
     accountRotationPool.start({
@@ -82,8 +83,18 @@ function startBackgroundWorkers(ctx) {
       KEEP_CONNECTED_FACEBOOK_CHROME_VISIBLE,
       io,
       autoReloginInFlight: reloginInFlight,
+      InboxSyncScheduler: inboxSyncScheduler,
+      chromeMemoryRelief,
     });
   } catch (_) {}
+
+  // Gom định kỳ SQLite WAL mỗi 5 phút (PASSIVE, không khóa đọc/ghi) để DB luôn nhẹ khi chạy 50+ Page cả ngày
+  const walCheckpointTimer = setInterval(() => {
+    try {
+      db.pragma('wal_checkpoint(PASSIVE)');
+    } catch (_) {}
+  }, 5 * 60 * 1000);
+  if (typeof walCheckpointTimer.unref === 'function') walCheckpointTimer.unref();
   // Kiểm tra sức khỏe Token Fanpage thực tế (tự hồi phục trang còn sống & bắn cảnh báo trang hết hạn thật)
   setTimeout(() => {
     pageApiService.verifyAllPageTokensHealth(io, db).catch((err) => {

@@ -198,6 +198,71 @@ if ($targets.Count -gt 0) {
     .filter((p) => targetPids.includes(p));
 }
 
+function closeChromePidsGracefullyAsync(pids, graceMs = 3000) {
+  if (process.platform !== 'win32') return Promise.resolve([]);
+  const targetPids = [...new Set((pids || [])
+    .map((p) => Number.parseInt(p, 10))
+    .filter((p) => Number.isInteger(p) && p > 0))];
+  if (!targetPids.length) return Promise.resolve([]);
+  const psScript = `
+Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class GraceCloseWinAsync {
+  public delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr lp);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint t, out IntPtr r);
+}' -ErrorAction SilentlyContinue
+$rawTargets = @(${targetPids.join(',')})
+$targets = New-Object 'System.Collections.Generic.HashSet[uint32]'
+foreach ($p in $rawTargets) {
+  if (Get-Process -Id $p -ErrorAction SilentlyContinue) { [void]$targets.Add([uint32]$p) }
+}
+if ($targets.Count -gt 0) {
+  $cb = [GraceCloseWinAsync+EnumProc]{
+    param($h, $l)
+    $procId = [uint32]0
+    [void][GraceCloseWinAsync]::GetWindowThreadProcessId($h, [ref]$procId)
+    if ($targets.Contains($procId) -and [GraceCloseWinAsync]::IsWindowVisible($h)) {
+      $res = [IntPtr]::Zero
+      [void][GraceCloseWinAsync]::SendMessageTimeout($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero, 0x000A, 2000, [ref]$res)
+    }
+    return $true
+  }
+  [void][GraceCloseWinAsync]::EnumWindows($cb, [IntPtr]::Zero)
+  $deadline = [DateTime]::UtcNow.AddMilliseconds(${graceMs})
+  while ([DateTime]::UtcNow -lt $deadline) {
+    $anyAlive = $false
+    foreach ($p in $targets) {
+      if (Get-Process -Id $p -ErrorAction SilentlyContinue) { $anyAlive = $true; break }
+    }
+    if (-not $anyAlive) { break }
+    Start-Sleep -Milliseconds 150
+  }
+  foreach ($p in $targets) {
+    if (Get-Process -Id $p -ErrorAction SilentlyContinue) { Write-Output $p }
+  }
+}`;
+  const encoded = Buffer.from(psScript, 'utf16le').toString('base64');
+  return new Promise((resolve) => {
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
+      { windowsHide: true, encoding: 'utf8', timeout: graceMs + 8000 },
+      (err, stdout) => {
+        if (err) {
+          resolve(targetPids);
+          return;
+        }
+        const alive = String(stdout || '')
+          .split(/\r?\n/)
+          .map((line) => Number.parseInt(line.trim(), 10))
+          .filter((p) => targetPids.includes(p));
+        resolve(alive);
+      }
+    );
+  });
+}
+
 // Tự động cấp quyền (Micro, Camera, Popups, Notifications) cho Facebook trong Chrome Profile Preferences
 function findBundledChromePidByProfile(profileDir, chromeExecutable) {
   if (process.platform !== 'win32' || !profileDir || !chromeExecutable) return null;
@@ -1874,6 +1939,43 @@ if ($processedCount -eq 0) {
       return true;
     } catch (err) {
       console.error(`[ProcessManager] Lỗi dừng process tree ${accId}:`, err.message);
+      return false;
+    }
+  }
+
+  // Phiên bản bất đồng bộ cho Rotation Pool: đóng Chrome không làm đứng Node.js event loop
+  async stopAccountProcessAsync(accountId) {
+    const accId = String(accountId);
+    this.cancelScheduledHides(accId);
+    if (this.displayOpTokens) {
+      const nextToken = (this.displayOpTokens.get(accId) || 0) + 1;
+      this.displayOpTokens.set(accId, nextToken);
+    }
+    if (this.displayOpQueues) {
+      this.displayOpQueues.delete(accId);
+    }
+    const procInfo = this.processes.get(accId);
+    if (!procInfo?.pid) return false;
+
+    for (const [key, entry] of this.processes) {
+      if (entry?.pid === procInfo.pid) this.processes.delete(key);
+    }
+    try {
+      if (process.platform === 'win32') {
+        const stillAlive = await closeChromePidsGracefullyAsync([procInfo.pid], 3000);
+        for (const pid of stillAlive) {
+          await new Promise((resolve) => {
+            execFile('taskkill.exe', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, () => resolve());
+          });
+        }
+      } else {
+        try { process.kill(-procInfo.pid, 'SIGTERM'); }
+        catch (_) { procInfo.process?.kill('SIGTERM'); }
+      }
+      console.log(`[ProcessManager] Đã dừng toàn bộ Chrome process tree (async) account ${accId} (PID ${procInfo.pid}).`);
+      return true;
+    } catch (err) {
+      console.error(`[ProcessManager] Lỗi dừng (async) process tree ${accId}:`, err.message);
       return false;
     }
   }

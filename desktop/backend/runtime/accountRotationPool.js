@@ -1,11 +1,20 @@
+const os = require('os');
 const { getRecommendedMaxActiveChromes } = require('./performanceProfile');
 const { scheduleBackgroundHideAfterConnect } = require('./startupChromePool');
 
 const SETTINGS_KEY = 'account_rotation_config';
-const DEFAULT_SLICE_DURATION_MS = 180 * 1000; // 3 phút mỗi lượt xoay vòng
-const DEFAULT_MIN_SLICE_MS = 90 * 1000; // tối thiểu 90s để cào đủ tin trước khi nhường slot
+const GB = 1024 * 1024 * 1024;
+const DEFAULT_SLICE_DURATION_MS = 600 * 1000; // 10 phút mỗi lượt xoay vòng (giảm spike CPU/nhiệt)
+const DEFAULT_MIN_SLICE_MS = 180 * 1000; // tối thiểu 3 phút để cào đủ tin trước khi nhường slot
 const DEFAULT_TICK_MS = 30 * 1000; // kiểm tra vòng xoay mỗi 30s
 const DEFAULT_TEMP_PIN_MS = 10 * 60 * 1000; // bật nóng 10 phút khi nhân viên thao tác
+const AUTO_ENABLE_ACCOUNT_THRESHOLD = 8;
+
+function shouldAutoEnableRotation(validAccountCount, totalMemBytes = os.totalmem()) {
+  const count = Math.max(0, Number(validAccountCount) || 0);
+  const mem = Number(totalMemBytes) || 0;
+  return mem > 0 && mem <= 17 * GB && count >= AUTO_ENABLE_ACCOUNT_THRESHOLD;
+}
 
 function clampMaxActiveChromes(value, fallback = getRecommendedMaxActiveChromes()) {
   const num = Number.parseInt(String(value ?? ''), 10);
@@ -142,6 +151,8 @@ class AccountRotationPool {
     this.timer = null;
     this.deps = null;
     this.cachedConfig = null;
+    this.hasExplicitConfig = false;
+    this.autoEnabled = false;
     this.rotationCursor = 0;
     this.startedAtByAccount = new Map();
     this.tempPinnedUntil = new Map();
@@ -153,24 +164,53 @@ class AccountRotationPool {
     if (this.cachedConfig) return { ...this.cachedConfig, pinnedAccountIds: [...this.cachedConfig.pinnedAccountIds] };
     const fallbackMax = getRecommendedMaxActiveChromes();
     if (!db || typeof db.prepare !== 'function') {
+      this.hasExplicitConfig = false;
       return normalizeConfig({}, fallbackMax);
     }
     try {
       const row = db.prepare('SELECT value FROM system_settings WHERE key = ?').get(SETTINGS_KEY);
       if (row?.value) {
         const parsed = JSON.parse(row.value);
+        this.hasExplicitConfig = true;
+        this.autoEnabled = false;
         this.cachedConfig = normalizeConfig(parsed, fallbackMax);
         return { ...this.cachedConfig, pinnedAccountIds: [...this.cachedConfig.pinnedAccountIds] };
       }
     } catch (_) {}
+    this.hasExplicitConfig = false;
     this.cachedConfig = normalizeConfig({}, fallbackMax);
     return { ...this.cachedConfig, pinnedAccountIds: [...this.cachedConfig.pinnedAccountIds] };
+  }
+
+  resolveEffectiveConfig(db = this.deps?.db, validAccountCount = null, totalMemBytes = os.totalmem()) {
+    const cfg = this.readConfig(db);
+    if (this.hasExplicitConfig) {
+      this.autoEnabled = false;
+      return cfg;
+    }
+    let count = validAccountCount;
+    if (count == null && db && typeof db.prepare === 'function') {
+      try {
+        const row = db.prepare("SELECT COUNT(*) AS cnt FROM accounts WHERE profile_dir IS NOT NULL AND profile_dir != ''").get();
+        count = Number(row?.cnt || 0);
+      } catch (_) {
+        count = 0;
+      }
+    }
+    if (shouldAutoEnableRotation(count, totalMemBytes)) {
+      this.autoEnabled = true;
+      return { ...cfg, enabled: true };
+    }
+    this.autoEnabled = false;
+    return cfg;
   }
 
   saveConfig(patch = {}, db = this.deps?.db) {
     const current = this.readConfig(db);
     const next = normalizeConfig({ ...current, ...patch }, getRecommendedMaxActiveChromes());
     this.cachedConfig = next;
+    this.hasExplicitConfig = true;
+    this.autoEnabled = false;
     if (db && typeof db.prepare === 'function') {
       try {
         db.exec(`
@@ -197,14 +237,14 @@ class AccountRotationPool {
   }
 
   isEnabled(db = this.deps?.db) {
-    return Boolean(this.readConfig(db).enabled);
+    return Boolean(this.resolveEffectiveConfig(db).enabled);
   }
 
   /**
    * Lọc danh sách tài khoản cần mở ngay lúc khởi động khi chế độ xoay vòng đang bật.
    */
   filterInitialAccounts(validAccounts = [], db = this.deps?.db) {
-    const cfg = this.readConfig(db);
+    const cfg = this.resolveEffectiveConfig(db, validAccounts.length);
     if (!cfg.enabled || validAccounts.length <= cfg.maxActiveChromes) {
       return validAccounts;
     }
@@ -231,7 +271,7 @@ class AccountRotationPool {
   pinTemporarily(accountId, ttlMs = DEFAULT_TEMP_PIN_MS) {
     const id = String(accountId || '').trim();
     if (!id) return false;
-    const cfg = this.readConfig();
+    const cfg = this.resolveEffectiveConfig();
     if (!cfg.enabled) return false;
     const now = Date.now();
     const duration = Math.max(60000, Number(ttlMs) || DEFAULT_TEMP_PIN_MS);
@@ -246,7 +286,7 @@ class AccountRotationPool {
   }
 
   getStatusSnapshot(db = this.deps?.db) {
-    const cfg = this.readConfig(db);
+    const cfg = this.resolveEffectiveConfig(db);
     const now = Date.now();
     const activeTempPins = [];
     for (const [id, until] of this.tempPinnedUntil.entries()) {
@@ -254,6 +294,7 @@ class AccountRotationPool {
     }
     return {
       config: cfg,
+      autoEnabled: Boolean(this.autoEnabled),
       recommendedMaxActiveChromes: getRecommendedMaxActiveChromes(),
       activeTempPins,
       waitingAccountIds: this.lastPlan?.waitingIds || [],
@@ -286,9 +327,10 @@ class AccountRotationPool {
       KEEP_CONNECTED_FACEBOOK_CHROME_VISIBLE,
       io,
       autoReloginInFlight,
+      InboxSyncScheduler,
+      chromeMemoryRelief,
     } = this.deps;
-    const cfg = this.readConfig(db);
-    if (!cfg.enabled || !db || !processManager) return null;
+    if (!db || !processManager) return null;
 
     this.reconciling = true;
     try {
@@ -306,6 +348,8 @@ class AccountRotationPool {
           validIds.push(id);
         }
       }
+      const cfg = this.resolveEffectiveConfig(db, validIds.length);
+      if (!cfg.enabled) return null;
       if (validIds.length <= cfg.maxActiveChromes) {
         this.lastPlan = { targetActiveIds: validIds, toStartIds: [], toStopIds: [], waitingIds: [] };
         return this.lastPlan;
@@ -352,24 +396,34 @@ class AccountRotationPool {
       this.rotationCursor = plan.nextCursor;
       this.lastPlan = plan;
 
-      // 1. Đóng các acc hết lượt để giải phóng RAM trước
-      for (const accId of plan.toStopIds) {
+      // 1. Đóng tối đa 1 Chrome mỗi chu kỳ (bất đồng bộ) để giải phóng RAM êm ái, không làm giật server
+      const stopsThisTick = plan.toStopIds.slice(0, 1);
+      for (const accId of stopsThisTick) {
         try {
           console.log(`[RotationPool] 💤 Tạm nghỉ account=${accId} để nhường RAM cho lượt xoay vòng tiếp theo.`);
-          if (typeof processManager.stopAccountProcess === 'function') {
+          if (typeof processManager.stopAccountProcessAsync === 'function') {
+            await processManager.stopAccountProcessAsync(accId);
+          } else if (typeof processManager.stopAccountProcess === 'function') {
             await processManager.stopAccountProcess(accId);
           } else if (typeof processManager.closeAccountProcess === 'function') {
             await processManager.closeAccountProcess(accId);
           }
           this.startedAtByAccount.delete(accId);
-          await new Promise((r) => setTimeout(r, 2500));
+          try { InboxSyncScheduler?.unregisterAccount?.(accId); } catch (_) {}
+          try { chromeMemoryRelief?.noteDisconnected?.(accId); } catch (_) {}
+          await new Promise((r) => setTimeout(r, 3000));
         } catch (stopErr) {
           console.warn(`[RotationPool] Lỗi tạm nghỉ account=${accId}:`, stopErr?.message || stopErr);
         }
       }
 
-      // 2. Mở các acc tới lượt (tối đa 2 acc mỗi tick để không đột biến CPU)
-      for (const accId of plan.toStartIds.slice(0, 2)) {
+      // 2. Mở tối đa 1 Chrome mỗi chu kỳ (ưu tiên acc bật nóng do nhân viên gửi tin) để tránh đột biến CPU
+      const orderedStarts = [...plan.toStartIds].sort((a, b) => {
+        const aHot = this.tempPinnedUntil.has(a) ? 0 : 1;
+        const bHot = this.tempPinnedUntil.has(b) ? 0 : 1;
+        return aHot - bHot;
+      });
+      for (const accId of orderedStarts.slice(0, 1)) {
         if (processManager.getStatus(accId) === 'RUNNING') continue;
         try {
           const requestedAt = Date.now();
@@ -413,6 +467,8 @@ class AccountRotationPool {
 
   resetCache() {
     this.cachedConfig = null;
+    this.hasExplicitConfig = false;
+    this.autoEnabled = false;
   }
 }
 
@@ -420,9 +476,13 @@ const instance = new AccountRotationPool();
 
 module.exports = {
   SETTINGS_KEY,
+  DEFAULT_SLICE_DURATION_MS,
+  DEFAULT_MIN_SLICE_MS,
+  AUTO_ENABLE_ACCOUNT_THRESHOLD,
   AccountRotationPool,
   computeRotationPlan,
   normalizeConfig,
+  shouldAutoEnableRotation,
   readConfig: (db) => instance.readConfig(db),
   saveConfig: (patch, db) => instance.saveConfig(patch, db),
   isEnabled: (db) => instance.isEnabled(db),

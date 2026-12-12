@@ -1,5 +1,5 @@
 // AutoChatbot FB Engine - Service Worker Background Script
-importScripts('tabCreationCoordinator.js', 'queueEnvelopeValidation.js', 'callTabDeduplicator.js', 'messengerTabDeduplicator.js', 'messengerTabRoles.js', 'pageVideoUploader.js', 'pageNameExtractor.js', 'pageDiscovery.js', 'pageIdentityGate.js', 'tabAudit.js');
+importScripts('tabCreationCoordinator.js', 'queueEnvelopeValidation.js', 'callTabDeduplicator.js', 'messengerTabDeduplicator.js', 'messengerTabRoles.js', 'pageVideoUploader.js', 'pageNameExtractor.js', 'pageDiscovery.js', 'pageIdentityGate.js', 'tabAudit.js', 'idleTabReaper.js');
 console.log('[BG_VERSION] group-h3-article-label-fix 2026-10-11c');
 const tabCreationCoordinator = self.FbCrmTabCreationCoordinator.createTabCreationCoordinator();
 
@@ -3240,8 +3240,24 @@ function persistTabRegistry() {
   return chrome.storage.session.set({ [TAB_REGISTRY_STORAGE_KEY]: Object.fromEntries(tabRegistry) });
 }
 
+const tabLastUsedAt = new Map();
+
+function markTabUsed(tabId) {
+  const tid = Number(tabId);
+  if (Number.isFinite(tid) && tid > 0) {
+    tabLastUsedAt.set(tid, Date.now());
+  }
+}
+
+try {
+  chrome.tabs.onRemoved.addListener((tabId) => {
+    tabLastUsedAt.delete(Number(tabId));
+  });
+} catch (_) {}
+
 async function registerTab(role, tabId) {
   if (!tabId) return;
+  markTabUsed(tabId);
   await loadTabRegistry();
   tabRegistry.set(role, tabId);
   await persistTabRegistry();
@@ -13793,6 +13809,48 @@ function recoverRealtimeReceiver() {
   });
   return realtimeReceiverRecovery;
 }
+
+async function reapIdleAuxiliaryTabs() {
+  if (!self.FbCrmIdleTabReaper?.selectTabsToReap) return;
+  // Tuyệt đối không đóng tab discovery/requests khi vòng quét full sidebar (v1.0.84-v1.0.86) đang chạy
+  if (typeof discoverySyncInFlight !== 'undefined' && discoverySyncInFlight) return;
+  try {
+    await loadTabRegistry();
+    const [allTabs, allWindows] = await Promise.all([
+      chrome.tabs.query({}).catch(() => []),
+      chrome.windows.getAll({}).catch(() => []),
+    ]);
+    const now = Date.now();
+    for (const t of allTabs || []) {
+      if (t?.id != null && !tabLastUsedAt.has(Number(t.id))) {
+        tabLastUsedAt.set(Number(t.id), now);
+      }
+    }
+    const focusedWin = (allWindows || []).find((w) => w && w.focused);
+    const { tabIdsToClose, rolesToUnregister } = self.FbCrmIdleTabReaper.selectTabsToReap({
+      tabs: allTabs || [],
+      registryEntries: [...tabRegistry.entries()],
+      tabLastUsedAt,
+      focusedWindowId: focusedWin ? focusedWin.id : null,
+      now,
+    });
+    if (!tabIdsToClose.length) return;
+    for (const rk of rolesToUnregister) {
+      await unregisterTab(rk).catch(() => {});
+    }
+    for (const tid of tabIdsToClose) {
+      tabLastUsedAt.delete(Number(tid));
+      await chrome.tabs.remove(tid).catch(() => {});
+    }
+    console.log(`[FB Engine] 🧹 IdleTabReaper đã đóng ${tabIdsToClose.length} tab phụ/thừa (giữ đúng 1 tab chat chính).`);
+  } catch (err) {
+    console.warn('[FB Engine] IdleTabReaper error:', err?.message || err);
+  }
+}
+
+setInterval(() => {
+  reapIdleAuxiliaryTabs().catch(() => {});
+}, 60000);
 
 setInterval(maintainBackendHeartbeat, 10000);
 // Chrome can restart a Messenger renderer while the extension socket stays
