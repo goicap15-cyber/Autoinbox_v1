@@ -474,7 +474,12 @@ function createThreadsController(ctx) {
     deleteOutboundMessageRows({ threadId, failedOnly: true });
 
     cleanupStalePendingOutbound(threadId);
-    ConversationRepository.normalizeMessageSequence(threadId, db);
+    const hasUnsequencedRows = db.prepare(
+      'SELECT 1 FROM messages WHERE thread_id = ? AND sequence_order IS NULL LIMIT 1'
+    ).get(threadId);
+    if (hasUnsequencedRows) {
+      ConversationRepository.normalizeMessageSequence(threadId, db);
+    }
 
     const msgs = db.prepare(`
       SELECT * FROM messages WHERE thread_id=?

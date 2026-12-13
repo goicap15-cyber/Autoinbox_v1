@@ -1,9 +1,9 @@
 {
-  "version": "1.0.102",
-  "releasedAt": "2026-12-13T07:46:19.007Z",
-  "notes": "v1.0.102: preserve @mention outer bubbles, lock DOM order after normalize, and sync fresh repeated sidebar previews",
+  "version": "1.0.103",
+  "releasedAt": "2026-12-13T08:04:00.078Z",
+  "notes": "v1.0.103: skip destructive normalize on message read, dedup ::threadId media/bubble companions, and self-heal DB via migration",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2564778,
-  "sha256": "652359018f7c1ea396a6c00f131fe22b43cb871e95ada917658bd68267470681"
+  "sizeBytes": 2565571,
+  "sha256": "6238523632e8d3a0472581ab156144eabe3178e464a45ff61756ae5e5378555b"
 }

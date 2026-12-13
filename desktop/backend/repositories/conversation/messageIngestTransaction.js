@@ -407,12 +407,13 @@ function createMessageIngestMethods(ConversationRepository) {
         if (/^mid\.\$/.test(String(stableId)) && /__bubble_\d+$/.test(String(stableId))
           && mediaType === 'text' && !mediaUrl) {
           const bubbleFamilyId = String(stableId).replace(/__bubble_\d+$/, '');
+          const scopedBubbleFamilyId = `${bubbleFamilyId}::${threadId}`;
           const bubbleFamilyBase = bubbleFamilyId.length >= 12
             ? database.prepare(`
                 SELECT id, content, media_url, sender_name, reply_to_text FROM messages
-                WHERE thread_id = ? AND fb_message_id = ?
+                WHERE thread_id = ? AND fb_message_id IN (?, ?)
                 LIMIT 1
-              `).get(threadId, bubbleFamilyId)
+              `).get(threadId, bubbleFamilyId, scopedBubbleFamilyId)
             : null;
           if (bubbleFamilyBase) {
             const baseText = String(bubbleFamilyBase.content || '').trim();

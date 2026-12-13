@@ -1941,6 +1941,20 @@ test('2026-12-13 v1.0.102: preserves @mention outer message bubbles, enforces DO
   assert.ok(sidebarWsSrc.includes("reason: 'sidebar_fresh_repeat'"));
 });
 
+test('2026-12-13 v1.0.103: skips destructive normalize on message read, dedups ::threadId media/bubble companions, and self-heals DB via migration', () => {
+  const fs = require('fs');
+  const ctrlSrc = fs.readFileSync('desktop/backend/controllers/threads.controller.js', 'utf8');
+  const corrSrc = fs.readFileSync('desktop/backend/services/OutboundDomCorrelationService.js', 'utf8');
+  const ingestSrc = fs.readFileSync('desktop/backend/repositories/conversation/messageIngestTransaction.js', 'utf8');
+  const migSrc = fs.readFileSync('desktop/backend/database/migrations/03_enterpriseAndPageApi.js', 'utf8');
+
+  assert.ok(ctrlSrc.includes('hasUnsequencedRows'));
+  assert.ok(corrSrc.includes('scopedParentId'));
+  assert.ok(corrSrc.includes("%_media::%"));
+  assert.ok(ingestSrc.includes('scopedBubbleFamilyId'));
+  assert.ok(migSrc.includes('heal_scoped_duplicates_and_resync_threads'));
+});
+
 
 
 
