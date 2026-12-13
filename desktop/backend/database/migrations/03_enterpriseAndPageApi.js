@@ -907,5 +907,40 @@ module.exports = [
         console.log('[DB] Migration v20261213002 skipped:', e.message);
       }
     }
+  },
+  {
+    // 2026-12-13: Dọn nốt bản ghi __bubble_N trùng sinh qua luồng realtime
+    // khi bản gốc nằm ở dạng ::threadId.
+    version: 20261213003,
+    name: 'heal_realtime_bubble_duplicates',
+    up: (db) => {
+      try {
+        let removed = 0;
+        const bubbleRows = db.prepare(`
+          SELECT id, thread_id, fb_message_id, content
+          FROM messages
+          WHERE fb_message_id LIKE 'mid.$%__bubble_%'
+            AND (media_type IS NULL OR media_type = 'text')
+        `).all();
+        for (const b of bubbleRows) {
+          const cleanId = String(b.fb_message_id || '').replace(/::[^:]+(?::[^:]+)?$/, '');
+          const baseId = cleanId.replace(/__bubble_\d+$/, '');
+          if (!baseId || baseId === cleanId) continue;
+          const baseRow = db.prepare(`
+            SELECT id, content FROM messages
+            WHERE thread_id = ? AND fb_message_id IN (?, ?)
+            LIMIT 1
+          `).get(b.thread_id, baseId, `${baseId}::${b.thread_id}`);
+          if (baseRow && Number(baseRow.id) !== Number(b.id)
+            && String(baseRow.content || '').trim() === String(b.content || '').trim()) {
+            db.prepare('DELETE FROM messages WHERE id = ?').run(b.id);
+            removed++;
+          }
+        }
+        console.log(`[DB] Migration v20261213003: Removed ${removed} realtime __bubble_N duplicates.`);
+      } catch (e) {
+        console.log('[DB] Migration v20261213003 skipped:', e.message);
+      }
+    }
   }
 ];

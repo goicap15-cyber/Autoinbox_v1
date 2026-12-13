@@ -488,6 +488,26 @@ function createThreadsController(ctx) {
     res.json(prepareMessagesForClient(msgs));
     setImmediate(() => {
       try { inboundMediaHydration.hydrateThread(threadId); } catch (_) {}
+      try {
+        if (InboxSyncScheduler && thread) {
+          if (!createThreadsController._openSyncCooldown) createThreadsController._openSyncCooldown = new Map();
+          const lastAutoSync = createThreadsController._openSyncCooldown.get(threadId) || 0;
+          if (Date.now() - lastAutoSync >= 180000) {
+            createThreadsController._openSyncCooldown.set(threadId, Date.now());
+            InboxSyncScheduler.enqueueThreadSync({
+              account_id: thread.account_id,
+              thread_id: threadId,
+              external_thread_id: thread.external_thread_id || threadId,
+              thread_url: thread.thread_url || null,
+              contact_name: thread.contact_name || null,
+              reason: 'open_thread_refresh',
+              priority: 'normal',
+              sync_mode: 'incremental',
+              allow_navigation: true
+            });
+          }
+        }
+      } catch (_) {}
     });
   }
 

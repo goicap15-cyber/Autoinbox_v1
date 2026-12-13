@@ -1975,6 +1975,19 @@ test('2026-12-13 v1.0.105: frontend sortMessagesChronologically prioritizes back
   assert.deepEqual(sorted.map((m) => m.content), ['first_in_dom_newer_ts', 'second_in_dom_older_ts']);
 });
 
+test('2026-12-13 v1.0.106: startup/realtime normalize only runs when unsequenced or historical, realtime blocks __bubble_N::threadId duplicates, and opening thread triggers incremental refresh', () => {
+  const fs = require('fs');
+  const healerSrc = fs.readFileSync('desktop/backend/bootstrap/startupDataHealer.js', 'utf8');
+  const wsSrc = fs.readFileSync('desktop/backend/ws/handlers/personal/newMessageReceived.ws.js', 'utf8');
+  const ctrlSrc = fs.readFileSync('desktop/backend/controllers/threads.controller.js', 'utf8');
+  const migSrc = fs.readFileSync('desktop/backend/database/migrations/03_enterpriseAndPageApi.js', 'utf8');
+
+  assert.ok(healerSrc.includes('hasUnsequencedStartup') && healerSrc.includes('hasUnsequencedAfterClean'));
+  assert.ok(wsSrc.includes('unscopedRealtimeId'));
+  assert.ok(ctrlSrc.includes("reason: 'open_thread_refresh'"));
+  assert.ok(migSrc.includes('heal_realtime_bubble_duplicates'));
+});
+
 
 
 

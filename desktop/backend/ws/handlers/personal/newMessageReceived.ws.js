@@ -1535,6 +1535,20 @@ function createNewMessageReceivedWsHandler(ctx) {
           const realtimeInsertContent = (m.media_type || '') === 'call'
             ? normalizeCallRowContent(m.content)
             : m.content;
+          // Chặn __bubble_N trùng lặp với bản gốc (kể cả khi bản gốc mang ::threadId ở acc khác)
+          const unscopedRealtimeId = String(stableMessageId || '').replace(/::[^:]+(?::[^:]+)?$/, '');
+          if (/^mid\.\$/.test(unscopedRealtimeId) && /__bubble_\d+$/.test(unscopedRealtimeId)
+            && (!m.media_type || m.media_type === 'text') && !m.media_url) {
+            const rtBaseId = unscopedRealtimeId.replace(/__bubble_\d+$/, '');
+            const rtBaseRow = db.prepare(`
+              SELECT id, content FROM messages
+              WHERE thread_id = ? AND fb_message_id IN (?, ?)
+              LIMIT 1
+            `).get(m.thread_id, rtBaseId, `${rtBaseId}::${m.thread_id}`);
+            if (rtBaseRow && String(rtBaseRow.content || '').trim() === String(realtimeInsertContent || '').trim()) {
+              return;
+            }
+          }
           let insertMsgResult = db.prepare(`
             INSERT OR IGNORE INTO messages
               (thread_id, fb_message_id, sender_id, sender_name, content, media_type, media_url, local_media_path, is_outgoing, direction_status, sequence_order, timestamp_ms, timestamp_source, created_at, reply_to_text)
@@ -1660,17 +1674,16 @@ function createNewMessageReceivedWsHandler(ctx) {
               console.warn('[WS] Deferred media companion collapse:', collapseError.message);
             }
           }
-          if (wasNewMessage) {
-            // Tin mới chèn theo anchor DOM có thể rơi sai ngày (tin 16/9 được
-            // quét lại hôm nay bị gắn seq cuối thread). Chuẩn hóa lại ngay
-            // theo timestamp để DB không giữ thứ tự sai tới lần GET tiếp theo.
+          const incomingAt = tsMs > 0 ? tsMs : (Date.parse(m.created_at || '') || Date.now());
+          const maxRow = db.prepare('SELECT MAX(COALESCE(timestamp_ms, 0)) AS maxTs FROM messages WHERE thread_id = ?').get(String(canonicalThreadId));
+          if (wasNewMessage && maxRow?.maxTs && incomingAt > 0 && incomingAt < Number(maxRow.maxTs) - 3600000) {
             try {
               ConversationRepository.normalizeMessageSequence(m.thread_id, db);
             } catch (normalizeError) {
               console.warn('[WS] Normalize sequence sau insert thất bại:', normalizeError.message);
             }
-            const incomingAt = tsMs > 0 ? tsMs : (Date.parse(m.created_at || '') || Date.now());
-            const maxRow = db.prepare('SELECT MAX(COALESCE(timestamp_ms, 0)) AS maxTs FROM messages WHERE thread_id = ?').get(String(canonicalThreadId));
+          }
+          if (wasNewMessage) {
             const isNewestInThread = !maxRow?.maxTs || incomingAt >= Number(maxRow.maxTs) - 5000;
             if (!isOutgoing) {
               const prevSeen = db.prepare('SELECT last_seen_message_id FROM threads WHERE id = ?').get(String(canonicalThreadId));

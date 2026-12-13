@@ -1279,8 +1279,12 @@ function runStartupDataCleanup(ctx) {
     const activeThreads = db.prepare('SELECT DISTINCT thread_id FROM messages').all();
     for (const { thread_id } of activeThreads) {
       if (thread_id) {
-        // Backfill Snowflake timestamp trước rồi gộp các cặp nhân đôi tạm -> chính thức (ảnh + text)
-        ConversationRepository.normalizeMessageSequence(thread_id, db);
+        const hasUnsequencedStartup = db.prepare(
+          'SELECT 1 FROM messages WHERE thread_id = ? AND sequence_order IS NULL LIMIT 1'
+        ).get(thread_id);
+        if (hasUnsequencedStartup) {
+          ConversationRepository.normalizeMessageSequence(thread_id, db);
+        }
         try {
           OutboundDomCorrelationService.collapseStoredTemporaryIdUpgrades(db, thread_id);
           OutboundDomCorrelationService.collapseStoredMediaCompanions(db, thread_id);
@@ -1317,7 +1321,12 @@ function runStartupDataCleanup(ctx) {
             db.prepare('DELETE FROM messages WHERE id = ?').run(d.id);
           }
         }
-        ConversationRepository.normalizeMessageSequence(thread_id, db);
+        const hasUnsequencedAfterClean = db.prepare(
+          'SELECT 1 FROM messages WHERE thread_id = ? AND sequence_order IS NULL LIMIT 1'
+        ).get(thread_id);
+        if (hasUnsequencedAfterClean) {
+          ConversationRepository.normalizeMessageSequence(thread_id, db);
+        }
         const latestMsg = db.prepare(`
           SELECT content, media_type, attachment_id, media_url, timestamp_ms, created_at FROM messages
           WHERE thread_id = ? AND (COALESCE(content, '') != '' OR (media_type IS NOT NULL AND media_type != 'text') OR attachment_id IS NOT NULL OR media_url IS NOT NULL)
