@@ -404,9 +404,10 @@ function createMessageIngestMethods(ConversationRepository) {
         }
         // Media occurrences are not duplicate text leaves: keep their IDs and
         // payloads even when a native text/base row is present in this batch.
-        if (/^mid\.\$/.test(String(stableId)) && /__bubble_\d+$/.test(String(stableId))
+        const unscopedStableId = String(stableId || '').replace(/::[^:]+(?::[^:]+)?$/, '');
+        if (/^mid\.\$/.test(unscopedStableId) && /__bubble_\d+$/.test(unscopedStableId)
           && mediaType === 'text' && !mediaUrl) {
-          const bubbleFamilyId = String(stableId).replace(/__bubble_\d+$/, '');
+          const bubbleFamilyId = unscopedStableId.replace(/__bubble_\d+$/, '');
           const scopedBubbleFamilyId = `${bubbleFamilyId}::${threadId}`;
           const bubbleFamilyBase = bubbleFamilyId.length >= 12
             ? database.prepare(`

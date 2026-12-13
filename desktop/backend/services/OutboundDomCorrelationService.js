@@ -264,18 +264,22 @@ class OutboundDomCorrelationService {
 
   static mediaParentMessageId(fbMessageId) {
     const value = String(fbMessageId || '').replace(/::[^:]+(?::[^:]+)?$/, '');
-    return value.endsWith('_media') ? value.slice(0, -'_media'.length) : null;
+    const m = value.match(/^(.+?)_media(?:_(\d+))?$/);
+    if (!m) return null;
+    const idx = m[2] ? Number(m[2]) : 0;
+    return idx > 0 ? `${m[1]}__bubble_${idx}` : m[1];
   }
 
   static mergeMediaCompanion(database, threadId, message, isOutgoing) {
     const parentFbMessageId = this.mediaParentMessageId(message?.fb_message_id);
     if (!parentFbMessageId) return null;
     const scopedParentId = `${parentFbMessageId}::${threadId}`;
+    const baseWithoutBubble = parentFbMessageId.replace(/__bubble_\d+$/, '');
     const parent = database.prepare(`
       SELECT * FROM messages
-      WHERE thread_id = ? AND fb_message_id IN (?, ?)
+      WHERE thread_id = ? AND fb_message_id IN (?, ?, ?, ?)
       LIMIT 1
-    `).get(threadId, parentFbMessageId, scopedParentId);
+    `).get(threadId, parentFbMessageId, scopedParentId, baseWithoutBubble, `${baseWithoutBubble}::${threadId}`);
     const mergedIsOutgoing = (isOutgoing || Number(parent?.is_outgoing) === 1) ? 1 : 0;
 
     if (isOutgoing) {
@@ -349,7 +353,7 @@ class OutboundDomCorrelationService {
       SELECT media.id AS media_id, media.media_type, media.media_url, media.local_media_path
       FROM messages media
       WHERE media.thread_id = ?
-        AND (media.fb_message_id LIKE '%_media' OR media.fb_message_id LIKE '%_media::%')
+        AND (media.fb_message_id GLOB '*_media*' AND (media.fb_message_id LIKE '%_media' OR media.fb_message_id LIKE '%_media::%' OR media.fb_message_id GLOB '*_media_[0-9]*'))
         AND media.client_message_id IS NULL
         AND media.attachment_id IS NULL
         AND media.latest_attempt_id IS NULL

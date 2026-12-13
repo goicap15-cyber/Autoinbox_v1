@@ -1955,6 +1955,17 @@ test('2026-12-13 v1.0.103: skips destructive normalize on message read, dedups :
   assert.ok(migSrc.includes('heal_scoped_duplicates_and_resync_threads'));
 });
 
+test('2026-12-13 v1.0.104: strips ::threadId before __bubble_N family check, supports _media_N collapse, and heals remaining duplicates', () => {
+  const fs = require('fs');
+  const ingestSrc = fs.readFileSync('desktop/backend/repositories/conversation/messageIngestTransaction.js', 'utf8');
+  const corrSrc = fs.readFileSync('desktop/backend/services/OutboundDomCorrelationService.js', 'utf8');
+  const migSrc = fs.readFileSync('desktop/backend/database/migrations/03_enterpriseAndPageApi.js', 'utf8');
+
+  assert.ok(ingestSrc.includes('unscopedStableId'));
+  assert.ok(corrSrc.includes('_media(?:_(\\d+))?'));
+  assert.ok(migSrc.includes('heal_scoped_bubble_and_media_n_duplicates'));
+});
+
 
 
 

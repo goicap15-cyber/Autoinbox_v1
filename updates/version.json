@@ -1,9 +1,9 @@
 {
-  "version": "1.0.103",
-  "releasedAt": "2026-12-13T08:04:00.078Z",
-  "notes": "v1.0.103: skip destructive normalize on message read, dedup ::threadId media/bubble companions, and self-heal DB via migration",
+  "version": "1.0.104",
+  "releasedAt": "2026-12-13T08:20:45.437Z",
+  "notes": "v1.0.104: strip ::threadId before __bubble_N family check, support _media_N collapse, and heal remaining duplicates",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2565571,
-  "sha256": "6238523632e8d3a0472581ab156144eabe3178e464a45ff61756ae5e5378555b"
+  "sizeBytes": 2565932,
+  "sha256": "6a358bc11ea257cab7038cc132a071f31cf1364b0411ac27faf32afaed7da618"
 }

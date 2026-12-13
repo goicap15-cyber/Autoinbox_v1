@@ -851,5 +851,61 @@ module.exports = [
         console.log('[DB] Migration v20261213001 skipped:', e.message);
       }
     }
+  },
+  {
+    // 2026-12-13: Dọn sạch các bản ghi _media_N và __bubble_N::threadId còn sót
+    // (như mid.$...__bubble_1::threadId trùng nội dung với mid.$... gốc).
+    version: 20261213002,
+    name: 'heal_scoped_bubble_and_media_n_duplicates',
+    up: (db) => {
+      try {
+        let collapsed = 0;
+        const bubbleRows = db.prepare(`
+          SELECT id, thread_id, fb_message_id, content
+          FROM messages
+          WHERE fb_message_id LIKE 'mid.$%__bubble_%'
+            AND (media_type IS NULL OR media_type = 'text')
+        `).all();
+        for (const b of bubbleRows) {
+          const cleanId = String(b.fb_message_id || '').replace(/::[^:]+(?::[^:]+)?$/, '');
+          const baseId = cleanId.replace(/__bubble_\d+$/, '');
+          if (!baseId || baseId === cleanId) continue;
+          const baseRow = db.prepare(`
+            SELECT id, content FROM messages
+            WHERE thread_id = ? AND fb_message_id IN (?, ?)
+            LIMIT 1
+          `).get(b.thread_id, baseId, `${baseId}::${b.thread_id}`);
+          if (baseRow && Number(baseRow.id) !== Number(b.id)
+            && String(baseRow.content || '').trim() === String(b.content || '').trim()) {
+            db.prepare('DELETE FROM messages WHERE id = ?').run(b.id);
+            collapsed++;
+          }
+        }
+        const mediaNRows = db.prepare(`
+          SELECT id, thread_id, fb_message_id, media_type, media_url, local_media_path
+          FROM messages
+          WHERE fb_message_id GLOB '*_media_[0-9]*'
+            AND client_message_id IS NULL AND attachment_id IS NULL AND latest_attempt_id IS NULL
+        `).all();
+        for (const m of mediaNRows) {
+          const cleanId = String(m.fb_message_id || '').replace(/::[^:]+(?::[^:]+)?$/, '');
+          const match = cleanId.match(/^(.+?)_media_(\d+)$/);
+          if (!match) continue;
+          const bubbleId = `${match[1]}__bubble_${match[2]}`;
+          const parent = db.prepare(`
+            SELECT id FROM messages
+            WHERE thread_id = ? AND fb_message_id IN (?, ?, ?, ?)
+            LIMIT 1
+          `).get(m.thread_id, bubbleId, `${bubbleId}::${m.thread_id}`, match[1], `${match[1]}::${m.thread_id}`);
+          if (parent && Number(parent.id) !== Number(m.id)) {
+            db.prepare('DELETE FROM messages WHERE id = ?').run(m.id);
+            collapsed++;
+          }
+        }
+        console.log(`[DB] Migration v20261213002: Collapsed ${collapsed} remaining scoped bubble/_media_N duplicates.`);
+      } catch (e) {
+        console.log('[DB] Migration v20261213002 skipped:', e.message);
+      }
+    }
   }
 ];
