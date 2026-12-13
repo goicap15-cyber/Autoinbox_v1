@@ -1613,7 +1613,14 @@
         visibleBubbles.push(b);
       }
     }
-    const leafBubbles = visibleBubbles.filter((b) => !visibleBubbles.some((other) => other !== b && b.contains(other)));
+    // An inline @mention or link (<a href><span dir="auto">@Name</span></a>)
+    // inside a message <div dir="auto"> must not cause leafBubbles to discard
+    // the outer message bubble and then drop the link span, erasing the message.
+    const filteredVisibleBubbles = visibleBubbles.filter((b) => {
+      if (!b.closest('a[href]')) return true;
+      return !visibleBubbles.some((other) => other !== b && other.contains(b) && !other.closest('a[href]'));
+    });
+    const leafBubbles = filteredVisibleBubbles.filter((b) => !filteredVisibleBubbles.some((other) => other !== b && b.contains(other)));
 
     if (leafBubbles.length === 0) {
       if (searchRoot.matches?.('div[dir="auto"], span[dir="auto"]') && !isVisuallyHiddenScreenReaderNode(searchRoot) && !searchRoot.querySelector('div[dir="auto"], span[dir="auto"]')) {

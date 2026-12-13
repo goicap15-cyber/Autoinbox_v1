@@ -1,9 +1,9 @@
 {
-  "version": "1.0.101",
-  "releasedAt": "2026-12-12T10:49:37.229Z",
-  "notes": "v1.0.101: purge poisoned sender avatars for all users and enforce strict square name-matched avatar extraction",
+  "version": "1.0.102",
+  "releasedAt": "2026-12-13T07:46:19.007Z",
+  "notes": "v1.0.102: preserve @mention outer bubbles, lock DOM order after normalize, and sync fresh repeated sidebar previews",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2564503,
-  "sha256": "1336e1a2042bdb70f6fe3a3bdbc212a66ebcf7b2542e43b0e0da0d2f2b9f8774"
+  "sizeBytes": 2564778,
+  "sha256": "652359018f7c1ea396a6c00f131fe22b43cb871e95ada917658bd68267470681"
 }

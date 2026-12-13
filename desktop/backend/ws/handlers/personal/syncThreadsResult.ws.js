@@ -272,6 +272,21 @@ function createSyncThreadsResultWsHandler(ctx) {
                   rowFresh,
                   rowFreshNew
                 });
+                if (!incomingPreviewChanged && rowFreshNew && t.preview_is_outgoing !== true && !isActivitySummary && !hasRecentMatchingOutbound) {
+                  const boundRepeatPage = ConversationRepository.getThreadSource(canonicalThreadId, db);
+                  InboxSyncScheduler.enqueueThreadSync({
+                    account_id,
+                    thread_id: canonicalThreadId,
+                    external_thread_id: t.external_thread_id || threadId,
+                    thread_url: t.thread_url || previousThread?.thread_url || null,
+                    contact_name: name || previousThread?.contact_name || null,
+                    page_id: threadPageId || (boundRepeatPage?.pageId ?? null),
+                    reason: 'sidebar_fresh_repeat',
+                    allow_navigation: true,
+                    priority: 'normal',
+                    sync_mode: 'incremental',
+                  });
+                }
                 const pageSourceId = (threadPageId || t.source_type === 'page_messenger') ? ('src_page_' + (threadPageId || '')) : null;
                 // Cờ đánh tay phải sống qua mọi lần sync, CẢ HAI CHIỀU:
                 //  1  = user đánh chưa đọc -> FB báo đã đọc cũng giữ chưa đọc

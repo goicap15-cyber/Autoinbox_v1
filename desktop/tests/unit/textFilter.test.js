@@ -1920,6 +1920,27 @@ test('2026-12-12 v1.0.101: purges poisoned message_sender_avatars via migration,
   assert.ok(bubbleSrc.includes('isCleanAvatarUrl'));
 });
 
+test('2026-12-13 v1.0.102: preserves @mention outer message bubbles, enforces DOM order after normalize, and syncs fresh repeated sidebar previews', () => {
+  const fs = require('fs');
+  const contentSrc = fs.readFileSync('desktop/extension/content.js', 'utf8');
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  const syncedWsSrc = fs.readFileSync('desktop/backend/ws/handlers/personal/threadMessagesSynced.ws.js', 'utf8');
+  const seqSrc = fs.readFileSync('desktop/backend/repositories/conversation/messageSequenceAndReconcile.js', 'utf8');
+  const sidebarWsSrc = fs.readFileSync('desktop/backend/ws/handlers/personal/syncThreadsResult.ws.js', 'utf8');
+
+  assert.ok(contentSrc.includes('filteredVisibleBubbles'));
+  assert.ok(bgSrc.includes('filteredVisibleBubblesInRow'));
+  assert.ok(
+    syncedWsSrc.indexOf('ConversationRepository.normalizeMessageSequence(thread_id, db);')
+    < syncedWsSrc.indexOf('ConversationRepository.reconcileObservedDomSequence(thread_id, sequencedMessages, db);')
+  );
+  assert.ok(
+    seqSrc.indexOf('ConversationRepository.normalizeMessageSequence(thread_id, database);')
+    < seqSrc.indexOf('ConversationRepository.reconcileObservedDomSequence(thread_id, messages, database);')
+  );
+  assert.ok(sidebarWsSrc.includes("reason: 'sidebar_fresh_repeat'"));
+});
+
 
 
 

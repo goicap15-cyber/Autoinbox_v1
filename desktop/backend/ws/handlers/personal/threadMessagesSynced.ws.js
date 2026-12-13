@@ -482,11 +482,11 @@ function createThreadMessagesSyncedWsHandler(ctx) {
             }
             const collapsedMediaCompanions = OutboundDomCorrelationService.collapseStoredMediaCompanions(db, thread_id);
             const collapsedTemporaryIds = OutboundDomCorrelationService.collapseStoredTemporaryIdUpgrades(db, thread_id);
-            const reconciledDomRows = ConversationRepository.reconcileObservedDomSequence(thread_id, sequencedMessages, db);
-            // A DOM page numbers its rows locally from zero. Merging multiple
-            // pages and realtime rows otherwise leaves duplicate/gapped ranks,
-            // which makes old messages appear below newer ones in the CRM.
+            // Chạy normalizeMessageSequence trước để sắp xếp các tin lịch sử cũ,
+            // rồi mới chạy reconcileObservedDomSequence để khóa đúng 100% thứ tự
+            // DOM thực tế trên Messenger cho các tin vừa quét.
             ConversationRepository.normalizeMessageSequence(thread_id, db);
+            const reconciledDomRows = ConversationRepository.reconcileObservedDomSequence(thread_id, sequencedMessages, db);
             if (collapsedMediaCompanions || collapsedTemporaryIds) {
               console.log('[OUTBOUND_TRACE]', JSON.stringify({
                 stage: 'BACKEND_HISTORY_MEDIA_ECHO_COLLAPSED',

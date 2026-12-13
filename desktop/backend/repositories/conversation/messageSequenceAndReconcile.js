@@ -847,8 +847,8 @@ function createMessageSequenceAndReconcileMethods(ConversationRepository) {
     // trộn giữa các đợt ingest). Chỉ re-slot các row CÓ fb_message_id khớp
     // trong batch này theo đúng thứ tự DOM; row ngoài cửa sổ giữ nguyên slot -
     // tin đã lưu không bao giờ bị kết quả quét sau đẩy khỏi vị trí.
-    ConversationRepository.reconcileObservedDomSequence(thread_id, messages, database);
     ConversationRepository.normalizeMessageSequence(thread_id, database);
+    ConversationRepository.reconcileObservedDomSequence(thread_id, messages, database);
     scanIdCache.set(scan_id, Date.now());
 
     const isReachedTop = Boolean(envelope.reached_top || reconcileRes.reached_top || reconcileRes.status === 'reached_top');

@@ -12301,7 +12301,11 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             if (isVisuallyHiddenScreenReaderNode(b, row)) return false;
             return true;
           });
-          let leafBubbles = visibleBubblesInRow.filter(b => !visibleBubblesInRow.some(other => other !== b && b.contains(other)));
+          const filteredVisibleBubblesInRow = visibleBubblesInRow.filter((b) => {
+            if (!b.closest('a[href]')) return true;
+            return !visibleBubblesInRow.some((other) => other !== b && other.contains(b) && !other.closest('a[href]'));
+          });
+          let leafBubbles = filteredVisibleBubblesInRow.filter(b => !filteredVisibleBubblesInRow.some(other => other !== b && b.contains(other)));
           if (leafBubbles.length > 1 && leafBubbles.some((b) => !b.closest('a[href]'))) {
             leafBubbles = leafBubbles.filter((b) => !b.closest('a[href]'));
           }
