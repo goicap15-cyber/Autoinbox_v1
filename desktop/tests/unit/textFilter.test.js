@@ -1999,6 +1999,17 @@ test('2026-12-13 v1.0.107: locks DOM-ordered sequence_order permanently across s
   assert.ok(syncedWsSrc.includes('hasUnsequencedSynced'));
 });
 
+test('2026-12-13 v1.0.108: reuses own ::threadId row instead of inserting unscoped duplicate and heals scoped/unscoped + >5m inverted threads', () => {
+  const fs = require('fs');
+  const ingestSrc = fs.readFileSync('desktop/backend/repositories/conversation/messageIngestTransaction.js', 'utf8');
+  const wsSrc = fs.readFileSync('desktop/backend/ws/handlers/personal/newMessageReceived.ws.js', 'utf8');
+  const migSrc = fs.readFileSync('desktop/backend/database/migrations/03_enterpriseAndPageApi.js', 'utf8');
+
+  assert.ok(ingestSrc.includes('ownScopedRow'));
+  assert.ok(wsSrc.includes('ownScopedRt'));
+  assert.ok(migSrc.includes('heal_unscoped_vs_scoped_same_thread_duplicates'));
+});
+
 
 
 

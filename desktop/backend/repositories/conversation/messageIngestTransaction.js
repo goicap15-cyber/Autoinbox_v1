@@ -487,6 +487,14 @@ function createMessageIngestMethods(ConversationRepository) {
           result.skippedCount += 1;
           continue;
         }
+        if (stableId && !String(stableId).endsWith(`::${threadId}`)) {
+          const ownScopedRow = database.prepare(
+            'SELECT 1 FROM messages WHERE thread_id = ? AND fb_message_id = ? LIMIT 1'
+          ).get(threadId, `${stableId}::${threadId}`);
+          if (ownScopedRow) {
+            stableId = `${stableId}::${threadId}`;
+          }
+        }
         let existing = database.prepare('SELECT content, media_type, media_url, timestamp_ms, timestamp_source, created_at, is_outgoing, sender_role, sequence_order, direction_status, sender_name FROM messages WHERE fb_message_id = ?').get(stableId);
         // Multi-account: mid này đã thuộc thread của acc khác -> dùng bản sao
         // mirror (mid::thread) thay vì UPSERT nhầm row của acc kia (mất tin

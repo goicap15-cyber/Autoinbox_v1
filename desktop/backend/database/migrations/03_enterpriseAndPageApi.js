@@ -942,5 +942,62 @@ module.exports = [
         console.log('[DB] Migration v20261213003 skipped:', e.message);
       }
     }
+  },
+  {
+    // 2026-12-13: Dọn cặp trùng giữa fb_message_id gốc và fb_message_id::thread_id
+    // trong cùng 1 thread (khi acc khác từng giữ bản gốc rồi xóa/đồng bộ lại),
+    // và sửa các thread bị lệch thứ tự > 5 phút (như ảnh 14:18 rơi xuống sau 14:51).
+    version: 20261213004,
+    name: 'heal_unscoped_vs_scoped_same_thread_duplicates',
+    up: (db) => {
+      try {
+        const ConversationRepository = require('../../repositories/ConversationRepository');
+        const scopedRows = db.prepare(`
+          SELECT id, thread_id, fb_message_id, media_type, media_url, local_media_path, content
+          FROM messages
+          WHERE fb_message_id LIKE '%::%'
+        `).all();
+        let merged = 0;
+        const touchedThreads = new Set();
+        for (const s of scopedRows) {
+          const suffix = `::${s.thread_id}`;
+          if (!String(s.fb_message_id || '').endsWith(suffix)) continue;
+          const unscopedId = String(s.fb_message_id).slice(0, -suffix.length);
+          const u = db.prepare(`
+            SELECT id, media_type, media_url, local_media_path, content
+            FROM messages WHERE thread_id = ? AND fb_message_id = ? LIMIT 1
+          `).get(s.thread_id, unscopedId);
+          if (u && Number(u.id) !== Number(s.id)) {
+            db.prepare(`
+              UPDATE messages SET
+                media_type = COALESCE(NULLIF(media_type, 'text'), ?),
+                media_url = COALESCE(media_url, ?),
+                local_media_path = COALESCE(local_media_path, ?),
+                content = CASE WHEN TRIM(COALESCE(content, '')) = '' THEN ? ELSE content END
+              WHERE id = ?
+            `).run(u.media_type || null, u.media_url || null, u.local_media_path || null, u.content || '', s.id);
+            db.prepare('DELETE FROM messages WHERE id = ?').run(u.id);
+            merged++;
+            touchedThreads.add(s.thread_id);
+          }
+        }
+        const invertedThreads = db.prepare(`
+          SELECT DISTINCT m1.thread_id
+          FROM messages m1
+          JOIN messages m2 ON m2.thread_id = m1.thread_id
+          WHERE m1.timestamp_source = 'facebook_payload' AND m2.timestamp_source = 'facebook_payload'
+            AND m1.timestamp_ms > 0 AND m2.timestamp_ms > 0
+            AND COALESCE(m1.sequence_order, m1.id) < COALESCE(m2.sequence_order, m2.id)
+            AND m1.timestamp_ms > m2.timestamp_ms + 300000
+        `).all();
+        for (const r of invertedThreads) touchedThreads.add(r.thread_id);
+        for (const tid of touchedThreads) {
+          ConversationRepository.normalizeMessageSequence(tid, db);
+        }
+        console.log(`[DB] Migration v20261213004: Merged ${merged} scoped/unscoped duplicates and normalized ${touchedThreads.size} inverted threads.`);
+      } catch (e) {
+        console.log('[DB] Migration v20261213004 skipped:', e.message);
+      }
+    }
   }
 ];

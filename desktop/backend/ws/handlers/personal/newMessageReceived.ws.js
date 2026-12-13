@@ -1535,6 +1535,14 @@ function createNewMessageReceivedWsHandler(ctx) {
           const realtimeInsertContent = (m.media_type || '') === 'call'
             ? normalizeCallRowContent(m.content)
             : m.content;
+          if (stableMessageId && !String(stableMessageId).endsWith(`::${m.thread_id}`)) {
+            const ownScopedRt = db.prepare(
+              'SELECT 1 FROM messages WHERE thread_id = ? AND fb_message_id = ? LIMIT 1'
+            ).get(m.thread_id, `${stableMessageId}::${m.thread_id}`);
+            if (ownScopedRt) {
+              stableMessageId = `${stableMessageId}::${m.thread_id}`;
+            }
+          }
           // Chặn __bubble_N trùng lặp với bản gốc (kể cả khi bản gốc mang ::threadId ở acc khác)
           const unscopedRealtimeId = String(stableMessageId || '').replace(/::[^:]+(?::[^:]+)?$/, '');
           if (/^mid\.\$/.test(unscopedRealtimeId) && /__bubble_\d+$/.test(unscopedRealtimeId)
