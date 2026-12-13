@@ -482,13 +482,23 @@ function createThreadMessagesSyncedWsHandler(ctx) {
             }
             const collapsedMediaCompanions = OutboundDomCorrelationService.collapseStoredMediaCompanions(db, thread_id);
             const collapsedTemporaryIds = OutboundDomCorrelationService.collapseStoredTemporaryIdUpgrades(db, thread_id);
-            // Chỉ chạy normalizeMessageSequence khi còn dòng chưa có sequence_order,
-            // rồi mới chạy reconcileObservedDomSequence để khóa cứng 100% thứ tự
-            // DOM thực tế trên Messenger (không bao giờ đảo lại theo giờ lệch).
-            const hasUnsequencedSynced = db.prepare(
-              'SELECT 1 FROM messages WHERE thread_id = ? AND sequence_order IS NULL LIMIT 1'
-            ).get(thread_id);
-            if (hasUnsequencedSynced) {
+            // Chỉ chạy normalizeMessageSequence khi còn dòng chưa có sequence_order
+            // hoặc có tin facebook_payload bị đảo lệch > 5 phút (tránh phá lệch
+            // giờ đồng hồ nhỏ < 5 phút giữa các thành viên), rồi mới chạy
+            // reconcileObservedDomSequence để khóa cứng thứ tự DOM thực tế.
+            const hasUnsequencedOrLargeInversion = db.prepare(`
+              SELECT 1 FROM messages WHERE thread_id = ? AND sequence_order IS NULL
+              UNION ALL
+              SELECT 1 FROM messages m1
+              JOIN messages m2 ON m2.thread_id = m1.thread_id
+              WHERE m1.thread_id = ?
+                AND m1.timestamp_source = 'facebook_payload' AND m2.timestamp_source = 'facebook_payload'
+                AND m1.timestamp_ms > 0 AND m2.timestamp_ms > 0
+                AND COALESCE(m1.sequence_order, m1.id) < COALESCE(m2.sequence_order, m2.id)
+                AND m1.timestamp_ms > m2.timestamp_ms + 300000
+              LIMIT 1
+            `).get(thread_id, thread_id);
+            if (hasUnsequencedOrLargeInversion) {
               ConversationRepository.normalizeMessageSequence(thread_id, db);
             }
             const reconciledDomRows = ConversationRepository.reconcileObservedDomSequence(thread_id, sequencedMessages, db);

@@ -999,5 +999,31 @@ module.exports = [
         console.log('[DB] Migration v20261213004 skipped:', e.message);
       }
     }
+  },
+  {
+    // 2026-12-13: Chạy lại chuẩn hóa cho mọi thread còn tin facebook_payload
+    // bị đảo vị trí > 5 phút (ví dụ ảnh 14:55 kẹt trước 14:18).
+    version: 20261213005,
+    name: 'heal_inverted_payload_threads_v2',
+    up: (db) => {
+      try {
+        const ConversationRepository = require('../../repositories/ConversationRepository');
+        const inverted = db.prepare(`
+          SELECT DISTINCT m1.thread_id
+          FROM messages m1
+          JOIN messages m2 ON m2.thread_id = m1.thread_id
+          WHERE m1.timestamp_source = 'facebook_payload' AND m2.timestamp_source = 'facebook_payload'
+            AND m1.timestamp_ms > 0 AND m2.timestamp_ms > 0
+            AND COALESCE(m1.sequence_order, m1.id) < COALESCE(m2.sequence_order, m2.id)
+            AND m1.timestamp_ms > m2.timestamp_ms + 300000
+        `).all();
+        for (const r of inverted) {
+          ConversationRepository.normalizeMessageSequence(r.thread_id, db);
+        }
+        console.log(`[DB] Migration v20261213005: Normalized ${inverted.length} inverted threads.`);
+      } catch (e) {
+        console.log('[DB] Migration v20261213005 skipped:', e.message);
+      }
+    }
   }
 ];

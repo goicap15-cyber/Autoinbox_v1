@@ -1996,7 +1996,7 @@ test('2026-12-13 v1.0.107: locks DOM-ordered sequence_order permanently across s
 
   assert.ok(ingestSrc.includes('hasUnsequencedIngest'));
   assert.ok(seqSrc.includes('hasUnsequencedUpgrade'));
-  assert.ok(syncedWsSrc.includes('hasUnsequencedSynced'));
+  assert.ok(syncedWsSrc.includes('hasUnsequencedOrLargeInversion'));
 });
 
 test('2026-12-13 v1.0.108: reuses own ::threadId row instead of inserting unscoped duplicate and heals scoped/unscoped + >5m inverted threads', () => {
@@ -2008,6 +2008,15 @@ test('2026-12-13 v1.0.108: reuses own ::threadId row instead of inserting unscop
   assert.ok(ingestSrc.includes('ownScopedRow'));
   assert.ok(wsSrc.includes('ownScopedRt'));
   assert.ok(migSrc.includes('heal_unscoped_vs_scoped_same_thread_duplicates'));
+});
+
+test('2026-12-13 v1.0.109: repairs >5m facebook_payload sequence inversions while preserving <5m DOM order', () => {
+  const fs = require('fs');
+  const syncedWsSrc = fs.readFileSync('desktop/backend/ws/handlers/personal/threadMessagesSynced.ws.js', 'utf8');
+  const migSrc = fs.readFileSync('desktop/backend/database/migrations/03_enterpriseAndPageApi.js', 'utf8');
+
+  assert.ok(syncedWsSrc.includes('hasUnsequencedOrLargeInversion'));
+  assert.ok(migSrc.includes('heal_inverted_payload_threads_v2'));
 });
 
 
