@@ -135,6 +135,11 @@ export const messageMinuteMs = (message) => {
 export const sortMessagesChronologically = (items = []) => items
   .map((message, originalIndex) => ({ message, originalIndex }))
   .sort((left, right) => {
+    const seqA = Number(left.message?.sequence_order);
+    const seqB = Number(right.message?.sequence_order);
+    if (Number.isFinite(seqA) && seqA > 0 && Number.isFinite(seqB) && seqB > 0 && seqA !== seqB) {
+      return seqA - seqB;
+    }
     const sfA = extractSnowflakeBigInt(left.message?.fb_message_id);
     const sfB = extractSnowflakeBigInt(right.message?.fb_message_id);
     if (sfA !== null && sfB !== null) {

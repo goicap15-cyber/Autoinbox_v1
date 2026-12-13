@@ -1966,6 +1966,15 @@ test('2026-12-13 v1.0.104: strips ::threadId before __bubble_N family check, sup
   assert.ok(migSrc.includes('heal_scoped_bubble_and_media_n_duplicates'));
 });
 
+test('2026-12-13 v1.0.105: frontend sortMessagesChronologically prioritizes backend sequence_order over skewed timestamps', async () => {
+  const { sortMessagesChronologically } = await import('../../frontend/models/contactIdentity.model.js');
+  const sorted = sortMessagesChronologically([
+    { id: 1, fb_message_id: 'mid.$a', content: 'second_in_dom_older_ts', timestamp_ms: 1797146636526, sequence_order: 14 },
+    { id: 2, fb_message_id: 'mid.$b', content: 'first_in_dom_newer_ts', timestamp_ms: 1797146703947, sequence_order: 12 },
+  ]);
+  assert.deepEqual(sorted.map((m) => m.content), ['first_in_dom_newer_ts', 'second_in_dom_older_ts']);
+});
+
 
 
 
