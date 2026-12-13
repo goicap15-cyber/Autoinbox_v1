@@ -1,9 +1,9 @@
 {
-  "version": "1.0.106",
-  "releasedAt": "2026-12-13T08:43:52.719Z",
-  "notes": "v1.0.106: stop startup/realtime normalizeMessageSequence overwrites, block realtime __bubble_N::threadId duplicates, and auto-refresh on thread open",
+  "version": "1.0.107",
+  "releasedAt": "2026-12-13T09:26:11.381Z",
+  "notes": "v1.0.107: lock DOM-ordered sequence_order permanently across saveMessagesTransaction, upgradeMessageTimestamp, and threadMessagesSynced",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2566415,
-  "sha256": "d31e0cfbd690c5b72f39244d59c0d4bd2e8fe9fdb8565ba6e387dc835cb943e0"
+  "sizeBytes": 2566534,
+  "sha256": "57854a6aba0f1ff72ce5c140a731d00920c3a7e9e9bd85fce39519bd82d69f3c"
 }

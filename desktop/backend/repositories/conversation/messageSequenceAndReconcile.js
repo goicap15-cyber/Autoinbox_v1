@@ -449,7 +449,12 @@ function createMessageSequenceAndReconcileMethods(ConversationRepository) {
       SET timestamp_ms = ?, timestamp_source = ?
       WHERE fb_message_id = ?
     `).run(timestampMs, timestampSource, fbMessageId);
-    ConversationRepository.normalizeMessageSequence(threadId, database);
+    const hasUnsequencedUpgrade = database.prepare(
+      'SELECT 1 FROM messages WHERE thread_id = ? AND sequence_order IS NULL LIMIT 1'
+    ).get(threadId);
+    if (hasUnsequencedUpgrade) {
+      ConversationRepository.normalizeMessageSequence(threadId, database);
+    }
     return database.prepare('SELECT * FROM messages WHERE fb_message_id = ?').get(fbMessageId);
   },
 

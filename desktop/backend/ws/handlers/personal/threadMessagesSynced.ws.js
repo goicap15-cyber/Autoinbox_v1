@@ -482,10 +482,15 @@ function createThreadMessagesSyncedWsHandler(ctx) {
             }
             const collapsedMediaCompanions = OutboundDomCorrelationService.collapseStoredMediaCompanions(db, thread_id);
             const collapsedTemporaryIds = OutboundDomCorrelationService.collapseStoredTemporaryIdUpgrades(db, thread_id);
-            // Chạy normalizeMessageSequence trước để sắp xếp các tin lịch sử cũ,
-            // rồi mới chạy reconcileObservedDomSequence để khóa đúng 100% thứ tự
-            // DOM thực tế trên Messenger cho các tin vừa quét.
-            ConversationRepository.normalizeMessageSequence(thread_id, db);
+            // Chỉ chạy normalizeMessageSequence khi còn dòng chưa có sequence_order,
+            // rồi mới chạy reconcileObservedDomSequence để khóa cứng 100% thứ tự
+            // DOM thực tế trên Messenger (không bao giờ đảo lại theo giờ lệch).
+            const hasUnsequencedSynced = db.prepare(
+              'SELECT 1 FROM messages WHERE thread_id = ? AND sequence_order IS NULL LIMIT 1'
+            ).get(thread_id);
+            if (hasUnsequencedSynced) {
+              ConversationRepository.normalizeMessageSequence(thread_id, db);
+            }
             const reconciledDomRows = ConversationRepository.reconcileObservedDomSequence(thread_id, sequencedMessages, db);
             if (collapsedMediaCompanions || collapsedTemporaryIds) {
               console.log('[OUTBOUND_TRACE]', JSON.stringify({

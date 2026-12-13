@@ -1988,6 +1988,17 @@ test('2026-12-13 v1.0.106: startup/realtime normalize only runs when unsequenced
   assert.ok(migSrc.includes('heal_realtime_bubble_duplicates'));
 });
 
+test('2026-12-13 v1.0.107: locks DOM-ordered sequence_order permanently across saveMessagesTransaction, upgradeMessageTimestamp, and threadMessagesSynced', () => {
+  const fs = require('fs');
+  const ingestSrc = fs.readFileSync('desktop/backend/repositories/conversation/messageIngestTransaction.js', 'utf8');
+  const seqSrc = fs.readFileSync('desktop/backend/repositories/conversation/messageSequenceAndReconcile.js', 'utf8');
+  const syncedWsSrc = fs.readFileSync('desktop/backend/ws/handlers/personal/threadMessagesSynced.ws.js', 'utf8');
+
+  assert.ok(ingestSrc.includes('hasUnsequencedIngest'));
+  assert.ok(seqSrc.includes('hasUnsequencedUpgrade'));
+  assert.ok(syncedWsSrc.includes('hasUnsequencedSynced'));
+});
+
 
 
 

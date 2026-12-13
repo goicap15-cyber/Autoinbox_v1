@@ -925,7 +925,12 @@ function createMessageIngestMethods(ConversationRepository) {
       return result;
     });
     const res = transaction(messages);
-    ConversationRepository.normalizeMessageSequence(threadId, database);
+    const hasUnsequencedIngest = database.prepare(
+      'SELECT 1 FROM messages WHERE thread_id = ? AND sequence_order IS NULL LIMIT 1'
+    ).get(threadId);
+    if (hasUnsequencedIngest) {
+      ConversationRepository.normalizeMessageSequence(threadId, database);
+    }
     return res;
   }
   };
