@@ -492,9 +492,36 @@ function startBackgroundWorkers(ctx) {
     setTimeout(() => campaignRunner.recover(), 1500);
   }
 
+  // Dọn sạch Chrome mồ côi thuộc data/profiles từ phiên trước (crash/End Task)
+  // chạy độc lập 1 lần khi backend khởi động (không phụ thuộc FB_CRM_AUTO_RECONNECT_ON_START)
+  // để 100% Chrome chạy đều được ProcessManager quản lý PID (tránh lỗi Hiện Chrome báo chưa kết nối)
+  let startupOrphanCleanupPromise = null;
+  if (typeof processManager.stopOrphanedManagedChromeProfilesAsync === 'function') {
+    const runStartupOrphanCleanup = () => {
+      if (startupOrphanCleanupPromise) return startupOrphanCleanupPromise;
+      const activeProfileDirs = [];
+      for (const [, procInfo] of processManager.processes.entries()) {
+        if (procInfo?.profileDir) activeProfileDirs.push(procInfo.profileDir);
+      }
+      startupOrphanCleanupPromise = processManager.stopOrphanedManagedChromeProfilesAsync(activeProfileDirs)
+        .catch((err) => {
+          console.warn('[STARTUP] Lỗi dọn Chrome mồ côi khi khởi động:', err?.message || err);
+          return 0;
+        });
+      return startupOrphanCleanupPromise;
+    };
+    const orphanCleanupTimer = setTimeout(() => {
+      runStartupOrphanCleanup();
+    }, 1500);
+    if (typeof orphanCleanupTimer.unref === 'function') orphanCleanupTimer.unref();
+  }
+
   if (process.env.FB_CRM_AUTO_RECONNECT_ON_START === '1') {
     const autoReconnectTimer = setTimeout(() => {
       (async () => {
+        if (startupOrphanCleanupPromise) {
+          await startupOrphanCleanupPromise.catch(() => 0);
+        }
         const accounts = db.prepare(`
           SELECT id, profile_dir FROM accounts
           WHERE status = 'ACTIVE' AND owner_user_id IS NOT NULL AND profile_dir IS NOT NULL

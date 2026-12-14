@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, session } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, session, Tray, Menu, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -31,6 +31,10 @@ process.env.CRM_INSTANCE_TOKEN = instanceToken;
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 
 let mainWindow = null;
+let tray = null;
+let isQuitting = false;
+let cleanupFinished = false;
+let trayHintShown = false;
 let backendRuntime = null;
 let backendChild = null;
 let cleanupStarted = false;
@@ -111,6 +115,119 @@ html,body{margin:0;height:100%;background:#0f172a;color:#e2e8f0;font-family:syst
 @keyframes s{to{transform:rotate(360deg)}}
 </style></head><body><div class="box"><div class="logo">FB</div><div class="spin"></div><div class="txt">Đang mở EasyChat…</div></div></body></html>`);
 
+function resolveTrayIcon() {
+  const candidates = [
+    path.join(appRoot, 'desktop', 'extension', 'icons', 'icon48.png'),
+    path.join(appRoot, 'desktop', 'extension', 'icons', 'icon16.png'),
+    process.resourcesPath ? path.join(process.resourcesPath, 'extension', 'icons', 'icon48.png') : '',
+    path.join(appRoot, 'build', 'icon.ico'),
+  ].filter(Boolean);
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate)) {
+        const img = nativeImage.createFromPath(candidate);
+        if (img && !img.isEmpty()) return img;
+      }
+    } catch (_) {}
+  }
+  return nativeImage.createEmpty();
+}
+
+function showMainWindow() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+    return;
+  }
+  if (app.isReady() && !isQuitting) {
+    createWindow();
+  }
+}
+
+function destroySystemTray() {
+  if (!tray) return;
+  try {
+    tray.destroy();
+  } catch (_) {}
+  tray = null;
+}
+
+function requestFullQuit() {
+  isQuitting = true;
+  app.quit();
+}
+
+function createSystemTray() {
+  if (tray) return tray;
+  try {
+    tray = new Tray(resolveTrayIcon());
+    tray.setToolTip('EasyChat CRM');
+    const contextMenu = Menu.buildFromTemplate([
+      {
+        label: 'Mở EasyChat CRM',
+        click: () => showMainWindow(),
+      },
+      {
+        label: 'Thu nhỏ xuống khay hệ thống',
+        click: () => {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.hide();
+          }
+        },
+      },
+      { type: 'separator' },
+      {
+        label: 'Thoát hẳn ứng dụng (đóng toàn bộ Chrome)',
+        click: () => requestFullQuit(),
+      },
+    ]);
+    tray.setContextMenu(contextMenu);
+    tray.on('click', () => showMainWindow());
+    tray.on('double-click', () => showMainWindow());
+  } catch (err) {
+    appendDesktopLog(`[tray] Không tạo được System Tray: ${err?.message || err}`);
+    tray = null;
+  }
+  return tray;
+}
+
+function waitForBackendShutdown(timeoutMs = 5000) {
+  const child = backendChild;
+  if (!child || child.exitCode !== null || child.killed) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { child.removeListener('message', onMessage); } catch (_) {}
+      try { child.removeListener('exit', onExit); } catch (_) {}
+      resolve();
+    };
+    const onMessage = (msg) => {
+      if (msg && msg.type === 'CRM_SHUTDOWN_DONE') {
+        finish();
+      }
+    };
+    const onExit = () => finish();
+    const timer = setTimeout(finish, timeoutMs);
+    child.on('message', onMessage);
+    child.once('exit', onExit);
+    if (child.connected) {
+      try {
+        child.send({ type: 'CRM_SHUTDOWN' });
+      } catch (_) {
+        finish();
+      }
+    } else {
+      finish();
+    }
+  });
+}
+
 function ensureInstantShellWindow() {
   if (mainWindow && !mainWindow.isDestroyed()) return mainWindow;
   mainWindow = new BrowserWindow({
@@ -126,6 +243,20 @@ function ensureInstantShellWindow() {
       nodeIntegration: false,
       contextIsolation: true,
       preload: path.join(__dirname, 'preload.js')
+    }
+  });
+  mainWindow.on('close', (event) => {
+    if (isQuitting) return;
+    event.preventDefault();
+    mainWindow.hide();
+    if (!trayHintShown && tray && process.platform === 'win32' && typeof tray.displayBalloon === 'function') {
+      trayHintShown = true;
+      try {
+        tray.displayBalloon({
+          title: 'EasyChat đang chạy ngầm',
+          content: 'EasyChat đang thu nhỏ ở khay hệ thống. Bấm chuột phải vào icon để Thoát hẳn.',
+        });
+      } catch (_) {}
     }
   });
   mainWindow.loadURL(SPLASH_DATA_URL).catch(() => {});
@@ -201,6 +332,7 @@ async function createWindow() {
         `Backend không khởi động được.\n\n${err?.message || err}\n\nLog: ${path.join(app.getPath('userData'), 'logs', 'desktop.log')}`
       );
     }
+    isQuitting = true;
     app.quit();
   }
 
@@ -220,12 +352,13 @@ ipcMain.handle('crm-logout', async () => {
   }
 });
 
+ipcMain.handle('crm:quit-app', () => {
+  requestFullQuit();
+  return { ok: true };
+});
+
 app.on('second-instance', () => {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.show();
-    mainWindow.focus();
-  }
+  showMainWindow();
 });
 
 app.whenReady().then(async () => {
@@ -242,6 +375,7 @@ app.whenReady().then(async () => {
     const portBusy = await isBackendPortBusy(5050);
     if (portBusy) {
       appendDesktopLog('[startup] CRM đã chạy sẵn (cổng 5050 bận) - thoát bản vừa mở.');
+      isQuitting = true;
       app.quit();
       return;
     }
@@ -251,6 +385,7 @@ app.whenReady().then(async () => {
   appendDesktopLog(`[startup] app=${app.getVersion()} packaged=${app.isPackaged} resources=${process.resourcesPath}`);
   // Hiện ngay cửa sổ giao diện khởi động (<0.3s) trước khi nạp module backend nặng
   ensureInstantShellWindow();
+  createSystemTray();
   await new Promise((r) => setTimeout(r, 10));
   // Start Backend Express/WebSocket Server (ưu tiên bản hot-update nếu đã tải về)
   try {
@@ -341,15 +476,17 @@ app.whenReady().then(async () => {
             appendDesktopLog(`[backend-worker] ${startupError.message}`);
             finish();
           } else if (msg.type === 'CRM_RELAUNCH_AFTER_UPDATE') {
+            isQuitting = true;
             cleanupStarted = true;
+            destroySystemTray();
             try { app.releaseSingleInstanceLock(); } catch (_) {}
-            try { child.send({ type: 'CRM_SHUTDOWN' }); } catch (_) {}
-            setTimeout(() => {
+            waitForBackendShutdown(3000).finally(() => {
+              cleanupFinished = true;
               const relaunchArgs = process.argv.slice(1).filter((a) => a !== '--relaunch-after-update');
               relaunchArgs.push('--relaunch-after-update');
               app.relaunch({ args: relaunchArgs });
               app.exit(0);
-            }, 250);
+            });
           }
         });
         child.once('exit', (code) => {
@@ -389,28 +526,39 @@ process.on('unhandledRejection', (reason) => {
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
+  if (isQuitting && process.platform !== 'darwin') {
     app.quit();
   }
 });
 
-app.on('before-quit', () => {
+app.on('before-quit', (event) => {
+  isQuitting = true;
+  if (cleanupFinished) return;
+  event.preventDefault();
   if (cleanupStarted) return;
   cleanupStarted = true;
+  destroySystemTray();
   try {
     app.releaseSingleInstanceLock();
   } catch (_) {}
-  if (backendChild && backendChild.connected) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    try { mainWindow.hide(); } catch (_) {}
+  }
+  (async () => {
     try {
-      backendChild.send({ type: 'CRM_SHUTDOWN' });
+      await waitForBackendShutdown(5000);
+    } catch (err) {
+      appendDesktopLog(`[shutdown] Error waiting for backend shutdown: ${err?.message || err}`);
+    }
+    try {
+      backendRuntime?.server?.close?.();
     } catch (_) {}
-  }
-  try {
-    backendRuntime?.server?.close?.();
-  } catch (_) {}
-  try {
-    backendRuntime?.stopManagedProcesses?.();
-  } catch (err) {
-    console.error('[Electron] Error stopping managed Chrome processes:', err.message);
-  }
+    try {
+      await Promise.resolve(backendRuntime?.stopManagedProcesses?.());
+    } catch (err) {
+      console.error('[Electron] Error stopping managed Chrome processes:', err?.message || err);
+    }
+    cleanupFinished = true;
+    app.exit(0);
+  })();
 });

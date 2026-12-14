@@ -2050,7 +2050,7 @@ if ($processedCount -eq 0) {
     return procInfo.displayMode || 'STOPPED';
   }
 
-  stopAllAccountProcesses() {
+  stopAllAccountProcesses({ graceMs = 1500 } = {}) {
     this.isShuttingDownAll = true;
     const accountIds = [...new Set(this.processes.keys())];
     const targetPids = new Set();
@@ -2063,12 +2063,11 @@ if ($processedCount -eq 0) {
     if (this.displayOpQueues) this.displayOpQueues.clear();
 
     const pidList = [...targetPids].filter((p) => Number.isInteger(p) && p > 0);
-    if (!pidList.length) return 0;
+    const profilesRoot = path.resolve(APP_DATA_ROOT, 'profiles');
 
     if (process.platform === 'win32') {
-      // Đóng toàn bộ Chrome gộp 1 lần ở tiến trình nền độc lập (detached + unref)
-      // để khi tắt EasyChat, cổng 5050 và tiến trình chính thoát ngay lập tức (<50ms)
-      // thay vì treo ngầm 15-25s chờ từng tài khoản đóng tuần tự.
+      const escapePs = (value) => String(value).replace(/'/g, "''");
+      const boundedGraceMs = Math.max(400, Math.min(3000, Number(graceMs) || 1500));
       const psScript = `
 Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class BatchGraceClose {
   public delegate bool EnumProc(IntPtr h, IntPtr l);
@@ -2077,10 +2076,26 @@ Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; pu
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint t, out IntPtr r);
 }' -ErrorAction SilentlyContinue
+$profilesRoot = [IO.Path]::GetFullPath('${escapePs(profilesRoot)}').TrimEnd('\\') + '\\'
 $rawTargets = @(${pidList.join(',')})
 $targets = New-Object 'System.Collections.Generic.HashSet[uint32]'
 foreach ($p in $rawTargets) {
-  if (Get-Process -Id $p -ErrorAction SilentlyContinue) { [void]$targets.Add([uint32]$p) }
+  if ($p -gt 0 -and (Get-Process -Id $p -ErrorAction SilentlyContinue)) { [void]$targets.Add([uint32]$p) }
+}
+$managedChromes = Get-CimInstance Win32_Process -Filter "Name = 'chrome.exe'" -ErrorAction SilentlyContinue | Where-Object {
+  $_.CommandLine -and $_.CommandLine -match '--user-data-dir=' -and $_.CommandLine -notmatch '--type='
+}
+foreach ($proc in $managedChromes) {
+  $match = [regex]::Match($proc.CommandLine, '--user-data-dir=(?:"([^"]+)"|([^ ]+))')
+  if (-not $match.Success) { continue }
+  $rawProfile = if ($match.Groups[1].Success) { $match.Groups[1].Value } else { $match.Groups[2].Value }
+  try {
+    $profile = [IO.Path]::GetFullPath($rawProfile).TrimEnd('\\')
+    $profileWithSlash = $profile + '\\'
+    if ($profileWithSlash.StartsWith($profilesRoot, [StringComparison]::OrdinalIgnoreCase) -and -not $profileWithSlash.Equals($profilesRoot, [StringComparison]::OrdinalIgnoreCase)) {
+      [void]$targets.Add([uint32]$proc.ProcessId)
+    }
+  } catch {}
 }
 if ($targets.Count -gt 0) {
   $cb = [BatchGraceClose+EnumProc]{
@@ -2089,40 +2104,72 @@ if ($targets.Count -gt 0) {
     [void][BatchGraceClose]::GetWindowThreadProcessId($h, [ref]$procId)
     if ($targets.Contains($procId) -and [BatchGraceClose]::IsWindowVisible($h)) {
       $res = [IntPtr]::Zero
-      [void][BatchGraceClose]::SendMessageTimeout($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero, 0x000A, 800, [ref]$res)
+      [void][BatchGraceClose]::SendMessageTimeout($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero, 0x000A, 500, [ref]$res)
     }
     return $true
   }
   [void][BatchGraceClose]::EnumWindows($cb, [IntPtr]::Zero)
-  Start-Sleep -Milliseconds 700
+  $deadline = [DateTime]::UtcNow.AddMilliseconds(${boundedGraceMs})
+  while ([DateTime]::UtcNow -lt $deadline) {
+    $anyAlive = $false
+    foreach ($p in $targets) {
+      if (Get-Process -Id $p -ErrorAction SilentlyContinue) { $anyAlive = $true; break }
+    }
+    if (-not $anyAlive) { break }
+    Start-Sleep -Milliseconds 150
+  }
   foreach ($p in $targets) {
     if (Get-Process -Id $p -ErrorAction SilentlyContinue) {
       & taskkill.exe /PID $p /T /F 2>$null | Out-Null
     }
   }
-}`;
+}
+Write-Output $targets.Count`;
       const encoded = Buffer.from(psScript, 'utf16le').toString('base64');
-      try {
-        const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], {
-          detached: true,
-          stdio: 'ignore',
-          windowsHide: true,
-        });
-        child.unref();
-      } catch (_) {
-        for (const pid of pidList) {
-          try { spawnSync('taskkill.exe', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }); } catch (__) {}
+      return new Promise((resolve) => {
+        let settled = false;
+        let stdout = '';
+        const finish = (fallbackErr) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          if (fallbackErr && pidList.length) {
+            for (const pid of pidList) {
+              try { spawnSync('taskkill.exe', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }); } catch (__) {}
+            }
+          }
+          const closedCount = Number.parseInt(String(stdout || '').trim().split(/\r?\n/).pop() || '', 10);
+          const total = Number.isFinite(closedCount) ? closedCount : pidList.length;
+          console.log(`[ProcessManager] Completed fast batch shutdown for ${total} managed Chrome process tree(s).`);
+          resolve(total);
+        };
+        const timer = setTimeout(() => finish(null), 4500);
+        if (typeof timer.unref === 'function') timer.unref();
+        try {
+          // Dùng detached + unref để vừa tương thích bản mới (await đóng sạch 100% trước CRM_SHUTDOWN_DONE)
+          // vừa tương thích máy cũ chỉ tải Hot-Update ZIP (worker thoát sau 60ms nhưng PS vẫn chạy nốt 1.5-2s đóng sạch Chrome).
+          const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], {
+            detached: true,
+            windowsHide: true,
+            stdio: ['ignore', 'pipe', 'ignore'],
+          });
+          child.stdout?.on('data', (chunk) => { stdout += String(chunk || ''); });
+          child.once('error', (err) => finish(err));
+          child.once('close', () => finish(null));
+          child.unref();
+        } catch (spawnErr) {
+          finish(spawnErr);
         }
-      }
-    } else {
-      for (const pid of pidList) {
-        try { process.kill(-pid, 'SIGTERM'); } catch (_) {
-          try { process.kill(pid, 'SIGTERM'); } catch (__) {}
-        }
+      });
+    }
+
+    for (const pid of pidList) {
+      try { process.kill(-pid, 'SIGTERM'); } catch (_) {
+        try { process.kill(pid, 'SIGTERM'); } catch (__) {}
       }
     }
     console.log(`[ProcessManager] Triggered fast batch shutdown for ${pidList.length} managed Chrome process tree(s).`);
-    return pidList.length;
+    return Promise.resolve(pidList.length);
   }
 
   stopOrphanedManagedChromeProfilesAsync(allowedProfileDirs = []) {
@@ -2133,25 +2180,26 @@ if ($targets.Count -gt 0) {
       .map((profileDir) => path.resolve(profileDir));
     const escapePs = (value) => String(value).replace(/'/g, "''");
     const allowedLiteral = allowed.map((profileDir) => `'${escapePs(profileDir)}'`).join(',');
-    const chromeExecutable = this.getInteractiveSetupChromeExecutable();
     const psScript = `
 $profilesRoot = [IO.Path]::GetFullPath('${escapePs(profilesRoot)}').TrimEnd('\\') + '\\'
-$managedChrome = [IO.Path]::GetFullPath('${escapePs(chromeExecutable)}')
 $allowed = @(${allowedLiteral}) | ForEach-Object { [IO.Path]::GetFullPath($_).TrimEnd('\\') }
 $roots = Get-CimInstance Win32_Process -Filter "Name = 'chrome.exe'" -ErrorAction SilentlyContinue | Where-Object {
-  $_.ExecutablePath -and [IO.Path]::GetFullPath($_.ExecutablePath) -eq $managedChrome -and $_.CommandLine -match '--user-data-dir='
+  $_.CommandLine -and $_.CommandLine -match '--user-data-dir=' -and $_.CommandLine -notmatch '--type='
 }
 foreach ($proc in $roots) {
   $match = [regex]::Match($proc.CommandLine, '--user-data-dir=(?:"([^"]+)"|([^ ]+))')
   if (-not $match.Success) { continue }
   $rawProfile = if ($match.Groups[1].Success) { $match.Groups[1].Value } else { $match.Groups[2].Value }
-  $profile = [IO.Path]::GetFullPath($rawProfile).TrimEnd('\\')
-  $insideManagedRoot = ($profile + '\\').StartsWith($profilesRoot, [StringComparison]::OrdinalIgnoreCase)
-  $isAllowed = $allowed | Where-Object { $_.Equals($profile, [StringComparison]::OrdinalIgnoreCase) }
-  if ($insideManagedRoot -and -not $isAllowed) {
-    & taskkill.exe /PID $proc.ProcessId /T /F 2>$null | Out-Null
-    Write-Output $proc.ProcessId
-  }
+  try {
+    $profile = [IO.Path]::GetFullPath($rawProfile).TrimEnd('\\')
+    $profileWithSlash = $profile + '\\'
+    $insideManagedRoot = $profileWithSlash.StartsWith($profilesRoot, [StringComparison]::OrdinalIgnoreCase) -and -not $profileWithSlash.Equals($profilesRoot, [StringComparison]::OrdinalIgnoreCase)
+    $isAllowed = $allowed | Where-Object { $_.Equals($profile, [StringComparison]::OrdinalIgnoreCase) }
+    if ($insideManagedRoot -and -not $isAllowed) {
+      & taskkill.exe /PID $proc.ProcessId /T /F 2>$null | Out-Null
+      Write-Output $proc.ProcessId
+    }
+  } catch {}
 }`;
     const encoded = Buffer.from(psScript, 'utf16le').toString('base64');
     return new Promise((resolve) => {
@@ -2262,7 +2310,29 @@ foreach ($proc in $roots) {
   }
 }
 
+function extractUserDataDirFromCommandLine(commandLine) {
+  if (!commandLine || typeof commandLine !== 'string') return '';
+  const match = commandLine.match(/--user-data-dir=(?:"([^"]+)"|([^\s]+))/i);
+  if (!match) return '';
+  return String(match[1] || match[2] || '').trim();
+}
+
+function isProfilePathInsideManagedRoot(profilePath, profilesRoot) {
+  if (!profilePath || !profilesRoot) return false;
+  try {
+    const normalizedRoot = path.win32.resolve(String(profilesRoot)).replace(/[\\/]+$/, '').toLowerCase() + '\\';
+    const normalizedProfile = path.win32.resolve(String(profilePath)).replace(/[\\/]+$/, '').toLowerCase();
+    if (!normalizedProfile) return false;
+    const withSlash = normalizedProfile + '\\';
+    return withSlash.startsWith(normalizedRoot) && withSlash !== normalizedRoot;
+  } catch (_) {
+    return false;
+  }
+}
+
 module.exports = new ProcessManager();
 module.exports.ProcessManager = ProcessManager;
 module.exports.closeChromePidsGracefullySync = closeChromePidsGracefullySync;
 module.exports.resolveAccountProfileDir = resolveAccountProfileDir;
+module.exports.extractUserDataDirFromCommandLine = extractUserDataDirFromCommandLine;
+module.exports.isProfilePathInsideManagedRoot = isProfilePathInsideManagedRoot;

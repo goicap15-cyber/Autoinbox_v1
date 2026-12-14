@@ -1470,6 +1470,15 @@ function runStartupDataCleanup(ctx) {
       )
     `).run();
 
+    try {
+      const dedupedCount = deduplicateGroupRescanMessages(db);
+      if (dedupedCount > 0) {
+        console.log(`[DB PostHeal] Đã dọn ${dedupedCount} bản sao tin nhắn trùng lặp (cùng họ mid / ID tạm quét lại).`);
+      }
+    } catch (dedupErr) {
+      console.warn('[DB PostHeal] Lỗi dọn tin trùng lặp:', dedupErr?.message || dedupErr);
+    }
+
     if (io && typeof io.emit === 'function') {
       io.emit('THREAD_LIST_UPDATED');
     }
@@ -1478,8 +1487,139 @@ function runStartupDataCleanup(ctx) {
   }
 }
 
+function deduplicateGroupRescanMessages(db) {
+  const rows = db.prepare(`
+    SELECT id, thread_id, fb_message_id, sender_name, content, is_outgoing, timestamp_ms, sequence_order
+    FROM messages
+    WHERE (media_url IS NULL OR TRIM(media_url) = '')
+      AND attachment_id IS NULL
+      AND COALESCE(media_type, 'text') = 'text'
+      AND content IS NOT NULL
+      AND TRIM(content) != ''
+    ORDER BY thread_id ASC, COALESCE(sequence_order, id) ASC, id ASC
+  `).all();
+  if (!rows.length) return 0;
+
+  const stripScope = (id) => String(id || '').replace(/::[^:]+(?::[^:]+)?$/, '');
+  const isCanonicalId = (id) => /^(?:mid\.\$|\d+@(?:msgr|g\.us)\.\d+)/.test(stripScope(id));
+  const isSyntheticId = (id) => /^(?:dom_|preview_|history_)/i.test(String(id || ''));
+  const getBaseFamily = (id) => {
+    const u = stripScope(id);
+    if (!/^(?:mid\.\$|\d+@(?:msgr|g\.us)\.\d+)/.test(u)) return '';
+    const base = u.replace(/__bubble_\d+$/, '');
+    return base.length >= 12 ? base : '';
+  };
+
+  const toDelete = new Set();
+  const senderUpgrades = new Map();
+
+  // Pass 1: Same canonical family (mid.$X / @msgr.N after stripping ::threadId & __bubble_N) + same text/emoji
+  const familyGroups = new Map();
+  for (const row of rows) {
+    const baseFam = getBaseFamily(row.fb_message_id);
+    if (!baseFam) continue;
+    const normContent = String(row.content || '').trim();
+    const key = `${row.thread_id}\u0000${baseFam}\u0000${Number(row.is_outgoing) ? 1 : 0}\u0000${normContent}`;
+    let list = familyGroups.get(key);
+    if (!list) {
+      list = [];
+      familyGroups.set(key, list);
+    }
+    list.push(row);
+  }
+
+  for (const list of familyGroups.values()) {
+    if (list.length <= 1) continue;
+    list.sort((a, b) => {
+      const aBubble = /__bubble_\d+(?:::|$)/.test(String(a.fb_message_id || '')) ? 1 : 0;
+      const bBubble = /__bubble_\d+(?:::|$)/.test(String(b.fb_message_id || '')) ? 1 : 0;
+      if (aBubble !== bBubble) return aBubble - bBubble;
+      const aNameLen = String(a.sender_name || '').trim().length;
+      const bNameLen = String(b.sender_name || '').trim().length;
+      if (aNameLen !== bNameLen) return bNameLen - aNameLen;
+      const aTs = Number(a.timestamp_ms || 0) || Number.MAX_SAFE_INTEGER;
+      const bTs = Number(b.timestamp_ms || 0) || Number.MAX_SAFE_INTEGER;
+      if (aTs !== bTs) return aTs - bTs;
+      return a.id - b.id;
+    });
+    const winner = list[0];
+    let bestSender = String(winner.sender_name || '').trim();
+    for (let k = 1; k < list.length; k++) {
+      const loser = list[k];
+      const loserSender = String(loser.sender_name || '').trim();
+      if (!Number(winner.is_outgoing) && loserSender.length > bestSender.length) {
+        bestSender = loserSender;
+        senderUpgrades.set(winner.id, bestSender);
+      }
+      toDelete.add(loser.id);
+    }
+  }
+
+  // Pass 2: Synthetic temp IDs (dom_ / preview_ / history_) adjacent (±5 rows) to a canonical ID or earlier synthetic ID with identical content
+  const byThread = new Map();
+  for (const row of rows) {
+    if (toDelete.has(row.id)) continue;
+    let list = byThread.get(row.thread_id);
+    if (!list) {
+      list = [];
+      byThread.set(row.thread_id, list);
+    }
+    list.push(row);
+  }
+
+  for (const list of byThread.values()) {
+    for (let i = 0; i < list.length; i++) {
+      const cur = list[i];
+      if (toDelete.has(cur.id) || !isSyntheticId(cur.fb_message_id)) continue;
+      const curContent = String(cur.content || '').trim();
+      const curOut = Number(cur.is_outgoing) ? 1 : 0;
+      let matchWinner = null;
+      const start = Math.max(0, i - 5);
+      const end = Math.min(list.length - 1, i + 5);
+      for (let j = start; j <= end; j++) {
+        if (j === i) continue;
+        const cand = list[j];
+        if (toDelete.has(cand.id)) continue;
+        if ((Number(cand.is_outgoing) ? 1 : 0) !== curOut) continue;
+        if (String(cand.content || '').trim() !== curContent) continue;
+        if (isCanonicalId(cand.fb_message_id)) {
+          matchWinner = cand;
+          break;
+        }
+        if (isSyntheticId(cand.fb_message_id) && j < i && !matchWinner) {
+          matchWinner = cand;
+        }
+      }
+      if (matchWinner) {
+        const curSender = String(cur.sender_name || '').trim();
+        const winSender = String(senderUpgrades.get(matchWinner.id) || matchWinner.sender_name || '').trim();
+        if (!curOut && curSender.length > winSender.length) {
+          senderUpgrades.set(matchWinner.id, curSender);
+        }
+        toDelete.add(cur.id);
+      }
+    }
+  }
+
+  if (toDelete.size === 0 && senderUpgrades.size === 0) return 0;
+
+  const delStmt = db.prepare('DELETE FROM messages WHERE id = ?');
+  const updSenderStmt = db.prepare('UPDATE messages SET sender_name = ? WHERE id = ? AND is_outgoing = 0');
+  const applyTx = db.transaction(() => {
+    for (const [id, name] of senderUpgrades.entries()) {
+      if (!toDelete.has(id)) updSenderStmt.run(name, id);
+    }
+    for (const id of toDelete) {
+      delStmt.run(id);
+    }
+  });
+  applyTx();
+  return toDelete.size;
+}
+
 module.exports = {
   cleanupOrphanAccountsAndProfiles,
   healUnreadAndActivityTimestamps,
   runStartupDataCleanup,
+  deduplicateGroupRescanMessages,
 };

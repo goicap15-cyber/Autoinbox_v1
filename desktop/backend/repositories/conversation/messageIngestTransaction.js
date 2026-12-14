@@ -31,7 +31,10 @@ function createMessageIngestMethods(ConversationRepository) {
         sender_id = CASE WHEN excluded.direction_status = 'confirmed' THEN excluded.sender_id ELSE messages.sender_id END,
         sender_name = CASE
           WHEN excluded.direction_status = 'confirmed' AND excluded.is_outgoing = 1 THEN NULL
-          ELSE COALESCE(excluded.sender_name, messages.sender_name)
+          WHEN messages.sender_name IS NOT NULL AND TRIM(messages.sender_name) <> ''
+               AND (excluded.sender_name IS NULL OR LENGTH(TRIM(excluded.sender_name)) < LENGTH(TRIM(messages.sender_name)))
+            THEN messages.sender_name
+          ELSE COALESCE(NULLIF(TRIM(excluded.sender_name), ''), messages.sender_name)
         END,
         content = CASE WHEN excluded.content IS NOT NULL AND excluded.content <> '' THEN excluded.content ELSE messages.content END,
         media_type = CASE WHEN excluded.media_type IS NOT NULL AND excluded.media_type <> 'text' THEN excluded.media_type ELSE messages.media_type END,
@@ -362,29 +365,36 @@ function createMessageIngestMethods(ConversationRepository) {
         // không được thành row thứ hai; text thật từ bản render sau hợp nhất
         // vào row gốc (reproduce 2026-10-05→07: 16 tin nhóm bị tách đôi, row
         // gốc dán nhầm tên người gửi còn text thật nằm dưới id __bubble_N).
-        // KHÔNG áp cho id anchor kiểu peer@msgr.N__bubble_N - đó là id tổng
-        // hợp cho pending outgoing, có thể là tin thật riêng (like-group).
-        if (/^(?:mid\.\$|\d+@msgr\.\d+)/.test(String(stableId))) {
-          const bubbleFamilyId = String(stableId).replace(/__bubble_\d+$/, '');
+        // Cắt hậu tố ::threadId trước khi so họ mid để nick thứ 2 cùng nhóm
+        // (vd Minh Trang Bình & Ngọc Khánh) không bị nhân bản x2/x3.
+        const unscopedStableIdForFamily = String(stableId || '').replace(/::[^:]+(?::[^:]+)?$/, '');
+        if (/^(?:mid\.\$|\d+@msgr\.\d+)/.test(unscopedStableIdForFamily)) {
+          const bubbleFamilyId = unscopedStableIdForFamily.replace(/__bubble_\d+$/, '');
           const incomingText = String(content || '').trim();
           const isIncomingLinkCardFile = /\.(?:mp4|mov|avi|mkv|png|jpe?g|pdf|docx?|xlsx?|zip|rar)$/i.test(incomingText);
-          if (bubbleFamilyId.length >= 12 && incomingText && !isPureEmojiContent && mediaType === 'text' && !mediaUrl) {
+          if (bubbleFamilyId.length >= 12 && incomingText && mediaType === 'text' && !mediaUrl) {
             const likeEscFam = bubbleFamilyId.replace(/[_%]/g, (c) => `\\${c}`);
             const familyRows = database.prepare(`
               SELECT id, fb_message_id, content, media_url, sender_name FROM messages
-              WHERE thread_id = ? AND (fb_message_id = ? OR fb_message_id LIKE ? ESCAPE '\\')
+              WHERE thread_id = ?
+                AND (
+                  fb_message_id = ?
+                  OR fb_message_id LIKE ? ESCAPE '\\'
+                  OR fb_message_id LIKE ? ESCAPE '\\'
+                )
               ORDER BY id ASC
-            `).all(threadId, bubbleFamilyId, `${likeEscFam}__bubble_%`);
+            `).all(threadId, bubbleFamilyId, `${likeEscFam}::%`, `${likeEscFam}__bubble_%`);
             let handledByFamily = false;
             for (const famRow of familyRows) {
               const famText = String(famRow.content || '').trim();
               if (!famText) continue;
-              const isFamLinkCardFile = /\.(?:mp4|mov|avi|mkv|png|jpe?g|pdf|docx?|xlsx?|zip|rar)$/i.test(famText);
               if (famText === incomingText) {
                 stableId = famRow.fb_message_id;
                 handledByFamily = true;
                 break;
               }
+              if (isPureEmojiContent) continue;
+              const isFamLinkCardFile = /\.(?:mp4|mov|avi|mkv|png|jpe?g|pdf|docx?|xlsx?|zip|rar)$/i.test(famText);
               if ((famText.length > incomingText.length && famText.includes(incomingText) && incomingText.length >= 6)
                 || (isIncomingLinkCardFile && /(?:https?:\/\/|drive\.google\.com|docs\.google\.com)/i.test(famText))) {
                 result.skippedCount += 1;
@@ -716,11 +726,14 @@ function createMessageIngestMethods(ConversationRepository) {
           }
         }
         // Facebook sometimes omits data-message-id during a partial/reloaded DOM
-        // render. The extension then generates an occurrence-based dom_* id,
-        // whose suffix can change when fewer older rows are mounted. Reuse one
-        // unambiguous historical row with the same payload and nearby timestamp
-        // instead of inserting that old message again under the changed id.
-        if (!existing && /^dom_.+_hash_.+_\d+$/.test(String(stableId)) && observedTimestampMs > 0) {
+        // render. The extension then generates an occurrence-based dom_* / preview_* / history_* id,
+        // whose suffix can change when fewer older rows are mounted or when a Chrome reconnects
+        // later with a DOM scan clock. Reuse/upgrade an existing row instead of duplicating x2/x3.
+        const isSyntheticTempId = /^(?:dom_|preview_|history_)/i.test(String(stableId));
+        const unscopedCanonicalCheck = String(stableId || '').replace(/::[^:]+(?::[^:]+)?$/, '');
+        const isCanonicalRealId = /^(?:mid\.\$|\d+@(?:msgr|g\.us)\.\d+)/.test(unscopedCanonicalCheck)
+          && !/__bubble_\d+$/.test(unscopedCanonicalCheck);
+        if (!existing && isSyntheticTempId && observedTimestampMs > 0) {
           const candidates = database.prepare(`
             SELECT fb_message_id, content, media_type, media_url, timestamp_ms, timestamp_source, created_at,
                    is_outgoing, sender_role, sequence_order, direction_status, sender_name
@@ -733,6 +746,67 @@ function createMessageIngestMethods(ConversationRepository) {
           if (candidates.length === 1) {
             stableId = candidates[0].fb_message_id;
             existing = candidates[0];
+          }
+        }
+        if (!existing && isSyntheticTempId && content && mediaType === 'text' && !mediaUrl) {
+          const trimmedTarget = String(content).trim();
+          const recentLimit = isPureEmojiContent ? 12 : 40;
+          const isDomScanClock = ['dom_order', 'dom_clock_order', 'sync', 'realtime_fallback', 'facebook_label', 'unknown'].includes(observedTimestampSource);
+          const recentRows = database.prepare(`
+            SELECT fb_message_id, content, media_type, media_url, timestamp_ms, timestamp_source, created_at,
+                   is_outgoing, sender_role, sequence_order, direction_status, sender_name
+            FROM messages
+            WHERE thread_id = ?
+              AND is_outgoing = ?
+              AND COALESCE(media_type, 'text') = 'text'
+              AND (media_url IS NULL OR TRIM(media_url) = '')
+            ORDER BY COALESCE(sequence_order, id) DESC, id DESC
+            LIMIT ?
+          `).all(threadId, isOutgoing, recentLimit);
+          const matchingRecent = recentRows.filter((row) => String(row.content || '').trim() === trimmedTarget);
+          if (matchingRecent.length > 0) {
+            const canonicalMatch = matchingRecent.find((row) => {
+              const u = String(row.fb_message_id || '').replace(/::[^:]+(?::[^:]+)?$/, '');
+              return /^(?:mid\.\$|\d+@(?:msgr|g\.us)\.\d+)/.test(u);
+            });
+            const fallbackMatch = canonicalMatch || matchingRecent.find((row) => {
+              if (isDomScanClock) return true;
+              const rowTs = Number(row.timestamp_ms || 0);
+              return rowTs <= 0 || observedTimestampMs <= 0 || Math.abs(rowTs - observedTimestampMs) <= 600000;
+            });
+            if (fallbackMatch) {
+              stableId = fallbackMatch.fb_message_id;
+              existing = fallbackMatch;
+            }
+          }
+        }
+        if (!existing && isCanonicalRealId && content && mediaType === 'text' && !mediaUrl) {
+          const trimmedTarget = String(content).trim();
+          const recentLimit = isPureEmojiContent ? 12 : 40;
+          const recentSynthetic = database.prepare(`
+            SELECT id, fb_message_id, content, timestamp_ms
+            FROM messages
+            WHERE thread_id = ?
+              AND is_outgoing = ?
+              AND COALESCE(media_type, 'text') = 'text'
+              AND (media_url IS NULL OR TRIM(media_url) = '')
+              AND (
+                fb_message_id LIKE 'dom_%'
+                OR fb_message_id LIKE 'preview_%'
+                OR fb_message_id LIKE 'history_%'
+              )
+            ORDER BY COALESCE(sequence_order, id) DESC, id DESC
+            LIMIT ?
+          `).all(threadId, isOutgoing, recentLimit);
+          const synthMatch = recentSynthetic.find((row) => String(row.content || '').trim() === trimmedTarget);
+          if (synthMatch) {
+            try {
+              const upgradeRes = database.prepare('UPDATE OR IGNORE messages SET fb_message_id = ? WHERE id = ?')
+                .run(stableId, synthMatch.id);
+              if (upgradeRes && upgradeRes.changes > 0) {
+                existing = database.prepare('SELECT content, media_type, media_url, timestamp_ms, timestamp_source, created_at, is_outgoing, sender_role, sequence_order, direction_status, sender_name FROM messages WHERE fb_message_id = ?').get(stableId);
+              }
+            } catch (_) {}
           }
         }
         let timestampMs = observedTimestampMs;
