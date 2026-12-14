@@ -1121,5 +1121,31 @@ module.exports = [
       }
       console.log(`[DB] Migration v20261214001: Switched to UNIQUE(thread_id, fb_message_id), added last_read_ts, and cleaned ${unscopedCount} scoped IDs.`);
     }
+  },
+  {
+    // 2026-12-14: Tự động khôi phục chiều gửi đi (is_outgoing = 1) cho các tin
+    // nhắn bị history sync lật nhầm thành incoming do aria-label chứa tên
+    // chính tài khoản Facebook đang kết nối.
+    version: 20261214002,
+    name: 'heal_self_named_outgoing_messages',
+    up: (db) => {
+      try {
+        const res = db.prepare(`
+          UPDATE messages
+          SET is_outgoing = 1, sender_role = 'operator', sender_name = NULL, direction_status = 'confirmed'
+          WHERE is_outgoing = 0
+            AND TRIM(COALESCE(sender_name, '')) != ''
+            AND EXISTS (
+              SELECT 1 FROM threads t
+              JOIN accounts a ON a.id = t.account_id
+              WHERE t.id = messages.thread_id
+                AND LOWER(TRIM(a.name)) = LOWER(TRIM(messages.sender_name))
+            )
+        `).run();
+        console.log(`[DB] Migration v20261214002: Restored ${res.changes || 0} self-named outgoing messages.`);
+      } catch (e) {
+        console.log('[DB] Migration v20261214002 skipped:', e.message);
+      }
+    }
   }
 ];

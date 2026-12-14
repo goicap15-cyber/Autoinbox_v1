@@ -2069,6 +2069,17 @@ test('2026-12-14 v1.0.110: per-thread UNIQUE(thread_id, fb_message_id) allows mu
   assert.ok(ctrlSrc.includes('last_read_ts = MAX(COALESCE(last_read_ts, 0), ?)'));
 });
 
+test('2026-12-14 v1.0.111: background.js geometryConfirmedRight prevents ownSenderMatch from flipping outgoing group messages to incoming', () => {
+  const fs = require('fs');
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  const ingestSrc = fs.readFileSync('desktop/backend/repositories/conversation/messageIngestTransaction.js', 'utf8');
+  const migSrc = fs.readFileSync('desktop/backend/database/migrations/03_enterpriseAndPageApi.js', 'utf8');
+
+  assert.ok(bgSrc.includes('geometryConfirmedRight') && bgSrc.includes('if (ownSenderMatch && !geometryConfirmedRight)'));
+  assert.ok(ingestSrc.includes('isGeometryRightCorrection'));
+  assert.ok(migSrc.includes('heal_self_named_outgoing_messages'));
+});
+
 
 
 

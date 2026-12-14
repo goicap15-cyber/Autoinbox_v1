@@ -737,9 +737,11 @@ function createMessageIngestMethods(ConversationRepository) {
           // chiều ngược của guard hasMatchingOutgoingText phía trên
           // (reproduce 2026-11-03: heal xong bị crawler đọc sớm lật lại).
           const guardRow = database.prepare('SELECT sender_id, sender_name FROM messages WHERE thread_id = ? AND fb_message_id = ?').get(threadId, stableId);
+          const isGeometryRightCorrection = msg.direction_evidence === 'geometry' && isOutgoing === 1;
           const namedIncomingFlipBlocked = isHistoryObservation
             && isOutgoing === 1
             && Number(existing.is_outgoing) === 0
+            && !isGeometryRightCorrection
             && (
               (guardRow && guardRow.sender_name && !/^(?:bạn|you)$/i.test(String(guardRow.sender_name).trim()))
               || String((guardRow && guardRow.sender_id) || '') === 'CONTACT'

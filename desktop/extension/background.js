@@ -12773,14 +12773,20 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                   return w >= 20 && w <= 140 && h >= 20 && h <= 140;
                 }) || leafBubble)
               : leafBubble;
+            let geometryConfirmedRight = false;
             const bubbleRect = geometryTargetEl.getBoundingClientRect();
             if (directionRect.width > 0 && bubbleRect.width > 0 && geometryTargetEl !== row) {
+              const leftGap = Math.max(0, bubbleRect.left - directionRect.left);
+              const rightGap = Math.max(0, directionRect.right - bubbleRect.right);
               const relativeCenter = (bubbleRect.left + bubbleRect.width / 2 - directionRect.left) / directionRect.width;
               if (relativeCenter <= 0.45 || relativeCenter >= 0.55) {
                 isOutgoing = relativeCenter >= 0.55;
                 senderName = isOutgoing ? 'Bạn' : (contactName || 'Khách hàng');
                 directionMatched = true;
                 historyDirectionEvidence = 'geometry';
+                if (isOutgoing && rightGap <= Math.max(96, directionRect.width * 0.22) && leftGap - rightGap >= 40) {
+                  geometryConfirmedRight = true;
+                }
               }
             }
             const ownArticleEl = leafBubble.closest('[data-message-id]') || (leafBubble.matches?.('[data-message-id]') ? leafBubble : null) || leafBubble.querySelector?.('[data-message-id]') || nativeIdEl;
@@ -12792,6 +12798,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                 senderName = isOutgoing ? 'Bạn' : (contactName || 'Khách hàng');
                 directionMatched = true;
                 historyDirectionEvidence = 'geometry';
+                if (isOutgoing && stampedRel >= 0.60) geometryConfirmedRight = true;
               } else {
                 const fiberOut = readMessageFiberAttribute(ownArticleEl, 'outgoing');
                 if (fiberOut === '0' || fiberOut === '1') {
@@ -12804,7 +12811,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             }
             const ownArticleLabel = ownArticleEl ? (ownArticleEl.getAttribute('aria-label') || '') : '';
             const ownSenderMatch = ownArticleLabel.match(/^Lúc\s+(?:[^:\n]*?\d{1,2}:\d{2}(?::\d{2})?)?[^:\n]*,\s*([^,:\n]{1,60})(?::\s*([\s\S]*))?$/iu);
-            if (ownSenderMatch) {
+            if (ownSenderMatch && !geometryConfirmedRight) {
               const ownSender = ownSenderMatch[1].trim();
               if (!/^(?:Bạn|You)$/i.test(ownSender)) {
                 isOutgoing = false;
