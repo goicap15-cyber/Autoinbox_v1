@@ -137,7 +137,7 @@ export const sortMessagesChronologically = (items = []) => items
   .sort((left, right) => {
     const seqA = Number(left.message?.sequence_order);
     const seqB = Number(right.message?.sequence_order);
-    if (Number.isFinite(seqA) && seqA > 0 && Number.isFinite(seqB) && seqB > 0 && seqA !== seqB) {
+    if (Number.isFinite(seqA) && Number.isFinite(seqB) && seqA !== seqB) {
       return seqA - seqB;
     }
     const sfA = extractSnowflakeBigInt(left.message?.fb_message_id);

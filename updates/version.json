@@ -1,9 +1,9 @@
 {
-  "version": "1.0.111",
-  "releasedAt": "2026-12-14T10:23:18.671Z",
-  "notes": "v1.0.111: fix outgoing group messages flipped to incoming by ownSenderMatch and heal self-named outgoing rows",
+  "version": "1.0.112",
+  "releasedAt": "2026-12-14T10:46:01.459Z",
+  "notes": "v1.0.112: fix right-side direction flips across media/text/ingest and stop post-sync message jumping",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2568563,
-  "sha256": "c76f083b0ee64444ba14533fc6bb57bdd8b01a49821e0ffdd359be469f04aa2e"
+  "sizeBytes": 2569134,
+  "sha256": "7948c8eb15572e80bebe33fa46b79cdfa58956be3673f16302d87e03d2b065c3"
 }
