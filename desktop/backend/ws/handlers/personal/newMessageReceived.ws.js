@@ -1648,9 +1648,35 @@ function createNewMessageReceivedWsHandler(ctx) {
           const maxRow = db.prepare('SELECT MAX(COALESCE(timestamp_ms, 0)) AS maxTs FROM messages WHERE thread_id = ?').get(String(canonicalThreadId));
           if (wasNewMessage && maxRow?.maxTs && incomingAt > 0 && incomingAt < Number(maxRow.maxTs) - 3600000) {
             try {
-              ConversationRepository.normalizeMessageSequence(m.thread_id, db);
+              const hasNullSeq = db.prepare('SELECT 1 FROM messages WHERE thread_id = ? AND (sequence_order IS NULL OR sequence_order <= 0) LIMIT 1').get(String(canonicalThreadId));
+              if (hasNullSeq) {
+                ConversationRepository.normalizeMessageSequence(m.thread_id, db);
+              } else {
+                const afterRow = db.prepare(`
+                  SELECT COALESCE(sequence_order, id) AS seq
+                  FROM messages
+                  WHERE thread_id = ? AND fb_message_id != ? AND timestamp_ms > ?
+                  ORDER BY COALESCE(sequence_order, id) ASC, id ASC
+                  LIMIT 1
+                `).get(String(canonicalThreadId), stableMessageId, incomingAt);
+                if (afterRow && Number.isFinite(Number(afterRow.seq))) {
+                  const nextSeq = Number(afterRow.seq);
+                  const prevRow = db.prepare(`
+                    SELECT COALESCE(sequence_order, id) AS seq
+                    FROM messages
+                    WHERE thread_id = ? AND fb_message_id != ? AND COALESCE(sequence_order, id) < ?
+                    ORDER BY COALESCE(sequence_order, id) DESC, id DESC
+                    LIMIT 1
+                  `).get(String(canonicalThreadId), stableMessageId, nextSeq);
+                  const targetSeq = prevRow && Number.isFinite(Number(prevRow.seq))
+                    ? (Number(prevRow.seq) + nextSeq) / 2
+                    : Math.max(0.5, nextSeq - 0.5);
+                  db.prepare('UPDATE messages SET sequence_order = ? WHERE thread_id = ? AND fb_message_id = ?')
+                    .run(targetSeq, String(canonicalThreadId), stableMessageId);
+                }
+              }
             } catch (normalizeError) {
-              console.warn('[WS] Normalize sequence sau insert thất bại:', normalizeError.message);
+              console.warn('[WS] Slot sequence sau insert thất bại:', normalizeError.message);
             }
           }
           if (wasNewMessage) {

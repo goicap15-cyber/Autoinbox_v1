@@ -2080,6 +2080,68 @@ test('2026-12-14 v1.0.111: background.js geometryConfirmedRight prevents ownSend
   assert.ok(migSrc.includes('heal_self_named_outgoing_messages'));
 });
 
+test('2026-12-14 v1.0.112: ownAccountName ingest guard flips self-named label_name to outgoing & sortMessagesChronologically honors negative/zero sequence_order', () => {
+  const Database = require('better-sqlite3');
+  const ConversationRepository = require('../../backend/repositories/ConversationRepository');
+
+  const db = new Database(':memory:');
+  db.exec(`
+    CREATE TABLE accounts (id TEXT PRIMARY KEY, name TEXT);
+    CREATE TABLE threads (id TEXT PRIMARY KEY, account_id TEXT, contact_name TEXT, last_message TEXT, last_activity DATETIME, is_unread INTEGER DEFAULT 0, unread_manual INTEGER DEFAULT 0, last_read_ts INTEGER DEFAULT 0);
+    CREATE TABLE messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      thread_id TEXT,
+      fb_message_id TEXT,
+      sender_id TEXT,
+      sender_name TEXT,
+      content TEXT,
+      media_type TEXT DEFAULT 'text',
+      media_url TEXT,
+      timestamp_ms INTEGER,
+      timestamp_source TEXT,
+      is_outgoing INTEGER,
+      sender_role TEXT,
+      sequence_order REAL,
+      direction_status TEXT DEFAULT 'confirmed',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      reply_to_text TEXT,
+      client_message_id TEXT,
+      attachment_id TEXT,
+      local_media_path TEXT,
+      delivery_status TEXT,
+      delivery_error TEXT,
+      UNIQUE(thread_id, fb_message_id)
+    );
+    CREATE TABLE group_members (thread_id TEXT, name TEXT, avatar_url TEXT, PRIMARY KEY(thread_id, name));
+  `);
+  db.prepare('INSERT INTO accounts (id, name) VALUES (?, ?)').run('acc1', 'Minh Trang Bình');
+  db.prepare('INSERT INTO threads (id, account_id, contact_name) VALUES (?, ?, ?)').run('t1', 'acc1', '00. DNC TỰ PAY');
+
+  ConversationRepository.saveMessagesTransaction('t1', [
+    {
+      fb_message_id: 'mid.$self_named_1',
+      content: 'dạ, tk em hết tiền ạ , em còn 20k ạ',
+      is_outgoing: 0,
+      member_name: 'Minh Trang Bình',
+      direction_evidence: 'label_name',
+      timestamp_ms: 1700000000000,
+      timestamp_source: 'facebook_label',
+      sequence_order: 1
+    }
+  ], db);
+
+  const row = db.prepare('SELECT is_outgoing, sender_id, sender_name FROM messages WHERE fb_message_id = ?').get('mid.$self_named_1');
+  assert.equal(row.is_outgoing, 1);
+  assert.equal(row.sender_name, null);
+  db.close();
+
+  const fs = require('fs');
+  const modelSrc = fs.readFileSync('desktop/frontend/models/contactIdentity.model.js', 'utf8');
+  const syncedWsSrc = fs.readFileSync('desktop/backend/ws/handlers/personal/threadMessagesSynced.ws.js', 'utf8');
+  assert.ok(modelSrc.includes('if (Number.isFinite(seqA) && Number.isFinite(seqB) && seqA !== seqB)'));
+  assert.ok(syncedWsSrc.includes('sequence_order IS NULL OR sequence_order <= 0'));
+});
+
 
 
 

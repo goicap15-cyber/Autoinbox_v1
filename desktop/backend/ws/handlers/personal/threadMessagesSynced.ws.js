@@ -485,7 +485,7 @@ function createThreadMessagesSyncedWsHandler(ctx) {
             // giờ đồng hồ nhỏ < 5 phút giữa các thành viên), rồi mới chạy
             // reconcileObservedDomSequence để khóa cứng thứ tự DOM thực tế.
             const hasUnsequencedOrLargeInversion = db.prepare(`
-              SELECT 1 FROM messages WHERE thread_id = ? AND sequence_order IS NULL
+              SELECT 1 FROM messages WHERE thread_id = ? AND (sequence_order IS NULL OR sequence_order <= 0)
               UNION ALL
               SELECT 1 FROM messages m1
               JOIN messages m2 ON m2.thread_id = m1.thread_id

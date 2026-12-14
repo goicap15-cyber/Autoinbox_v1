@@ -1883,7 +1883,7 @@
             is_outgoing = true;
             sender_name = 'Bạn';
             direction_evidence = 'geometry';
-            geometryConfirmedRight = sawStrongRightGap;
+            geometryConfirmedRight = true;
           }
         } else if (sawStrongRightGap && !sawDecisiveLeft) {
           // Messenger EN/VN đôi khi gắn aria-label bằng tên thật của chính acc

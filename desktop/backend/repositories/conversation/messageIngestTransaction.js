@@ -92,6 +92,17 @@ function createMessageIngestMethods(ConversationRepository) {
       const pendingBubbleMerges = new Map();
       // H1: bộ tên thành viên nhóm của thread — rỗng/1-1 thì gate tên tắt.
       const groupMemberNames = ConversationRepository.getGroupMemberNameSet(threadId, database);
+      let ownAccountNameNorm = '';
+      try {
+        const threadAccountRow = database.prepare(`
+          SELECT a.id AS account_id, a.name AS account_name
+          FROM threads t
+          JOIN accounts a ON a.id = t.account_id
+          WHERE t.id = ?
+          LIMIT 1
+        `).get(threadId);
+        ownAccountNameNorm = String(threadAccountRow?.account_name || '').trim().toLocaleLowerCase('vi-VN');
+      } catch (_) {}
       // Nội dung tin thật chiều VÀO đã được xác nhận trong thread (insert/
       // update) - cuối transaction dùng để hấp thụ preview mồ côi cùng nội
       // dung (Fix A 2026-11-09). Chỉ thu cho stableId KHÔNG phải preview để
@@ -101,6 +112,14 @@ function createMessageIngestMethods(ConversationRepository) {
         const rawSenderHeaderCandidate = String(msg.member_name || msg.sender_name || '').trim();
         const senderIsCallHeader = isCallSenderHeaderName(rawSenderHeaderCandidate);
         let isOutgoing = msg.is_outgoing === true || msg.is_outgoing === 1 ? 1 : 0;
+        const msgDirectionEvidence = String(msg.direction_evidence || '').toLowerCase();
+        if (isOutgoing === 0
+          && ownAccountNameNorm
+          && msgDirectionEvidence !== 'avatar'
+          && msgDirectionEvidence !== 'geometry'
+          && rawSenderHeaderCandidate.toLocaleLowerCase('vi-VN') === ownAccountNameNorm) {
+          isOutgoing = 1;
+        }
         if (senderIsCallHeader && /(?:missed|nhỡ|bỏ\s*lỡ)/iu.test(rawSenderHeaderCandidate)) {
           isOutgoing = 0;
         }
@@ -813,10 +832,17 @@ function createMessageIngestMethods(ConversationRepository) {
           // (reproduce 2026-11-03: heal xong bị crawler đọc sớm lật lại).
           const guardRow = database.prepare('SELECT sender_id, sender_name FROM messages WHERE thread_id = ? AND fb_message_id = ?').get(threadId, stableId);
           const isGeometryRightCorrection = msg.direction_evidence === 'geometry' && isOutgoing === 1;
+          const isOwnAccountNameCorrection = Boolean(
+            ownAccountNameNorm
+            && isOutgoing === 1
+            && guardRow?.sender_name
+            && String(guardRow.sender_name).trim().toLocaleLowerCase('vi-VN') === ownAccountNameNorm
+          );
           const namedIncomingFlipBlocked = isHistoryObservation
             && isOutgoing === 1
             && Number(existing.is_outgoing) === 0
             && !isGeometryRightCorrection
+            && !isOwnAccountNameCorrection
             && (
               (guardRow && guardRow.sender_name && !/^(?:bạn|you)$/i.test(String(guardRow.sender_name).trim()))
               || String((guardRow && guardRow.sender_id) || '') === 'CONTACT'

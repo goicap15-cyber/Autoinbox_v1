@@ -12560,6 +12560,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
               mediaDirectionEvidence = 'avatar';
             }
             const measuredMediaEl = mediaElement || mediaAnchor || semanticVideoElement || null;
+            let mediaGeometryConfirmedRight = false;
             if (mediaOutgoing === null && measuredMediaEl) {
               const mediaRect = measuredMediaEl.getBoundingClientRect();
               if (directionRect.width > 0 && mediaRect.width > 0) {
@@ -12569,10 +12570,15 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                   mediaOutgoing = false;
                 } else if (rightGap <= Math.max(96, directionRect.width * 0.22) && rightGap < leftGap) {
                   mediaOutgoing = true;
+                  mediaGeometryConfirmedRight = true;
                 } else {
                   const relativeCenter = (mediaRect.left + mediaRect.width / 2 - directionRect.left) / directionRect.width;
-                  if (relativeCenter >= 0.55) mediaOutgoing = true;
-                  else if (relativeCenter <= 0.45) mediaOutgoing = false;
+                  if (relativeCenter >= 0.55) {
+                    mediaOutgoing = true;
+                    mediaGeometryConfirmedRight = true;
+                  } else if (relativeCenter <= 0.45) {
+                    mediaOutgoing = false;
+                  }
                 }
               }
             }
@@ -12581,6 +12587,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
               if (stampedRel !== null && (stampedRel <= 0.45 || stampedRel >= 0.55)) {
                 mediaOutgoing = stampedRel >= 0.55;
                 mediaDirectionEvidence = 'geometry';
+                if (mediaOutgoing) mediaGeometryConfirmedRight = true;
               } else {
                 const fiberOut = readMessageFiberAttribute(nativeIdEl || row, 'outgoing');
                 if (fiberOut === '0' || fiberOut === '1') {
@@ -12597,7 +12604,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             const mediaNativeId = nativeIdEl?.getAttribute('data-message-id') || nativeIdEl?.getAttribute('data-id')
               || nativeIdEl?.getAttribute('id') || row.getAttribute('data-message-id') || row.getAttribute('data-id') || null;
             const mediaSenderMatch = effectiveLabel.match(/Tin nh\u1eafn do ([^]+?) g\u1eedi l\u00fac/i) || effectiveLabel.match(/Message sent by ([^]+?) at/i) || effectiveLabel.match(/Message sent [^]*? by ([^:]+?):/i);
-            if (mediaSenderMatch && !/^(?:B\u1ea1n|You)$/i.test(mediaSenderMatch[1].trim())) {
+            if (mediaSenderMatch && !/^(?:B\u1ea1n|You)$/i.test(mediaSenderMatch[1].trim()) && !mediaGeometryConfirmedRight) {
               mediaOutgoing = false;
               mediaDirectionEvidence = 'label_name';
             }
@@ -12608,7 +12615,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             const mediaArticleLabel = nativeIdEl?.getAttribute('aria-label')
               || row.getAttribute('aria-label') || '';
             const mediaArticleSender = mediaArticleLabel.match(/^Lúc\s+(?:[^:\n]*?\d{1,2}:\d{2}(?::\d{2})?)?[^:\n]*,\s*([^,:\n]{1,60})(?::\s*([\s\S]*))?$/iu);
-            if (mediaArticleSender && !/^(?:Bạn|You)$/i.test(mediaArticleSender[1].trim())) {
+            if (mediaArticleSender && !/^(?:Bạn|You)$/i.test(mediaArticleSender[1].trim()) && !mediaGeometryConfirmedRight) {
               mediaOutgoing = false;
               mediaMemberName = mediaArticleSender[1].trim();
               mediaDirectionEvidence = 'label_name';
@@ -12810,16 +12817,18 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
               : leafBubble;
             let geometryConfirmedRight = false;
             const bubbleRect = geometryTargetEl.getBoundingClientRect();
-            if (directionRect.width > 0 && bubbleRect.width > 0 && geometryTargetEl !== row) {
+            if (directionRect.width > 0 && bubbleRect.width > 0 && geometryTargetEl !== row && bubbleRect.width < directionRect.width * 0.90) {
               const leftGap = Math.max(0, bubbleRect.left - directionRect.left);
               const rightGap = Math.max(0, directionRect.right - bubbleRect.right);
               const relativeCenter = (bubbleRect.left + bubbleRect.width / 2 - directionRect.left) / directionRect.width;
-              if (relativeCenter <= 0.45 || relativeCenter >= 0.55) {
-                isOutgoing = relativeCenter >= 0.55;
+              const isVisualLeft = relativeCenter <= 0.45 || (leftGap <= 96 && leftGap + 40 < rightGap);
+              const isVisualRight = relativeCenter >= 0.55 || (rightGap <= Math.max(96, directionRect.width * 0.22) && rightGap + 40 < leftGap);
+              if (isVisualLeft !== isVisualRight) {
+                isOutgoing = isVisualRight;
                 senderName = isOutgoing ? 'Bạn' : (contactName || 'Khách hàng');
                 directionMatched = true;
                 historyDirectionEvidence = 'geometry';
-                if (isOutgoing && rightGap <= Math.max(96, directionRect.width * 0.22) && leftGap - rightGap >= 40) {
+                if (isOutgoing) {
                   geometryConfirmedRight = true;
                 }
               }
@@ -12833,7 +12842,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                 senderName = isOutgoing ? 'Bạn' : (contactName || 'Khách hàng');
                 directionMatched = true;
                 historyDirectionEvidence = 'geometry';
-                if (isOutgoing && stampedRel >= 0.60) geometryConfirmedRight = true;
+                if (isOutgoing) geometryConfirmedRight = true;
               } else {
                 const fiberOut = readMessageFiberAttribute(ownArticleEl, 'outgoing');
                 if (fiberOut === '0' || fiberOut === '1') {
