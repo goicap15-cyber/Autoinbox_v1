@@ -1,9 +1,9 @@
 {
-  "version": "1.0.109",
-  "releasedAt": "2026-12-13T09:48:18.111Z",
-  "notes": "v1.0.109: repair >5m facebook_payload sequence inversions while preserving <5m DOM order",
+  "version": "1.0.110",
+  "releasedAt": "2026-12-14T02:16:28.330Z",
+  "notes": "v1.0.110: Dong bo v1.0.109 kem tu don tab phu giu 1 tab/Chrome, xoay vong muot 10p khong nhay coc va dong Chrome bat dong bo",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2567494,
-  "sha256": "f22a34d79f822e230bb6184c060be7d14ce822ac8e8e5747584e76c6ea28b300"
+  "sizeBytes": 2571897,
+  "sha256": "568aeda5abd8060e25db443307a27bf9ce42f88e148f9a5ec1832e7b39f53062"
 }
