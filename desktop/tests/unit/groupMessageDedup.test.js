@@ -22,7 +22,7 @@ function createTestDb() {
     CREATE TABLE messages (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       thread_id TEXT NOT NULL,
-      fb_message_id TEXT UNIQUE,
+      fb_message_id TEXT,
       client_message_id TEXT,
       sender_id TEXT,
       sender_name TEXT,
@@ -39,7 +39,8 @@ function createTestDb() {
       delivery_status TEXT,
       delivery_error TEXT,
       created_at TEXT,
-      reply_to_text TEXT
+      reply_to_text TEXT,
+      UNIQUE(thread_id, fb_message_id)
     );
   `);
   db.prepare("INSERT INTO threads (id, account_id, contact_name) VALUES ('thread_mtb', 'acc_mtb', '00. DNC TỰ PAY')").run();

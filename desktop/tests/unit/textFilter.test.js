@@ -1999,14 +1999,12 @@ test('2026-12-13 v1.0.107: locks DOM-ordered sequence_order permanently across s
   assert.ok(syncedWsSrc.includes('hasUnsequencedOrLargeInversion'));
 });
 
-test('2026-12-13 v1.0.108: reuses own ::threadId row instead of inserting unscoped duplicate and heals scoped/unscoped + >5m inverted threads', () => {
+test('2026-12-13 v1.0.108: heals scoped/unscoped duplicates and >5m inverted threads', () => {
   const fs = require('fs');
   const ingestSrc = fs.readFileSync('desktop/backend/repositories/conversation/messageIngestTransaction.js', 'utf8');
-  const wsSrc = fs.readFileSync('desktop/backend/ws/handlers/personal/newMessageReceived.ws.js', 'utf8');
   const migSrc = fs.readFileSync('desktop/backend/database/migrations/03_enterpriseAndPageApi.js', 'utf8');
 
-  assert.ok(ingestSrc.includes('ownScopedRow'));
-  assert.ok(wsSrc.includes('ownScopedRt'));
+  assert.ok(ingestSrc.includes('ON CONFLICT(thread_id, fb_message_id)'));
   assert.ok(migSrc.includes('heal_unscoped_vs_scoped_same_thread_duplicates'));
 });
 
@@ -2017,6 +2015,69 @@ test('2026-12-13 v1.0.109: repairs >5m facebook_payload sequence inversions whil
 
   assert.ok(syncedWsSrc.includes('hasUnsequencedOrLargeInversion'));
   assert.ok(migSrc.includes('heal_inverted_payload_threads_v2'));
+});
+
+test('2026-12-14 v1.0.110: per-thread UNIQUE(thread_id, fb_message_id) allows multi-account groups without ::threadId duplicates, and last_read_ts re-arms unread on new history', () => {
+  const fs = require('fs');
+  const Database = require('better-sqlite3');
+  const migs = require('../../backend/database/migrations/03_enterpriseAndPageApi.js');
+  const m20261214001 = migs.find((m) => m.version === 20261214001);
+  assert.ok(m20261214001, 'migration 20261214001 must exist');
+
+  const db = new Database(':memory:');
+  db.exec(`
+    CREATE TABLE threads (id TEXT PRIMARY KEY, is_unread INTEGER DEFAULT 0, unread_manual INTEGER DEFAULT 0, last_activity DATETIME);
+    CREATE TABLE messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      thread_id TEXT NOT NULL,
+      fb_message_id TEXT UNIQUE,
+      sender_id TEXT NOT NULL,
+      content TEXT,
+      media_type TEXT DEFAULT 'text',
+      media_url TEXT,
+      local_media_path TEXT,
+      is_outgoing INTEGER DEFAULT 0,
+      sender_role TEXT DEFAULT 'customer',
+      sequence_order INTEGER,
+      direction_status TEXT DEFAULT 'confirmed',
+      timestamp_ms INTEGER DEFAULT 0,
+      timestamp_source TEXT DEFAULT 'unknown',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE VIRTUAL TABLE messages_fts USING fts5(content, thread_id UNINDEXED, sender_id UNINDEXED);
+  `);
+  db.prepare("INSERT INTO threads (id, is_unread, unread_manual, last_activity) VALUES ('t1', 0, -1, '2026-12-14 06:00:00')").run();
+  db.prepare("INSERT INTO threads (id, is_unread, unread_manual, last_activity) VALUES ('t2', 0, -1, '2026-12-14 06:00:00')").run();
+  db.prepare("INSERT INTO messages (thread_id, fb_message_id, sender_id, content, timestamp_ms) VALUES ('t1', 'mid.$abc', 'CONTACT', 'hello', 1000)").run();
+  db.prepare("INSERT INTO messages (thread_id, fb_message_id, sender_id, content, timestamp_ms) VALUES ('t2', 'mid.$abc::t2', 'CONTACT', 'hello', 1000)").run();
+
+  m20261214001.up(db);
+
+  // ::t2 suffix was cleaned and same fb_message_id can now exist in both t1 and t2
+  const rows = db.prepare('SELECT thread_id, fb_message_id FROM messages ORDER BY thread_id').all();
+  assert.deepEqual(rows, [
+    { thread_id: 't1', fb_message_id: 'mid.$abc' },
+    { thread_id: 't2', fb_message_id: 'mid.$abc' },
+  ]);
+  const t1 = db.prepare('SELECT last_read_ts FROM threads WHERE id = ?').get('t1');
+  assert.equal(t1.last_read_ts, 1000);
+  db.close();
+
+  const syncedWsSrc = fs.readFileSync('desktop/backend/ws/handlers/personal/threadMessagesSynced.ws.js', 'utf8');
+  const ctrlSrc = fs.readFileSync('desktop/backend/controllers/threads.controller.js', 'utf8');
+  assert.ok(syncedWsSrc.includes('hasIncomingNewerThanRead'));
+  assert.ok(ctrlSrc.includes('last_read_ts = MAX(COALESCE(last_read_ts, 0), ?)'));
+});
+
+test('2026-12-14 v1.0.111: background.js geometryConfirmedRight prevents ownSenderMatch from flipping outgoing group messages to incoming', () => {
+  const fs = require('fs');
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  const ingestSrc = fs.readFileSync('desktop/backend/repositories/conversation/messageIngestTransaction.js', 'utf8');
+  const migSrc = fs.readFileSync('desktop/backend/database/migrations/03_enterpriseAndPageApi.js', 'utf8');
+
+  assert.ok(bgSrc.includes('geometryConfirmedRight') && bgSrc.includes('if (ownSenderMatch && !geometryConfirmedRight)'));
+  assert.ok(ingestSrc.includes('isGeometryRightCorrection'));
+  assert.ok(migSrc.includes('heal_self_named_outgoing_messages'));
 });
 
 

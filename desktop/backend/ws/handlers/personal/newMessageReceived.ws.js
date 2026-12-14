@@ -1535,15 +1535,7 @@ function createNewMessageReceivedWsHandler(ctx) {
           const realtimeInsertContent = (m.media_type || '') === 'call'
             ? normalizeCallRowContent(m.content)
             : m.content;
-          if (stableMessageId && !String(stableMessageId).endsWith(`::${m.thread_id}`)) {
-            const ownScopedRt = db.prepare(
-              'SELECT 1 FROM messages WHERE thread_id = ? AND fb_message_id = ? LIMIT 1'
-            ).get(m.thread_id, `${stableMessageId}::${m.thread_id}`);
-            if (ownScopedRt) {
-              stableMessageId = `${stableMessageId}::${m.thread_id}`;
-            }
-          }
-          // Chặn __bubble_N trùng lặp với bản gốc (kể cả khi bản gốc mang ::threadId ở acc khác)
+          // Chặn __bubble_N trùng lặp với bản gốc trong cùng hội thoại
           const unscopedRealtimeId = String(stableMessageId || '').replace(/::[^:]+(?::[^:]+)?$/, '');
           if (/^mid\.\$/.test(unscopedRealtimeId) && /__bubble_\d+$/.test(unscopedRealtimeId)
             && (!m.media_type || m.media_type === 'text') && !m.media_url) {
@@ -1566,36 +1558,6 @@ function createNewMessageReceivedWsHandler(ctx) {
             realtimeInsertContent,
             m.media_type || 'text', m.media_url, m.local_media_path, isOutgoing, directionStatus, realtimeSequence, tsMs, tsSource, createdAt,
             m.reply_quote_text ? String(m.reply_quote_text).slice(0, 500) : null);
-
-          // Multi-account: cùng một tin vật lý được mọi tab acc đăng nhập quan
-          // sát với CÙNG mid, nhưng UNIQUE(fb_message_id) toàn cục chỉ cho một
-          // thread giữ row — tab forward sau bị IGNORE câm và hội thoại bên
-          // acc kia mất tin (reproduce 2026-10-08 18:09: 2/3 "alo" giữa 2 acc
-          // chỉ còn ở thread acc khách). Bản sao cho thread này dùng id suy
-          // dẫn deterministic (mid::thread) để lần quét sau vẫn khớp row cũ.
-          if (insertMsgResult.changes === 0) {
-            const midOwnerRow = db.prepare('SELECT thread_id FROM messages WHERE fb_message_id = ?').get(stableMessageId);
-            if (midOwnerRow && midOwnerRow.thread_id !== m.thread_id) {
-              const mirrorMessageId = `${stableMessageId}::${m.thread_id}`;
-              insertMsgResult = db.prepare(`
-                INSERT OR IGNORE INTO messages
-                  (thread_id, fb_message_id, sender_id, sender_name, content, media_type, media_url, local_media_path, is_outgoing, direction_status, sequence_order, timestamp_ms, timestamp_source, created_at, reply_to_text)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-              `).run(m.thread_id, mirrorMessageId, safeSenderId,
-                !isOutgoing ? (String(m.member_name || '').trim() || null) : null,
-                realtimeInsertContent,
-                m.media_type || 'text', m.media_url, m.local_media_path, isOutgoing, directionStatus, realtimeSequence, tsMs, tsSource, createdAt,
-                m.reply_quote_text ? String(m.reply_quote_text).slice(0, 500) : null);
-              stableMessageId = mirrorMessageId;
-              if (insertMsgResult.changes > 0) {
-                syncDebug('WS_MIRROR_CROSS_ACCOUNT', {
-                  thread: m.thread_id,
-                  owner_thread: midOwnerRow.thread_id,
-                  fb_message_id: String(mirrorMessageId).substring(0, 70)
-                });
-              }
-            }
-          }
 
           // Row ma lật chiều SINH TRƯỚC base có thể đã chiếm đứt id tổng hợp
           // mid.$X__bubble_N (guard b54 cần base tồn tại, sweep b58 chỉ chạy

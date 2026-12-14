@@ -464,21 +464,19 @@ function createThreadMessagesSyncedWsHandler(ctx) {
             // sử - kênh realtime lỡ mất vì tab Facebook đang đậu đúng thread
             // đó nên Facebook tự đánh dấu đã đọc. Bật chưa đọc + phát socket
             // để hội thoại được đẩy lên đầu danh sách ngay.
-            const hasRecentIncomingHistory = historyInsertedRows.some((r) => {
+            const historyReadState = db.prepare('SELECT unread_manual, COALESCE(last_read_ts, 0) AS last_read_ts FROM threads WHERE id = ?').get(thread_id);
+            const lastReadTs = Number(historyReadState?.last_read_ts || 0);
+            const hasIncomingNewerThanRead = historyInsertedRows.some((r) => {
               const atMs = Number(r.timestamp_ms) || Date.parse(r.created_at || '') || 0;
-              return atMs >= Date.now() - 10 * 60 * 1000;
+              if (atMs < Date.now() - 10 * 60 * 1000) return false;
+              return lastReadTs > 0
+                ? atMs > lastReadTs + 1000
+                : Number(historyReadState?.unread_manual || 0) === 0;
             });
-            if (hasRecentIncomingHistory) {
-              const historyManualState = db.prepare('SELECT unread_manual FROM threads WHERE id = ?').get(thread_id);
-              // Chỉ gắn chưa đọc khi user CHƯA từng đọc tay (manual = 0).
-              // manual = -1 nghĩa là user vừa mở/đánh dấu đã đọc: history sync
-              // chèn chính tin khách mà user đang đọc, nếu gắn lại is_unread
-              // thì hội thoại đã đọc lại nhảy lên đầu đánh dấu chưa đọc sau
-              // mỗi lần reload. manual = 1 thì cờ dính tin mới đã bật rồi.
-              if (Number(historyManualState?.unread_manual || 0) === 0) {
-                db.prepare('UPDATE threads SET is_unread = 1, unread_manual = 0 WHERE id = ?').run(thread_id);
-                io.emit('THREAD_UNREAD_CHANGED', { thread_id: String(thread_id), is_unread: 1 });
-              }
+            if (hasIncomingNewerThanRead) {
+              const bumpedIso = new Date().toISOString();
+              db.prepare('UPDATE threads SET is_unread = 1, unread_manual = 1, last_activity = CURRENT_TIMESTAMP WHERE id = ?').run(thread_id);
+              io.emit('THREAD_UNREAD_CHANGED', { thread_id: String(thread_id), is_unread: 1, unread_manual: 1, last_activity: bumpedIso });
             }
             const collapsedMediaCompanions = OutboundDomCorrelationService.collapseStoredMediaCompanions(db, thread_id);
             const collapsedTemporaryIds = OutboundDomCorrelationService.collapseStoredTemporaryIdUpgrades(db, thread_id);

@@ -1446,20 +1446,47 @@
       if (img.closest(COMPOSER_EXCLUDE) || isInsideChatInfoDrawer(img, inMain)) continue;
       const src = img.currentSrc || img.getAttribute('src') || '';
       const alt = (img.getAttribute('alt') || '').trim();
+      const isOpenPhotoAlt = Boolean(src && OPEN_PHOTO_ALT_PATTERN.test(alt));
+      const isSeenOrAvatarAlt = !isOpenPhotoAlt && (
+        /(?:đã xem|seen by|\bseen\b|ảnh đại diện|profile picture|avatar)/i.test(alt)
+        || Boolean(img.closest?.('[aria-label*="đã xem" i], [aria-label*="seen by" i]'))
+      );
+      if (isSeenOrAvatarAlt) continue;
+      const attrW = Number(img.getAttribute('width') || 0);
+      const attrH = Number(img.getAttribute('height') || 0);
+      const hasSmallHtmlAttr = !isOpenPhotoAlt && ((attrW > 0 && attrW <= 48) || (attrH > 0 && attrH <= 48));
       const rect = img.getBoundingClientRect?.();
-      const width = Number(rect?.width || img.naturalWidth || 0);
-      const height = Number(rect?.height || img.naturalHeight || 0);
-      if (src && width === 0 && height === 0 && isRealtime && img.getAttribute('data-crm-load-hooked') !== '1') {
+      const rectW = Number(rect?.width || 0);
+      const rectH = Number(rect?.height || 0);
+      const hasVisibleLayout = rectW > 0 && rectH > 0;
+      // Không fallback sang naturalWidth khi rect=0 với ảnh không có alt="Mở ảnh":
+      // icon "Đã xem" (14x14px) trong tab ẩn có rect=0 nhưng naturalWidth=100-320px.
+      const width = hasVisibleLayout ? rectW : (isOpenPhotoAlt ? Number(img.naturalWidth || 0) : 0);
+      const height = hasVisibleLayout ? rectH : (isOpenPhotoAlt ? Number(img.naturalHeight || 0) : 0);
+      if (src && !hasSmallHtmlAttr && width === 0 && height === 0 && isRealtime && img.getAttribute('data-crm-load-hooked') !== '1') {
         img.setAttribute('data-crm-load-hooked', '1');
         img.addEventListener('load', () => {
           try { setTimeout(reconcileLatestIncomingMessages, 60); } catch (_) { }
         }, { once: true });
       }
-      const isSmallAvatarOrIcon = width > 0 && height > 0 && width <= 48 && height <= 48;
-      const isOpenPhotoAlt = Boolean(src && OPEN_PHOTO_ALT_PATTERN.test(alt));
+      let isCircularAvatar = false;
+      if (!isOpenPhotoAlt) {
+        try {
+          const cs = window.getComputedStyle?.(img);
+          const br = String(cs?.borderRadius || '');
+          if (br === '50%' || /^999\d*px$/i.test(br)) {
+            isCircularAvatar = true;
+          } else if (hasVisibleLayout && Math.abs(rectW - rectH) <= 2 && rectW <= 64) {
+            const px = Number.parseFloat(br);
+            if (Number.isFinite(px) && px >= rectW * 0.45) isCircularAvatar = true;
+          }
+        } catch (_) {}
+      }
+      const isFbAvatarCdnUrl = !isOpenPhotoAlt && /(?:t39\.30808-1|\/(?:p|s)(?:14|16|24|28|32|36|40|48|50|60|64|80|100)x(?:14|16|24|28|32|36|40|48|50|60|64|80|100)\b|_s(?:14|16|24|28|32|36|40|48|50|60|64|80|100)x(?:14|16|24|28|32|36|40|48|50|60|64|80|100)\b)/i.test(src);
+      const isSmallAvatarOrIcon = hasSmallHtmlAttr || isCircularAvatar || isFbAvatarCdnUrl || (width > 0 && height > 0 && width <= 48 && height <= 48);
       const isExternalLinkCardImg = Boolean(img.closest('a[href*="l.facebook.com"], a[href*="drive.google.com"], a[href*="docs.google.com"], a[href*="youtube.com"], a[href*="youtu.be"]'));
       const isBlobAttachmentImg = Boolean(/^blob:/i.test(src) && !isSmallAvatarOrIcon && !img.closest('svg'));
-      const isLargePhoto = Boolean(src && !isSmallAvatarOrIcon && !isExternalLinkCardImg && ((width >= 52 && height >= 52) || isBlobAttachmentImg));
+      const isLargePhoto = Boolean(src && !isSmallAvatarOrIcon && !isExternalLinkCardImg && ((hasVisibleLayout && width >= 52 && height >= 52) || isBlobAttachmentImg));
       if (isOpenPhotoAlt || isLargePhoto) {
         seenMediaEls.add(img);
         const itemUrl = /^(?:https?:\/\/|data:image\/)/i.test(src) ? src : null;

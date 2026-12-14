@@ -3823,14 +3823,23 @@ async function confirmPersonalAttachmentFromRenderedBubble({ tabId, threadId, ac
             && Array.from(outerRow.querySelectorAll('span, div')).some((el) => /^\d{1,2}:\d{2}$/.test(String(el.textContent || '').trim()))
           );
           const imageEl = [...outerRow.querySelectorAll('img[src]')].find((img) => {
-            const r = img.getBoundingClientRect?.();
-            const w = Number(r?.width || img.naturalWidth || 0);
-            const h = Number(r?.height || img.naturalHeight || 0);
             const alt = String(img.getAttribute('alt') || '');
-            if (expectedType === 'video' && /^(?:Mở ảnh|Xem ảnh|Open photo|View photo)$/i.test(alt) && !videoEl && !hasVideoDurationChip) {
+            const isOpenPhoto = /^(?:Mở ảnh|Xem ảnh|Open photo|View photo)$/i.test(alt);
+            if (!isOpenPhoto && (/(?:đã xem|seen by|\bseen\b|ảnh đại diện|profile picture|avatar)/i.test(alt) || img.closest?.('[aria-label*="đã xem" i], [aria-label*="seen by" i]'))) {
               return false;
             }
-            return /^(?:Mở ảnh|Xem ảnh|Open photo|View photo)$/i.test(alt) || (w >= 72 && h >= 72);
+            const attrW = Number(img.getAttribute('width') || 0);
+            const attrH = Number(img.getAttribute('height') || 0);
+            if (!isOpenPhoto && ((attrW > 0 && attrW <= 48) || (attrH > 0 && attrH <= 48))) return false;
+            const r = img.getBoundingClientRect?.();
+            const rw = Number(r?.width || 0);
+            const rh = Number(r?.height || 0);
+            const w = rw > 0 ? rw : (isOpenPhoto ? Number(img.naturalWidth || 0) : 0);
+            const h = rh > 0 ? rh : (isOpenPhoto ? Number(img.naturalHeight || 0) : 0);
+            if (expectedType === 'video' && isOpenPhoto && !videoEl && !hasVideoDurationChip) {
+              return false;
+            }
+            return isOpenPhoto || (rw > 0 && rh > 0 && w >= 72 && h >= 72);
           });
           const targetMediaEl = expectedType === 'video'
             ? (videoEl || (hasVideoDurationChip ? imageEl : null))
@@ -11378,19 +11387,27 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
               for (const img of unit.querySelectorAll('img[src], svg image')) {
                 const measureEl = img.tagName?.toLowerCase() === 'image' ? (img.closest('svg') || img) : img;
                 const ir = measureEl.getBoundingClientRect();
-                const w = Math.round(ir.width || img.naturalWidth || 0);
-                const h = Math.round(ir.height || img.naturalHeight || 0);
-                if (img.tagName?.toLowerCase() === 'img') {
+                const alt = String(img.getAttribute('alt') || '').trim();
+                const isOpenPhoto = /^(?:Mở ảnh|Xem ảnh|Open photo|View photo)$/i.test(alt);
+                const isSeenOrAvatar = !isOpenPhoto && (
+                  /(?:đã xem|seen by|\bseen\b|ảnh đại diện|profile picture|avatar)/i.test(alt)
+                  || Boolean(img.closest?.('[aria-label*="đã xem" i], [aria-label*="seen by" i]'))
+                );
+                const attrW = Number(img.getAttribute('width') || 0);
+                const attrH = Number(img.getAttribute('height') || 0);
+                const hasSmallAttr = !isOpenPhoto && ((attrW > 0 && attrW <= 48) || (attrH > 0 && attrH <= 48));
+                const w = (ir.width > 0) ? Math.round(ir.width) : (isOpenPhoto ? Math.round(img.naturalWidth || 0) : 0);
+                const h = (ir.height > 0) ? Math.round(ir.height) : (isOpenPhoto ? Math.round(img.naturalHeight || 0) : 0);
+                if (img.tagName?.toLowerCase() === 'img' && !isSeenOrAvatar && !hasSmallAttr) {
                   if (w > 0) img.setAttribute('data-crm-img-w', String(w));
                   if (h > 0) img.setAttribute('data-crm-img-h', String(h));
                 }
-                const alt = String(img.getAttribute('alt') || '').trim();
-                if (!/^(?:Mở ảnh|Xem ảnh|Open photo|View photo)$/i.test(alt) && ir.width >= 18 && ir.width <= 64 && ir.height >= 18 && ir.height <= 64) {
+                if (!isOpenPhoto && ir.width >= 18 && ir.width <= 64 && ir.height >= 18 && ir.height <= 64) {
                   const leftGap = ir.left - dirRect.left;
                   const rightGap = dirRect.right - ir.right;
                   if (leftGap >= -8 && leftGap <= 96 && leftGap < rightGap) hasLeftAv = true;
                 }
-                if (img.tagName?.toLowerCase() === 'img' && w >= 72 && h >= 72 && ir.width > 0) {
+                if (img.tagName?.toLowerCase() === 'img' && !isSeenOrAvatar && !hasSmallAttr && w >= 72 && h >= 72 && ir.width > 0) {
                   const rel = (ir.left + ir.width / 2 - dirRect.left) / dirRect.width;
                   img.setAttribute('data-crm-media-rel-center', rel.toFixed(4));
                 }
@@ -12216,10 +12233,10 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             }
             if (insertAt >= 0) allRows.splice(insertAt, 0, entry.node);
             else allRows.push(entry.node);
-          } else if (mode === 'ondemand_older') {
-            allRows.push(entry.node);
-          } else {
+          } else if (mode === 'bulk_full' || mode === 'deep_backfill') {
             allRows.unshift(entry.node);
+          } else {
+            allRows.push(entry.node);
           }
         }
 
@@ -12791,14 +12808,20 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                   return w >= 20 && w <= 140 && h >= 20 && h <= 140;
                 }) || leafBubble)
               : leafBubble;
+            let geometryConfirmedRight = false;
             const bubbleRect = geometryTargetEl.getBoundingClientRect();
             if (directionRect.width > 0 && bubbleRect.width > 0 && geometryTargetEl !== row) {
+              const leftGap = Math.max(0, bubbleRect.left - directionRect.left);
+              const rightGap = Math.max(0, directionRect.right - bubbleRect.right);
               const relativeCenter = (bubbleRect.left + bubbleRect.width / 2 - directionRect.left) / directionRect.width;
               if (relativeCenter <= 0.45 || relativeCenter >= 0.55) {
                 isOutgoing = relativeCenter >= 0.55;
                 senderName = isOutgoing ? 'Bạn' : (contactName || 'Khách hàng');
                 directionMatched = true;
                 historyDirectionEvidence = 'geometry';
+                if (isOutgoing && rightGap <= Math.max(96, directionRect.width * 0.22) && leftGap - rightGap >= 40) {
+                  geometryConfirmedRight = true;
+                }
               }
             }
             const ownArticleEl = leafBubble.closest('[data-message-id]') || (leafBubble.matches?.('[data-message-id]') ? leafBubble : null) || leafBubble.querySelector?.('[data-message-id]') || nativeIdEl;
@@ -12810,6 +12833,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                 senderName = isOutgoing ? 'Bạn' : (contactName || 'Khách hàng');
                 directionMatched = true;
                 historyDirectionEvidence = 'geometry';
+                if (isOutgoing && stampedRel >= 0.60) geometryConfirmedRight = true;
               } else {
                 const fiberOut = readMessageFiberAttribute(ownArticleEl, 'outgoing');
                 if (fiberOut === '0' || fiberOut === '1') {
@@ -12822,7 +12846,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             }
             const ownArticleLabel = ownArticleEl ? (ownArticleEl.getAttribute('aria-label') || '') : '';
             const ownSenderMatch = ownArticleLabel.match(/^Lúc\s+(?:[^:\n]*?\d{1,2}:\d{2}(?::\d{2})?)?[^:\n]*,\s*([^,:\n]{1,60})(?::\s*([\s\S]*))?$/iu);
-            if (ownSenderMatch) {
+            if (ownSenderMatch && !geometryConfirmedRight) {
               const ownSender = ownSenderMatch[1].trim();
               if (!/^(?:Bạn|You)$/i.test(ownSender)) {
                 isOutgoing = false;

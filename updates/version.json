@@ -1,9 +1,9 @@
 {
-  "version": "1.0.111",
-  "releasedAt": "2026-12-14T10:24:41.884Z",
-  "notes": "System Tray minimize on X, clean 100% Chrome shutdown on full quit, startup orphan Chrome cleanup, and group message x3 deduplication fix",
+  "version": "1.0.113",
+  "releasedAt": "2026-12-14T12:53:57.607Z",
+  "notes": "Sync v1.0.111, fix Seen-receipt avatar misdetected as incoming photo, System Tray minimize, clean 100% Chrome shutdown, startup orphan cleanup & group dedup fix",
   "requiresRestart": false,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2577678,
-  "sha256": "f8004ccac91a70358b38069042c04d82c9b7916e628d09d91313c36bb2036a3f"
+  "sizeBytes": 2579915,
+  "sha256": "e3ced3f90073550e13a8b53825646b83e827846fa798f3854ade79c516f51a35"
 }

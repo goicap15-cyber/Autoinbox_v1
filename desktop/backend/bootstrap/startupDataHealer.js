@@ -1514,11 +1514,15 @@ function deduplicateGroupRescanMessages(db) {
   const senderUpgrades = new Map();
 
   // Pass 1: Same canonical family (mid.$X / @msgr.N after stripping ::threadId & __bubble_N) + same text/emoji
+  // Note: for E2EE @msgr. anchors, consecutive 👍 in one article (__bubble_1) can be distinct real likes;
+  // only collapse pure-emoji family duplicates for native mid.$ families.
+  const pureEmojiRe = /^(?=[\s\S]*\p{Extended_Pictographic})[\p{Extended_Pictographic}\uFE0F\u200D\s]+$/u;
   const familyGroups = new Map();
   for (const row of rows) {
     const baseFam = getBaseFamily(row.fb_message_id);
     if (!baseFam) continue;
     const normContent = String(row.content || '').trim();
+    if (pureEmojiRe.test(normContent) && !/^mid\.\$/.test(baseFam)) continue;
     const key = `${row.thread_id}\u0000${baseFam}\u0000${Number(row.is_outgoing) ? 1 : 0}\u0000${normContent}`;
     let list = familyGroups.get(key);
     if (!list) {

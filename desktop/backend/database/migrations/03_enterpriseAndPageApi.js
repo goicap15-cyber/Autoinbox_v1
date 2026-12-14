@@ -1025,5 +1025,127 @@ module.exports = [
         console.log('[DB] Migration v20261213005 skipped:', e.message);
       }
     }
+  },
+  {
+    // 2026-12-14: Đổi khóa duy nhất của bảng messages từ fb_message_id toàn cục
+    // sang UNIQUE(thread_id, fb_message_id) theo từng hội thoại để chấm dứt
+    // hoàn toàn lỗi nhân đôi ảnh/👍 khi nhiều tài khoản cùng ở 1 nhóm, đồng thời
+    // thêm threads.last_read_ts làm mốc đã đọc chuẩn xác.
+    version: 20261214001,
+    name: 'per_thread_fb_message_id_and_last_read_ts',
+    up: (db) => {
+      const threadCols = db.prepare('PRAGMA table_info(threads)').all().map((c) => c.name);
+      if (!threadCols.includes('last_read_ts')) {
+        db.exec('ALTER TABLE threads ADD COLUMN last_read_ts INTEGER DEFAULT 0;');
+      }
+      db.exec(`
+        UPDATE threads
+        SET last_read_ts = COALESCE(
+          (SELECT MAX(m.timestamp_ms) FROM messages m WHERE m.thread_id = threads.id AND m.timestamp_ms > 0),
+          CAST(strftime('%s', COALESCE(threads.last_activity, CURRENT_TIMESTAMP)) AS INTEGER) * 1000,
+          0
+        )
+        WHERE COALESCE(unread_manual, 0) = -1 AND COALESCE(last_read_ts, 0) = 0;
+      `);
+
+      const msgTbl = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'messages'").get();
+      const tblSql = String(msgTbl?.sql || '');
+      if (!/UNIQUE\s*\(\s*thread_id\s*,\s*fb_message_id\s*\)/i.test(tblSql)) {
+        const cols = db.prepare('PRAGMA table_info(messages)').all().map((c) => c.name);
+        const colList = cols.join(', ');
+        const colDefs = db.prepare('PRAGMA table_info(messages)').all().map((c) => {
+          if (c.name === 'id') return 'id INTEGER PRIMARY KEY AUTOINCREMENT';
+          const type = c.type || 'TEXT';
+          const notNull = c.notnull ? ' NOT NULL' : '';
+          const dflt = c.dflt_value != null ? ` DEFAULT ${c.dflt_value}` : '';
+          return `${c.name} ${type}${notNull}${dflt}`;
+        });
+        colDefs.push('UNIQUE(thread_id, fb_message_id)');
+        colDefs.push('FOREIGN KEY(thread_id) REFERENCES threads(id) ON DELETE CASCADE');
+
+        db.pragma('foreign_keys = OFF');
+        try {
+          db.exec(`
+            CREATE TABLE messages_v20261214001 (
+              ${colDefs.join(',\n              ')}
+            );
+            INSERT INTO messages_v20261214001 (${colList})
+            SELECT ${colList} FROM messages;
+            DROP TABLE messages;
+            ALTER TABLE messages_v20261214001 RENAME TO messages;
+            CREATE INDEX IF NOT EXISTS idx_messages_thread_sequence ON messages(thread_id, sequence_order, id);
+            ${cols.includes('latest_attempt_id') ? 'CREATE INDEX IF NOT EXISTS idx_messages_latest_attempt ON messages(latest_attempt_id) WHERE latest_attempt_id IS NOT NULL;' : ''}
+            CREATE INDEX IF NOT EXISTS idx_messages_fb_message_id ON messages(fb_message_id);
+            DROP TRIGGER IF EXISTS messages_ai_insert;
+            DROP TRIGGER IF EXISTS messages_ai_update;
+            DROP TRIGGER IF EXISTS messages_ai_delete;
+            CREATE TRIGGER IF NOT EXISTS messages_ai_insert AFTER INSERT ON messages BEGIN
+              INSERT INTO messages_fts(rowid, content, thread_id, sender_id)
+              VALUES (new.id, new.content, new.thread_id, new.sender_id);
+            END;
+            CREATE TRIGGER IF NOT EXISTS messages_ai_update AFTER UPDATE ON messages BEGIN
+              UPDATE messages_fts SET content = new.content, thread_id = new.thread_id, sender_id = new.sender_id
+              WHERE rowid = old.id;
+            END;
+            CREATE TRIGGER IF NOT EXISTS messages_ai_delete AFTER DELETE ON messages BEGIN
+              DELETE FROM messages_fts WHERE rowid = old.id;
+            END;
+          `);
+        } finally {
+          db.pragma('foreign_keys = ON');
+        }
+      }
+
+      // Gỡ hậu tố ::thread_id cũ để toàn bộ tin nhắn dùng đúng fb_message_id gốc
+      const scoped = db.prepare("SELECT id, thread_id, fb_message_id, media_type, media_url, local_media_path, content FROM messages WHERE fb_message_id LIKE '%::%'").all();
+      let unscopedCount = 0;
+      for (const s of scoped) {
+        const suffix = `::${s.thread_id}`;
+        if (!String(s.fb_message_id || '').endsWith(suffix)) continue;
+        const cleanMid = String(s.fb_message_id).slice(0, -suffix.length);
+        const dup = db.prepare('SELECT id, media_type, media_url, local_media_path, content FROM messages WHERE thread_id = ? AND fb_message_id = ? LIMIT 1').get(s.thread_id, cleanMid);
+        if (dup && Number(dup.id) !== Number(s.id)) {
+          db.prepare(`
+            UPDATE messages SET
+              media_type = COALESCE(NULLIF(media_type, 'text'), ?),
+              media_url = COALESCE(media_url, ?),
+              local_media_path = COALESCE(local_media_path, ?),
+              content = CASE WHEN LENGTH(TRIM(COALESCE(?, ''))) > LENGTH(TRIM(COALESCE(content, ''))) THEN ? ELSE content END
+            WHERE id = ?
+          `).run(s.media_type || null, s.media_url || null, s.local_media_path || null, s.content || '', s.content || '', dup.id);
+          db.prepare('DELETE FROM messages WHERE id = ?').run(s.id);
+        } else {
+          db.prepare('UPDATE messages SET fb_message_id = ? WHERE id = ?').run(cleanMid, s.id);
+        }
+        unscopedCount++;
+      }
+      console.log(`[DB] Migration v20261214001: Switched to UNIQUE(thread_id, fb_message_id), added last_read_ts, and cleaned ${unscopedCount} scoped IDs.`);
+    }
+  },
+  {
+    // 2026-12-14: Tự động khôi phục chiều gửi đi (is_outgoing = 1) cho các tin
+    // nhắn bị history sync lật nhầm thành incoming do aria-label chứa tên
+    // chính tài khoản Facebook đang kết nối.
+    version: 20261214002,
+    name: 'heal_self_named_outgoing_messages',
+    up: (db) => {
+      try {
+        const res = db.prepare(`
+          UPDATE messages
+          SET is_outgoing = 1, sender_role = 'operator', sender_name = NULL, direction_status = 'confirmed'
+          WHERE is_outgoing = 0
+            AND TRIM(COALESCE(sender_name, '')) != ''
+            AND EXISTS (
+              SELECT 1 FROM threads t
+              JOIN accounts a ON a.id = t.account_id
+              WHERE t.id = messages.thread_id
+                AND LOWER(TRIM(a.name)) = LOWER(TRIM(messages.sender_name))
+            )
+        `).run();
+        console.log(`[DB] Migration v20261214002: Restored ${res.changes || 0} self-named outgoing messages.`);
+      } catch (e) {
+        console.log('[DB] Migration v20261214002 skipped:', e.message);
+      }
+    }
   }
 ];
