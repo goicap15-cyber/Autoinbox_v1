@@ -57,3 +57,37 @@ test('selectTabsToReap never closes the last tab in a window or a focused active
   });
   assert.deepEqual(focusedActiveResult.tabIdsToClose, []);
 });
+
+test('selectTabsToReap protects busy roles in protectedRoleSuffixes while still reaping unrelated junk tabs', () => {
+  const now = 10_000_000;
+  const tabs = [
+    { id: 1, windowId: 100, url: 'https://www.facebook.com/messages/t/1', active: true, pinned: false },
+    { id: 2, windowId: 100, url: 'https://www.facebook.com/messages/t/2', active: false, pinned: false }, // history
+    { id: 3, windowId: 100, url: 'https://www.facebook.com/messages/requests', active: false, pinned: false }, // discovery
+    { id: 4, windowId: 100, url: 'https://business.facebook.com/latest/inbox/all', active: false, pinned: false }, // biz junk
+    { id: 5, windowId: 100, url: 'https://www.facebook.com/profile.php?id=888', active: false, pinned: true }, // orphan pinned
+  ];
+  const registryEntries = [
+    ['personal:acc1:chat', 1],
+    ['personal:acc1:history', 2],
+    ['personal:acc1:discovery', 3],
+  ];
+  const tabLastUsedAt = new Map([
+    [1, now - 500_000],
+    [2, now - 200_000],
+    [3, now - 200_000],
+    [4, now - 200_000],
+    [5, now - 200_000],
+  ]);
+
+  const result = selectTabsToReap({
+    tabs,
+    registryEntries,
+    tabLastUsedAt,
+    protectedRoleSuffixes: [':discovery', ':requests', ':history'],
+    now,
+  });
+
+  assert.deepEqual(result.tabIdsToClose.sort((a, b) => a - b), [4, 5]);
+  assert.deepEqual(result.rolesToUnregister, []);
+});

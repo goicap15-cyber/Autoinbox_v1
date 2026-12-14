@@ -29,12 +29,16 @@
     tabs = [],
     registryEntries = [],
     tabLastUsedAt = new Map(),
+    protectedRoleSuffixes = [],
     focusedWindowId = null,
     now = Date.now(),
     auxIdleMs = DEFAULT_AUX_IDLE_MS,
     markerIdleMs = DEFAULT_MARKER_IDLE_MS,
     bizIdleMs = DEFAULT_BIZ_IDLE_MS,
   } = {}) {
+    const busyRoleSuffixes = Array.isArray(protectedRoleSuffixes)
+      ? protectedRoleSuffixes.map((s) => String(s || '')).filter(Boolean)
+      : [];
     const allTabs = Array.isArray(tabs) ? tabs.filter((t) => t && t.id != null) : [];
     if (allTabs.length <= 1) return { tabIdsToClose: [], rolesToUnregister: [] };
 
@@ -81,6 +85,9 @@
       const lastUsed = Number(tabLastUsedAt instanceof Map ? tabLastUsedAt.get(tid) : tabLastUsedAt?.[tid]) || 0;
       const idleMs = lastUsed > 0 ? Math.max(0, now - lastUsed) : Number.MAX_SAFE_INTEGER;
       const tabRoles = roleKeysByTabId.get(tid) || [];
+      if (busyRoleSuffixes.length > 0 && tabRoles.some((rk) => busyRoleSuffixes.some((sfx) => rk.endsWith(sfx)))) {
+        continue; // Không đóng tab đang chạy quét sidebar / kéo lịch sử dài
+      }
 
       let shouldClose = false;
       if (isMarkerOrOrphanProfileTab(tab)) {

@@ -82,58 +82,83 @@ function computeRotationPlan({
   const maxSlots = Math.max(2, Number(maxActiveChromes) || 6);
   const rotatingSlots = Math.max(0, maxSlots - protectedIds.length);
 
-  // Giữ các acc xoay vòng đang chạy mà chưa hết lượt hoặc đang bận/hiển thị
-  const runningRotating = rotatingPool.filter((id) => runningSet.has(id));
-  const mustKeepRotating = [];
+  // Giữ các acc xoay vòng đang chạy mà chưa hết lượt hoặc đang bận/hiển thị,
+  // sắp xếp acc chạy lâu nhất lên đầu để luôn nhường slot công bằng.
+  const runningRotating = rotatingPool
+    .filter((id) => runningSet.has(id))
+    .sort((a, b) => Number(startedAtByAccount.get(a) || 0) - Number(startedAtByAccount.get(b) || 0));
+
+  const hardKeepRotating = [];
+  const softKeepRotating = [];
   const eligibleToRotateOut = [];
 
   for (const id of runningRotating) {
     const startedAt = Number(startedAtByAccount.get(id) || 0);
     const elapsed = startedAt > 0 ? (now - startedAt) : sliceDurationMs;
     const isProtectedByState = busySet.has(id) || visibleSet.has(id);
-    if (isProtectedByState || elapsed < minSliceMs || elapsed < sliceDurationMs) {
-      mustKeepRotating.push(id);
+    if (isProtectedByState || elapsed < minSliceMs) {
+      hardKeepRotating.push(id);
+    } else if (elapsed < sliceDurationMs) {
+      softKeepRotating.push(id);
     } else {
       eligibleToRotateOut.push(id);
     }
   }
 
-  // Chọn acc xoay vòng cho các slot còn trống
-  const chosenRotating = [...mustKeepRotating];
+  // Nếu có acc bật nóng (tempPinned) làm giảm rotatingSlots xuống dưới tổng acc đang giữ mềm,
+  // cho phép các acc đã vượt minSliceMs (từ cũ nhất) nhường slot để giữ đúng trần maxActiveChromes.
+  if (activeTempPins.size > 0) {
+    const excessCount = (hardKeepRotating.length + softKeepRotating.length) - rotatingSlots;
+    for (let i = 0; i < excessCount && softKeepRotating.length > 0; i++) {
+      eligibleToRotateOut.push(softKeepRotating.shift());
+    }
+  }
+
+  const eligibleSet = new Set(eligibleToRotateOut);
+  const chosenRotating = [...hardKeepRotating, ...softKeepRotating];
   const chosenSet = new Set(chosenRotating);
-  let nextCursor = rotatingPool.length > 0 ? (rotationCursor % rotatingPool.length) : 0;
+  const cursor = rotatingPool.length > 0
+    ? (((Number(rotationCursor) || 0) % rotatingPool.length) + rotatingPool.length) % rotatingPool.length
+    : 0;
+  let lastPickedRotatingIdx = -1;
+  const pickedNewRotatingIds = [];
 
   if (rotatingPool.length > 0 && chosenRotating.length < rotatingSlots) {
     for (let step = 0; step < rotatingPool.length && chosenRotating.length < rotatingSlots; step++) {
-      const idx = (nextCursor + step) % rotatingPool.length;
+      const idx = (cursor + step) % rotatingPool.length;
       const candidate = rotatingPool[idx];
-      if (!chosenSet.has(candidate) && !eligibleToRotateOut.includes(candidate)) {
+      if (!chosenSet.has(candidate) && !eligibleSet.has(candidate)) {
         chosenRotating.push(candidate);
         chosenSet.add(candidate);
+        pickedNewRotatingIds.push(candidate);
+        lastPickedRotatingIdx = idx;
       }
     }
-    // Nếu vẫn thiếu slot thì giữ lại từ eligibleToRotateOut
-    for (const id of eligibleToRotateOut) {
-      if (chosenRotating.length >= rotatingSlots) break;
+    // Nếu vẫn thiếu slot (không còn acc rảnh nào ở ngoài) thì giữ lại từ các acc mới chạy nhất trong eligible
+    for (let i = eligibleToRotateOut.length - 1; i >= 0 && chosenRotating.length < rotatingSlots; i--) {
+      const id = eligibleToRotateOut[i];
       if (!chosenSet.has(id)) {
         chosenRotating.push(id);
         chosenSet.add(id);
       }
     }
-    if (eligibleToRotateOut.length > 0) {
-      nextCursor = (nextCursor + Math.max(1, eligibleToRotateOut.length)) % rotatingPool.length;
-    }
   }
+
+  const nextCursor = lastPickedRotatingIdx >= 0
+    ? (lastPickedRotatingIdx + 1) % rotatingPool.length
+    : cursor;
 
   const targetActiveIds = [...protectedIds, ...chosenRotating];
   const targetSet = new Set(targetActiveIds);
 
   const toStartIds = targetActiveIds.filter((id) => !runningSet.has(id));
-  const toStopIds = [...runningSet].filter((id) => {
-    if (targetSet.has(id)) return false;
-    if (busySet.has(id) || visibleSet.has(id)) return false;
-    return true;
-  });
+  const toStopIds = [...runningSet]
+    .filter((id) => {
+      if (targetSet.has(id)) return false;
+      if (busySet.has(id) || visibleSet.has(id)) return false;
+      return true;
+    })
+    .sort((a, b) => Number(startedAtByAccount.get(a) || 0) - Number(startedAtByAccount.get(b) || 0));
   const waitingIds = all.filter((id) => !targetSet.has(id));
 
   return {
@@ -142,6 +167,8 @@ function computeRotationPlan({
     toStopIds,
     waitingIds,
     protectedIds,
+    rotatingPool,
+    pickedNewRotatingIds,
     nextCursor,
   };
 }
@@ -393,11 +420,12 @@ class AccountRotationPool {
         rotationCursor: this.rotationCursor,
         now,
       });
-      this.rotationCursor = plan.nextCursor;
       this.lastPlan = plan;
 
       // 1. Đóng tối đa 1 Chrome mỗi chu kỳ (bất đồng bộ) để giải phóng RAM êm ái, không làm giật server
-      const stopsThisTick = plan.toStopIds.slice(0, 1);
+      const stopsThisTick = (plan.toStartIds.length > 0 || runningIds.length > cfg.maxActiveChromes)
+        ? plan.toStopIds.slice(0, 1)
+        : [];
       for (const accId of stopsThisTick) {
         try {
           console.log(`[RotationPool] 💤 Tạm nghỉ account=${accId} để nhường RAM cho lượt xoay vòng tiếp theo.`);
@@ -435,6 +463,11 @@ class AccountRotationPool {
           });
           if (started) {
             this.startedAtByAccount.set(accId, Date.now());
+            // Chỉ tiến con trỏ xoay vòng đúng 1 nấc sau acc vừa thực sự được mở (tránh nhảy cóc)
+            const startedIdx = Array.isArray(plan.rotatingPool) ? plan.rotatingPool.indexOf(accId) : -1;
+            if (startedIdx >= 0 && plan.rotatingPool.length > 0) {
+              this.rotationCursor = (startedIdx + 1) % plan.rotatingPool.length;
+            }
             if (!KEEP_CONNECTED_FACEBOOK_CHROME_VISIBLE) {
               scheduleBackgroundHideAfterConnect({
                 accountId: accId,

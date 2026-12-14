@@ -13814,8 +13814,6 @@ function recoverRealtimeReceiver() {
 
 async function reapIdleAuxiliaryTabs() {
   if (!self.FbCrmIdleTabReaper?.selectTabsToReap) return;
-  // Tuyệt đối không đóng tab discovery/requests khi vòng quét full sidebar (v1.0.84-v1.0.86) đang chạy
-  if (typeof discoverySyncInFlight !== 'undefined' && discoverySyncInFlight) return;
   try {
     await loadTabRegistry();
     const [allTabs, allWindows] = await Promise.all([
@@ -13828,11 +13826,22 @@ async function reapIdleAuxiliaryTabs() {
         tabLastUsedAt.set(Number(t.id), now);
       }
     }
+    const protectedRoleSuffixes = [];
+    if (typeof discoverySyncInFlight !== 'undefined' && discoverySyncInFlight) {
+      protectedRoleSuffixes.push(':discovery', ':requests', ':request_action');
+    }
+    const historyBusy = (typeof bulkHistorySyncInFlight !== 'undefined' && bulkHistorySyncInFlight)
+      || (typeof personalHistoryUserJobActive !== 'undefined' && personalHistoryUserJobActive.size > 0);
+    if (historyBusy) {
+      protectedRoleSuffixes.push(':history');
+    }
+
     const focusedWin = (allWindows || []).find((w) => w && w.focused);
     const { tabIdsToClose, rolesToUnregister } = self.FbCrmIdleTabReaper.selectTabsToReap({
       tabs: allTabs || [],
       registryEntries: [...tabRegistry.entries()],
       tabLastUsedAt,
+      protectedRoleSuffixes,
       focusedWindowId: focusedWin ? focusedWin.id : null,
       now,
     });
