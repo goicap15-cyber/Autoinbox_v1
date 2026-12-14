@@ -89,6 +89,7 @@ CREATE TABLE IF NOT EXISTS threads (
     last_activity DATETIME DEFAULT CURRENT_TIMESTAMP,
     is_unread BOOLEAN DEFAULT 1,
     unread_manual INTEGER NOT NULL DEFAULT 0,
+    last_read_ts INTEGER DEFAULT 0,
     pinned INTEGER NOT NULL DEFAULT 0,
     pinned_at TEXT,
     history_completed INTEGER NOT NULL DEFAULT 0,
@@ -123,7 +124,7 @@ CREATE INDEX IF NOT EXISTS idx_conversation_reminders_due ON conversation_remind
 CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     thread_id TEXT NOT NULL,
-    fb_message_id TEXT UNIQUE,
+    fb_message_id TEXT,
     client_message_id TEXT,
     sender_id TEXT NOT NULL,
     sender_name TEXT,
@@ -150,8 +151,10 @@ CREATE TABLE IF NOT EXISTS messages (
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     -- 2026-10-15 migration v20261015001: nội dung tin gốc của tin TRẢ LỜI.
     reply_to_text TEXT,
+    UNIQUE(thread_id, fb_message_id),
     FOREIGN KEY(thread_id) REFERENCES threads(id) ON DELETE CASCADE
 );
+CREATE INDEX IF NOT EXISTS idx_messages_fb_message_id ON messages(fb_message_id);
 
 -- 5. Bảng Tìm kiếm Toàn văn FTS5 (Full-Text Search)
 CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(

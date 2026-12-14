@@ -139,8 +139,17 @@ function createThreadsController(ctx) {
             state.mediaHintLastSeen.delete(`${row.account_id}:${row.external_thread_id}`);
           }
         }
+        const maxMsgRow = db.prepare('SELECT MAX(timestamp_ms) AS maxTs FROM messages WHERE thread_id = ?').get(id);
+        const watermarkTs = Math.max(Number(maxMsgRow?.maxTs || 0), nowMs);
+        db.prepare(`
+          UPDATE threads
+          SET is_unread = 0, unread_manual = -1,
+              last_read_ts = MAX(COALESCE(last_read_ts, 0), ?)
+          WHERE id = ? OR external_thread_id = ?
+        `).run(watermarkTs, id, rawId);
+      } else {
+        db.prepare('UPDATE threads SET is_unread = ?, unread_manual = ? WHERE id = ? OR external_thread_id = ?').run(next, nextManual, id, rawId);
       }
-      db.prepare('UPDATE threads SET is_unread = ?, unread_manual = ? WHERE id = ? OR external_thread_id = ?').run(next, nextManual, id, rawId);
       io.emit('THREAD_UNREAD_CHANGED', { thread_id: id, is_unread: next, unread_manual: nextManual });
       res.json({ success: true, id, is_unread: next, unread_manual: nextManual });
     } catch (error) {

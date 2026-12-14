@@ -1,9 +1,9 @@
 {
-  "version": "1.0.109",
-  "releasedAt": "2026-12-13T09:48:18.111Z",
-  "notes": "v1.0.109: repair >5m facebook_payload sequence inversions while preserving <5m DOM order",
+  "version": "1.0.110",
+  "releasedAt": "2026-12-14T07:44:46.795Z",
+  "notes": "v1.0.110: per-thread UNIQUE(thread_id, fb_message_id), last_read_ts watermark, and clean unmounted order",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2567494,
-  "sha256": "f22a34d79f822e230bb6184c060be7d14ce822ac8e8e5747584e76c6ea28b300"
+  "sizeBytes": 2568157,
+  "sha256": "6a8af022b6f40dc8bcd1261a522df47e8f153bf06d910ada243cec2eb834d64a"
 }

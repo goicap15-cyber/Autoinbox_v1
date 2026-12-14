@@ -12198,10 +12198,10 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             }
             if (insertAt >= 0) allRows.splice(insertAt, 0, entry.node);
             else allRows.push(entry.node);
-          } else if (mode === 'ondemand_older') {
-            allRows.push(entry.node);
-          } else {
+          } else if (mode === 'bulk_full' || mode === 'deep_backfill') {
             allRows.unshift(entry.node);
+          } else {
+            allRows.push(entry.node);
           }
         }
 

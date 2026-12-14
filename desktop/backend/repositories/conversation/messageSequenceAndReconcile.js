@@ -763,7 +763,7 @@ function createMessageSequenceAndReconcileMethods(ConversationRepository) {
         media_type, media_url, timestamp_ms, timestamp_source, is_outgoing,
         sender_role, sequence_order, direction_status, created_at, sent_by_agent
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(fb_message_id) DO UPDATE SET
+      ON CONFLICT(thread_id, fb_message_id) DO UPDATE SET
         content = CASE
           WHEN excluded.content IS NOT NULL AND (
             excluded.content GLOB '[0-9]:[0-9][0-9] / [0-9]:[0-9][0-9]' OR

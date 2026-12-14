@@ -27,7 +27,7 @@ function createMessageIngestMethods(ConversationRepository) {
     const insertMsg = database.prepare(`
       INSERT INTO messages (thread_id, fb_message_id, sender_id, sender_name, content, media_type, media_url, timestamp_ms, timestamp_source, is_outgoing, sender_role, sequence_order, direction_status, created_at, reply_to_text)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(fb_message_id) DO UPDATE SET
+      ON CONFLICT(thread_id, fb_message_id) DO UPDATE SET
         sender_id = CASE WHEN excluded.direction_status = 'confirmed' THEN excluded.sender_id ELSE messages.sender_id END,
         sender_name = CASE
           WHEN excluded.direction_status = 'confirmed' AND excluded.is_outgoing = 1 THEN NULL
@@ -487,26 +487,8 @@ function createMessageIngestMethods(ConversationRepository) {
           result.skippedCount += 1;
           continue;
         }
-        if (stableId && !String(stableId).endsWith(`::${threadId}`)) {
-          const ownScopedRow = database.prepare(
-            'SELECT 1 FROM messages WHERE thread_id = ? AND fb_message_id = ? LIMIT 1'
-          ).get(threadId, `${stableId}::${threadId}`);
-          if (ownScopedRow) {
-            stableId = `${stableId}::${threadId}`;
-          }
-        }
-        let existing = database.prepare('SELECT content, media_type, media_url, timestamp_ms, timestamp_source, created_at, is_outgoing, sender_role, sequence_order, direction_status, sender_name FROM messages WHERE fb_message_id = ?').get(stableId);
-        // Multi-account: mid này đã thuộc thread của acc khác -> dùng bản sao
-        // mirror (mid::thread) thay vì UPSERT nhầm row của acc kia (mất tin
-        // hội thoại bên acc này, reproduce 2026-10-08 18:09).
-        {
-          const midOwnerRow = stableId
-            ? database.prepare('SELECT thread_id FROM messages WHERE fb_message_id = ?').get(stableId)
-            : null;
-          if (midOwnerRow && midOwnerRow.thread_id !== threadId) {
-            stableId = `${stableId}::${threadId}`;
-            existing = database.prepare('SELECT content, media_type, media_url, timestamp_ms, timestamp_source, created_at, is_outgoing, sender_role, sequence_order, direction_status, sender_name FROM messages WHERE fb_message_id = ?').get(stableId);
-          } else if (existing && mediaType === 'text' && !mediaUrl && content) {
+        let existing = database.prepare('SELECT content, media_type, media_url, timestamp_ms, timestamp_source, created_at, is_outgoing, sender_role, sequence_order, direction_status, sender_name FROM messages WHERE thread_id = ? AND fb_message_id = ?').get(threadId, stableId);
+        if (existing && mediaType === 'text' && !mediaUrl && content) {
             // Cùng threadId + cùng stableId nhưng nội dung text KHÁC nhau hoàn toàn
             // (do nhiều bong bóng liên tiếp trong 1 article dùng chung data-message-id):
             // tách sang slot __bubble_N để không ghi đè mất bong bóng trước đó.
@@ -527,11 +509,11 @@ function createMessageIngestMethods(ConversationRepository) {
               `).get(threadId, baseFamilyId, `${likeEsc}__bubble_%`, newText);
               if (sameTextInFamily) {
                 stableId = sameTextInFamily.fb_message_id;
-                existing = database.prepare('SELECT content, media_type, media_url, timestamp_ms, timestamp_source, created_at, is_outgoing, sender_role, sequence_order, direction_status, sender_name FROM messages WHERE fb_message_id = ?').get(stableId);
+                existing = database.prepare('SELECT content, media_type, media_url, timestamp_ms, timestamp_source, created_at, is_outgoing, sender_role, sequence_order, direction_status, sender_name FROM messages WHERE thread_id = ? AND fb_message_id = ?').get(threadId, stableId);
               } else {
                 for (let bIdx = 1; bIdx <= 50; bIdx += 1) {
                   const candidateBubbleId = `${baseFamilyId}__bubble_${bIdx}`;
-                  const slotTaken = database.prepare('SELECT 1 FROM messages WHERE fb_message_id = ?').get(candidateBubbleId);
+                  const slotTaken = database.prepare('SELECT 1 FROM messages WHERE thread_id = ? AND fb_message_id = ?').get(threadId, candidateBubbleId);
                   if (!slotTaken) {
                     stableId = candidateBubbleId;
                     existing = null;
@@ -541,7 +523,6 @@ function createMessageIngestMethods(ConversationRepository) {
               }
             }
           }
-        }
         let promotedSidebarPreview = false;
         // If the incoming message has an official fb_message_id but the DB only
         // knows a pending_client_* placeholder, upgrade the pending row in-place
@@ -586,7 +567,7 @@ function createMessageIngestMethods(ConversationRepository) {
                 } else {
                   stableId = String(sfCandidate.fb_message_id);
                 }
-                existing = database.prepare('SELECT content, media_type, media_url, timestamp_ms, timestamp_source, created_at, is_outgoing, sender_role, sequence_order, direction_status, sender_name FROM messages WHERE fb_message_id = ?').get(stableId);
+                existing = database.prepare('SELECT content, media_type, media_url, timestamp_ms, timestamp_source, created_at, is_outgoing, sender_role, sequence_order, direction_status, sender_name FROM messages WHERE thread_id = ? AND fb_message_id = ?').get(threadId, stableId);
               }
             }
             const isCanonicalIncomingId = String(msg.fb_message_id).startsWith('mid.')
@@ -613,7 +594,7 @@ function createMessageIngestMethods(ConversationRepository) {
                     'UPDATE OR IGNORE messages SET fb_message_id = ?, delivery_status = COALESCE(NULLIF(delivery_status, \'pending\'), \'sent\') WHERE id = ?'
                   ).run(String(msg.fb_message_id), pendingCandidate.id);
                   stableId = String(msg.fb_message_id);
-                  existing = database.prepare('SELECT content, media_type, media_url, timestamp_ms, timestamp_source, created_at, is_outgoing, sender_role, sequence_order, direction_status, sender_name FROM messages WHERE fb_message_id = ?').get(stableId);
+                  existing = database.prepare('SELECT content, media_type, media_url, timestamp_ms, timestamp_source, created_at, is_outgoing, sender_role, sequence_order, direction_status, sender_name FROM messages WHERE thread_id = ? AND fb_message_id = ?').get(threadId, stableId);
                 } else {
                   // Facebook separates an outgoing [Image/Video + Caption] send into a text bubble
                   // plus a media bubble. If a CRM-sent outgoing media row already carries this exact
@@ -755,7 +736,7 @@ function createMessageIngestMethods(ConversationRepository) {
           // được heal gán sender_id='CONTACT') thành OUTGOING qua UPSERT -
           // chiều ngược của guard hasMatchingOutgoingText phía trên
           // (reproduce 2026-11-03: heal xong bị crawler đọc sớm lật lại).
-          const guardRow = database.prepare('SELECT sender_id, sender_name FROM messages WHERE fb_message_id = ?').get(stableId);
+          const guardRow = database.prepare('SELECT sender_id, sender_name FROM messages WHERE thread_id = ? AND fb_message_id = ?').get(threadId, stableId);
           const namedIncomingFlipBlocked = isHistoryObservation
             && isOutgoing === 1
             && Number(existing.is_outgoing) === 0
@@ -844,7 +825,7 @@ function createMessageIngestMethods(ConversationRepository) {
             // ON CONFLICT fill không có cơ hội chạy.
             if (replyQuoteText) {
               try {
-                database.prepare("UPDATE messages SET reply_to_text = COALESCE(NULLIF(TRIM(COALESCE(reply_to_text, '')), ''), ?) WHERE fb_message_id = ? AND (reply_to_text IS NULL OR TRIM(reply_to_text) = '')").run(replyQuoteText, stableId);
+                database.prepare("UPDATE messages SET reply_to_text = COALESCE(NULLIF(TRIM(COALESCE(reply_to_text, '')), ''), ?) WHERE thread_id = ? AND fb_message_id = ? AND (reply_to_text IS NULL OR TRIM(reply_to_text) = '')").run(replyQuoteText, threadId, stableId);
               } catch (_) {}
             }
             if (promotedSidebarPreview) result.updatedIds.push(stableId);
