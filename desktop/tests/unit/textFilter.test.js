@@ -2183,6 +2183,21 @@ test('2026-12-15 v1.0.116: background.js does not permanently fail group/nicknam
   assert.ok(syncedWsSrc.includes("syncDebug('HISTORY_FAILED'"));
 });
 
+test('2026-12-15 v1.0.117: captures CSS background-image GIF/stickers in history sync and blocks/resets bare "Bạn:" thread names', () => {
+  const fs = require('fs');
+  const { isInvalidContactName } = require('../../backend/utils/textFilter');
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  const obsSrc = fs.readFileSync('desktop/extension/sidebarActivityObserver.js', 'utf8');
+  const migSrc = fs.readFileSync('desktop/backend/database/migrations/03_enterpriseAndPageApi.js', 'utf8');
+
+  assert.equal(isInvalidContactName('Bạn:'), true);
+  assert.equal(isInvalidContactName('You:'), true);
+  assert.equal(isInvalidContactName('Em Gái Đeo Kính'), false);
+  assert.ok(bgSrc.includes('bgStickerElements'));
+  assert.ok(obsSrc.includes('! /^(?:Bạn|Tôi|You)\\s*:?$/iu.test') || obsSrc.includes('!/^(?:Bạn|Tôi|You)\\s*:?$/iu.test'));
+  assert.ok(migSrc.includes('reset_bare_you_thread_contact_names'));
+});
+
 
 
 

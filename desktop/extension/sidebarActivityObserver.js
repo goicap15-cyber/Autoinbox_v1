@@ -190,9 +190,9 @@
       const unread = detectRowUnread(row, threadId);
       const userReadOnFb = isUserReadRecently(threadId);
 
-      const rawNameCandidate = lines.find((l) => !TIME_LINE_RE.test(l) && !SIDEBAR_CHROME_RE.test(l) && !PRESENCE_LINE_RE.test(l)) || summaryNameHint || lines[0] || '';
+      const rawNameCandidate = lines.find((l) => !TIME_LINE_RE.test(l) && !SIDEBAR_CHROME_RE.test(l) && !PRESENCE_LINE_RE.test(l) && !/^(?:Bạn|Tôi|You)\s*:?$/iu.test(l)) || summaryNameHint || lines[0] || '';
       const cleanedName = CLEAN_SIDEBAR_NAME(rawNameCandidate) || summaryNameHint;
-      const name = (cleanedName && cleanedName.length >= 2 && !SIDEBAR_CHROME_RE.test(cleanedName) && !TIME_LINE_RE.test(cleanedName))
+      const name = (cleanedName && cleanedName.length >= 2 && !SIDEBAR_CHROME_RE.test(cleanedName) && !TIME_LINE_RE.test(cleanedName) && !/^(?:Bạn|Tôi|You)\s*:?$/iu.test(cleanedName))
         ? cleanedName
         : `Khách hàng (${threadId.slice(0, 8)})`;
 

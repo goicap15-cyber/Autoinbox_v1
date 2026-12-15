@@ -12307,7 +12307,8 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             const altLower = alt.toLowerCase();
             const normalizedContactName = String(contactName || '').trim().toLowerCase();
             const namesContact = normalizedContactName && altLower.includes(normalizedContactName);
-            const isSmallProfileImage = width > 0 && height > 0 && width <= 64 && height <= 64;
+            const isSmallProfileImage = width > 0 && height > 0 && width <= 48 && height <= 48;
+            const isFbAvatarCdnUrl = /(?:t39\.30808-1|\/(?:p|s)(?:14|16|24|28|32|36|40|48|50|60|64|80|100)x(?:14|16|24|28|32|36|40|48|50|60|64|80|100)\b|_s(?:14|16|24|28|32|36|40|48|50|60|64|80|100)x(?:14|16|24|28|32|36|40|48|50|60|64|80|100)\b)/i.test(src);
             const isCircularAvatar = (() => {
               try {
                 for (const node of [element, element.parentElement]) {
@@ -12319,11 +12320,21 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
               } catch (_) {}
               return false;
             })();
-            const isLikelyAvatar = namesContact || isSmallProfileImage || isCircularAvatar;
+            const isLikelyAvatar = namesContact || isSmallProfileImage || isCircularAvatar || isFbAvatarCdnUrl;
             if (/^blob:/i.test(src) && !isLikelyAvatar) return true;
-            return !isLikelyAvatar && width >= 72 && height >= 72;
+            return !isLikelyAvatar && width >= 52 && height >= 52;
           });
-          const mediaElement = videoElement || photoElements[0] || null;
+          const bgStickerElements = Array.from(row.querySelectorAll('[role="img"][style*="background-image"], div[style*="background-image"]')).filter((bgEl) => {
+            if (bgEl.closest(COMPOSER_EXCLUDE) || isInsideChatInfoDrawer(bgEl, mainContainer)) return false;
+            const style = String(bgEl.getAttribute?.('style') || '');
+            const match = style.match(/background-image\s*:\s*url\((['"]?)(https?:\/\/[^'")]+)\1\)/i);
+            if (!match) return false;
+            const bgUrl = match[2];
+            if (/(?:369239263222822|369239343222814|369239383222810|like_sticker|thumbs-up|thumbsup)/i.test(bgUrl)) return false;
+            const rect = bgEl.getBoundingClientRect?.();
+            return Number(rect?.width || 0) >= 48 && Number(rect?.height || 0) >= 48;
+          });
+          const mediaElement = videoElement || photoElements[0] || bgStickerElements[0] || null;
           const mediaAnchor = row.querySelector('a[href*="fbcdn"], a[href*=".mp4"], a[href*="video"]');
           const stampedFiberVideoUrl = row.getAttribute('data-crm-video-url')
             || nativeIdEl?.getAttribute('data-crm-video-url')
@@ -12336,9 +12347,13 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           const videoPoster = videoElement?.poster || videoElement?.getAttribute?.('poster')
             || stampedFiberPosterUrl
             || ((videoElement || semanticVideoElement) && photoElements[0] ? (photoElements[0].currentSrc || photoElements[0].src || null) : null);
+          const bgFirstUrl = bgStickerElements[0]
+            ? (String(bgStickerElements[0].getAttribute?.('style') || '').match(/background-image\s*:\s*url\((['"]?)(https?:\/\/[^'")]+)\1\)/i)?.[2] || null)
+            : null;
           const rawMediaUrl = stampedFiberVideoUrl
             || mediaElement?.currentSrc || mediaElement?.src
             || mediaElement?.querySelector?.('source[src]')?.src
+            || bgFirstUrl
             || mediaAnchor?.href || videoPoster || null;
           const mediaUrl = rawMediaUrl && !String(rawMediaUrl).startsWith('blob:')
             ? rawMediaUrl
@@ -12350,7 +12365,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             || /\.mp4(?:\?|$)|video/i.test(String(mediaUrl || ''));
           const mediaType = isVideoMessage ? 'video' : ((mediaUrl || mediaBlobUrl) ? 'image' : null);
 
-          if (!hasMessageLabel && !hasNativeId && !rowEmojiContent && !mediaUrl && !mediaBlobUrl && !isVideoMessage && photoElements.length === 0) return;
+          if (!hasMessageLabel && !hasNativeId && !rowEmojiContent && !mediaUrl && !mediaBlobUrl && !isVideoMessage && photoElements.length === 0 && bgStickerElements.length === 0) return;
 
           const bubbleScope = (nativeIdEl && row !== nativeIdEl && hasChatInfoDrawerMarkers(row)) ? nativeIdEl : row;
           const bubblesInRow = Array.from(bubbleScope.querySelectorAll('div[dir="auto"], span[dir="auto"]'));
@@ -12558,7 +12573,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           }
 
           let rowMediaMessage = null;
-          if (mediaUrl || isVideoMessage || photoElements.length > 0) {
+          if (mediaUrl || isVideoMessage || photoElements.length > 0 || bgStickerElements.length > 0) {
             // Alignment from the REAL media element wins: aria-labels can be
             // inherited from a surrounding accessibility wrapper and describe a
             // NEIGHBOURING bubble (reproduce 2026-10-30: customer video+map
@@ -12660,6 +12675,13 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                 const pUrl = pSrc && !pIsBlob ? pSrc : null;
                 if (pUrl || pIsBlob) {
                   rowMediaList.push({ type: 'image', url: pUrl, blobUrl: pIsBlob ? pSrc : null, el: pEl });
+                }
+              }
+              for (const bgEl of bgStickerElements) {
+                const bgMatch = String(bgEl.getAttribute?.('style') || '').match(/background-image\s*:\s*url\((['"]?)(https?:\/\/[^'")]+)\1\)/i);
+                const bgUrl = bgMatch?.[2] || null;
+                if (bgUrl && !rowMediaList.some((item) => item.url === bgUrl)) {
+                  rowMediaList.push({ type: 'image', url: bgUrl, blobUrl: null, el: bgEl });
                 }
               }
               if (rowMediaList.length === 0 && (mediaUrl || mediaBlobUrl)) {

@@ -1172,5 +1172,26 @@ module.exports = [
         console.log('[DB] Migration v20261215001 skipped:', e.message);
       }
     }
+  },
+  {
+    version: 20261215002,
+    name: 'reset_bare_you_thread_contact_names',
+    up: (db) => {
+      try {
+        const res = db.prepare(`
+          UPDATE threads
+          SET contact_name = 'Khách hàng'
+          WHERE LOWER(TRIM(COALESCE(contact_name, ''))) IN ('bạn:', 'bạn', 'you:', 'you', 'tôi:', 'tôi')
+        `).run();
+        db.prepare(`
+          UPDATE contacts
+          SET name = 'Khách hàng'
+          WHERE LOWER(TRIM(COALESCE(name, ''))) IN ('bạn:', 'bạn', 'you:', 'you', 'tôi:', 'tôi')
+        `).run();
+        console.log(`[DB] Migration v20261215002: Reset ${res.changes || 0} bare "Bạn:" thread names.`);
+      } catch (e) {
+        console.log('[DB] Migration v20261215002 skipped:', e.message);
+      }
+    }
   }
 ];
