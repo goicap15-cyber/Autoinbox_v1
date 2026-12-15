@@ -21,27 +21,32 @@ Module._nodeModulePaths = function patchedNodeModulePaths(from) {
 let backendRuntime = null;
 let shuttingDown = false;
 
-function shutdownCleanly() {
+async function shutdownCleanly() {
   if (shuttingDown) return;
   shuttingDown = true;
   try {
     backendRuntime?.server?.close?.();
   } catch (_) {}
   try {
-    backendRuntime?.stopManagedProcesses?.();
+    await Promise.resolve(backendRuntime?.stopManagedProcesses?.());
+  } catch (_) {}
+  try {
+    if (typeof process.send === 'function' && process.connected) {
+      process.send({ type: 'CRM_SHUTDOWN_DONE' });
+    }
   } catch (_) {}
   setTimeout(() => process.exit(0), 60).unref();
 }
 
 process.on('message', (msg) => {
   if (msg && msg.type === 'CRM_SHUTDOWN') {
-    shutdownCleanly();
+    shutdownCleanly().catch(() => process.exit(0));
   }
 });
 
 // Nếu tiến trình cửa sổ Electron cha bị đóng hoặc kill từ Task Manager, tự thoát ngay để nhả cổng 5050
 process.on('disconnect', () => {
-  shutdownCleanly();
+  shutdownCleanly().catch(() => process.exit(0));
 });
 
 (async () => {

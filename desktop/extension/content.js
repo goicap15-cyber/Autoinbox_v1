@@ -1448,12 +1448,23 @@
       const src = img.currentSrc || img.getAttribute('src') || '';
       const alt = (img.getAttribute('alt') || '').trim();
       const isOpenPhotoAlt = Boolean(src && OPEN_PHOTO_ALT_PATTERN.test(alt));
-      if (!isOpenPhotoAlt && /đã xem|seen by|cảm xúc|reaction/i.test(alt)) continue;
+      const isSeenOrAvatarAlt = !isOpenPhotoAlt && (
+        /(?:đã xem|seen by|\bseen\b|ảnh đại diện|profile picture|avatar)/i.test(alt)
+        || /(?:cảm xúc|reaction)/i.test(alt)
+        || Boolean(img.closest?.('[aria-label*="đã xem" i], [aria-label*="seen by" i], [aria-label*="cảm xúc" i], [aria-label*="reaction" i]'))
+      );
+      if (isSeenOrAvatarAlt) continue;
       if (!isOpenPhotoAlt && /transparent|blank|\/emoji\.php|\/rsrc\.php|\/images\/emoji|\/reaction/i.test(src)) continue;
+      const attrW = Number(img.getAttribute('width') || 0);
+      const attrH = Number(img.getAttribute('height') || 0);
+      const hasSmallHtmlAttr = !isOpenPhotoAlt && ((attrW > 0 && attrW <= 48) || (attrH > 0 && attrH <= 48));
       const rect = img.getBoundingClientRect?.();
-      const width = Number(rect?.width || 0);
-      const height = Number(rect?.height || 0);
-      if (src && width === 0 && height === 0 && isRealtime && img.getAttribute('data-crm-load-hooked') !== '1') {
+      const rectW = Number(rect?.width || 0);
+      const rectH = Number(rect?.height || 0);
+      const hasVisibleLayout = rectW > 0 && rectH > 0;
+      const width = hasVisibleLayout ? rectW : (isOpenPhotoAlt ? Number(img.naturalWidth || 0) : 0);
+      const height = hasVisibleLayout ? rectH : (isOpenPhotoAlt ? Number(img.naturalHeight || 0) : 0);
+      if (src && !hasSmallHtmlAttr && width === 0 && height === 0 && isRealtime && img.getAttribute('data-crm-load-hooked') !== '1') {
         img.setAttribute('data-crm-load-hooked', '1');
         img.addEventListener('load', () => {
           try { setTimeout(reconcileLatestIncomingMessages, 60); } catch (_) { }
@@ -1461,21 +1472,31 @@
       }
       const contactLower = String(contactNameStr || '').trim().toLowerCase();
       const isNamedAvatar = Boolean(!isOpenPhotoAlt && contactLower && alt.toLowerCase().includes(contactLower));
-      const isCircularAvatar = !isOpenPhotoAlt && (() => {
+      let isCircularAvatar = false;
+      if (!isOpenPhotoAlt) {
         try {
           for (const node of [img, img.parentElement]) {
             if (!node) continue;
-            const br = String(window.getComputedStyle(node)?.borderRadius || '').trim();
-            if (br === '50%' || parseFloat(br) >= 999) return true;
-            if (width > 0 && Math.abs(width - height) <= 4 && parseFloat(br) >= Math.min(width, height) * 0.45) return true;
+            const br = String(window.getComputedStyle?.(node)?.borderRadius || '').trim();
+            if (br === '50%' || /^999\d*px$/i.test(br) || parseFloat(br) >= 999) {
+              isCircularAvatar = true;
+              break;
+            }
+            if (hasVisibleLayout && Math.abs(rectW - rectH) <= 2 && rectW <= 64) {
+              const px = Number.parseFloat(br);
+              if (Number.isFinite(px) && px >= rectW * 0.45) {
+                isCircularAvatar = true;
+                break;
+              }
+            }
           }
         } catch (_) {}
-        return false;
-      })();
-      const isSmallAvatarOrIcon = width > 0 && height > 0 && width <= 48 && height <= 48;
+      }
+      const isFbAvatarCdnUrl = !isOpenPhotoAlt && /(?:t39\.30808-1|\/(?:p|s)(?:14|16|24|28|32|36|40|48|50|60|64|80|100)x(?:14|16|24|28|32|36|40|48|50|60|64|80|100)\b|_s(?:14|16|24|28|32|36|40|48|50|60|64|80|100)x(?:14|16|24|28|32|36|40|48|50|60|64|80|100)\b)/i.test(src);
+      const isSmallAvatarOrIcon = hasSmallHtmlAttr || isCircularAvatar || isNamedAvatar || isFbAvatarCdnUrl || (width > 0 && height > 0 && width <= 48 && height <= 48);
       const isExternalLinkCardImg = Boolean(img.closest('a[href*="l.facebook.com"], a[href*="drive.google.com"], a[href*="docs.google.com"], a[href*="youtube.com"], a[href*="youtu.be"]'));
-      const isBlobAttachmentImg = Boolean(/^blob:/i.test(src) && !isSmallAvatarOrIcon && !isNamedAvatar && !isCircularAvatar && !img.closest('svg'));
-      const isLargePhoto = Boolean(src && !isSmallAvatarOrIcon && !isNamedAvatar && !isCircularAvatar && !isExternalLinkCardImg && ((width >= 52 && height >= 52) || isBlobAttachmentImg));
+      const isBlobAttachmentImg = Boolean(/^blob:/i.test(src) && !isSmallAvatarOrIcon && !img.closest('svg'));
+      const isLargePhoto = Boolean(src && !isSmallAvatarOrIcon && !isExternalLinkCardImg && ((hasVisibleLayout && width >= 52 && height >= 52) || isBlobAttachmentImg));
       if (isOpenPhotoAlt || isLargePhoto) {
         seenMediaEls.add(img);
         const itemUrl = /^(?:https?:\/\/|data:image\/)/i.test(src) ? src : null;

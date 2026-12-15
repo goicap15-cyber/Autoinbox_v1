@@ -1,5 +1,5 @@
 // AutoChatbot FB Engine - Service Worker Background Script
-importScripts('tabCreationCoordinator.js', 'queueEnvelopeValidation.js', 'callTabDeduplicator.js', 'messengerTabDeduplicator.js', 'messengerTabRoles.js', 'pageVideoUploader.js', 'pageNameExtractor.js', 'pageDiscovery.js', 'pageIdentityGate.js', 'tabAudit.js');
+importScripts('tabCreationCoordinator.js', 'queueEnvelopeValidation.js', 'callTabDeduplicator.js', 'messengerTabDeduplicator.js', 'messengerTabRoles.js', 'pageVideoUploader.js', 'pageNameExtractor.js', 'pageDiscovery.js', 'pageIdentityGate.js', 'tabAudit.js', 'idleTabReaper.js');
 console.log('[BG_VERSION] group-h3-article-label-fix 2026-10-11c');
 const tabCreationCoordinator = self.FbCrmTabCreationCoordinator.createTabCreationCoordinator();
 
@@ -3240,8 +3240,24 @@ function persistTabRegistry() {
   return chrome.storage.session.set({ [TAB_REGISTRY_STORAGE_KEY]: Object.fromEntries(tabRegistry) });
 }
 
+const tabLastUsedAt = new Map();
+
+function markTabUsed(tabId) {
+  const tid = Number(tabId);
+  if (Number.isFinite(tid) && tid > 0) {
+    tabLastUsedAt.set(tid, Date.now());
+  }
+}
+
+try {
+  chrome.tabs.onRemoved.addListener((tabId) => {
+    tabLastUsedAt.delete(Number(tabId));
+  });
+} catch (_) {}
+
 async function registerTab(role, tabId) {
   if (!tabId) return;
+  markTabUsed(tabId);
   await loadTabRegistry();
   tabRegistry.set(role, tabId);
   await persistTabRegistry();
@@ -3259,7 +3275,9 @@ async function getRegisteredTab(role) {
   const tabId = tabRegistry.get(role);
   if (!tabId) return null;
   try {
-    return await chrome.tabs.get(tabId);
+    const tab = await chrome.tabs.get(tabId);
+    if (tab?.id != null) markTabUsed(tab.id);
+    return tab;
   } catch (e) {
     await unregisterTab(role);
     return null;
@@ -3805,14 +3823,23 @@ async function confirmPersonalAttachmentFromRenderedBubble({ tabId, threadId, ac
             && Array.from(outerRow.querySelectorAll('span, div')).some((el) => /^\d{1,2}:\d{2}$/.test(String(el.textContent || '').trim()))
           );
           const imageEl = [...outerRow.querySelectorAll('img[src]')].find((img) => {
-            const r = img.getBoundingClientRect?.();
-            const w = Number(r?.width || img.naturalWidth || 0);
-            const h = Number(r?.height || img.naturalHeight || 0);
             const alt = String(img.getAttribute('alt') || '');
-            if (expectedType === 'video' && /^(?:Mở ảnh|Xem ảnh|Open photo|View photo)$/i.test(alt) && !videoEl && !hasVideoDurationChip) {
+            const isOpenPhoto = /^(?:Mở ảnh|Xem ảnh|Open photo|View photo)$/i.test(alt);
+            if (!isOpenPhoto && (/(?:đã xem|seen by|\bseen\b|ảnh đại diện|profile picture|avatar)/i.test(alt) || img.closest?.('[aria-label*="đã xem" i], [aria-label*="seen by" i]'))) {
               return false;
             }
-            return /^(?:Mở ảnh|Xem ảnh|Open photo|View photo)$/i.test(alt) || (w >= 72 && h >= 72);
+            const attrW = Number(img.getAttribute('width') || 0);
+            const attrH = Number(img.getAttribute('height') || 0);
+            if (!isOpenPhoto && ((attrW > 0 && attrW <= 48) || (attrH > 0 && attrH <= 48))) return false;
+            const r = img.getBoundingClientRect?.();
+            const rw = Number(r?.width || 0);
+            const rh = Number(r?.height || 0);
+            const w = rw > 0 ? rw : (isOpenPhoto ? Number(img.naturalWidth || 0) : 0);
+            const h = rh > 0 ? rh : (isOpenPhoto ? Number(img.naturalHeight || 0) : 0);
+            if (expectedType === 'video' && isOpenPhoto && !videoEl && !hasVideoDurationChip) {
+              return false;
+            }
+            return isOpenPhoto || (rw > 0 && rh > 0 && w >= 72 && h >= 72);
           });
           const targetMediaEl = expectedType === 'video'
             ? (videoEl || (hasVideoDurationChip ? imageEl : null))
@@ -10720,6 +10747,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
       return false;
     });
   if (!isPersonalNavigationCurrent(navigationToken)) {
+    bgDebug({ stage: 'SYNC_ABORT', why: 'navigation_superseded', thread: String(thread_id || '').substring(0, 24), mode });
     console.log(`[FB Engine] Bỏ sync thread ${thread_id}: đã có click Messenger cá nhân mới hơn.`);
     sendToBackend('THREAD_MESSAGES_SYNCED', { account_id: targetAcc, thread_id, messages: [], reason: 'navigation_superseded', mode, cursor });
     releaseManualHistoryOwner();
@@ -10728,10 +10756,13 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
   let currentTabThreadId = await getCurrentThreadIdInTab(tab.id);
   // 2026-09-29: Facebook ghi selected_item_id vao URL TRE tren hoi thoai lanh
   // (chua tung mo) - doc 1 lan tra null va day ca sync vao nhanh header fallback.
-  // Thu lai toi da 2 lan x 1s cho page thread truoc khi cham dich.
-  if (page_id && String(currentTabThreadId || '') !== String(navigationThreadId || '')) {
-    for (let attempt = 0; attempt < 2 && String(currentTabThreadId || '') !== String(navigationThreadId || ''); attempt++) {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+  // Thu lai toi da 2 lan x 1s cho page thread va 3 lan x 500ms cho ca nhan truoc khi cham dich.
+  if (String(currentTabThreadId || '') !== String(navigationThreadId || '')) {
+    const maxAttempts = page_id ? 2 : 3;
+    const waitMs = page_id ? 1000 : 500;
+    for (let attempt = 0; attempt < maxAttempts && String(currentTabThreadId || '') !== String(navigationThreadId || ''); attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+      if (!isPersonalNavigationCurrent(navigationToken)) break;
       currentTabThreadId = await getCurrentThreadIdInTab(tab.id);
     }
   }
@@ -11360,19 +11391,27 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
               for (const img of unit.querySelectorAll('img[src], svg image')) {
                 const measureEl = img.tagName?.toLowerCase() === 'image' ? (img.closest('svg') || img) : img;
                 const ir = measureEl.getBoundingClientRect();
-                const w = Math.round(ir.width || img.naturalWidth || 0);
-                const h = Math.round(ir.height || img.naturalHeight || 0);
-                if (img.tagName?.toLowerCase() === 'img') {
+                const alt = String(img.getAttribute('alt') || '').trim();
+                const isOpenPhoto = /^(?:Mở ảnh|Xem ảnh|Open photo|View photo)$/i.test(alt);
+                const isSeenOrAvatar = !isOpenPhoto && (
+                  /(?:đã xem|seen by|\bseen\b|ảnh đại diện|profile picture|avatar)/i.test(alt)
+                  || Boolean(img.closest?.('[aria-label*="đã xem" i], [aria-label*="seen by" i]'))
+                );
+                const attrW = Number(img.getAttribute('width') || 0);
+                const attrH = Number(img.getAttribute('height') || 0);
+                const hasSmallAttr = !isOpenPhoto && ((attrW > 0 && attrW <= 48) || (attrH > 0 && attrH <= 48));
+                const w = (ir.width > 0) ? Math.round(ir.width) : (isOpenPhoto ? Math.round(img.naturalWidth || 0) : 0);
+                const h = (ir.height > 0) ? Math.round(ir.height) : (isOpenPhoto ? Math.round(img.naturalHeight || 0) : 0);
+                if (img.tagName?.toLowerCase() === 'img' && !isSeenOrAvatar && !hasSmallAttr) {
                   if (w > 0) img.setAttribute('data-crm-img-w', String(w));
                   if (h > 0) img.setAttribute('data-crm-img-h', String(h));
                 }
-                const alt = String(img.getAttribute('alt') || '').trim();
-                if (!/^(?:Mở ảnh|Xem ảnh|Open photo|View photo)$/i.test(alt) && ir.width >= 18 && ir.width <= 64 && ir.height >= 18 && ir.height <= 64) {
+                if (!isOpenPhoto && ir.width >= 18 && ir.width <= 64 && ir.height >= 18 && ir.height <= 64) {
                   const leftGap = ir.left - dirRect.left;
                   const rightGap = dirRect.right - ir.right;
                   if (leftGap >= -8 && leftGap <= 96 && leftGap < rightGap) hasLeftAv = true;
                 }
-                if (img.tagName?.toLowerCase() === 'img' && w >= 72 && h >= 72 && ir.width > 0) {
+                if (img.tagName?.toLowerCase() === 'img' && !isSeenOrAvatar && !hasSmallAttr && w >= 72 && h >= 72 && ir.width > 0) {
                   const rel = (ir.left + ir.width / 2 - dirRect.left) / dirRect.width;
                   img.setAttribute('data-crm-media-rel-center', rel.toFixed(4));
                 }
@@ -13825,6 +13864,57 @@ function recoverRealtimeReceiver() {
   });
   return realtimeReceiverRecovery;
 }
+
+async function reapIdleAuxiliaryTabs() {
+  if (!self.FbCrmIdleTabReaper?.selectTabsToReap) return;
+  try {
+    await loadTabRegistry();
+    const [allTabs, allWindows] = await Promise.all([
+      chrome.tabs.query({}).catch(() => []),
+      chrome.windows.getAll({}).catch(() => []),
+    ]);
+    const now = Date.now();
+    for (const t of allTabs || []) {
+      if (t?.id != null && !tabLastUsedAt.has(Number(t.id))) {
+        tabLastUsedAt.set(Number(t.id), now);
+      }
+    }
+    const protectedRoleSuffixes = [];
+    if (typeof discoverySyncInFlight !== 'undefined' && discoverySyncInFlight) {
+      protectedRoleSuffixes.push(':discovery', ':requests', ':request_action');
+    }
+    const historyBusy = (typeof bulkHistorySyncInFlight !== 'undefined' && bulkHistorySyncInFlight)
+      || (typeof personalHistoryUserJobActive !== 'undefined' && personalHistoryUserJobActive.size > 0);
+    if (historyBusy) {
+      protectedRoleSuffixes.push(':history');
+    }
+
+    const focusedWin = (allWindows || []).find((w) => w && w.focused);
+    const { tabIdsToClose, rolesToUnregister } = self.FbCrmIdleTabReaper.selectTabsToReap({
+      tabs: allTabs || [],
+      registryEntries: [...tabRegistry.entries()],
+      tabLastUsedAt,
+      protectedRoleSuffixes,
+      focusedWindowId: focusedWin ? focusedWin.id : null,
+      now,
+    });
+    if (!tabIdsToClose.length) return;
+    for (const rk of rolesToUnregister) {
+      await unregisterTab(rk).catch(() => {});
+    }
+    for (const tid of tabIdsToClose) {
+      tabLastUsedAt.delete(Number(tid));
+      await chrome.tabs.remove(tid).catch(() => {});
+    }
+    console.log(`[FB Engine] 🧹 IdleTabReaper đã đóng ${tabIdsToClose.length} tab phụ/thừa (giữ đúng 1 tab chat chính).`);
+  } catch (err) {
+    console.warn('[FB Engine] IdleTabReaper error:', err?.message || err);
+  }
+}
+
+setInterval(() => {
+  reapIdleAuxiliaryTabs().catch(() => {});
+}, 60000);
 
 setInterval(maintainBackendHeartbeat, 10000);
 // Chrome can restart a Messenger renderer while the extension socket stays

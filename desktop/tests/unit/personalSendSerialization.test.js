@@ -133,6 +133,6 @@ test('hydrated outgoing video confirms pending state without replaying anonymous
   assert.match(reconcile, /if \(!parsed\.native_id && !allowSyntheticIncomingTail\) continue;/);
   assert.match(reconcile, /const isMediaRow = Boolean/);
   assert.match(reconcile, /if \(parsed\.is_outgoing && !isCallRow && !isMediaRow && !hasDurableMidId\) continue;/);
-  assert.match(reconcile, /const hasDurableMidId = \/\^mid\\\.\//);
+  assert.match(reconcile, /const hasDurableMidId = \/\^(?:\(\?:)?mid\\\./);
   assert.doesNotMatch(source, /callLogObserver\.observe\(document\.body/);
 });

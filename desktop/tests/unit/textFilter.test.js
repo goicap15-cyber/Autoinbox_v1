@@ -2149,8 +2149,18 @@ test('2026-12-15 v1.0.113: extension blocks circular/unmounted/seen-by avatar im
   const migSrc = fs.readFileSync('desktop/backend/database/migrations/03_enterpriseAndPageApi.js', 'utf8');
 
   assert.ok(bgSrc.includes('isCircularAvatar') && bgSrc.includes('const width = rect.width || stampedW || 0;'));
-  assert.ok(contentSrc.includes('isCircularAvatar') && contentSrc.includes('const width = Number(rect?.width || 0);'));
+  assert.ok(contentSrc.includes('isCircularAvatar') && contentSrc.includes('const width = hasVisibleLayout ? rectW'));
   assert.ok(migSrc.includes('purge_avatar_scraped_as_message_image'));
+});
+
+test('2026-12-15 v1.0.114: syncThreadsResult.ws.js uses existingInternalThreadId instead of uninitialized canonicalThreadId', () => {
+  const fs = require('fs');
+  const syncThreadsSrc = fs.readFileSync('desktop/backend/ws/handlers/personal/syncThreadsResult.ws.js', 'utf8');
+  const declIdx = syncThreadsSrc.indexOf('const canonicalThreadId = String(storedThread.id');
+  assert.ok(declIdx > 0);
+  const beforeDecl = syncThreadsSrc.slice(0, declIdx);
+  assert.ok(!beforeDecl.includes('canonicalThreadId'));
+  assert.ok(beforeDecl.includes('getThreadSource(existingInternalThreadId, db)'));
 });
 
 

@@ -1,9 +1,9 @@
 {
-  "version": "1.0.113",
-  "releasedAt": "2026-12-15T02:00:24.463Z",
-  "notes": "v1.0.113: block avatar and seen-by images from being scraped as photo messages and purge saved avatar rows",
+  "version": "1.0.114",
+  "releasedAt": "2026-12-15T02:27:46.700Z",
+  "notes": "v1.0.114: merge 0ec83a3, fix syncThreadsResult TDZ crash, stabilize Messenger scraping, and remove Chrome cache cap",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2569786,
-  "sha256": "6f63d9eb88b3e3d499b491bf72f72e5b060e2419e99adbc29b6ceac451d712d6"
+  "sizeBytes": 2581054,
+  "sha256": "9da68957597c3f4c1f8ec7d220a7558a324da3f1180c651576fd602f77d375ca"
 }

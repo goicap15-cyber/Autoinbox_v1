@@ -273,10 +273,10 @@ function createSyncThreadsResultWsHandler(ctx) {
                   rowFreshNew
                 });
                 if (!incomingPreviewChanged && rowFreshNew && t.preview_is_outgoing !== true && !isActivitySummary && !hasRecentMatchingOutbound) {
-                  const boundRepeatPage = ConversationRepository.getThreadSource(canonicalThreadId, db);
+                  const boundRepeatPage = ConversationRepository.getThreadSource(existingInternalThreadId, db);
                   InboxSyncScheduler.enqueueThreadSync({
                     account_id,
-                    thread_id: canonicalThreadId,
+                    thread_id: existingInternalThreadId,
                     external_thread_id: t.external_thread_id || threadId,
                     thread_url: t.thread_url || previousThread?.thread_url || null,
                     contact_name: name || previousThread?.contact_name || null,

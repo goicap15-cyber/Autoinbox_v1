@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { MessageSquare, MessageSquareDot, Search, Zap, Megaphone, Cpu, UserCheck, Users, ShieldAlert, ChevronLeft, ChevronRight, Sun, Moon, Phone, Key, CreditCard, LogOut, DownloadCloud } from 'lucide-react';
+import { MessageSquare, MessageSquareDot, Search, Zap, Megaphone, Cpu, UserCheck, Users, ShieldAlert, ChevronLeft, ChevronRight, Sun, Moon, Phone, Key, CreditCard, LogOut, DownloadCloud, Power } from 'lucide-react';
 import { SIDEBAR_CLOSE_DELAY_MS, shouldKeepSidebarExpanded } from '../utils/appSidebarPresentation.js';
 import { PERMISSIONS, hasPermission, isCompanyAdmin as checkCompanyAdmin } from '../utils/permissions.js';
 
@@ -19,6 +19,16 @@ export default function AppSidebar({ activeView, onSelectView, onOpenModal, them
   const focusInsideRef = useRef(false);
 
   const isCompanyAdmin = checkCompanyAdmin(sessionUser);
+  const canQuitDesktopApp = typeof window !== 'undefined' && typeof window.electronAPI?.quitApp === 'function';
+
+  const handleQuitDesktopApp = () => {
+    if (!canQuitDesktopApp) return;
+    const confirmed = window.confirm('Đóng toàn bộ ứng dụng EasyChat và tất cả cửa sổ Chrome chạy ngầm?');
+    if (!confirmed) return;
+    try {
+      window.electronAPI.quitApp();
+    } catch (_) {}
+  };
 
   const navItems = [
     { id: 'chat', label: 'Hội thoại', icon: MessageSquare },
@@ -210,6 +220,20 @@ export default function AppSidebar({ activeView, onSelectView, onOpenModal, them
             <LogOut size={ICON_SIZE} strokeWidth={ICON_STROKE} className="shrink-0" />
             <span className="app-sidebar-label" aria-hidden={!isExpanded}>Đăng xuất</span>
           </button>
+
+          {canQuitDesktopApp && (
+            <button
+              type="button"
+              onClick={handleQuitDesktopApp}
+              title={isExpanded ? undefined : 'Thoát hẳn app (đóng toàn bộ Chrome)'}
+              aria-label="Thoát hẳn app"
+              style={{ minWidth: BTN_SIZE, minHeight: BTN_SIZE }}
+              className="app-sidebar-control hover:!text-red-400 hover:!bg-red-500/10"
+            >
+              <Power size={ICON_SIZE} strokeWidth={ICON_STROKE} className="shrink-0" />
+              <span className="app-sidebar-label" aria-hidden={!isExpanded}>Thoát hẳn app</span>
+            </button>
+          )}
 
           {onToggleCollapse && (
             <button

@@ -223,21 +223,40 @@ export default function PerformanceModePanel({ accounts = [] }) {
 
           {rotation.config.enabled && (
             <div className="space-y-2 pt-1">
+              {rotation.autoEnabled && (
+                <div className="text-[11px] text-sky-300/90">
+                  Tự động bật do máy đang cầm nhiều tài khoản — bạn có thể tắt hoặc tùy chỉnh bất cứ lúc nào.
+                </div>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300">
                 <span>
                   Số Chrome tối đa chạy cùng lúc (gợi ý máy này:{' '}
                   <strong className="text-sky-300">{rotation.recommendedMaxActiveChromes || 6}</strong>):
                 </span>
-                <select
-                  disabled={savingRotation}
-                  value={rotation.config.maxActiveChromes}
-                  onChange={(e) => updateRotation({ maxActiveChromes: Number(e.target.value) }, 'Đã cập nhật số Chrome chạy song song tối đa.')}
-                  className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-100 outline-none focus:border-sky-500"
-                >
-                  {[2, 3, 4, 5, 6, 8, 10, 12].map((n) => (
-                    <option key={n} value={n}>{n} Chrome</option>
-                  ))}
-                </select>
+                <div className="flex items-center gap-2">
+                  <select
+                    disabled={savingRotation}
+                    aria-label="Số Chrome chạy song song tối đa"
+                    value={rotation.config.maxActiveChromes}
+                    onChange={(e) => updateRotation({ maxActiveChromes: Number(e.target.value) }, 'Đã cập nhật số Chrome chạy song song tối đa.')}
+                    className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-100 outline-none focus:border-sky-500"
+                  >
+                    {[2, 3, 4, 5, 6, 8, 10, 12].map((n) => (
+                      <option key={n} value={n}>{n} Chrome</option>
+                    ))}
+                  </select>
+                  <select
+                    disabled={savingRotation}
+                    aria-label="Chu kỳ mỗi lượt xoay"
+                    value={rotation.config.sliceDurationMs || 600000}
+                    onChange={(e) => updateRotation({ sliceDurationMs: Number(e.target.value) }, 'Đã cập nhật chu kỳ xoay vòng Chrome.')}
+                    className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-100 outline-none focus:border-sky-500"
+                  >
+                    <option value={300000}>Xoay mỗi 5 phút</option>
+                    <option value={600000}>Xoay mỗi 10 phút (Khuyên dùng)</option>
+                    <option value={900000}>Xoay mỗi 15 phút</option>
+                  </select>
+                </div>
               </div>
 
               {accounts.length > 0 && (

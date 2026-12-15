@@ -80,8 +80,8 @@ const PROFILE_PRESETS = {
     // Giữ Chrome hoàn toàn tự nhiên (không ép --disable-gpu, không chặn ảnh, không bóp V8 256MB)
     // để đảm bảo an toàn tối đa chống Facebook Checkpoint.
     chrome: {
-      diskCacheBytes: 33554432, // 32 MB
-      mediaCacheBytes: 16777216, // 16 MB
+      diskCacheBytes: 0, // Let Chrome auto-manage disk cache like normal desktop Chrome
+      mediaCacheBytes: 0,
       rendererProcessLimit: 0,
       v8MaxOldSpaceMb: 0,
     },
@@ -96,8 +96,8 @@ const PROFILE_PRESETS = {
     backgroundMediaPrefetch: false,
   },
   low: {
-    startupChromeConcurrency: 1,
-    startupChromeStaggerMs: 2500,
+    startupChromeConcurrency: 2,
+    startupChromeStaggerMs: 800,
     maxRecommendedChromes: 4,
     lowFreeRamWarningMb: 220,
     autoReconnectMinFreeRamMb: 0,
@@ -109,8 +109,8 @@ const PROFILE_PRESETS = {
       deepIdleAfterMs: 300000,
     },
     chrome: {
-      diskCacheBytes: 33554432, // 32 MB
-      mediaCacheBytes: 16777216, // 16 MB
+      diskCacheBytes: 0, // Let Chrome auto-manage disk cache like normal desktop Chrome
+      mediaCacheBytes: 0,
       rendererProcessLimit: 0,
       v8MaxOldSpaceMb: 0,
     },
@@ -126,7 +126,7 @@ const PROFILE_PRESETS = {
   },
   balanced: {
     startupChromeConcurrency: 2,
-    startupChromeStaggerMs: 1500,
+    startupChromeStaggerMs: 500,
     maxRecommendedChromes: 8,
     lowFreeRamWarningMb: 200,
     autoReconnectMinFreeRamMb: 0,
@@ -138,8 +138,8 @@ const PROFILE_PRESETS = {
       deepIdleAfterMs: 300000,
     },
     chrome: {
-      diskCacheBytes: 67108864, // 64 MB
-      mediaCacheBytes: 33554432, // 32 MB
+      diskCacheBytes: 0,
+      mediaCacheBytes: 0,
       rendererProcessLimit: 0,
       v8MaxOldSpaceMb: 0,
     },
@@ -155,7 +155,7 @@ const PROFILE_PRESETS = {
   },
   high: {
     startupChromeConcurrency: 3,
-    startupChromeStaggerMs: 1200,
+    startupChromeStaggerMs: 400,
     maxRecommendedChromes: 16,
     lowFreeRamWarningMb: 180,
     autoReconnectMinFreeRamMb: 0,
@@ -167,7 +167,7 @@ const PROFILE_PRESETS = {
       deepIdleAfterMs: 300000,
     },
     chrome: {
-      diskCacheBytes: 104857600, // 100 MB
+      diskCacheBytes: 0,
       mediaCacheBytes: 0,
       rendererProcessLimit: 0,
       v8MaxOldSpaceMb: 0,
