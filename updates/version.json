@@ -1,9 +1,9 @@
 {
-  "version": "1.0.130",
-  "releasedAt": "2026-12-15T10:02:05.049Z",
-  "notes": "v1.0.130: Live Chrome E2EE PIN detection (popup + Sidebar banner), pause sync only for PIN-required accounts, auto-resume on PIN unlock, and clean AccountCard UI",
-  "requiresRestart": false,
+  "version": "1.0.131",
+  "releasedAt": "2026-12-15T10:56:53.797Z",
+  "notes": "v1.0.131: Preserve sole-bubble messages matching contact/sender name or literal 'ĐÃ XEM'",
+  "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2589295,
-  "sha256": "08de0aab993529be6a44078c309761e100a0603d3c1a29c658bc6a8c09202b07"
+  "sizeBytes": 2589467,
+  "sha256": "a529f7aa2d534a46d2d16e2e1946ca31aaad652bab6121df1228a39f1c85f630"
 }

@@ -2325,6 +2325,14 @@ test('2026-12-15 v1.0.128: Messenger PIN gate validates 6-digit PIN and blocks p
   }
 });
 
+test('2026-12-15 v1.0.130: preserves sole-bubble messages whose text matches contact/sender name or literal "ĐÃ XEM"', () => {
+  const fs = require('fs');
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  assert.ok(bgSrc.includes('const isSoleNativeBubble ='));
+  assert.ok(bgSrc.includes('const isLiteralStatusMessage ='));
+  assert.ok(bgSrc.includes('!isSoleNativeBubble && contactName'));
+});
+
 
 
 

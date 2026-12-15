@@ -13082,19 +13082,25 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             const emojiContent = rawEmojiContent || (minuteFragment ? rowEmojiContent : '');
             if (emojiContent && (!textContent || minuteFragment)) textContent = emojiContent;
             if (!textContent) { bubble_idx++; continue; }
-            if (!isOutgoing && (senderName || labelSenderName)) {
+            const isSoleNativeBubble = Boolean(ownArticleEl && leafBubbles.length === 1 && !leafBubble.closest('h3, h4'));
+            if (!isOutgoing && !isSoleNativeBubble && (senderName || labelSenderName)) {
               const normTxt = textContent.replace(/\s+/g, ' ').trim().toLowerCase();
               const normSender = String(labelSenderName || senderName || '').replace(/\s+/g, ' ').trim().toLowerCase();
               if (normTxt && normSender && normTxt === normSender) { bubble_idx++; continue; }
             }
             const cleaned = cleanText(textContent);
-            if (!cleaned || cleaned.length < 1 || cleaned.length > 1000 || isSystemText(cleaned)) { bubble_idx++; continue; }
+            const isLiteralStatusMessage = Boolean(
+              isSoleNativeBubble
+              && /^(?:Đã gửi|Đã nhận|Đã xem|Sent|Delivered|Seen)$/i.test(String(cleaned || '').trim())
+              && !leafBubble.closest('[role="status"]')
+            );
+            if (!cleaned || cleaned.length < 1 || cleaned.length > 1000 || (!isLiteralStatusMessage && isSystemText(cleaned))) { bubble_idx++; continue; }
             if ((mediaUrl || isVideoMessage) && /^\d{2}$/.test(cleaned)
               && Number.isFinite(Number(clockMinutes))
               && Number(cleaned) === (Number(clockMinutes) % 60)) { bubble_idx++; continue; }
             if (isClockMinuteFragment(cleaned, currentLabel || timestampLabel || ownArticleLabel, rowMidTs)) { bubble_idx++; continue; }
             if (isSenderLabelFragment(cleaned)) { bubble_idx++; continue; }
-            if (contactName && cleaned.toLowerCase() === String(contactName).trim().toLowerCase()) { bubble_idx++; continue; }
+            if (!isSoleNativeBubble && contactName && cleaned.toLowerCase() === String(contactName).trim().toLowerCase()) { bubble_idx++; continue; }
             if (/^(?:Gọi lại|Call again|Call back)$/i.test(cleaned.trim())
               && leafBubble.closest('[role="button"], button, a')) { bubble_idx++; continue; }
             // Header <h3> trong article = tên người gửi / "Bạn đã trả lời X" —
