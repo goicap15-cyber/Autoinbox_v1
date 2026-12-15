@@ -889,8 +889,8 @@ const { getActivePerformanceProfile } = require('../../../runtime/performancePro
             AccountService.markInitialPersonalSyncCompleted(account_id, db);
           }
           if (process.env.FB_CRM_DISABLE_INITIAL_SWEEP !== '1' && (partial !== true || Boolean(msg.data?.page_id))) {
-            const { hasAccountMessengerPin } = require('../../../utils/accountPinGate');
-            if (Boolean(msg.data?.page_id) || hasAccountMessengerPin(db, account_id)) {
+            const { isAccountSyncPausedForPin } = require('../../../utils/accountPinGate');
+            if (Boolean(msg.data?.page_id) || !isAccountSyncPausedForPin(account_id)) {
               InitialMessageSweepService.start(account_id);
             }
           }

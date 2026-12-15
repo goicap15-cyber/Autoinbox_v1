@@ -683,6 +683,41 @@ function createAccountSessionWsHandler(ctx) {
           break;
         }
 
+        case 'E2EE_PIN_STATUS': {
+          const targetAccountId = String(msg.data?.account_id || ws.accountId || '').trim();
+          if (!targetAccountId) break;
+          const pinRequired = Boolean(msg.data?.pin_required);
+          const reason = msg.data?.reason ? String(msg.data.reason) : null;
+          const {
+            getAccountPinRuntimeStatus,
+            setAccountPinRuntimeStatus,
+            getAccountMessengerPin,
+          } = require('../../utils/accountPinGate');
+          const prevStatus = getAccountPinRuntimeStatus(targetAccountId);
+          const status = setAccountPinRuntimeStatus(targetAccountId, { pinRequired, reason });
+          console.log(`[WS] 🔐 E2EE_PIN_STATUS account=${targetAccountId} pin_required=${status.pinRequired} reason=${status.reason || 'none'}`);
+          io.emit('ACCOUNT_PIN_STATUS_UPDATED', {
+            account_id: targetAccountId,
+            e2ee_pin_required: status.pinRequired,
+            e2ee_pin_reason: status.reason,
+          });
+          if (prevStatus.pinRequired && !status.pinRequired && process.env.FB_CRM_DISABLE_INITIAL_SWEEP !== '1') {
+            try {
+              const InitialMessageSweepService = require('../../services/InitialMessageSweepService');
+              InitialMessageSweepService.start(targetAccountId);
+            } catch (_) {}
+          }
+          if (status.pinRequired && status.reason !== 'invalid_pin' && ws.readyState === WebSocket.OPEN) {
+            const savedPin = getAccountMessengerPin(db, targetAccountId);
+            if (savedPin) {
+              try {
+                ws.send(JSON.stringify({ type: 'SET_MESSENGER_PIN', data: { account_id: targetAccountId, pin: savedPin } }));
+              } catch (_) {}
+            }
+          }
+          break;
+        }
+
         case 'DISCOVERY_SYNC_DIAGNOSTIC': {
           const diagnostic = msg.data || {};
           console.log(`[DISCOVERY_DIAG] account=${diagnostic.account_id || ws.accountId || 'unknown'} stage=${diagnostic.stage || 'unknown'} data=${JSON.stringify(diagnostic)}`);

@@ -258,27 +258,46 @@ export default function AccountCardList({
                           {acc.has_saved_2fa ? 'Tự đăng nhập + 2FA' : 'Tự đăng nhập'}
                         </span>
                       )}
-                      {acc.has_e2ee_pin ? (
+                      {acc.e2ee_pin_required ? (
+                        <span
+                          className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${
+                            acc.e2ee_pin_reason === 'invalid_pin'
+                              ? 'bg-red-500/15 text-red-300 border border-red-500/35'
+                              : 'bg-amber-500/15 text-amber-300 border border-amber-500/35'
+                          }`}
+                          title={
+                            acc.e2ee_pin_reason === 'invalid_pin'
+                              ? 'Mã PIN 6 số đã lưu không đúng — hãy nhập lại hoặc bấm Hiện Chrome để điền thủ công'
+                              : 'Chrome đang yêu cầu nhập mã PIN 6 số để khôi phục lịch sử mã hóa — bấm Hiện Chrome để nhập hoặc lưu PIN tại đây'
+                          }
+                        >
+                          {acc.e2ee_pin_reason === 'invalid_pin' ? 'Mã PIN 6 số không đúng' : 'Chưa nhập mã PIN · Tạm dừng cào'}
+                        </span>
+                      ) : acc.has_e2ee_pin ? (
                         <span
                           className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/25"
-                          title="Đã lưu mã PIN Messenger 6 số — cho phép đồng bộ tin nhắn"
+                          title="Đã lưu mã PIN Messenger 6 số — tự động điền khi Chrome yêu cầu"
                         >
-                          Đã có mã PIN
+                          Đã lưu mã PIN
                         </span>
-                      ) : (
-                        <span
-                          className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-amber-500/15 text-amber-300 border border-amber-500/35"
-                          title="Chưa điền mã PIN Messenger 6 số — đã tạm khóa đồng bộ tin nhắn"
-                        >
-                          Chưa có mã PIN · Khóa đồng bộ
-                        </span>
-                      )}
+                      ) : null}
                       {isCheckpoint && (
                         <span className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-red-500/10 text-red-400 border border-red-500/20">
                           Checkpoint / 2FA
                         </span>
                       )}
                     </div>
+                    {acc.e2ee_pin_required && (
+                      <div className={`mt-2 text-[11px] rounded-md px-2.5 py-1.5 border ${
+                        acc.e2ee_pin_reason === 'invalid_pin'
+                          ? 'bg-red-500/10 text-red-300 border-red-500/25'
+                          : 'bg-amber-500/10 text-amber-200 border-amber-500/25'
+                      }`}>
+                        {acc.e2ee_pin_reason === 'invalid_pin'
+                          ? 'Mã PIN 6 số không khớp với Messenger. Hãy bấm Hiện Chrome để tự nhập lại mã PIN.'
+                          : 'Chrome đang hiện thông báo Thiếu lịch sử chat / Nhập mã PIN 6 số. Hệ thống đang tạm dừng cào lịch sử cho tài khoản này — hãy bấm Hiện Chrome để nhập mã PIN (cảnh báo sẽ tự tắt và tiếp tục cào sau khi nhập xong).'}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -314,19 +333,6 @@ export default function AccountCardList({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5 shrink-0 ml-auto">
-                    <button
-                      type="button"
-                      onClick={() => openPinEditor(acc)}
-                      className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors border ${
-                        acc.has_e2ee_pin
-                          ? 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
-                          : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/35'
-                      }`}
-                      title="Nhập mã PIN Messenger (6 số) để cho phép đồng bộ tin nhắn"
-                    >
-                      <KeyRound size={12} />
-                      <span>{acc.has_e2ee_pin ? 'Mã PIN' : 'Nhập mã PIN'}</span>
-                    </button>
                     {isCompanyAdmin && (
                       <button
                         type="button"
@@ -422,7 +428,7 @@ export default function AccountCardList({
                   <div className="mt-3 pt-3 border-t border-slate-800 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-semibold text-amber-300 flex items-center gap-1.5">
-                        <KeyRound size={12} /> Mã PIN Messenger (6 chữ số) — Bắt buộc để đồng bộ tin nhắn
+                        <KeyRound size={12} /> Mã PIN Messenger (6 chữ số) — Tự điền khi Chrome yêu cầu khôi phục lịch sử E2EE
                       </span>
                       <button
                         type="button"

@@ -235,13 +235,18 @@ export default function AccountManagerModal({
     const handleCookieStatus = () => {
       loadAccounts();
     };
+    const handlePinStatus = () => {
+      loadAccounts();
+    };
     socket.on('ACCOUNT_STATUS_CHANGED', handleAccountStatus);
     socket.on('ACCOUNT_COOKIE_STATUS_CHANGED', handleCookieStatus);
+    socket.on('ACCOUNT_PIN_STATUS_UPDATED', handlePinStatus);
     socket.on('EXTENSION_CONNECTION_CHANGED', handleExtensionConnection);
     socket.on('ACCOUNT_LINK_FAILED', handleAccountLinkFailed);
     return () => {
       socket.off('ACCOUNT_STATUS_CHANGED', handleAccountStatus);
       socket.off('ACCOUNT_COOKIE_STATUS_CHANGED', handleCookieStatus);
+      socket.off('ACCOUNT_PIN_STATUS_UPDATED', handlePinStatus);
       socket.off('EXTENSION_CONNECTION_CHANGED', handleExtensionConnection);
       socket.off('ACCOUNT_LINK_FAILED', handleAccountLinkFailed);
     };

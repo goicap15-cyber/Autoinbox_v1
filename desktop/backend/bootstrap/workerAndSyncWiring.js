@@ -728,9 +728,9 @@ function configureSyncSchedulers(ctx) {
         syncDebug('SYNC_DISPATCH_SKIP_PAGE', { thread: String(thread_id || '').substring(0, 20), reason: reason || null });
         return false;
       }
-      const { hasAccountMessengerPin } = require('../utils/accountPinGate');
-      if (!hasAccountMessengerPin(db, account_id)) {
-        syncDebug('SYNC_DISPATCH_SKIP_NO_PIN', { account: String(account_id || '').substring(0, 20), thread: String(thread_id || '').substring(0, 20), reason: reason || null });
+      const { isAccountSyncPausedForPin } = require('../utils/accountPinGate');
+      if (isAccountSyncPausedForPin(account_id)) {
+        syncDebug('SYNC_DISPATCH_PAUSED_PIN_REQUIRED', { account: String(account_id || '').substring(0, 20), thread: String(thread_id || '').substring(0, 20), reason: reason || null });
         return false;
       }
       const extWs = extensionConnections.get(String(account_id));

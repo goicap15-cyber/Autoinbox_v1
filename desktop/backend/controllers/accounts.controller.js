@@ -275,12 +275,16 @@ function createAccountsController(ctx) {
         ? 'LIVE'
         : (acc.status === 'CHECKPOINT' ? 'DIE' : (cookieMeta?.status || 'UNKNOWN'));
       const { fb_password_encrypted, fb_2fa_secret_encrypted, fb_e2ee_pin_encrypted, ...safeAcc } = acc;
+      const { getAccountPinRuntimeStatus } = require('../utils/accountPinGate');
+      const pinRuntime = getAccountPinRuntimeStatus(acc.id);
       return {
         ...safeAcc,
         fb_login_id: acc.fb_login_id || null,
         has_saved_password: Boolean(fb_password_encrypted && String(fb_password_encrypted).trim()),
         has_saved_2fa: Boolean(fb_2fa_secret_encrypted && String(fb_2fa_secret_encrypted).trim()),
         has_e2ee_pin: Boolean(fb_e2ee_pin_encrypted && String(fb_e2ee_pin_encrypted).trim()),
+        e2ee_pin_required: Boolean(isConnectedNow && pinRuntime.pinRequired),
+        e2ee_pin_reason: isConnectedNow ? (pinRuntime.reason || null) : null,
         cookie_status: effectiveCookieStatus,
         cookie_reason: cookieMeta?.reason || null,
         cookie_updated_at: cookieMeta?.updated_at || null,

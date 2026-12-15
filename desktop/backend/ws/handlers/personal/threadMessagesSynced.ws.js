@@ -83,9 +83,9 @@ function createThreadMessagesSyncedWsHandler(ctx) {
         case 'THREAD_MESSAGES_SYNCED': {
           const { account_id, thread_id, messages, reason, mode, cursor, checkpoint, fetched_count, scroll_delta, page_id, promoted_to_inbox } = msg.data;
           if (!page_id && account_id) {
-            const { hasAccountMessengerPin } = require('../../../utils/accountPinGate');
-            if (!hasAccountMessengerPin(db, account_id)) {
-              syncDebug('HISTORY_BLOCKED_NO_PIN', { account: String(account_id).substring(0, 20), thread: String(thread_id || '').substring(0, 20), mode: mode || 'full' });
+            const { isAccountSyncPausedForPin } = require('../../../utils/accountPinGate');
+            if (isAccountSyncPausedForPin(account_id)) {
+              console.log(`[WS] ⏸️ Tạm bỏ qua THREAD_MESSAGES_SYNCED cho account=${account_id} thread=${thread_id} (Chrome đang đòi mã PIN).`);
               break;
             }
           }

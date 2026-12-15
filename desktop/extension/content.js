@@ -4217,3 +4217,192 @@
 
   setInterval(scanSeenAvatars, 3000);
 })();
+
+// ── E2EE Messenger 6-digit PIN detector & React auto-fill ───────────────────
+// Phát hiện chính xác cả 2 dạng đòi mã PIN 6 số trong Chrome Messenger:
+// (1) Popup nhập 6 số: input#mw-numeric-code-input-prevent-composer-focus-steal
+// (2) Banner Sidebar "Thiếu lịch sử chat" + nút [role="button"][aria-label="Nhập mã PIN"]
+// Tự bấm mở popup & điền 6 số nếu khách đã lưu PIN trong CRM; chỉ báo cảnh báo & tạm dừng cào
+// cho đúng nick đang hiện banner/popup PIN.
+(function initE2eePinWatcher() {
+  if (typeof document === 'undefined' || !/facebook\.com|messenger\.com/i.test(location.hostname || '')) return;
+  const PIN_INPUT_SELECTOR = 'input#mw-numeric-code-input-prevent-composer-focus-steal, input[autocomplete="one-time-code"][maxlength="6"][aria-label*="PIN" i]';
+  const PIN_BANNER_BTN_SELECTOR = '[role="button"][aria-label="Nhập mã PIN"], [role="button"][aria-label="Enter PIN"], [role="button"][aria-label*="Thiếu lịch sử chat" i], [role="button"][aria-label*="Missing chat history" i]';
+  let lastReportedKey = null;
+  let pendingPinFromCrm = null;
+  const attemptedPins = new Set();
+  let scanTimer = null;
+
+  function isElementMountedAndNotHidden(el) {
+    if (!el || !el.isConnected) return false;
+    try {
+      const style = window.getComputedStyle(el);
+      if (style && (style.display === 'none' || style.visibility === 'hidden')) return false;
+      const dialog = el.closest?.('[role="dialog"]');
+      if (dialog) {
+        const dStyle = window.getComputedStyle(dialog);
+        if (dStyle && (dStyle.display === 'none' || dStyle.visibility === 'hidden')) return false;
+      }
+      return true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  function isOnMessengerPage() {
+    return /\/messages\b/i.test(location.pathname || '') || /messenger\.com/i.test(location.hostname || '');
+  }
+
+  function findE2eePinInput() {
+    try {
+      if (!isOnMessengerPage()) return null;
+      const el = document.querySelector(PIN_INPUT_SELECTOR);
+      // Không kiểm tra opacity:0 hay rect=0 vì Facebook cố tình đặt opacity:0
+      // lên input#mw-numeric-code-input-prevent-composer-focus-steal để đè lên 6 ô trang trí.
+      return isElementMountedAndNotHidden(el) ? el : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function findE2eePinBannerButton() {
+    try {
+      if (!isOnMessengerPage()) return null;
+      const directBtn = document.querySelector('[role="button"][aria-label="Nhập mã PIN"], [role="button"][aria-label="Enter PIN"]');
+      if (isElementMountedAndNotHidden(directBtn)) return directBtn;
+      const dismissBtn = document.querySelector('[role="button"][aria-label*="Thiếu lịch sử chat" i], [role="button"][aria-label*="Missing chat history" i]');
+      if (isElementMountedAndNotHidden(dismissBtn)) return dismissBtn;
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function reportPinStatus(pinRequired, reason) {
+    const req = Boolean(pinRequired);
+    const normReason = req ? (reason || 'pin_prompt_visible') : null;
+    const key = `${req ? '1' : '0'}:${normReason || ''}`;
+    if (key === lastReportedKey) return;
+    lastReportedKey = key;
+    try {
+      chrome.runtime.sendMessage({
+        type: 'CRM_E2EE_PIN_STATUS',
+        pin_required: req,
+        reason: normReason,
+      });
+    } catch (_) {}
+  }
+
+  function fillPinIntoInput(input, cleanPin) {
+    attemptedPins.add(cleanPin);
+    pendingPinFromCrm = cleanPin;
+    try {
+      input.focus();
+      const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+      if (nativeSetter) nativeSetter.call(input, cleanPin);
+      else input.value = cleanPin;
+      input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: cleanPin }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    } catch (_) {}
+    setTimeout(() => {
+      const stillInput = findE2eePinInput();
+      const stillBanner = findE2eePinBannerButton();
+      if (!stillInput && !stillBanner) {
+        reportPinStatus(false, null);
+      } else {
+        reportPinStatus(true, 'invalid_pin');
+      }
+    }, 2500);
+    return true;
+  }
+
+  function tryAutoFillPin(pin) {
+    const cleanPin = String(pin || '').trim();
+    if (!/^\d{6}$/.test(cleanPin)) return false;
+    if (attemptedPins.has(cleanPin)) return false;
+    const input = findE2eePinInput();
+    if (input) {
+      return fillPinIntoInput(input, cleanPin);
+    }
+    const bannerBtn = findE2eePinBannerButton();
+    if (bannerBtn && /Nhập mã PIN|Enter PIN/i.test(String(bannerBtn.getAttribute('aria-label') || bannerBtn.textContent || ''))) {
+      pendingPinFromCrm = cleanPin;
+      try { bannerBtn.click(); } catch (_) {}
+      let tries = 0;
+      const waitPopup = setInterval(() => {
+        tries += 1;
+        const openedInput = findE2eePinInput();
+        if (openedInput) {
+          clearInterval(waitPopup);
+          if (!attemptedPins.has(cleanPin)) fillPinIntoInput(openedInput, cleanPin);
+        } else if (tries >= 10) {
+          clearInterval(waitPopup);
+        }
+      }, 300);
+      return true;
+    }
+    pendingPinFromCrm = cleanPin;
+    return false;
+  }
+
+  function scanE2eePinDialog() {
+    if (!isOnMessengerPage()) return;
+    const input = findE2eePinInput();
+    if (input) {
+      const isInvalid = String(input.getAttribute('aria-invalid') || '').toLowerCase() === 'true';
+      if (!isInvalid && pendingPinFromCrm && !attemptedPins.has(pendingPinFromCrm)) {
+        tryAutoFillPin(pendingPinFromCrm);
+        return;
+      }
+      const nextReason = isInvalid
+        ? 'invalid_pin'
+        : (pendingPinFromCrm && attemptedPins.has(pendingPinFromCrm) ? 'invalid_pin' : 'pin_prompt_visible');
+      reportPinStatus(true, nextReason);
+      return;
+    }
+    const bannerBtn = findE2eePinBannerButton();
+    if (bannerBtn) {
+      if (pendingPinFromCrm && !attemptedPins.has(pendingPinFromCrm)) {
+        tryAutoFillPin(pendingPinFromCrm);
+        return;
+      }
+      const nextReason = (pendingPinFromCrm && attemptedPins.has(pendingPinFromCrm)) ? 'invalid_pin' : 'pin_banner_visible';
+      reportPinStatus(true, nextReason);
+      return;
+    }
+    // Chỉ báo pin_required=false khi trang Messenger đã mount xong giao diện chính,
+    // tránh tab đang load dở ghi đè tắt cảnh báo của tab Messenger chính.
+    if (document.querySelector('[role="navigation"], [role="log"], [role="main"]')) {
+      reportPinStatus(false, null);
+    }
+  }
+
+  function scheduleScan() {
+    if (scanTimer) return;
+    scanTimer = setTimeout(() => {
+      scanTimer = null;
+      scanE2eePinDialog();
+    }, 1500);
+  }
+
+  try {
+    chrome.runtime.onMessage.addListener((msg) => {
+      if (msg && msg.type === 'CRM_AUTOFILL_MESSENGER_PIN' && msg.pin) {
+        const cleanPin = String(msg.pin).trim();
+        if (/^\d{6}$/.test(cleanPin)) {
+          attemptedPins.delete(cleanPin);
+          pendingPinFromCrm = cleanPin;
+          tryAutoFillPin(cleanPin);
+        }
+      }
+    });
+  } catch (_) {}
+
+  try {
+    const obs = new MutationObserver(scheduleScan);
+    obs.observe(document.documentElement || document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-invalid'] });
+  } catch (_) {}
+
+  setTimeout(scanE2eePinDialog, 1500);
+  setInterval(scanE2eePinDialog, 4000);
+})();

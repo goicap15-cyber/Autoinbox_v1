@@ -1,5 +1,7 @@
 const { decryptToken } = require('./tokenEncryption');
 
+const pinRuntimeStatus = new Map();
+
 function isValidMessengerPin(pin) {
   return /^\d{6}$/.test(String(pin || '').trim());
 }
@@ -31,8 +33,42 @@ function getAccountMessengerPin(db, accountId) {
   }
 }
 
+function setAccountPinRuntimeStatus(accountId, { pinRequired = false, reason = null } = {}) {
+  const id = String(accountId || '').trim();
+  if (!id) return { pinRequired: false, reason: null, updatedAt: null };
+  const entry = {
+    pinRequired: Boolean(pinRequired),
+    reason: pinRequired ? (reason ? String(reason) : 'pin_prompt_visible') : null,
+    updatedAt: Date.now(),
+  };
+  pinRuntimeStatus.set(id, entry);
+  return entry;
+}
+
+function getAccountPinRuntimeStatus(accountId) {
+  const id = String(accountId || '').trim();
+  const entry = id ? pinRuntimeStatus.get(id) : null;
+  if (!entry) return { pinRequired: false, reason: null, updatedAt: null };
+  return entry;
+}
+
+function clearAccountPinRuntimeStatus(accountId) {
+  const id = String(accountId || '').trim();
+  if (id) pinRuntimeStatus.delete(id);
+}
+
+function isAccountSyncPausedForPin(accountId) {
+  const id = String(accountId || '').trim();
+  if (!id || id.startsWith('page:')) return false;
+  return getAccountPinRuntimeStatus(id).pinRequired === true;
+}
+
 module.exports = {
   isValidMessengerPin,
   hasAccountMessengerPin,
   getAccountMessengerPin,
+  setAccountPinRuntimeStatus,
+  getAccountPinRuntimeStatus,
+  clearAccountPinRuntimeStatus,
+  isAccountSyncPausedForPin,
 };

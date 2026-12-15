@@ -28,6 +28,28 @@ let backendOutbox = [];
 let backendOutboxLoaded = null;
 let backendOutboxFlushInFlight = false;
 let backendAccountRegistered = false;
+let cachedMessengerPin = null;
+const pinRequiredTabs = new Map(); // tabId -> reason
+let lastEmittedAggregatedPinKey = null;
+try {
+  chrome.tabs.onRemoved.addListener((removedTabId) => {
+    if (!pinRequiredTabs.has(removedTabId)) return;
+    pinRequiredTabs.delete(removedTabId);
+    const effectiveRequired = pinRequiredTabs.size > 0;
+    const effectiveReason = effectiveRequired ? Array.from(pinRequiredTabs.values())[0] : null;
+    const nextKey = `${effectiveRequired ? '1' : '0'}:${effectiveReason || ''}`;
+    if (nextKey !== lastEmittedAggregatedPinKey) {
+      lastEmittedAggregatedPinKey = nextKey;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        sendToBackend('E2EE_PIN_STATUS', {
+          account_id: user_id || null,
+          pin_required: effectiveRequired,
+          reason: effectiveReason,
+        });
+      }
+    }
+  });
+} catch (_) {}
 let backendOutboxAckTimer = null;
 
 function backendOutboxIdentity(entry) {
@@ -1596,6 +1618,36 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
       }
       return;
     }
+    if (msg && msg.type === 'CRM_E2EE_PIN_STATUS') {
+      const pinRequired = Boolean(msg.pin_required);
+      const reason = msg.reason ? String(msg.reason) : null;
+      const tabKey = sender?.tab?.id != null ? sender.tab.id : 'unknown';
+      if (pinRequired) {
+        pinRequiredTabs.set(tabKey, reason || 'pin_prompt_visible');
+      } else {
+        pinRequiredTabs.delete(tabKey);
+      }
+      const effectiveRequired = pinRequiredTabs.size > 0;
+      const effectiveReason = effectiveRequired ? Array.from(pinRequiredTabs.values())[0] : null;
+      const nextKey = `${effectiveRequired ? '1' : '0'}:${effectiveReason || ''}`;
+      if (nextKey !== lastEmittedAggregatedPinKey && ws && ws.readyState === WebSocket.OPEN) {
+        lastEmittedAggregatedPinKey = nextKey;
+        sendToBackend('E2EE_PIN_STATUS', {
+          account_id: user_id || null,
+          pin_required: effectiveRequired,
+          reason: effectiveReason,
+        });
+      }
+      if (pinRequired && reason !== 'invalid_pin' && cachedMessengerPin && sender?.tab?.id != null) {
+        try {
+          chrome.tabs.sendMessage(sender.tab.id, {
+            type: 'CRM_AUTOFILL_MESSENGER_PIN',
+            pin: cachedMessengerPin,
+          }).catch(() => {});
+        } catch (_) {}
+      }
+      return;
+    }
     if (msg && msg.type === 'CRM_LINK_IMAGE' && msg.hash && /^[0-9a-f]{40}$/.test(String(msg.hash))) {
       if (msg.image && /^https?:\/\//.test(String(msg.image)) && ws && ws.readyState === WebSocket.OPEN) {
         sendToBackend('UPDATE_LINK_PREVIEW_IMAGE', { url_hash: msg.hash, image_url: msg.image });
@@ -2290,6 +2342,22 @@ function connectWebSocket() {
           console.log('[FB Engine] 🔗 REQUEST_PERSONAL_PROFILE_SCRAPE:', JSON.stringify(message.data || {}).substring(0, 200));
           handlePersonalProfileScrape(message.data || {}).catch((e) => console.warn('[FB Engine] PERSONAL_PROFILE_SCRAPE lỗi:', e.message));
           break;
+        case 'SET_MESSENGER_PIN': {
+          const pin = String(message.data?.pin || '').trim();
+          if (/^\d{6}$/.test(pin)) {
+            cachedMessengerPin = pin;
+            try {
+              chrome.tabs.query({ url: ['https://*.facebook.com/*', 'https://*.messenger.com/*'] }, (tabs) => {
+                for (const t of (tabs || [])) {
+                  if (t?.id != null) {
+                    chrome.tabs.sendMessage(t.id, { type: 'CRM_AUTOFILL_MESSENGER_PIN', pin }).catch(() => {});
+                  }
+                }
+              });
+            } catch (_) {}
+          }
+          break;
+        }
         case 'SYNC_THREAD_MESSAGES':
           console.log("[FB Engine] 🔄 Đang sync lịch sử tin nhắn thread:", message.data);
           {
