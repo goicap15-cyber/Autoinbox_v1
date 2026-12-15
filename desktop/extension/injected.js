@@ -864,6 +864,14 @@
     }
   }
 
+  const isLikelyAvatarPosterUrl = (u) => {
+    const s = String(u || '');
+    if (!s) return true;
+    if (/transparent|blank|\/emoji\.php|\/rsrc\.php|\/images\/emoji|\/stickers\/|\/reaction/i.test(s)) return true;
+    if (/t39\.30808-1|ctp=s(?:14|16|24|28|32|36|40|48|50|60|64|80|100)x(?:14|16|24|28|32|36|40|48|50|60|64|80|100)\b|(?:\/(?:p|s)|_s)(?:14|16|24|28|32|36|40|48|50|60|64|80|100)x(?:14|16|24|28|32|36|40|48|50|60|64|80|100)\b/i.test(s)) return true;
+    return false;
+  };
+
   function resolveVideoForMessageNode(msgNode) {
     if (!msgNode) return { videoUrl: null, posterUrl: null };
     const videoEl = msgNode.querySelector('video') || msgNode;
@@ -872,7 +880,8 @@
       ? videoEl.currentSrc
       : (isUsableVideoSrc(videoEl.src) ? videoEl.src : (videoEl.getAttribute && isUsableVideoSrc(videoEl.getAttribute('src')) ? videoEl.getAttribute('src') : null));
     if (directSrc) {
-      return { videoUrl: directSrc, posterUrl: videoEl.poster || videoEl.getAttribute?.('poster') || null };
+      const directPoster = videoEl.poster || videoEl.getAttribute?.('poster') || null;
+      return { videoUrl: directSrc, posterUrl: (directPoster && !isLikelyAvatarPosterUrl(directPoster)) ? directPoster : null };
     }
 
     let res = extractVideoCdnFromReactNode(videoEl);
@@ -881,19 +890,25 @@
       if (msgRes.videoUrl) res.videoUrl = msgRes.videoUrl;
       if (msgRes.posterUrl && !res.posterUrl) res.posterUrl = msgRes.posterUrl;
     }
+    if (res.posterUrl && isLikelyAvatarPosterUrl(res.posterUrl)) res.posterUrl = null;
 
-    // Fallback: Tìm ảnh thumbnail hoặc background-image trong msgNode
+    // Fallback: Tìm ảnh thumbnail hoặc background-image trong msgNode (BỎ QUA avatar)
     if (!res.posterUrl && msgNode) {
-      const thumbImg = msgNode.querySelector('img[src]:not([src*="/emoji.php"]):not([src*="/rsrc.php"])');
-      if (thumbImg) {
-        const src = thumbImg.currentSrc || thumbImg.getAttribute('src');
-        if (isUsableVideoSrc(src)) res.posterUrl = src;
+      const candidateImgs = msgNode.querySelectorAll('img[src]:not([src*="/emoji.php"]):not([src*="/rsrc.php"])');
+      for (const thumbImg of candidateImgs) {
+        if (thumbImg.closest?.('[aria-label*="đã xem" i], [aria-label*="seen by" i], [aria-label*="cảm xúc" i], [aria-label*="reaction" i], svg')) continue;
+        const src = thumbImg.currentSrc || thumbImg.getAttribute('src') || '';
+        if (!isUsableVideoSrc(src) || isLikelyAvatarPosterUrl(src)) continue;
+        const rect = thumbImg.getBoundingClientRect?.();
+        if (rect && rect.width > 0 && rect.height > 0 && rect.width <= 48 && rect.height <= 48) continue;
+        res.posterUrl = src;
+        break;
       }
       if (!res.posterUrl) {
         const bgEls = msgNode.querySelectorAll('[style*="background-image"]');
         for (const bg of bgEls) {
           const m = (bg.getAttribute('style') || '').match(/background-image\s*:\s*url\((['"]?)([^'")]+)\1\)/i);
-          if (m && isUsableVideoSrc(m[2])) {
+          if (m && isUsableVideoSrc(m[2]) && !isLikelyAvatarPosterUrl(m[2])) {
             res.posterUrl = m[2];
             break;
           }
@@ -911,7 +926,7 @@
       const videoEl = msgNode.querySelector('video');
       if (videoEl) videoEl.setAttribute('data-crm-video-url', videoUrl);
     }
-    if (posterUrl) {
+    if (posterUrl && !isLikelyAvatarPosterUrl(posterUrl)) {
       msgNode.setAttribute('data-crm-poster-url', posterUrl);
       const videoEl = msgNode.querySelector('video');
       if (videoEl) videoEl.setAttribute('data-crm-poster-url', posterUrl);

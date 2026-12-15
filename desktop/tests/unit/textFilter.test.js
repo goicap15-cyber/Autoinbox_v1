@@ -2277,6 +2277,17 @@ test('2026-12-15 v1.0.124: gives E2EE threads 14s DOM ready timeout and tries fa
   assert.ok(bgSrc.includes('// 2) Fast canvas capture for already-decoded <img> / <video> BEFORE waiting 4s on bridge'));
 });
 
+test('2026-12-15 v1.0.125: blocks avatar CDN URLs from injected.js video poster stamping and background.js stampedFiberPosterUrl', () => {
+  const fs = require('fs');
+  const injSrc = fs.readFileSync('desktop/extension/injected.js', 'utf8');
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  const migSrc = fs.readFileSync('desktop/backend/database/migrations/03_enterpriseAndPageApi.js', 'utf8');
+  assert.ok(injSrc.includes('const isLikelyAvatarPosterUrl = (u) =>'));
+  assert.ok(injSrc.includes('if (posterUrl && !isLikelyAvatarPosterUrl(posterUrl))'));
+  assert.ok(bgSrc.includes('const rawStampedPosterUrl ='));
+  assert.ok(migSrc.includes('purge_avatar_video_poster_urls'));
+});
+
 
 
 

@@ -1211,5 +1211,35 @@ module.exports = [
         console.log('[DB] Migration v20261215003 skipped:', e.message);
       }
     }
+  },
+  {
+    version: 20261215004,
+    name: 'purge_avatar_video_poster_urls',
+    up: (db) => {
+      try {
+        const res = db.prepare(`
+          UPDATE messages
+          SET media_url = NULL
+          WHERE media_type IN ('image', 'video')
+            AND media_url LIKE '%t39.30808-1%'
+            AND (
+              media_url LIKE '%s100x100%'
+              OR media_url LIKE '%s80x80%'
+              OR media_url LIKE '%s64x64%'
+              OR media_url LIKE '%s60x60%'
+              OR media_url LIKE '%s50x50%'
+              OR media_url LIKE '%s48x48%'
+              OR media_url LIKE '%s40x40%'
+              OR media_url LIKE '%s36x36%'
+              OR media_url LIKE '%s32x32%'
+              OR media_url LIKE '%s24x24%'
+              OR media_url LIKE '%ctp=s%'
+            )
+        `).run();
+        console.log(`[DB] Migration v20261215004: Cleared ${res.changes || 0} avatar URLs mis-stamped as message media.`);
+      } catch (e) {
+        console.log('[DB] Migration v20261215004 skipped:', e.message);
+      }
+    }
   }
 ];

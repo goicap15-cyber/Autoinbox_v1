@@ -12398,10 +12398,13 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             || nativeIdEl?.getAttribute('data-crm-video-url')
             || row.querySelector('[data-crm-video-url]')?.getAttribute('data-crm-video-url')
             || null;
-          const stampedFiberPosterUrl = row.getAttribute('data-crm-poster-url')
+          const rawStampedPosterUrl = row.getAttribute('data-crm-poster-url')
             || nativeIdEl?.getAttribute('data-crm-poster-url')
             || row.querySelector('[data-crm-poster-url]')?.getAttribute('data-crm-poster-url')
             || null;
+          const stampedFiberPosterUrl = (rawStampedPosterUrl && !/t39\.30808-1|ctp=s(?:14|16|24|28|32|36|40|48|50|60|64|80|100)x(?:14|16|24|28|32|36|40|48|50|60|64|80|100)\b|(?:\/(?:p|s)|_s)(?:14|16|24|28|32|36|40|48|50|60|64|80|100)x(?:14|16|24|28|32|36|40|48|50|60|64|80|100)\b/i.test(rawStampedPosterUrl))
+            ? rawStampedPosterUrl
+            : null;
           const videoPoster = videoElement?.poster || videoElement?.getAttribute?.('poster')
             || stampedFiberPosterUrl
             || ((videoElement || semanticVideoElement) && photoElements[0] ? (photoElements[0].currentSrc || photoElements[0].src || null) : null);
