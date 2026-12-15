@@ -1,9 +1,9 @@
 {
-  "version": "1.0.119",
-  "releasedAt": "2026-12-15T03:31:58.512Z",
-  "notes": "v1.0.119: always wait for and verify composer/visible recipient identity before typing in handleSendMessage",
-  "requiresRestart": true,
+  "version": "1.0.128",
+  "releasedAt": "2026-12-15T08:05:12.831Z",
+  "notes": "v1.0.128: Sync v1.0.120-v1.0.127 (SPA sync, E2EE photos/videos, column-reverse scroll, TDZ fix) & purge orphaned avatar local_media_path on video rows",
+  "requiresRestart": false,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2582119,
-  "sha256": "53a7378c41f523b8e2d0d9f1f1226c48319625b3e5cca3646d6d05c3ae7defb4"
+  "sizeBytes": 2583917,
+  "sha256": "cb213e0ec91e38db7a9bda87c9bc14f1a52a5ff5ffa5791644e66ff72134bfdb"
 }

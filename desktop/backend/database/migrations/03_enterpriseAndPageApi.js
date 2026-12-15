@@ -1219,7 +1219,7 @@ module.exports = [
       try {
         const res = db.prepare(`
           UPDATE messages
-          SET media_url = NULL
+          SET media_url = NULL, local_media_path = NULL
           WHERE media_type IN ('image', 'video')
             AND media_url LIKE '%t39.30808-1%'
             AND (
@@ -1239,6 +1239,49 @@ module.exports = [
         console.log(`[DB] Migration v20261215004: Cleared ${res.changes || 0} avatar URLs mis-stamped as message media.`);
       } catch (e) {
         console.log('[DB] Migration v20261215004 skipped:', e.message);
+      }
+    }
+  },
+  {
+    version: 20261215005,
+    name: 'purge_orphan_avatar_local_media_paths',
+    up: (db) => {
+      try {
+        const res1 = db.prepare(`
+          UPDATE messages
+          SET media_url = NULL, local_media_path = NULL
+          WHERE media_type IN ('image', 'video')
+            AND media_url LIKE '%t39.30808-1%'
+            AND (
+              media_url LIKE '%s100x100%'
+              OR media_url LIKE '%s80x80%'
+              OR media_url LIKE '%s64x64%'
+              OR media_url LIKE '%s60x60%'
+              OR media_url LIKE '%s50x50%'
+              OR media_url LIKE '%s48x48%'
+              OR media_url LIKE '%s40x40%'
+              OR media_url LIKE '%s36x36%'
+              OR media_url LIKE '%s32x32%'
+              OR media_url LIKE '%s24x24%'
+              OR media_url LIKE '%ctp=s%'
+            )
+        `).run();
+        const res2 = db.prepare(`
+          UPDATE messages
+          SET local_media_path = NULL
+          WHERE media_type = 'video'
+            AND (media_url IS NULL OR TRIM(media_url) = '')
+            AND local_media_path IS NOT NULL
+            AND (
+              LOWER(local_media_path) LIKE '%.jpg'
+              OR LOWER(local_media_path) LIKE '%.jpeg'
+              OR LOWER(local_media_path) LIKE '%.png'
+              OR LOWER(local_media_path) LIKE '%.webp'
+            )
+        `).run();
+        console.log(`[DB] Migration v20261215005: Cleared ${(res1.changes || 0) + (res2.changes || 0)} orphaned avatar local_media_path row(s).`);
+      } catch (e) {
+        console.log('[DB] Migration v20261215005 skipped:', e.message);
       }
     }
   }
