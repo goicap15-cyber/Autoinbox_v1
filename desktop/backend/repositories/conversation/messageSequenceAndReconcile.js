@@ -116,15 +116,20 @@ function createMessageSequenceAndReconcileMethods(ConversationRepository) {
         return tsA > 0 ? -1 : 1;
       }
       if (tsA > 0 && tsB > 0) {
-        const exactA = hasExactMsTimestamp(a, sfA);
-        const exactB = hasExactMsTimestamp(b, sfB);
-        if (exactA && exactB && tsA !== tsB) {
-          return tsA - tsB;
-        }
-        const minuteA = Math.floor(tsA / 60000);
-        const minuteB = Math.floor(tsB / 60000);
-        if (minuteA !== minuteB) {
-          return minuteA - minuteB;
+        const orderA = Number(a.sequence_order || 0);
+        const orderB = Number(b.sequence_order || 0);
+        const withinFiveMinWindow = orderA > 0 && orderB > 0 && Math.abs(tsA - tsB) <= 300000;
+        if (!withinFiveMinWindow) {
+          const exactA = hasExactMsTimestamp(a, sfA);
+          const exactB = hasExactMsTimestamp(b, sfB);
+          if (exactA && exactB && tsA !== tsB) {
+            return tsA - tsB;
+          }
+          const minuteA = Math.floor(tsA / 60000);
+          const minuteB = Math.floor(tsB / 60000);
+          if (minuteA !== minuteB) {
+            return minuteA - minuteB;
+          }
         }
       }
 

@@ -2226,6 +2226,35 @@ test('2026-12-15 v1.0.120: re-resolves live mainContainer and active [role=log] 
   assert.ok(bgSrc.includes('for (let remountWait = 0; remountWait < 6; remountWait += 1)'));
 });
 
+test('2026-12-15 v1.0.121: preserves <5m sequence_order in normalizeMessageSequence and extracts svg image / row-wrapper group avatars', () => {
+  const fs = require('fs');
+  const { getTestDatabase } = require('../helpers/testDatabase');
+  const ConversationRepository = require('../../backend/repositories/ConversationRepository');
+
+  const db = getTestDatabase(':memory:');
+  try {
+    db.prepare('INSERT INTO accounts (id, name, profile_dir) VALUES (?, ?, ?)').run('acc1', 'Ngọc Khanh', '/unused');
+    db.prepare('INSERT INTO threads (id, account_id, contact_name, thread_url) VALUES (?, ?, ?, ?)').run('t_dnc', 'acc1', '00. DNC TỰ PAY', 'https://www.facebook.com/messages/t/1248576730664552/');
+    db.prepare(`
+      INSERT INTO messages (thread_id, fb_message_id, sender_id, sender_name, content, media_type, is_outgoing, timestamp_ms, timestamp_source, sequence_order)
+      VALUES
+        ('t_dnc', 'mid.$gAAR1', 'cust1', 'Minh Trang', 'Tài khoản hết rồi ạ', 'text', 0, 1797304921265, 'facebook_payload', 1),
+        ('t_dnc', 'mid.$gAAR2_media', 'cust2', 'Tôi', '', 'image', 0, 1797304919813, 'facebook_payload', 2)
+    `).run();
+
+    ConversationRepository.normalizeMessageSequence('t_dnc', db);
+    const ordered = db.prepare('SELECT fb_message_id, sequence_order FROM messages WHERE thread_id = ? ORDER BY sequence_order ASC').all('t_dnc');
+    assert.deepEqual(ordered.map((r) => r.fb_message_id), ['mid.$gAAR1', 'mid.$gAAR2_media']);
+  } finally {
+    db.close();
+  }
+
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  const contentSrc = fs.readFileSync('desktop/extension/content.js', 'utf8');
+  assert.ok(bgSrc.includes("querySelectorAll?.('img, svg image')"));
+  assert.ok(contentSrc.includes("querySelectorAll?.('img, svg image')"));
+});
+
 
 
 

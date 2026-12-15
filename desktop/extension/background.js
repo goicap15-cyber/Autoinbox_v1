@@ -12068,23 +12068,37 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
         // CHÍNH row tin (không leo lên ancestor), ưu tiên img có alt/aria-label
         // trùng tên người gửi - tránh bắt nhầm avatar của row kề.
         function extractHistoryMemberAvatar(messageRow, senderName) {
-          const imgs = messageRow?.querySelectorAll?.('img');
-          if (!imgs || !imgs.length) return messageRow?.getAttribute?.('data-crm-group-avatar') || '';
+          const rowWrapper = messageRow?.closest?.('div[role="row"], div[role="article"]');
+          const scopes = [messageRow, (rowWrapper && rowWrapper !== messageRow) ? rowWrapper : null].filter(Boolean);
           const nameLower = String(senderName || '').trim().toLowerCase();
           let fallback = '';
-          for (const img of imgs) {
-            const src = img.currentSrc || img.src || '';
-            if (!src || src.length < 50) continue;
-            if (!/fbcdn\.net|scontent|platform\.facebook\.com/.test(src)) continue;
-            if (/transparent|blank/.test(src)) continue;
-            const rect = img.getBoundingClientRect?.();
-            const width = Number(rect?.width || img.getAttribute?.('data-crm-img-w') || img.width || 0);
-            const height = Number(rect?.height || img.getAttribute?.('data-crm-img-h') || img.height || 0);
-            if (!(width >= 20 && height >= 20 && width <= 68 && height <= 68)) continue;
-            const label = (String(img.getAttribute?.('alt') || '') + ' ' + String(img.getAttribute?.('aria-label') || '')).toLowerCase();
-            if (/open photo|view photo|mở ảnh|xem ảnh|video|đã xem|seen by/.test(label)) continue;
-            if (nameLower && label.includes(nameLower)) return src;
-            if (!fallback) fallback = src;
+          for (const scope of scopes) {
+            const mediaEls = scope?.querySelectorAll?.('img, svg image');
+            if (!mediaEls || !mediaEls.length) continue;
+            for (const el of mediaEls) {
+              if (el.closest?.('[aria-label*="đã xem" i], [aria-label*="seen by" i], [aria-label*="cảm xúc" i], [aria-label*="reaction" i]')) continue;
+              const isSvgImage = String(el.tagName || '').toLowerCase() === 'image';
+              const src = isSvgImage
+                ? (el.getAttribute?.('xlink:href') || el.getAttribute?.('href') || '')
+                : (el.currentSrc || el.src || '');
+              if (!src || src.length < 50) continue;
+              if (!/fbcdn\.net|scontent|platform\.facebook\.com/.test(src)) continue;
+              if (/transparent|blank|\/emoji\.php|\/rsrc\.php|\/images\/emoji|\/stickers\/|\/reaction/i.test(src)) continue;
+              const rectEl = isSvgImage ? (el.closest('svg') || el) : el;
+              const rect = rectEl.getBoundingClientRect?.();
+              const width = Number(rect?.width || el.getAttribute?.('data-crm-img-w') || el.getAttribute?.('width') || el.width?.baseVal?.value || el.width || 0);
+              const height = Number(rect?.height || el.getAttribute?.('data-crm-img-h') || el.getAttribute?.('height') || el.height?.baseVal?.value || el.height || 0);
+              if (!(width >= 20 && height >= 20 && width <= 68 && height <= 68)) continue;
+              const label = (
+                String(el.getAttribute?.('alt') || '') + ' ' +
+                String(el.getAttribute?.('aria-label') || '') + ' ' +
+                String(rectEl.getAttribute?.('aria-label') || '')
+              ).toLowerCase();
+              if (/open photo|view photo|mở ảnh|xem ảnh|video|đã xem|seen by/.test(label)) continue;
+              if (nameLower && label.includes(nameLower)) return src;
+              if (!fallback) fallback = src;
+            }
+            if (fallback) break;
           }
           return fallback || messageRow?.getAttribute?.('data-crm-group-avatar') || '';
         }

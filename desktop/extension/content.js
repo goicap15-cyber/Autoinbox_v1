@@ -2470,33 +2470,46 @@
   // leo lên ancestor như extractContactAvatarFromNode - tránh bắt nhầm avatar
   // của row kề). Ưu tiên img có alt/aria-label trùng tên người gửi.
   function extractRowSenderAvatar(messageRow, senderName) {
-    const imgs = messageRow?.querySelectorAll?.('img');
-    if (!imgs || !imgs.length) return null;
+    const rowWrapper = messageRow?.closest?.('div[role="row"], div[role="article"]');
+    const scopes = [messageRow, (rowWrapper && rowWrapper !== messageRow) ? rowWrapper : null].filter(Boolean);
     const nameLower = String(senderName || '').trim().toLowerCase();
-    for (const img of imgs) {
-      const src = img.currentSrc || img.src || '';
-      if (!src || src.length < 50) continue;
-      if (!/fbcdn\.net|scontent|platform\.facebook\.com/.test(src)) continue;
-      if (/transparent|blank|\/emoji\.php|\/rsrc\.php|\/images\/emoji|\/stickers\/|\/reaction/i.test(src)) continue;
-      if (img.closest?.('[dir="auto"], a[href], [role="link"], [aria-label*="cảm xúc" i], [aria-label*="reaction" i], [aria-label*="đã xem" i], [aria-label*="seen by" i]')) continue;
-      const rect = img.getBoundingClientRect?.();
-      const width = Number(rect?.width || img.width || 0);
-      const height = Number(rect?.height || img.height || 0);
-      if (!(width >= 20 && height >= 20 && width <= 44 && height <= 44 && Math.abs(width - height) <= 4)) continue;
-      const altRaw = String(img.getAttribute?.('alt') || '').trim();
-      if (!altRaw || !/[\p{L}\p{N}]/u.test(altRaw)) continue;
-      const altLower = altRaw.toLowerCase();
-      const label = (altLower + ' ' + String(img.getAttribute?.('aria-label') || '').toLowerCase()).trim();
-      if (/open photo|view photo|mở ảnh|xem ảnh|video|đã xem|seen by|cảm xúc|reaction/.test(label)) continue;
-      if (nameLower) {
-        if (label.includes(nameLower) || (altLower.length >= 2 && nameLower.includes(altLower))) {
+    let fallback = null;
+    for (const scope of scopes) {
+      const imgs = scope?.querySelectorAll?.('img, svg image');
+      if (!imgs || !imgs.length) continue;
+      for (const img of imgs) {
+        const isSvgImage = String(img.tagName || '').toLowerCase() === 'image';
+        const src = isSvgImage
+          ? (img.getAttribute?.('xlink:href') || img.getAttribute?.('href') || '')
+          : (img.currentSrc || img.src || '');
+        if (!src || src.length < 50) continue;
+        if (!/fbcdn\.net|scontent|platform\.facebook\.com/.test(src)) continue;
+        if (/transparent|blank|\/emoji\.php|\/rsrc\.php|\/images\/emoji|\/stickers\/|\/reaction/i.test(src)) continue;
+        if (img.closest?.('[dir="auto"], a[href], [role="link"], [aria-label*="cảm xúc" i], [aria-label*="reaction" i], [aria-label*="đã xem" i], [aria-label*="seen by" i]')) continue;
+        const rectEl = isSvgImage ? (img.closest?.('svg') || img) : img;
+        const rect = rectEl.getBoundingClientRect?.();
+        const width = Number(rect?.width || img.getAttribute?.('width') || img.width?.baseVal?.value || img.width || 0);
+        const height = Number(rect?.height || img.getAttribute?.('height') || img.height?.baseVal?.value || img.height || 0);
+        if (!(width >= 20 && height >= 20 && width <= 44 && height <= 44 && Math.abs(width - height) <= 4)) continue;
+        const altRaw = String(img.getAttribute?.('alt') || '').trim();
+        if (altRaw && !/[\p{L}\p{N}]/u.test(altRaw)) continue;
+        const altLower = altRaw.toLowerCase();
+        const label = (altLower + ' ' + String(img.getAttribute?.('aria-label') || rectEl.getAttribute?.('aria-label') || '').toLowerCase()).trim();
+        if (/open photo|view photo|mở ảnh|xem ảnh|video|đã xem|seen by|cảm xúc|reaction/.test(label)) continue;
+        if (altRaw) {
+          if (nameLower) {
+            if (label.includes(nameLower) || (altLower.length >= 2 && nameLower.includes(altLower))) {
+              return src;
+            }
+            continue;
+          }
           return src;
         }
-        continue;
+        if (!fallback) fallback = src;
       }
-      return src;
+      if (fallback) break;
     }
-    return null;
+    return fallback;
   }
 
   let currentBaselineThreadId = null;
