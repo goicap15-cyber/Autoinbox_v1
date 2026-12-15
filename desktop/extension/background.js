@@ -10942,6 +10942,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
         const MESSAGE_ROW_SELECTOR = 'div[role="row"], div[role="article"]';
         const FALLBACK_MESSAGE_SELECTOR = 'div[data-scope="messages_table"] div[dir="auto"]';
         const UI_EXCLUDE = 'form, [contenteditable="true"], [role="textbox"], [role="contentinfo"], header, nav, [role="complementary"]';
+        const COMPOSER_EXCLUDE = 'form, [contenteditable="true"], [role="textbox"], [aria-label="Aa"], [aria-label="Tin nhắn"], [aria-label*="composer"], [aria-label*="Soạn"], [role="contentinfo"], header, nav, [role="complementary"], [aria-label*="Thông tin về đoạn chat"], [aria-label*="Conversation information"], [aria-label*="Chi tiết cuộc trò chuyện"]';
         const CHAT_INFO_DRAWER_MARKER_SELECTOR = '[aria-label*="Thành viên trong đoạn chat" i], [aria-label*="Chat members" i], [aria-label*="Thành viên nhóm" i], [aria-label*="Group members" i], [aria-label*="Thông tin về đoạn chat" i], [aria-label*="Conversation information" i], [aria-label*="Chat info" i], [aria-label*="Chi tiết cuộc trò chuyện" i], [aria-label*="Tùy chỉnh đoạn chat" i], [aria-label*="Customize chat" i], [aria-label*="File phương tiện" i], [aria-label*="Media, files and links" i], [aria-label*="Quyền riêng tư và hỗ trợ" i], [aria-label*="Privacy and support" i], [aria-label*="Privacy & support" i]';
         const CHAT_INFO_ACCORDION_TEXT_RE = /^(?:Chat info|Conversation information|Customize chat|Media,?\s*files and links|Privacy\s*(?:&|and)\s*support|Thông tin về đoạn chat|Chi tiết cuộc trò chuyện|Tùy chỉnh đoạn chat|File phương tiện,?\s*file và liên kết|Quyền riêng tư và hỗ trợ)$/i;
         function hasChatInfoDrawerMarkers(container) {
@@ -12037,8 +12038,6 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
         const nativeIdCounts = new Map();
         const seenBubblesInPass = new Set();
 
-        // ── Composer/UI exclusion (tuyệt đối không lấy text từ vùng soạn tin/header/nav/sidebar) ──
-        const COMPOSER_EXCLUDE = 'form, [contenteditable="true"], [role="textbox"], [aria-label="Aa"], [aria-label="Tin nhắn"], [aria-label*="composer"], [aria-label*="Soạn"], [role="contentinfo"], header, nav, [role="complementary"], [aria-label*="Thông tin về đoạn chat"], [aria-label*="Conversation information"], [aria-label*="Chi tiết cuộc trò chuyện"]';
         // Icon-only messages (especially a customer Like) have no dir=auto
         // text bubble. Read only a glyph itself, or an img/SVG semantic Like.
         // Button controls are deliberately excluded so the composer hover Like

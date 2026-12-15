@@ -2298,6 +2298,14 @@ test('2026-12-15 v1.0.126: catches executeScript errors in ondemand_older, handl
   assert.equal(HistorySyncManager.resolveStatusFromCheckpoint({ mode: 'ondemand_older', stop_reason: null }), 'PARTIAL');
 });
 
+test('2026-12-15 v1.0.127: declares COMPOSER_EXCLUDE before harvestMountedRows to prevent TDZ ReferenceError on scroll sync', () => {
+  const fs = require('fs');
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  const declIdx = bgSrc.indexOf('const COMPOSER_EXCLUDE =');
+  const harvestIdx = bgSrc.indexOf('function harvestMountedRows(container)');
+  assert.ok(declIdx > 0 && harvestIdx > 0 && declIdx < harvestIdx);
+});
+
 
 
 
