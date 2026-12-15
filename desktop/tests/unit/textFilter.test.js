@@ -2288,6 +2288,16 @@ test('2026-12-15 v1.0.125: blocks avatar CDN URLs from injected.js video poster 
   assert.ok(migSrc.includes('purge_avatar_video_poster_urls'));
 });
 
+test('2026-12-15 v1.0.126: catches executeScript errors in ondemand_older, handles column-reverse scroller, and keeps stop_reason=null as PARTIAL', () => {
+  const fs = require('fs');
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  const HistorySyncManager = require('../../backend/services/HistorySyncManager');
+  assert.ok(bgSrc.includes('const isColumnReverse ='));
+  assert.ok(bgSrc.includes("reason: 'empty_script_result'"));
+  assert.ok(bgSrc.includes('script_error:'));
+  assert.equal(HistorySyncManager.resolveStatusFromCheckpoint({ mode: 'ondemand_older', stop_reason: null }), 'PARTIAL');
+});
+
 
 
 

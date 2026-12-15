@@ -10938,6 +10938,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
     const results = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
       func: async (targetThreadId, mode, cursor, contactName, scrollDelta, trustedViewportChanged) => {
+        try {
         const MESSAGE_ROW_SELECTOR = 'div[role="row"], div[role="article"]';
         const FALLBACK_MESSAGE_SELECTOR = 'div[data-scope="messages_table"] div[dir="auto"]';
         const UI_EXCLUDE = 'form, [contenteditable="true"], [role="textbox"], [role="contentinfo"], header, nav, [role="complementary"]';
@@ -11518,13 +11519,22 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           }
           // Reach the mounted page's top to trigger Messenger's lazy loader,
           // then wait below until both row identity and height settle.
-          if (scroller.scrollTop <= 2 && scroller.scrollHeight > scroller.clientHeight + 20) {
-            scroller.scrollTop = Math.min(120, Math.max(40, scroller.scrollHeight - scroller.clientHeight));
+          // Do NOT force scrollTop = 0 on flex-direction: column-reverse scrollers
+          // because 0 is the BOTTOM of the chat in column-reverse.
+          const isColumnReverse = String(getComputedStyle(scroller).flexDirection || '').toLowerCase() === 'column-reverse';
+          if (!isColumnReverse) {
+            if (scroller.scrollTop <= 2 && scroller.scrollHeight > scroller.clientHeight + 20) {
+              scroller.scrollTop = Math.min(120, Math.max(40, scroller.scrollHeight - scroller.clientHeight));
+              scroller.dispatchEvent(new Event('scroll', { bubbles: true }));
+              await new Promise((resolve) => setTimeout(resolve, 80));
+            }
+            scroller.scrollTop = 0;
             scroller.dispatchEvent(new Event('scroll', { bubbles: true }));
-            await new Promise((resolve) => setTimeout(resolve, 80));
+          } else {
+            const maxNeg = -Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+            scroller.scrollTop = maxNeg;
+            scroller.dispatchEvent(new Event('scroll', { bubbles: true }));
           }
-          scroller.scrollTop = 0;
-          scroller.dispatchEvent(new Event('scroll', { bubbles: true }));
           let lastHeight = beforeHeight;
           let lastFirst = beforeFirst;
           let stableRounds = 0;
@@ -13344,11 +13354,25 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
 
         const filteredMessages = messages.filter(m => !boundaryIds.has(m.fb_message_id));
         return { messages: filteredMessages, skipped_count: messages.length - filteredMessages.length, boundary_reached: boundaryReached, stop_reason: stopReason, resume_marker_reached: resumeMarkerReached, hydration_wait_rounds: hydrationWaitRounds, promoted_to_inbox: promotedToInbox };
+        } catch (scriptErr) {
+          return { _reason: `script_error:${String(scriptErr?.message || scriptErr || 'unknown').slice(0, 160)}` };
+        }
       },
       args: [navigationThreadId, mode, cursor, contact_name, Number(scroll_delta) || 0, trustedHistoryViewportChanged]
     });
 
     const parsedResult = results?.[0]?.result;
+    if (!parsedResult || typeof parsedResult !== 'object') {
+      sendToBackend('THREAD_MESSAGES_SYNCED', {
+        account_id: targetAcc,
+        thread_id,
+        messages: [],
+        reason: 'empty_script_result',
+        mode,
+        cursor
+      });
+      return { ok: false };
+    }
     const verifiedThreadAfterParse = await getCurrentThreadIdInTab(tab.id);
     if (verifiedThreadAfterParse && String(verifiedThreadAfterParse) !== navigationThreadId) {
       console.warn('[DOM Sync Verification] Thread changed during parse. requested=' + navigationThreadId + ', current=' + verifiedThreadAfterParse);
