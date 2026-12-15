@@ -12248,18 +12248,34 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           }) || null;
           const photoElements = Array.from(row.querySelectorAll('img[src]')).filter((element) => {
             if (element.closest(COMPOSER_EXCLUDE) || isInsideChatInfoDrawer(element, mainContainer)) return false;
-            const rect = element.getBoundingClientRect();
-            const width = rect.width || Number(element.getAttribute('data-crm-img-w') || 0) || element.naturalWidth || element.videoWidth || 0;
-            const height = rect.height || Number(element.getAttribute('data-crm-img-h') || 0) || element.naturalHeight || element.videoHeight || 0;
             if (element.closest('a[href*="l.facebook.com"], a[href*="drive.google.com"], a[href*="docs.google.com"], a[href*="youtube.com"], a[href*="youtu.be"]')) return false;
+            if (element.closest('[aria-label*="đã xem" i], [aria-label*="seen by" i], [aria-label*="cảm xúc" i], [aria-label*="reaction" i], svg')) return false;
             const alt = String(element.getAttribute('alt') || element.getAttribute('aria-label') || '').trim();
             if (/^(?:Mở ảnh|Xem ảnh|Open photo|View photo)$/i.test(alt)) return true;
+            if (/đã xem|seen by|cảm xúc|reaction/i.test(alt)) return false;
             const src = element.currentSrc || element.src || '';
+            if (/transparent|blank|\/emoji\.php|\/rsrc\.php|\/images\/emoji|\/reaction/i.test(src)) return false;
+            const rect = element.getBoundingClientRect();
+            const stampedW = Number(element.getAttribute('data-crm-img-w') || 0);
+            const stampedH = Number(element.getAttribute('data-crm-img-h') || 0);
+            const width = rect.width || stampedW || 0;
+            const height = rect.height || stampedH || 0;
             const altLower = alt.toLowerCase();
             const normalizedContactName = String(contactName || '').trim().toLowerCase();
             const namesContact = normalizedContactName && altLower.includes(normalizedContactName);
             const isSmallProfileImage = width > 0 && height > 0 && width <= 64 && height <= 64;
-            const isLikelyAvatar = namesContact || isSmallProfileImage || Boolean(element.closest('svg'));
+            const isCircularAvatar = (() => {
+              try {
+                for (const node of [element, element.parentElement]) {
+                  if (!node) continue;
+                  const br = String(window.getComputedStyle(node)?.borderRadius || '').trim();
+                  if (br === '50%' || parseFloat(br) >= 999) return true;
+                  if (width > 0 && Math.abs(width - height) <= 4 && parseFloat(br) >= Math.min(width, height) * 0.45) return true;
+                }
+              } catch (_) {}
+              return false;
+            })();
+            const isLikelyAvatar = namesContact || isSmallProfileImage || isCircularAvatar;
             if (/^blob:/i.test(src) && !isLikelyAvatar) return true;
             return !isLikelyAvatar && width >= 72 && height >= 72;
           });

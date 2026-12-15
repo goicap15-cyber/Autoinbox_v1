@@ -1,9 +1,9 @@
 {
-  "version": "1.0.112",
-  "releasedAt": "2026-12-14T10:46:01.459Z",
-  "notes": "v1.0.112: fix right-side direction flips across media/text/ingest and stop post-sync message jumping",
+  "version": "1.0.113",
+  "releasedAt": "2026-12-15T02:00:24.463Z",
+  "notes": "v1.0.113: block avatar and seen-by images from being scraped as photo messages and purge saved avatar rows",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2569134,
-  "sha256": "7948c8eb15572e80bebe33fa46b79cdfa58956be3673f16302d87e03d2b065c3"
+  "sizeBytes": 2569786,
+  "sha256": "6f63d9eb88b3e3d499b491bf72f72e5b060e2419e99adbc29b6ceac451d712d6"
 }

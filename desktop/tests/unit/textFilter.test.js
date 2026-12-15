@@ -2142,6 +2142,17 @@ test('2026-12-14 v1.0.112: ownAccountName ingest guard flips self-named label_na
   assert.ok(syncedWsSrc.includes('sequence_order IS NULL OR sequence_order <= 0'));
 });
 
+test('2026-12-15 v1.0.113: extension blocks circular/unmounted/seen-by avatar imgs from photo messages and migration purges saved avatar rows', () => {
+  const fs = require('fs');
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  const contentSrc = fs.readFileSync('desktop/extension/content.js', 'utf8');
+  const migSrc = fs.readFileSync('desktop/backend/database/migrations/03_enterpriseAndPageApi.js', 'utf8');
+
+  assert.ok(bgSrc.includes('isCircularAvatar') && bgSrc.includes('const width = rect.width || stampedW || 0;'));
+  assert.ok(contentSrc.includes('isCircularAvatar') && contentSrc.includes('const width = Number(rect?.width || 0);'));
+  assert.ok(migSrc.includes('purge_avatar_scraped_as_message_image'));
+});
+
 
 
 

@@ -1444,22 +1444,38 @@
     for (const img of rowImgs) {
       if (seenMediaEls.has(img)) continue;
       if (img.closest(COMPOSER_EXCLUDE) || isInsideChatInfoDrawer(img, inMain)) continue;
+      if (img.closest('[aria-label*="đã xem" i], [aria-label*="seen by" i], [aria-label*="cảm xúc" i], [aria-label*="reaction" i], svg')) continue;
       const src = img.currentSrc || img.getAttribute('src') || '';
       const alt = (img.getAttribute('alt') || '').trim();
+      const isOpenPhotoAlt = Boolean(src && OPEN_PHOTO_ALT_PATTERN.test(alt));
+      if (!isOpenPhotoAlt && /đã xem|seen by|cảm xúc|reaction/i.test(alt)) continue;
+      if (!isOpenPhotoAlt && /transparent|blank|\/emoji\.php|\/rsrc\.php|\/images\/emoji|\/reaction/i.test(src)) continue;
       const rect = img.getBoundingClientRect?.();
-      const width = Number(rect?.width || img.naturalWidth || 0);
-      const height = Number(rect?.height || img.naturalHeight || 0);
+      const width = Number(rect?.width || 0);
+      const height = Number(rect?.height || 0);
       if (src && width === 0 && height === 0 && isRealtime && img.getAttribute('data-crm-load-hooked') !== '1') {
         img.setAttribute('data-crm-load-hooked', '1');
         img.addEventListener('load', () => {
           try { setTimeout(reconcileLatestIncomingMessages, 60); } catch (_) { }
         }, { once: true });
       }
+      const contactLower = String(contactNameStr || '').trim().toLowerCase();
+      const isNamedAvatar = Boolean(!isOpenPhotoAlt && contactLower && alt.toLowerCase().includes(contactLower));
+      const isCircularAvatar = !isOpenPhotoAlt && (() => {
+        try {
+          for (const node of [img, img.parentElement]) {
+            if (!node) continue;
+            const br = String(window.getComputedStyle(node)?.borderRadius || '').trim();
+            if (br === '50%' || parseFloat(br) >= 999) return true;
+            if (width > 0 && Math.abs(width - height) <= 4 && parseFloat(br) >= Math.min(width, height) * 0.45) return true;
+          }
+        } catch (_) {}
+        return false;
+      })();
       const isSmallAvatarOrIcon = width > 0 && height > 0 && width <= 48 && height <= 48;
-      const isOpenPhotoAlt = Boolean(src && OPEN_PHOTO_ALT_PATTERN.test(alt));
       const isExternalLinkCardImg = Boolean(img.closest('a[href*="l.facebook.com"], a[href*="drive.google.com"], a[href*="docs.google.com"], a[href*="youtube.com"], a[href*="youtu.be"]'));
-      const isBlobAttachmentImg = Boolean(/^blob:/i.test(src) && !isSmallAvatarOrIcon && !img.closest('svg'));
-      const isLargePhoto = Boolean(src && !isSmallAvatarOrIcon && !isExternalLinkCardImg && ((width >= 52 && height >= 52) || isBlobAttachmentImg));
+      const isBlobAttachmentImg = Boolean(/^blob:/i.test(src) && !isSmallAvatarOrIcon && !isNamedAvatar && !isCircularAvatar && !img.closest('svg'));
+      const isLargePhoto = Boolean(src && !isSmallAvatarOrIcon && !isNamedAvatar && !isCircularAvatar && !isExternalLinkCardImg && ((width >= 52 && height >= 52) || isBlobAttachmentImg));
       if (isOpenPhotoAlt || isLargePhoto) {
         seenMediaEls.add(img);
         const itemUrl = /^(?:https?:\/\/|data:image\/)/i.test(src) ? src : null;

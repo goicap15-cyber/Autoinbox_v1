@@ -1147,5 +1147,30 @@ module.exports = [
         console.log('[DB] Migration v20261214002 skipped:', e.message);
       }
     }
+  },
+  {
+    version: 20261215001,
+    name: 'purge_avatar_scraped_as_message_image',
+    up: (db) => {
+      try {
+        const purged = db.prepare(`
+          DELETE FROM messages
+          WHERE media_type = 'image'
+            AND COALESCE(TRIM(content), '') = ''
+            AND media_url IS NOT NULL
+            AND TRIM(media_url) <> ''
+            AND EXISTS (
+              SELECT 1 FROM threads t
+              WHERE t.id = messages.thread_id
+                AND t.avatar_url IS NOT NULL
+                AND TRIM(t.avatar_url) <> ''
+                AND t.avatar_url = messages.media_url
+            )
+        `).run();
+        console.log(`[DB] Migration v20261215001: Purged ${purged.changes || 0} avatar-as-image message rows.`);
+      } catch (e) {
+        console.log('[DB] Migration v20261215001 skipped:', e.message);
+      }
+    }
   }
 ];
