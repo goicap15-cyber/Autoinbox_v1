@@ -2198,6 +2198,18 @@ test('2026-12-15 v1.0.117: captures CSS background-image GIF/stickers in history
   assert.ok(migSrc.includes('reset_bare_you_thread_contact_names'));
 });
 
+test('2026-12-15 v1.0.118: preserves emoji contact names in sidebar, allows sidebar_fresh_repeat/outgoing sync, and purges sender-header junk', () => {
+  const fs = require('fs');
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  const obsSrc = fs.readFileSync('desktop/extension/sidebarActivityObserver.js', 'utf8');
+  const migSrc = fs.readFileSync('desktop/backend/database/migrations/03_enterpriseAndPageApi.js', 'utf8');
+
+  assert.ok(!obsSrc.includes("if (sp.querySelector('span, [dir=\"auto\"]')) continue;"));
+  assert.ok(bgSrc.includes("'sidebar_fresh_repeat'") && bgSrc.includes("'sidebar_outgoing'"));
+  assert.ok(bgSrc.includes('normTxt === normSender'));
+  assert.ok(migSrc.includes('purge_sender_name_header_junk_messages'));
+});
+
 
 
 

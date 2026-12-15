@@ -1,9 +1,9 @@
 {
-  "version": "1.0.117",
-  "releasedAt": "2026-12-15T03:06:12.210Z",
-  "notes": "v1.0.117: capture CSS background-image GIF/stickers in history sync and block/reset bare You/Ban thread names",
+  "version": "1.0.118",
+  "releasedAt": "2026-12-15T03:18:28.131Z",
+  "notes": "v1.0.118: preserve emoji contact names in sidebar, allow sidebar_fresh_repeat/outgoing sync, and purge sender-header junk",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2581949,
-  "sha256": "d333e07c59a9967934b46ed241e505f4b11167e9064a11a9b1fab8d0a3744f4c"
+  "sizeBytes": 2582114,
+  "sha256": "c0de2837e3f217c2420d1fe5b2e5849be2b6b9df16eaffd3feb8aa9fa8740770"
 }

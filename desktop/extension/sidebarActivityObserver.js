@@ -154,7 +154,7 @@
       // vì khi Chrome chạy ẩn, innerText mất xuống dòng và dán liền "UnreadLê Văn Khang sent you a message.2w").
       const rawChunks = [];
       for (const sp of row.querySelectorAll('h2, h3, [role="heading"], [dir="auto"], span')) {
-        if (sp.querySelector('span, [dir="auto"]')) continue;
+        if (sp.querySelector('[dir="auto"]')) continue;
         const t = String(sp.innerText || sp.textContent || '').trim();
         if (t) rawChunks.push(t);
       }

@@ -9711,7 +9711,7 @@ function scrapeFacebookSidebar() {
       if (!name) {
         const leafNameEls = rowContainer.querySelectorAll('[dir="auto"], span[style*="font-weight"], span');
         for (const lEl of leafNameEls) {
-          if (lEl.querySelector('span, div[dir="auto"]')) continue;
+          if (lEl.querySelector('div[dir="auto"], span[dir="auto"]')) continue;
           const cand = sanitizeCandidateName(lEl.textContent || '');
           if (isValidCandidateName(cand)) { name = cand; break; }
         }
@@ -10561,7 +10561,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
   console.log(`[FB Engine] 🔄 Sync lịch sử tin nhắn cho thread: ${thread_id} (${contact_name || 'unknown'}, account=${account_id || user_id}) mode=${mode}`);
   if (!thread_id) return;
   bgDebug({ stage: 'SYNC_THREAD_START', thread: String(thread_id || '').substring(0, 24), mode, reason: reason || null, allow_nav: allow_navigation === true });
-  const allowedReasons = new Set(['crm_navigation', 'crm_scroll_older', 'crm_scroll_viewport', 'initial_sweep', 'manual_resync', 'history_retry', 'sidebar_incoming']);
+  const allowedReasons = new Set(['crm_navigation', 'crm_scroll_older', 'crm_scroll_viewport', 'initial_sweep', 'manual_resync', 'history_retry', 'sidebar_incoming', 'sidebar_fresh_repeat', 'sidebar_outgoing']);
   // 2026-10-03: tab history CÁ NHÂN chỉ di chuyển theo thao tác operator
   // (click hội thoại / kéo lên đầu / resync) và retry của các job đó.
   // sidebar_incoming + initial_sweep chỉ còn hợp lệ cho thread Page - lane
@@ -12944,6 +12944,11 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             const emojiContent = rawEmojiContent || (minuteFragment ? rowEmojiContent : '');
             if (emojiContent && (!textContent || minuteFragment)) textContent = emojiContent;
             if (!textContent) { bubble_idx++; continue; }
+            if (!isOutgoing && (senderName || labelSenderName)) {
+              const normTxt = textContent.replace(/\s+/g, ' ').trim().toLowerCase();
+              const normSender = String(labelSenderName || senderName || '').replace(/\s+/g, ' ').trim().toLowerCase();
+              if (normTxt && normSender && normTxt === normSender) { bubble_idx++; continue; }
+            }
             const cleaned = cleanText(textContent);
             if (!cleaned || cleaned.length < 1 || cleaned.length > 1000 || isSystemText(cleaned)) { bubble_idx++; continue; }
             if ((mediaUrl || isVideoMessage) && /^\d{2}$/.test(cleaned)

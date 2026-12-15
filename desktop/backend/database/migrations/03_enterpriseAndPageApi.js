@@ -1193,5 +1193,23 @@ module.exports = [
         console.log('[DB] Migration v20261215002 skipped:', e.message);
       }
     }
+  },
+  {
+    version: 20261215003,
+    name: 'purge_sender_name_header_junk_messages',
+    up: (db) => {
+      try {
+        const res = db.prepare(`
+          DELETE FROM messages
+          WHERE is_outgoing = 0
+            AND COALESCE(media_type, 'text') = 'text'
+            AND TRIM(COALESCE(sender_name, '')) <> ''
+            AND LOWER(TRIM(COALESCE(content, ''))) = LOWER(TRIM(sender_name))
+        `).run();
+        console.log(`[DB] Migration v20261215003: Purged ${res.changes || 0} sender-name header junk messages.`);
+      } catch (e) {
+        console.log('[DB] Migration v20261215003 skipped:', e.message);
+      }
+    }
   }
 ];
