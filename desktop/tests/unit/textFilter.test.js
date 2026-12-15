@@ -2270,6 +2270,13 @@ test('2026-12-15 v1.0.123: snaps scroller to bottom inside waitForThreadDomReady
   assert.ok(bgSrc.includes('Math.abs(bottomScroller.scrollTop - beforeBottomTop) > 16'));
 });
 
+test('2026-12-15 v1.0.124: gives E2EE threads 14s DOM ready timeout and tries fast canvas capture before 4s blob bridge timeout', () => {
+  const fs = require('fs');
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  assert.ok(bgSrc.includes("location.href.includes('/messages/e2ee/') ? 14000 : 8000"));
+  assert.ok(bgSrc.includes('// 2) Fast canvas capture for already-decoded <img> / <video> BEFORE waiting 4s on bridge'));
+});
+
 
 
 

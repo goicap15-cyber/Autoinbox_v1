@@ -11232,7 +11232,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
 
         const domReadyStatus = await waitForThreadDomReady(
           targetThreadId,
-          mode === 'bulk_full' ? 30000 : 8000
+          mode === 'bulk_full' ? 30000 : (location.href.includes('/messages/e2ee/') ? 14000 : 8000)
         );
         if (!domReadyStatus.ok) {
           return { _reason: domReadyStatus.reason };
@@ -13200,30 +13200,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                 });
               }
             } catch (_) {}
-            // 2) Fallback via MAIN-world injected.js CRM_FETCH_BLOB bridge
-            if (!resolvedDataUrl) {
-              resolvedDataUrl = await new Promise((resolve) => {
-                const rid = `hist_vb_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-                let settled = false;
-                const onMsg = (ev) => {
-                  if (ev.source !== window || !ev.data || ev.data.type !== 'CRM_BLOB_DATA' || ev.data.rid !== rid) return;
-                  if (settled) return;
-                  settled = true;
-                  window.removeEventListener('message', onMsg);
-                  resolve(ev.data.dataUrl ? String(ev.data.dataUrl) : null);
-                };
-                window.addEventListener('message', onMsg);
-                try { window.postMessage({ type: 'CRM_FETCH_BLOB', rid, url: String(blobUrl) }, '*'); } catch (_) {}
-                setTimeout(() => {
-                  if (!settled) {
-                    settled = true;
-                    window.removeEventListener('message', onMsg);
-                    resolve(null);
-                  }
-                }, 4000);
-              });
-            }
-            // 3) Canvas fallback for decoded <img> / <video>
+            // 2) Fast canvas capture for already-decoded <img> / <video> BEFORE waiting 4s on bridge
             if (!resolvedDataUrl && el) {
               try {
                 if (el.tagName === 'IMG' && el.naturalWidth > 0 && el.naturalHeight > 0) {
@@ -13247,6 +13224,29 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                   }
                 }
               } catch (_) {}
+            }
+            // 3) Fallback via MAIN-world injected.js CRM_FETCH_BLOB bridge
+            if (!resolvedDataUrl) {
+              resolvedDataUrl = await new Promise((resolve) => {
+                const rid = `hist_vb_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+                let settled = false;
+                const onMsg = (ev) => {
+                  if (ev.source !== window || !ev.data || ev.data.type !== 'CRM_BLOB_DATA' || ev.data.rid !== rid) return;
+                  if (settled) return;
+                  settled = true;
+                  window.removeEventListener('message', onMsg);
+                  resolve(ev.data.dataUrl ? String(ev.data.dataUrl) : null);
+                };
+                window.addEventListener('message', onMsg);
+                try { window.postMessage({ type: 'CRM_FETCH_BLOB', rid, url: String(blobUrl) }, '*'); } catch (_) {}
+                setTimeout(() => {
+                  if (!settled) {
+                    settled = true;
+                    window.removeEventListener('message', onMsg);
+                    resolve(null);
+                  }
+                }, 4000);
+              });
             }
             if (resolvedDataUrl && /^data:(?:application\/octet-stream)?;base64,/i.test(resolvedDataUrl)) {
               const fallbackMime = kind === 'video' ? 'video/mp4' : 'image/jpeg';
