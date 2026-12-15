@@ -99,6 +99,7 @@ function createThreadMessagesSyncedWsHandler(ctx) {
           InboxSyncScheduler.markThreadSyncResult(account_id, thread_id, schedulerResultReason, page_id || null);
 
           if (reason) {
+            syncDebug('HISTORY_FAILED', { thread: String(thread_id), mode: mode || 'full', reason });
             const HistorySyncManager = require('../../../services/HistorySyncManager');
             HistorySyncManager.updateSyncStatus(thread_id, 'FAILED', null, reason);
             console.log(`[WS] History sync failed for thread=${thread_id}; automatic retry is disabled.`);

@@ -2173,6 +2173,16 @@ test('2026-12-15 v1.0.115: background.js uses fast SPA nav instead of forceClean
   assert.ok(syncedWsSrc.includes("syncDebug('HISTORY_EMPTY'"));
 });
 
+test('2026-12-15 v1.0.116: background.js does not permanently fail group/nickname threads on contact_identity_pending or null verifiedThreadAfterParse', () => {
+  const fs = require('fs');
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  const syncedWsSrc = fs.readFileSync('desktop/backend/ws/handlers/personal/threadMessagesSynced.ws.js', 'utf8');
+
+  assert.ok(bgSrc.includes('if (!identityReady && hasStaleStampedRows)'));
+  assert.ok(bgSrc.includes('if (verifiedThreadAfterParse && String(verifiedThreadAfterParse) !== navigationThreadId)'));
+  assert.ok(syncedWsSrc.includes("syncDebug('HISTORY_FAILED'"));
+});
+
 
 
 

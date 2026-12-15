@@ -1,9 +1,9 @@
 {
-  "version": "1.0.115",
-  "releasedAt": "2026-12-15T02:43:39.558Z",
-  "notes": "v1.0.115: use fast SPA navigation instead of full reload on CRM thread clicks and guard discoverySyncInFlight in try/finally",
+  "version": "1.0.116",
+  "releasedAt": "2026-12-15T02:55:29.359Z",
+  "notes": "v1.0.116: fix contact_identity_pending for group/nickname threads and null verifiedThreadAfterParse",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2581145,
-  "sha256": "98586d1c666f4a6adff11a2faa11bf2c45bd9b1574d968d958c74d1933cb9751"
+  "sizeBytes": 2581279,
+  "sha256": "d70c73d9b2e6cf62363626dad4529bb25b73d8b4e242fd33a1c70830b9181cf8"
 }

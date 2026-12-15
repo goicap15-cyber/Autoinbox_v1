@@ -11125,9 +11125,10 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             }
 
             // A Facebook SPA route changes before React replaces the old
-            // conversation DOM. URL equality alone can therefore scrape user
-            // A's rows into user B. When a contact name is available, wait
-            // until the mounted conversation identity agrees as well.
+            // conversation DOM. Wait briefly if identity differs AND stale rows
+            // from a previous thread are still mounted, but never permanently
+            // fail a thread whose URL already matches targetThreadId (e.g. group
+            // chats, nicknames, or truncated sidebar names).
             if (contactName) {
               const normalizeIdentity = (value) => String(value || '')
                 .normalize('NFC').replace(/\s+/g, ' ').trim().toLocaleLowerCase('vi-VN');
@@ -11141,8 +11142,13 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                 .map((node) => normalizeIdentity(node.textContent))
                 .filter(Boolean);
               const hasIdentitySignal = Boolean(labelIdentity || headingCandidates.length);
-              const identityReady = !hasIdentitySignal || labelIdentity === expectedIdentity || headingCandidates.includes(expectedIdentity);
-              if (!identityReady) {
+              const looseMatch = (a, b) => Boolean(a && b && (a === b || a.includes(b) || b.includes(a)));
+              const identityReady = !hasIdentitySignal
+                || looseMatch(labelIdentity, expectedIdentity)
+                || headingCandidates.some((h) => looseMatch(h, expectedIdentity));
+              const hasStaleStampedRows = Array.from(mainContainer.querySelectorAll('[data-crm-thread-id]'))
+                .some((el) => el.dataset.crmThreadId && el.dataset.crmThreadId !== String(targetThreadId));
+              if (!identityReady && hasStaleStampedRows) {
                 lastReason = 'contact_identity_pending';
                 await new Promise(r => setTimeout(r, 250));
                 continue;
@@ -13256,8 +13262,8 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
 
     const parsedResult = results?.[0]?.result;
     const verifiedThreadAfterParse = await getCurrentThreadIdInTab(tab.id);
-    if (String(verifiedThreadAfterParse) !== navigationThreadId) {
-      console.warn('[DOM Sync Verification] Thread changed during parse. requested=' + navigationThreadId + ', current=' + (verifiedThreadAfterParse || 'unknown'));
+    if (verifiedThreadAfterParse && String(verifiedThreadAfterParse) !== navigationThreadId) {
+      console.warn('[DOM Sync Verification] Thread changed during parse. requested=' + navigationThreadId + ', current=' + verifiedThreadAfterParse);
       sendToBackend('THREAD_MESSAGES_SYNCED', { account_id: targetAcc, thread_id, messages: [], reason: 'thread_changed_after_parse', mode, cursor });
       return { ok: false, cancelled: true };
     }
