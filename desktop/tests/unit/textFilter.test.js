@@ -2260,7 +2260,14 @@ test('2026-12-15 v1.0.122: reduces ondemand_initial settle/hydration/media wait 
   const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
   assert.ok(bgSrc.includes("const requiredStableRounds = mode === 'ondemand_initial' ? 2 : 3;"));
   assert.ok(bgSrc.includes("const maxHydrationRounds = mode === 'ondemand_initial' ? 6 : 15;"));
-  assert.ok(bgSrc.includes("const maxMediaWait = mode === 'ondemand_initial' ? 4 : 8;"));
+  assert.ok(bgSrc.includes("const maxMediaWait = mode === 'ondemand_initial' ? 6 : 8;"));
+});
+
+test('2026-12-15 v1.0.123: snaps scroller to bottom inside waitForThreadDomReady and waits after bottom scroll before harvesting', () => {
+  const fs = require('fs');
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  assert.ok(bgSrc.includes('scrollerForBottom.scrollHeight - scrollerForBottom.scrollTop - scrollerForBottom.clientHeight'));
+  assert.ok(bgSrc.includes('Math.abs(bottomScroller.scrollTop - beforeBottomTop) > 16'));
 });
 
 

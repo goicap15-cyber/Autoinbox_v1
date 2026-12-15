@@ -11201,6 +11201,18 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
               || row.getAttribute('aria-label')
               || String(row.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80)
             )).join('|');
+            if (mode === 'ondemand_initial' || mode === 'initial' || mode === 'incremental') {
+              const scrollerForBottom = typeof findHistoryScroller === 'function' ? findHistoryScroller(mainContainer) : null;
+              if (scrollerForBottom && (scrollerForBottom.scrollHeight - scrollerForBottom.scrollTop - scrollerForBottom.clientHeight) > 40) {
+                scrollerForBottom.scrollTop = scrollerForBottom.scrollHeight;
+                scrollerForBottom.dispatchEvent(new Event('scroll', { bubbles: true }));
+                stableRowsRounds = 0;
+                lastRowsSignature = '';
+                lastReason = 'rows_settling';
+                await new Promise(r => setTimeout(r, 200));
+                continue;
+              }
+            }
             if (rowsSignature && rowsSignature === lastRowsSignature) stableRowsRounds += 1;
             else stableRowsRounds = 0;
             lastRowsSignature = rowsSignature;
@@ -12173,10 +12185,14 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           return false;
         };
         if (mode === 'incremental' || mode === 'initial' || mode === 'ondemand_initial') {
-          const bottomScroller = findHistoryScroller(mainContainer);
+          const bottomScroller = findHistoryScroller(resolveLiveMainContainer());
           if (bottomScroller && bottomScroller.scrollHeight > bottomScroller.clientHeight + 32) {
+            const beforeBottomTop = bottomScroller.scrollTop;
             bottomScroller.scrollTop = bottomScroller.scrollHeight;
             bottomScroller.dispatchEvent(new Event('scroll', { bubbles: true }));
+            if (Math.abs(bottomScroller.scrollTop - beforeBottomTop) > 16) {
+              await new Promise((resolve) => setTimeout(resolve, 260));
+            }
           }
         }
         if (!historyHasTimeEvidence() || !historyHasSenderLabelEvidence()) {
@@ -12216,8 +12232,8 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             }
             return false;
           };
-          const maxMediaWait = mode === 'ondemand_initial' ? 4 : 8;
-          const mediaWaitMs = mode === 'ondemand_initial' ? 180 : 300;
+          const maxMediaWait = mode === 'ondemand_initial' ? 6 : 8;
+          const mediaWaitMs = mode === 'ondemand_initial' ? 200 : 300;
           for (let mediaWait = 0; mediaWait < maxMediaWait && tailNeedsMediaHydration(); mediaWait += 1) {
             await new Promise((resolve) => setTimeout(resolve, mediaWaitMs));
             hydrationWaitRounds += 1;
