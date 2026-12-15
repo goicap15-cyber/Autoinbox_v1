@@ -199,7 +199,12 @@ function createThreadMessagesSyncedWsHandler(ctx) {
                   nextMediaUrl = savedDataPath;
                 }
               }
-              let cleaned = cleanMessageText(m.content);
+              const rawLiteral = String(m.content || '').trim();
+              const isVerifiedStatusLiteral = Boolean(
+                m.is_verified_literal
+                && /^(?:Đã gửi|Đã nhận|Đã xem|Sent|Delivered|Seen)$/i.test(rawLiteral)
+              );
+              let cleaned = isVerifiedStatusLiteral ? rawLiteral : cleanMessageText(m.content);
               if ((nextMediaUrl || (m.media_type && m.media_type !== 'text')) && cleaned) {
                 const capLow = cleaned.trim().toLocaleLowerCase('vi-VN');
                 const badCaps = [m.member_name, m.sender_name, m.contact_name, 'tôi', 'bạn', 'you', 'bệnh viện']
@@ -218,7 +223,7 @@ function createThreadMessagesSyncedWsHandler(ctx) {
                 }
                 // Group chat name fragment: incoming text identical to its own
                 // sender label is DOM chrome, not a message.
-                if (!m.is_outgoing && String(m.member_name || '').trim()
+                if (!m.is_outgoing && !m.is_verified_literal && String(m.member_name || '').trim()
                   && String(m.content || '').trim().toLowerCase() === String(m.member_name).trim().toLowerCase()) {
                   console.log(`[WS] History Guard: skip group name fragment: thread=${thread_id} name="${sanitizeLog(m.member_name, 40)}"`);
                   return false;

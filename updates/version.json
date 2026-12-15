@@ -1,9 +1,9 @@
 {
-  "version": "1.0.131",
-  "releasedAt": "2026-12-15T10:56:53.797Z",
-  "notes": "v1.0.131: Preserve sole-bubble messages matching contact/sender name or literal 'ĐÃ XEM'",
+  "version": "1.0.132",
+  "releasedAt": "2026-12-15T11:05:00.571Z",
+  "notes": "v1.0.132: Preserve is_verified_literal contact-name and 'ĐÃ XEM' messages through backend ingest",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2589467,
-  "sha256": "a529f7aa2d534a46d2d16e2e1946ca31aaad652bab6121df1228a39f1c85f630"
+  "sizeBytes": 2589713,
+  "sha256": "cca59dd2ec70598827bfb5cbcccb42f7a82f65634cecca827516acae24f0ebd2"
 }

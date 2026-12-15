@@ -173,7 +173,12 @@ function createMessageIngestMethods(ConversationRepository) {
             content = null;
           }
         }
-        let cleanedContent = cleanMessageText(content);
+        const rawLiteralContent = String(content || '').trim();
+        const isVerifiedLiteralStatus = Boolean(
+          msg.is_verified_literal
+          && /^(?:Đã gửi|Đã nhận|Đã xem|Sent|Delivered|Seen)$/i.test(rawLiteralContent)
+        );
+        let cleanedContent = isVerifiedLiteralStatus ? rawLiteralContent : cleanMessageText(content);
         if ((mediaUrl || (mediaType && mediaType !== 'text')) && cleanedContent) {
           const capLow = cleanedContent.trim().toLocaleLowerCase('vi-VN');
           const badCaps = [memberName, msg.sender_name, msg.contact_name, 'tôi', 'bạn', 'you', 'bệnh viện']
@@ -186,7 +191,7 @@ function createMessageIngestMethods(ConversationRepository) {
           result.skippedCount += 1;
           continue;
         }
-        if (!mediaUrl && (mediaType === 'text' || !mediaType) && (!cleanedContent || isSystemOrMetadataText(cleanedContent) || cleanedContent === 'Đang tải...')) {
+        if (!mediaUrl && (mediaType === 'text' || !mediaType) && (!cleanedContent || (!isVerifiedLiteralStatus && isSystemOrMetadataText(cleanedContent)) || cleanedContent === 'Đang tải...')) {
           result.skippedCount += 1;
           continue;
         }

@@ -2333,6 +2333,46 @@ test('2026-12-15 v1.0.130: preserves sole-bubble messages whose text matches con
   assert.ok(bgSrc.includes('!isSoleNativeBubble && contactName'));
 });
 
+test('2026-12-15 v1.0.132: backend ingest preserves is_verified_literal "ĐÃ XEM" and contact-name messages in SQLite', () => {
+  const { getTestDatabase } = require('../helpers/testDatabase');
+  const ConversationRepository = require('../../backend/repositories/ConversationRepository');
+  const db = getTestDatabase(':memory:');
+  try {
+    db.prepare('INSERT INTO accounts (id, name, profile_dir) VALUES (?, ?, ?)').run('acc1', 'Minh Trang Bình', '/unused');
+    db.prepare('INSERT INTO threads (id, account_id, contact_name, thread_url) VALUES (?, ?, ?, ?)').run('t_nk', 'acc1', 'Ngọc Khanh', 'https://www.facebook.com/messages/e2ee/t/1179247754691466');
+    ConversationRepository.saveMessagesTransaction('t_nk', [
+      {
+        fb_message_id: 'acc1@msgr.100',
+        sender_id: 'cust1',
+        sender_name: 'Ngọc Khanh',
+        content: 'NGỌC KHANH',
+        media_type: 'text',
+        is_outgoing: 0,
+        is_verified_literal: true,
+        timestamp_ms: 1797328000000,
+        timestamp_source: 'facebook_payload',
+        sequence_order: 1,
+      },
+      {
+        fb_message_id: 'acc1@msgr.101',
+        sender_id: 'current_user',
+        sender_name: 'Bạn',
+        content: 'ĐÃ XEM',
+        media_type: 'text',
+        is_outgoing: 1,
+        is_verified_literal: true,
+        timestamp_ms: 1797329800000,
+        timestamp_source: 'facebook_payload',
+        sequence_order: 2,
+      },
+    ], db);
+    const saved = db.prepare('SELECT content FROM messages WHERE thread_id = ? ORDER BY sequence_order ASC').all('t_nk');
+    assert.deepEqual(saved.map((r) => r.content), ['NGỌC KHANH', 'ĐÃ XEM']);
+  } finally {
+    db.close();
+  }
+});
+
 
 
 

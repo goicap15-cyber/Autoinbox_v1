@@ -13201,6 +13201,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                 member_name: (!isOutgoing && labelSenderName) ? labelSenderName : null,
                 member_avatar: (!isOutgoing && labelSenderName) ? extractHistoryMemberAvatar(row, labelSenderName) : null,
                 content: effectiveBubbleContent,
+                is_verified_literal: isSoleNativeBubble,
                 reply_quote_text: rowReplyQuoteText || replyQuoteText || null,
                 is_outgoing: isOutgoing ? 1 : 0,
                 direction_evidence: historyDirectionEvidence,
