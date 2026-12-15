@@ -11204,9 +11204,10 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             if (rowsSignature && rowsSignature === lastRowsSignature) stableRowsRounds += 1;
             else stableRowsRounds = 0;
             lastRowsSignature = rowsSignature;
-            if (stableRowsRounds >= 3) return { ok: true, mainContainer };
+            const requiredStableRounds = mode === 'ondemand_initial' ? 2 : 3;
+            if (stableRowsRounds >= requiredStableRounds) return { ok: true, mainContainer };
             lastReason = 'rows_settling';
-            await new Promise(r => setTimeout(r, 250));
+            await new Promise(r => setTimeout(r, mode === 'ondemand_initial' ? 120 : 250));
           }
           if (lastReason === 'rows_settling') {
             const finalMain = findMainContainer();
@@ -12179,8 +12180,10 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           }
         }
         if (!historyHasTimeEvidence() || !historyHasSenderLabelEvidence()) {
-          for (hydrationWaitRounds = 1; hydrationWaitRounds <= 15; hydrationWaitRounds += 1) {
-            await new Promise((resolve) => setTimeout(resolve, 300));
+          const maxHydrationRounds = mode === 'ondemand_initial' ? 6 : 15;
+          const hydrationStepMs = mode === 'ondemand_initial' ? 180 : 300;
+          for (hydrationWaitRounds = 1; hydrationWaitRounds <= maxHydrationRounds; hydrationWaitRounds += 1) {
+            await new Promise((resolve) => setTimeout(resolve, hydrationStepMs));
             if (historyHasTimeEvidence() && historyHasSenderLabelEvidence()) break;
           }
         }
@@ -12213,8 +12216,10 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             }
             return false;
           };
-          for (let mediaWait = 0; mediaWait < 8 && tailNeedsMediaHydration(); mediaWait += 1) {
-            await new Promise((resolve) => setTimeout(resolve, 300));
+          const maxMediaWait = mode === 'ondemand_initial' ? 4 : 8;
+          const mediaWaitMs = mode === 'ondemand_initial' ? 180 : 300;
+          for (let mediaWait = 0; mediaWait < maxMediaWait && tailNeedsMediaHydration(); mediaWait += 1) {
+            await new Promise((resolve) => setTimeout(resolve, mediaWaitMs));
             hydrationWaitRounds += 1;
           }
         }

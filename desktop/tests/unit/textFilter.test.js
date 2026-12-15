@@ -2255,6 +2255,14 @@ test('2026-12-15 v1.0.121: preserves <5m sequence_order in normalizeMessageSeque
   assert.ok(contentSrc.includes("querySelectorAll?.('img, svg image')"));
 });
 
+test('2026-12-15 v1.0.122: reduces ondemand_initial settle/hydration/media wait budgets for snappy thread opening', () => {
+  const fs = require('fs');
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  assert.ok(bgSrc.includes("const requiredStableRounds = mode === 'ondemand_initial' ? 2 : 3;"));
+  assert.ok(bgSrc.includes("const maxHydrationRounds = mode === 'ondemand_initial' ? 6 : 15;"));
+  assert.ok(bgSrc.includes("const maxMediaWait = mode === 'ondemand_initial' ? 4 : 8;"));
+});
+
 
 
 
