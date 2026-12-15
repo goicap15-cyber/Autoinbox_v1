@@ -2218,6 +2218,14 @@ test('2026-12-15 v1.0.119: handleSendMessage always waits for and verifies visib
   assert.ok(bgSrc.includes('if (identityAvailable && visibleContactName && !isGenericContactName(visibleContactName) && !identityMatches(expected_contact_name, visibleContactName))'));
 });
 
+test('2026-12-15 v1.0.120: re-resolves live mainContainer and active [role=log] before scraping ondemand_initial', () => {
+  const fs = require('fs');
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  assert.ok(bgSrc.includes('const resolveLiveMainContainer = () =>'));
+  assert.ok(bgSrc.includes('const resolveActiveMessageLog = (rootEl) =>'));
+  assert.ok(bgSrc.includes('for (let remountWait = 0; remountWait < 6; remountWait += 1)'));
+});
+
 
 
 

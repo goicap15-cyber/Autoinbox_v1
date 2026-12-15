@@ -12099,9 +12099,17 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
         // made the history scraper inspect only a single bubble after scroll.
         // A real role=log can be used as the conversation root; otherwise the
         // verified main container is the only safe complete scan boundary.
-        const explicitMessageLog = mainContainer.querySelector('[role="log"]');
-        const messageLog = explicitMessageLog || mainContainer;
-        const historyDirectionContainer = findHistoryScroller(mainContainer) || explicitMessageLog || mainContainer;
+        const resolveLiveMainContainer = () => (mainContainer?.isConnected ? mainContainer : document.querySelector('div[role="main"]')) || mainContainer;
+        const resolveActiveMessageLog = (rootEl) => {
+          const candidate = rootEl?.querySelector?.('[role="log"]');
+          const hasMsgNodes = Boolean(candidate?.querySelector?.('[data-message-id], div[role="row"], div[role="article"], [data-scope="messages_table"]'));
+          return hasMsgNodes ? candidate : rootEl;
+        };
+        const explicitMessageLog = resolveActiveMessageLog(resolveLiveMainContainer()) !== resolveLiveMainContainer()
+          ? resolveLiveMainContainer()?.querySelector?.('[role="log"]')
+          : null;
+        let messageLog = resolveActiveMessageLog(resolveLiveMainContainer());
+        const historyDirectionContainer = findHistoryScroller(resolveLiveMainContainer()) || explicitMessageLog || resolveLiveMainContainer();
         // Tên riêng dạng "Ninh", "Hà Anh", "Tôi": 1-4 từ viết hoa, không số/
         // ký tự đặc biệt. Chỉ dùng để bỏ lá text = header tên người gửi khi
         // nhãn chưa hydrate — KHÔNG dùng để lọc nội dung đã có nhãn xác thực.
@@ -12125,7 +12133,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
         const historyHydrationRoot = () => (mainContainer?.isConnected ? mainContainer : document.querySelector('div[role="main"]'));
         const historyHasTimeEvidence = () => {
           const root = historyHydrationRoot();
-          if (!root) return true;
+          if (!root) return false;
           if (root.querySelector('time[datetime], abbr[data-utime], [data-utime]')) return true;
           for (const el of root.querySelectorAll('[aria-label]')) {
             if (/(?:l\u00fac|at|g\u1eedi)\s+\d{1,2}:\d{2}\b/i.test(el.getAttribute('aria-label') || '')) return true;
@@ -12138,7 +12146,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
         // (reproduce 2026-11-06→08 nhóm ORDER MEDIA). Chờ thêm nhãn tên.
         const historyHasSenderLabelEvidence = () => {
           const root = historyHydrationRoot();
-          if (!root) return true;
+          if (!root) return false;
           const articles = root.querySelectorAll('[data-message-id]');
           if (!articles.length) return false;
           for (const article of Array.from(articles).slice(0, 60)) {
@@ -12194,6 +12202,16 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           for (let mediaWait = 0; mediaWait < 8 && tailNeedsMediaHydration(); mediaWait += 1) {
             await new Promise((resolve) => setTimeout(resolve, 300));
             hydrationWaitRounds += 1;
+          }
+        }
+        messageLog = resolveActiveMessageLog(resolveLiveMainContainer());
+        if ((mode === 'ondemand_initial' || mode === 'initial' || mode === 'crm_navigation')
+          && collectMessageRows(messageLog).length === 0) {
+          for (let remountWait = 0; remountWait < 6; remountWait += 1) {
+            await new Promise((resolve) => setTimeout(resolve, 350));
+            hydrationWaitRounds += 1;
+            messageLog = resolveActiveMessageLog(resolveLiveMainContainer());
+            if (collectMessageRows(messageLog).length > 0) break;
           }
         }
         harvestMountedRows(messageLog);
