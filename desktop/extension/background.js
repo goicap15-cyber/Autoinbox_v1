@@ -13088,12 +13088,13 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
               const normSender = String(labelSenderName || senderName || '').replace(/\s+/g, ' ').trim().toLowerCase();
               if (normTxt && normSender && normTxt === normSender) { bubble_idx++; continue; }
             }
-            const cleaned = cleanText(textContent);
+            const rawTextTrimmed = String(textContent || '').trim();
             const isLiteralStatusMessage = Boolean(
               isSoleNativeBubble
-              && /^(?:Đã gửi|Đã nhận|Đã xem|Sent|Delivered|Seen)$/i.test(String(cleaned || '').trim())
+              && /^(?:Đã gửi|Đã nhận|Đã xem|Sent|Delivered|Seen)$/i.test(rawTextTrimmed)
               && !leafBubble.closest('[role="status"]')
             );
+            const cleaned = isLiteralStatusMessage ? rawTextTrimmed : cleanText(textContent);
             if (!cleaned || cleaned.length < 1 || cleaned.length > 1000 || (!isLiteralStatusMessage && isSystemText(cleaned))) { bubble_idx++; continue; }
             if ((mediaUrl || isVideoMessage) && /^\d{2}$/.test(cleaned)
               && Number.isFinite(Number(clockMinutes))

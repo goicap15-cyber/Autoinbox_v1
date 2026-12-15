@@ -1,9 +1,9 @@
 {
-  "version": "1.0.132",
-  "releasedAt": "2026-12-15T11:05:00.571Z",
-  "notes": "v1.0.132: Preserve is_verified_literal contact-name and 'ĐÃ XEM' messages through backend ingest",
+  "version": "1.0.133",
+  "releasedAt": "2026-12-15T11:11:55.168Z",
+  "notes": "v1.0.133: Check literal status message before cleanText so 'ĐÃ XEM' is never stripped to empty",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2589713,
-  "sha256": "cca59dd2ec70598827bfb5cbcccb42f7a82f65634cecca827516acae24f0ebd2"
+  "sizeBytes": 2589738,
+  "sha256": "5d84b5742fa367613ed25c51cdae2e599adab882adf23053c3666158825e4212"
 }

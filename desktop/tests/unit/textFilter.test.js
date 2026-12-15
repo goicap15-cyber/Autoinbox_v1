@@ -2331,6 +2331,7 @@ test('2026-12-15 v1.0.130: preserves sole-bubble messages whose text matches con
   assert.ok(bgSrc.includes('const isSoleNativeBubble ='));
   assert.ok(bgSrc.includes('const isLiteralStatusMessage ='));
   assert.ok(bgSrc.includes('!isSoleNativeBubble && contactName'));
+  assert.ok(bgSrc.includes('const cleaned = isLiteralStatusMessage ? rawTextTrimmed : cleanText(textContent);'));
 });
 
 test('2026-12-15 v1.0.132: backend ingest preserves is_verified_literal "ĐÃ XEM" and contact-name messages in SQLite', () => {
