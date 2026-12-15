@@ -2210,6 +2210,14 @@ test('2026-12-15 v1.0.118: preserves emoji contact names in sidebar, allows side
   assert.ok(migSrc.includes('purge_sender_name_header_junk_messages'));
 });
 
+test('2026-12-15 v1.0.119: handleSendMessage always waits for and verifies visible/composer recipient identity before typing', () => {
+  const fs = require('fs');
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  assert.ok(bgSrc.includes('visible_contact_name: composerContactName || conversationName || headingName || null'));
+  assert.ok(bgSrc.includes('if (interactionState?.route_ready && interactionState?.composer_ready && identityOk) break;'));
+  assert.ok(bgSrc.includes('if (identityAvailable && visibleContactName && !isGenericContactName(visibleContactName) && !identityMatches(expected_contact_name, visibleContactName))'));
+});
+
 
 
 

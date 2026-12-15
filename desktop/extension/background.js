@@ -4633,7 +4633,7 @@ async function handleSendMessage({ thread_id, recipient_thread_id = null, thread
           return {
             current_thread_id: currentThreadId,
             composer_ready: Boolean(composer),
-            visible_contact_name: headingName || composerContactName || conversationName || null,
+            visible_contact_name: composerContactName || conversationName || headingName || null,
             route_ready: String(currentThreadId || '') === String(targetThreadId || '')
           };
         },
@@ -4642,7 +4642,7 @@ async function handleSendMessage({ thread_id, recipient_thread_id = null, thread
       const identityOk = !identityAvailable || !interactionState?.visible_contact_name
         || isGenericContactName(interactionState.visible_contact_name)
         || identityMatches(expected_contact_name, interactionState.visible_contact_name);
-      if (interactionState?.route_ready && interactionState?.composer_ready && (!strict_recipient_identity || identityOk)) break;
+      if (interactionState?.route_ready && interactionState?.composer_ready && identityOk) break;
       await delay(200);
     }
     const verifiedThreadId = interactionState?.current_thread_id || await getCurrentThreadIdInTab(tab.id);
@@ -4674,7 +4674,7 @@ async function handleSendMessage({ thread_id, recipient_thread_id = null, thread
     }
     const visibleContactName = interactionState.visible_contact_name;
     assertCampaignRecipientIdentity(expected_contact_name, visibleContactName, strict_recipient_identity, 'PERSONAL_TEXT_IDENTITY', true);
-    if (strict_recipient_identity && identityAvailable && visibleContactName && !isGenericContactName(visibleContactName) && !identityMatches(expected_contact_name, visibleContactName) && String(verifiedThreadId || '') !== String(recipientThreadId)) {
+    if (identityAvailable && visibleContactName && !isGenericContactName(visibleContactName) && !identityMatches(expected_contact_name, visibleContactName)) {
       trace('RECIPIENT_IDENTITY_REJECTED', { tab_id: tab.id, expected: expected_contact_name, visible: visibleContactName });
       sendToBackend('SEND_MESSAGE_RESULT', {
         thread_id,
@@ -4683,6 +4683,11 @@ async function handleSendMessage({ thread_id, recipient_thread_id = null, thread
         error: `Khung chat Messenger đang mở "${visibleContactName}" thay vì "${expected_contact_name}"; gửi bị chặn để tránh nhầm người nhận`,
         error_code: 'RECIPIENT_IDENTITY_MISMATCH'
       });
+      if (strict_recipient_identity) {
+        const sendError = new Error(`Khung chat Messenger đang mở "${visibleContactName}" thay vì "${expected_contact_name}"`);
+        sendError.code = 'RECIPIENT_IDENTITY_MISMATCH';
+        throw sendError;
+      }
       return;
     }
     if (strict_recipient_identity) {
