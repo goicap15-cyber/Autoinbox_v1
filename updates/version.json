@@ -1,9 +1,9 @@
 {
-  "version": "1.0.128",
-  "releasedAt": "2026-12-15T08:05:12.831Z",
-  "notes": "v1.0.128: Sync v1.0.120-v1.0.127 (SPA sync, E2EE photos/videos, column-reverse scroll, TDZ fix) & purge orphaned avatar local_media_path on video rows",
+  "version": "1.0.129",
+  "releasedAt": "2026-12-15T08:06:43.179Z",
+  "notes": "v1.0.129: Merge v1.0.128 (6-digit Messenger PIN gate) & purge orphaned avatar local_media_path on video rows (includes v1.0.120-v1.0.129)",
   "requiresRestart": false,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2583917,
-  "sha256": "cb213e0ec91e38db7a9bda87c9bc14f1a52a5ff5ffa5791644e66ff72134bfdb"
+  "sizeBytes": 2585781,
+  "sha256": "2a78e2ffcc0fcd7651ec7022f9be8676a254d354d91c0e0549eecda6b7307dfa"
 }

@@ -82,6 +82,13 @@ function createThreadMessagesSyncedWsHandler(ctx) {
     switch (msg.type) {
         case 'THREAD_MESSAGES_SYNCED': {
           const { account_id, thread_id, messages, reason, mode, cursor, checkpoint, fetched_count, scroll_delta, page_id, promoted_to_inbox } = msg.data;
+          if (!page_id && account_id) {
+            const { hasAccountMessengerPin } = require('../../../utils/accountPinGate');
+            if (!hasAccountMessengerPin(db, account_id)) {
+              syncDebug('HISTORY_BLOCKED_NO_PIN', { account: String(account_id).substring(0, 20), thread: String(thread_id || '').substring(0, 20), mode: mode || 'full' });
+              break;
+            }
+          }
           const routeDetail = msg.data?.route_detail ? ` | header="${String(msg.data.route_detail).slice(0, 80)}"` : '';
           console.log(`[WS] THREAD_MESSAGES_SYNCED: thread=${thread_id} mode=${mode||'full'} count=${messages?.length || 0}${reason ? ` reason=${reason}` : ''}${reason === 'thread_route_mismatch' ? routeDetail : ''}`);
           // Phase C (2026-10-01): ket qua ve = kenh dispatch song 2 chieu, reset

@@ -24,6 +24,74 @@ export default function AccountCardList({
   const [credTwoFa, setCredTwoFa] = useState('');
   const [credSaving, setCredSaving] = useState(false);
   const [credError, setCredError] = useState('');
+  const [editingPinId, setEditingPinId] = useState(null);
+  const [pinInput, setPinInput] = useState('');
+  const [pinSaving, setPinSaving] = useState(false);
+  const [pinError, setPinError] = useState('');
+
+  const openPinEditor = (acc) => {
+    if (editingPinId === acc.id) {
+      setEditingPinId(null);
+      setPinError('');
+      return;
+    }
+    setEditingPinId(acc.id);
+    setPinInput('');
+    setPinError('');
+  };
+
+  const handleSavePin = async (acc) => {
+    if (pinSaving) return;
+    const cleanPin = String(pinInput || '').trim();
+    if (!/^\d{6}$/.test(cleanPin)) {
+      setPinError('Mã PIN Messenger phải gồm đúng 6 chữ số.');
+      return;
+    }
+    setPinSaving(true);
+    setPinError('');
+    try {
+      const res = await fetch(`/api/accounts/${encodeURIComponent(acc.id)}/messenger-pin`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin: cleanPin }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        setPinError(data?.error || `Không lưu được mã PIN (${res.status}).`);
+        return;
+      }
+      setEditingPinId(null);
+      setPinInput('');
+      onAccountsUpdated?.();
+    } catch (_) {
+      setPinError('Lỗi kết nối máy chủ khi lưu mã PIN.');
+    } finally {
+      setPinSaving(false);
+    }
+  };
+
+  const handleClearPin = async (acc) => {
+    if (pinSaving) return;
+    setPinSaving(true);
+    setPinError('');
+    try {
+      const res = await fetch(`/api/accounts/${encodeURIComponent(acc.id)}/messenger-pin`, {
+        method: 'DELETE',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        setPinError(data?.error || `Không xóa được mã PIN (${res.status}).`);
+        return;
+      }
+      setEditingPinId(null);
+      setPinInput('');
+      onAccountsUpdated?.();
+    } catch (_) {
+      setPinError('Lỗi kết nối máy chủ khi xóa mã PIN.');
+    } finally {
+      setPinSaving(false);
+    }
+  };
 
   const openCredsEditor = (acc) => {
     if (editingCredsId === acc.id) {
@@ -190,6 +258,21 @@ export default function AccountCardList({
                           {acc.has_saved_2fa ? 'Tự đăng nhập + 2FA' : 'Tự đăng nhập'}
                         </span>
                       )}
+                      {acc.has_e2ee_pin ? (
+                        <span
+                          className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/25"
+                          title="Đã lưu mã PIN Messenger 6 số — cho phép đồng bộ tin nhắn"
+                        >
+                          Đã có mã PIN
+                        </span>
+                      ) : (
+                        <span
+                          className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-amber-500/15 text-amber-300 border border-amber-500/35"
+                          title="Chưa điền mã PIN Messenger 6 số — đã tạm khóa đồng bộ tin nhắn"
+                        >
+                          Chưa có mã PIN · Khóa đồng bộ
+                        </span>
+                      )}
                       {isCheckpoint && (
                         <span className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-red-500/10 text-red-400 border border-red-500/20">
                           Checkpoint / 2FA
@@ -231,6 +314,19 @@ export default function AccountCardList({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5 shrink-0 ml-auto">
+                    <button
+                      type="button"
+                      onClick={() => openPinEditor(acc)}
+                      className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors border ${
+                        acc.has_e2ee_pin
+                          ? 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                          : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/35'
+                      }`}
+                      title="Nhập mã PIN Messenger (6 số) để cho phép đồng bộ tin nhắn"
+                    >
+                      <KeyRound size={12} />
+                      <span>{acc.has_e2ee_pin ? 'Mã PIN' : 'Nhập mã PIN'}</span>
+                    </button>
                     {isCompanyAdmin && (
                       <button
                         type="button"
@@ -321,6 +417,54 @@ export default function AccountCardList({
                     )}
                   </div>
                 </div>
+
+                {editingPinId === acc.id && (
+                  <div className="mt-3 pt-3 border-t border-slate-800 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-amber-300 flex items-center gap-1.5">
+                        <KeyRound size={12} /> Mã PIN Messenger (6 chữ số) — Bắt buộc để đồng bộ tin nhắn
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setEditingPinId(null)}
+                        className="text-slate-500 hover:text-slate-300"
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={pinInput}
+                        onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        placeholder={acc.has_e2ee_pin ? '•••••• (nhập lại để đổi PIN)' : 'Nhập đúng 6 chữ số mã PIN'}
+                        className="flex-1 bg-slate-900 text-slate-100 text-xs px-2.5 py-1.5 rounded border border-slate-700 focus:outline-none focus:border-amber-500 font-mono tracking-widest"
+                      />
+                      <button
+                        type="button"
+                        disabled={pinSaving || pinInput.length !== 6}
+                        onClick={() => handleSavePin(acc)}
+                        className="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1"
+                      >
+                        <Check size={12} />
+                        <span>{pinSaving ? 'Đang lưu...' : 'Lưu PIN'}</span>
+                      </button>
+                      {acc.has_e2ee_pin && (
+                        <button
+                          type="button"
+                          disabled={pinSaving}
+                          onClick={() => handleClearPin(acc)}
+                          className="px-2.5 py-1.5 rounded bg-red-500/15 hover:bg-red-500/25 text-red-300 border border-red-500/30 text-xs font-medium disabled:opacity-50"
+                        >
+                          Xóa PIN
+                        </button>
+                      )}
+                    </div>
+                    {pinError && <p className="text-[11px] text-red-400">{pinError}</p>}
+                  </div>
+                )}
 
                 {/* Form cấu hình tự động đăng nhập lại (mã hóa AES-256-GCM) */}
                 {isCompanyAdmin && isEditingCreds && (

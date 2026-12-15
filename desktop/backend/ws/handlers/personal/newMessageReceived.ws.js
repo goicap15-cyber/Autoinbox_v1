@@ -83,6 +83,13 @@ function createNewMessageReceivedWsHandler(ctx) {
         case 'NEW_MESSAGE_RECEIVED': {
           const m = msg.data;
           const threadId = String(m.thread_id || '');
+          if (!m?.page_id && m?.account_id) {
+            const { hasAccountMessengerPin } = require('../../../utils/accountPinGate');
+            if (!hasAccountMessengerPin(db, m.account_id)) {
+              syncDebug('NEW_MESSAGE_BLOCKED_NO_PIN', { account: String(m.account_id).substring(0, 20), thread: threadId.substring(0, 20) });
+              break;
+            }
+          }
           let realtimeMessageEmittedEarly = false;
 
           const t_server = Date.now();
