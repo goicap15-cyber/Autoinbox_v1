@@ -1241,5 +1241,20 @@ module.exports = [
         console.log('[DB] Migration v20261215004 skipped:', e.message);
       }
     }
+  },
+  {
+    version: 20261215005,
+    name: 'add_accounts_e2ee_pin',
+    up: (db) => {
+      try {
+        const cols = db.prepare('PRAGMA table_info(accounts)').all().map((c) => c.name);
+        if (!cols.includes('fb_e2ee_pin_encrypted')) {
+          db.exec('ALTER TABLE accounts ADD COLUMN fb_e2ee_pin_encrypted TEXT');
+        }
+        console.log('[DB] Migration v20261215005: Ensured accounts.fb_e2ee_pin_encrypted column.');
+      } catch (e) {
+        console.log('[DB] Migration v20261215005 skipped:', e.message);
+      }
+    }
   }
 ];

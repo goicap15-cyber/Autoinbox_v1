@@ -2306,6 +2306,25 @@ test('2026-12-15 v1.0.127: declares COMPOSER_EXCLUDE before harvestMountedRows t
   assert.ok(declIdx > 0 && harvestIdx > 0 && declIdx < harvestIdx);
 });
 
+test('2026-12-15 v1.0.128: Messenger PIN gate validates 6-digit PIN and blocks personal message sync until set', () => {
+  const { getTestDatabase } = require('../helpers/testDatabase');
+  const { isValidMessengerPin, hasAccountMessengerPin } = require('../../backend/utils/accountPinGate');
+  const { encryptToken } = require('../../backend/utils/tokenEncryption');
+  const db = getTestDatabase(':memory:');
+  try {
+    db.prepare('INSERT INTO accounts (id, name, profile_dir) VALUES (?, ?, ?)').run('acc_pin_1', 'Test User', '/unused');
+    assert.equal(isValidMessengerPin('123456'), true);
+    assert.equal(isValidMessengerPin('12345'), false);
+    assert.equal(isValidMessengerPin('abcdef'), false);
+    assert.equal(hasAccountMessengerPin(db, 'acc_pin_1'), false);
+    assert.equal(hasAccountMessengerPin(db, 'page:123'), true);
+    db.prepare('UPDATE accounts SET fb_e2ee_pin_encrypted = ? WHERE id = ?').run(encryptToken('654321'), 'acc_pin_1');
+    assert.equal(hasAccountMessengerPin(db, 'acc_pin_1'), true);
+  } finally {
+    db.close();
+  }
+});
+
 
 
 

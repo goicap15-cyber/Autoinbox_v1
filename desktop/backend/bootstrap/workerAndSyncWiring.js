@@ -728,6 +728,11 @@ function configureSyncSchedulers(ctx) {
         syncDebug('SYNC_DISPATCH_SKIP_PAGE', { thread: String(thread_id || '').substring(0, 20), reason: reason || null });
         return false;
       }
+      const { hasAccountMessengerPin } = require('../utils/accountPinGate');
+      if (!hasAccountMessengerPin(db, account_id)) {
+        syncDebug('SYNC_DISPATCH_SKIP_NO_PIN', { account: String(account_id || '').substring(0, 20), thread: String(thread_id || '').substring(0, 20), reason: reason || null });
+        return false;
+      }
       const extWs = extensionConnections.get(String(account_id));
       if (!extWs || extWs.readyState !== WebSocket.OPEN) {
         syncDebug('SYNC_DISPATCH_FAIL', { thread: String(thread_id || '').substring(0, 20), reason: reason || null, why: 'no_extension_ws' });

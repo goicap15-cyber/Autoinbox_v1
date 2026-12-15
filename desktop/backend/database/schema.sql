@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS accounts (
     fb_login_id TEXT,
     fb_password_encrypted TEXT,
     fb_2fa_secret_encrypted TEXT,
+    fb_e2ee_pin_encrypted TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 

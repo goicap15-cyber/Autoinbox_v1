@@ -20,6 +20,8 @@ function createAccountsRouter(ctx) {
   router.post('/api/accounts/:id/background', ctrl.backgroundAccountWindow);
   router.put('/api/accounts/:id/login-credentials', ctrl.saveLoginCredentials);
   router.delete('/api/accounts/:id/login-credentials', ctrl.clearLoginCredentials);
+  router.put('/api/accounts/:id/messenger-pin', ctrl.saveMessengerPin);
+  router.delete('/api/accounts/:id/messenger-pin', ctrl.clearMessengerPin);
   router.delete('/api/accounts/:id', ctrl.deleteAccount);
   router.post('/api/extension/reload', ctrl.reloadExtensions);
   router.get('/api/facebook-setup/:pendingKey/status', ctrl.getFacebookSetupStatus);

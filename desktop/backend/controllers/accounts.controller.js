@@ -274,12 +274,13 @@ function createAccountsController(ctx) {
       const effectiveCookieStatus = isConnectedNow
         ? 'LIVE'
         : (acc.status === 'CHECKPOINT' ? 'DIE' : (cookieMeta?.status || 'UNKNOWN'));
-      const { fb_password_encrypted, fb_2fa_secret_encrypted, ...safeAcc } = acc;
+      const { fb_password_encrypted, fb_2fa_secret_encrypted, fb_e2ee_pin_encrypted, ...safeAcc } = acc;
       return {
         ...safeAcc,
         fb_login_id: acc.fb_login_id || null,
         has_saved_password: Boolean(fb_password_encrypted && String(fb_password_encrypted).trim()),
         has_saved_2fa: Boolean(fb_2fa_secret_encrypted && String(fb_2fa_secret_encrypted).trim()),
+        has_e2ee_pin: Boolean(fb_e2ee_pin_encrypted && String(fb_e2ee_pin_encrypted).trim()),
         cookie_status: effectiveCookieStatus,
         cookie_reason: cookieMeta?.reason || null,
         cookie_updated_at: cookieMeta?.updated_at || null,
@@ -777,6 +778,35 @@ function createAccountsController(ctx) {
     return res.json({ success: true, fb_login_id: null, has_saved_password: false, has_saved_2fa: false });
   }
 
+  function saveMessengerPin(req, res) {
+    const accountId = String(req.params.id || '').trim();
+    if (!accountId || !enterpriseAccess.canAccessAccount(req.user, accountId)) {
+      return res.status(404).json({ success: false, error: 'Không tìm thấy tài khoản Facebook.' });
+    }
+    const rawPin = String(req.body?.pin || '').trim();
+    if (!/^\d{6}$/.test(rawPin)) {
+      return res.status(400).json({ success: false, error: 'Mã PIN Messenger phải gồm đúng 6 chữ số.' });
+    }
+    const encPin = encryptToken(rawPin);
+    db.prepare('UPDATE accounts SET fb_e2ee_pin_encrypted = ? WHERE id = ?').run(encPin, accountId);
+    const ws = extensionConnections.get(accountId);
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      try {
+        ws.send(JSON.stringify({ type: 'SET_MESSENGER_PIN', data: { account_id: accountId, pin: rawPin } }));
+      } catch (_) {}
+    }
+    return res.json({ success: true, has_e2ee_pin: true });
+  }
+
+  function clearMessengerPin(req, res) {
+    const accountId = String(req.params.id || '').trim();
+    if (!accountId || !enterpriseAccess.canAccessAccount(req.user, accountId)) {
+      return res.status(404).json({ success: false, error: 'Không tìm thấy tài khoản Facebook.' });
+    }
+    db.prepare('UPDATE accounts SET fb_e2ee_pin_encrypted = NULL WHERE id = ?').run(accountId);
+    return res.json({ success: true, has_e2ee_pin: false });
+  }
+
   return {
     listAccounts,
     startAccount,
@@ -787,6 +817,8 @@ function createAccountsController(ctx) {
     backgroundAccountWindow,
     saveLoginCredentials,
     clearLoginCredentials,
+    saveMessengerPin,
+    clearMessengerPin,
     startNewSession,
     getFacebookSetupStatus,
     getVietSeedingConfig,
