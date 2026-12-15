@@ -1,9 +1,9 @@
 {
-  "version": "1.0.133",
-  "releasedAt": "2026-12-15T11:11:55.168Z",
-  "notes": "v1.0.133: Check literal status message before cleanText so 'ĐÃ XEM' is never stripped to empty",
+  "version": "1.0.134",
+  "releasedAt": "2026-12-15T11:43:15.023Z",
+  "notes": "Cập nhật tính năng và vá lỗi ổn định hệ thống.",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2589738,
-  "sha256": "5d84b5742fa367613ed25c51cdae2e599adab882adf23053c3666158825e4212"
+  "sizeBytes": 2589884,
+  "sha256": "419170ffd0b94bac572d39cb16d3331bd8c5e502e1a6574985b5ae5ef8d6d3c4"
 }

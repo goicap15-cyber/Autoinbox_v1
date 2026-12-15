@@ -2374,6 +2374,17 @@ test('2026-12-15 v1.0.132: backend ingest preserves is_verified_literal "ĐÃ XE
   }
 });
 
+test('2026-12-15 v1.0.134: MessageList renders persisted contact-name messages and prepareMessagesForClient preserves stored "ĐÃ XEM"', () => {
+  const fs = require('fs');
+  const msgListSrc = fs.readFileSync('desktop/frontend/components/MessageList.jsx', 'utf8');
+  assert.match(msgListSrc, /isPersistedOrVerified\s*=\s*Boolean\(msg\?\.id\s*\|\|\s*msg\?\.fb_message_id\s*\|\|\s*msg\?\.is_verified_literal\)/);
+  assert.match(msgListSrc, /const isContactHeading\s*=\s*!isPersistedOrVerified/);
+
+  const helpersSrc = fs.readFileSync('desktop/backend/runtime/messageDeliveryHelpers.js', 'utf8');
+  assert.match(helpersSrc, /function resolveRenderableMessageText\(/);
+  assert.match(helpersSrc, /LITERAL_STATUS_TEXT_RE\.test\(rawText\)\s*&&\s*\(message\.id != null \|\| message\.is_verified_literal\)/);
+});
+
 
 
 

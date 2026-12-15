@@ -47,9 +47,10 @@ export default function MessageList({ messages = [], activeThread, onSyncThread,
       || msg?.attachment?.local_media_path || msg?.attachment?.id
       || msg?.media_type === 'call');
     // A standalone contact heading occasionally arrives as a DOM message.
-    // Never show it as an incoming chat bubble when it has no real media.
+    // Never hide a persisted or native-id message whose text matches the contact name.
     const contactName = String(activeThread?.contact_name || '').trim().toLocaleLowerCase('vi-VN');
-    const isContactHeading = !Boolean(msg?.is_outgoing) && Boolean(content) && !media
+    const isPersistedOrVerified = Boolean(msg?.id || msg?.fb_message_id || msg?.is_verified_literal);
+    const isContactHeading = !isPersistedOrVerified && !Boolean(msg?.is_outgoing) && Boolean(content) && !media
       && contactName && content.toLocaleLowerCase('vi-VN') === contactName;
     return Boolean((content || media) && !isContactHeading);
   }), [messages, activeThread?.contact_name]);

@@ -94,13 +94,23 @@ function createMessageDeliveryHelpers({
     );
   }
 
+  const LITERAL_STATUS_TEXT_RE = /^(?:Đã gửi|Đã nhận|Đã xem|Sent|Delivered|Seen)$/i;
+
+  function resolveRenderableMessageText(message = {}) {
+    const rawText = String(message.content ?? message.cleaned ?? message.text ?? '').trim();
+    if (LITERAL_STATUS_TEXT_RE.test(rawText) && (message.id != null || message.is_verified_literal)) {
+      return rawText;
+    }
+    return cleanMessageText(rawText) || '';
+  }
+
   function isRenderableStoredMessage(message = {}) {
-    const cleaned = cleanMessageText(message.content ?? message.cleaned ?? message.text ?? '');
+    const cleaned = resolveRenderableMessageText(message);
     const mediaType = String(message.media_type || 'text').toLowerCase();
     return Boolean(
       hasMessageMediaPayload(message)
       || mediaType === 'call'
-      || (cleaned && !isSystemOrMetadataText(cleaned))
+      || (cleaned && (LITERAL_STATUS_TEXT_RE.test(cleaned) || !isSystemOrMetadataText(cleaned)))
     );
   }
 
@@ -171,7 +181,7 @@ function createMessageDeliveryHelpers({
 function prepareMessagesForClient(rows = []) {
   const prepared = rows
     .map((row) => {
-      const cleaned = cleanMessageText(row.content ?? row.cleaned ?? '');
+      const cleaned = resolveRenderableMessageText(row);
       // System/DOM labels are never useful as a caption. Keep text only when
       // it survives cleaning; a real attachment remains renderable by itself.
       return withAttachmentAccessUrl({ ...row, content: cleaned || '' });

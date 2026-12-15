@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AutoChatbot FB Engine",
-  "version": "1.0.133",
+  "version": "1.0.134",
   "description": "Facebook Messenger GraphQL Engine for AutoChatbot CRM",
   "icons": {
     "16": "icons/icon16.png",
@@ -42,7 +42,9 @@
         "https://*.facebook.com/*",
         "https://*.messenger.com/*"
       ],
-      "js": ["pendingKeyCapture.js"],
+      "js": [
+        "pendingKeyCapture.js"
+      ],
       "run_at": "document_start"
     },
     {
@@ -51,7 +53,9 @@
         "https://*.facebook.com/*",
         "https://*.messenger.com/*"
       ],
-      "js": ["injected.js"],
+      "js": [
+        "injected.js"
+      ],
       "world": "MAIN",
       "all_frames": true,
       "run_at": "document_start"
@@ -61,7 +65,12 @@
         "https://*.facebook.com/*",
         "https://*.messenger.com/*"
       ],
-      "js": ["textFilter.js", "callDirection.js", "sidebarActivityObserver.js", "content.js"],
+      "js": [
+        "textFilter.js",
+        "callDirection.js",
+        "sidebarActivityObserver.js",
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
   ]
