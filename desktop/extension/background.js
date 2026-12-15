@@ -8593,6 +8593,7 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
   const accountKey = requestedAccountKey;
   activeDiscoveryAccountKey = accountKey;
   activeDiscoveryScanMode = scan_mode;
+  try {
   const isRealtimeInboxScan = scan_mode === 'realtime';
   const isRealtimeRequestScan = scan_mode === 'realtime_requests';
   const isRealtimeScan = isRealtimeInboxScan || isRealtimeRequestScan;
@@ -8638,7 +8639,7 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
 
   if (recoveryDialogOpen) {
     console.log(`[FB Engine] [DISCOVERY] Pause account=${account_id}: Messenger PIN recovery is open`);
-    discoverySyncInFlight = false;
+    sendToBackend('SYNC_THREADS_RESULT', { account_id, threads: [], sync_paused: true, reason: 'recovery_dialog_open' });
     if (!recoverySyncRetryTimer) {
       recoverySyncRetryTimer = setTimeout(() => {
         recoverySyncRetryTimer = null;
@@ -8728,11 +8729,9 @@ async function handleSync100Threads({ account_id, resume = false, scan_mode = 'f
   if (scrapeTargets.length === 0) {
     console.warn('[FB Engine] Không tìm thấy tab Facebook nào để sync sidebar.');
     sendToBackend('SYNC_THREADS_RESULT', { account_id, threads: [] });
-    discoverySyncInFlight = false;
     return;
   }
 
-  try {
     const collectedThreads = [];
     for (const target of scrapeTargets) {
       if (Date.now() >= deadline || discoverySyncCancelledAccounts.has(accountKey)) {
@@ -10702,7 +10701,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
   const manualHistoryOwner = isScrollingOlderHistory ? (navigationToken?.sequence || Date.now()) : null;
   if (isScrollingOlderHistory && manualHistoryOwner != null) manualHistoryTabOwners.set(tab.id, manualHistoryOwner);
   const lastCrmThreadId = usesVisibleCrmTab ? String(crmHistoryThreadByTab.get(tab.id) || '') : '';
-  const forceCleanViewport = usesVisibleCrmTab && Boolean(lastCrmThreadId) && lastCrmThreadId !== navigationThreadId;
+  const forceCleanViewport = false; // SPA click already stamps stale rows with dataset.crmThreadId; avoid 15s full page reloads on every click.
   const releaseManualHistoryOwner = () => {
     if (manualHistoryOwner != null && manualHistoryTabOwners.get(tab.id) === manualHistoryOwner) {
       manualHistoryTabOwners.delete(tab.id);

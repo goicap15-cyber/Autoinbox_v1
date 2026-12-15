@@ -579,6 +579,7 @@ function createThreadMessagesSyncedWsHandler(ctx) {
               });
             }
           } else {
+             syncDebug('HISTORY_EMPTY', { thread: String(thread_id), mode, reason: msg.data?.reason || checkpoint?.stop_reason || null });
              // Empty messages list but no error means we might have reached the end or just no new messages
              if (checkpoint) {
                resolvedSyncStatus = HistorySyncManager.resolveStatusFromCheckpoint(checkpoint);

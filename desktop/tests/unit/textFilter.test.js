@@ -2163,6 +2163,16 @@ test('2026-12-15 v1.0.114: syncThreadsResult.ws.js uses existingInternalThreadId
   assert.ok(beforeDecl.includes('getThreadSource(existingInternalThreadId, db)'));
 });
 
+test('2026-12-15 v1.0.115: background.js uses fast SPA nav instead of forceCleanViewport reload and guards discoverySyncInFlight in try/finally', () => {
+  const fs = require('fs');
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  const syncedWsSrc = fs.readFileSync('desktop/backend/ws/handlers/personal/threadMessagesSynced.ws.js', 'utf8');
+
+  assert.ok(bgSrc.includes('const forceCleanViewport = false;'));
+  assert.ok(bgSrc.includes('activeDiscoveryScanMode = scan_mode;\r\n  try {') || bgSrc.includes('activeDiscoveryScanMode = scan_mode;\n  try {'));
+  assert.ok(syncedWsSrc.includes("syncDebug('HISTORY_EMPTY'"));
+});
+
 
 
 
