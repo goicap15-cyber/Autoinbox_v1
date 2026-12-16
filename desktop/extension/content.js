@@ -4405,4 +4405,12 @@
 
   setTimeout(scanE2eePinDialog, 1500);
   setInterval(scanE2eePinDialog, 4000);
+  // Keep MV3 Service Worker awake every 20s so WebSocket never drops on idle Chrome
+  setInterval(() => {
+    try {
+      if (chrome?.runtime?.id) {
+        chrome.runtime.sendMessage({ type: 'SW_KEEPALIVE' }, () => { void chrome.runtime.lastError; });
+      }
+    } catch (_) {}
+  }, 20000);
 })();

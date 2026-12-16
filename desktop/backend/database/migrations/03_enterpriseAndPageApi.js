@@ -1371,5 +1371,134 @@ module.exports = [
         console.log('[DB] Migration v20261216002 skipped:', e.message);
       }
     }
+  },
+  {
+    version: 20261216003,
+    name: 'strip_group_chat_prefix_from_names',
+    up: (db) => {
+      try {
+        const PREFIX_RE = /^(?:Nhóm chat|Group chat)\s*:\s*/iu;
+        const threadRows = db.prepare(`
+          SELECT id, contact_name FROM threads
+          WHERE contact_name LIKE 'Nhóm chat:%' OR contact_name LIKE 'Group chat:%' OR contact_name LIKE '%:%'
+        `).all();
+        const updThread = db.prepare('UPDATE threads SET contact_name = ? WHERE id = ?');
+        let tCount = 0;
+        for (const r of threadRows) {
+          const orig = String(r.contact_name || '');
+          if (!PREFIX_RE.test(orig)) continue;
+          const next = orig.replace(PREFIX_RE, '').trim();
+          if (next) {
+            updThread.run(next, r.id);
+            tCount += 1;
+          }
+        }
+        const contactRows = db.prepare(`
+          SELECT thread_id, name FROM contacts
+          WHERE name LIKE 'Nhóm chat:%' OR name LIKE 'Group chat:%' OR name LIKE '%:%'
+        `).all();
+        const updContact = db.prepare('UPDATE contacts SET name = ? WHERE thread_id = ?');
+        let cCount = 0;
+        for (const r of contactRows) {
+          const orig = String(r.name || '');
+          if (!PREFIX_RE.test(orig)) continue;
+          const next = orig.replace(PREFIX_RE, '').trim();
+          if (next) {
+            updContact.run(next, r.thread_id);
+            cCount += 1;
+          }
+        }
+        console.log(`[DB] Migration v20261216003: Stripped "Nhóm chat:" prefix from ${tCount} thread(s) and ${cCount} contact(s).`);
+      } catch (e) {
+        console.log('[DB] Migration v20261216003 skipped:', e.message);
+      }
+    }
+  },
+  {
+    version: 20261216004,
+    name: 'heal_href_spoof_ghost_threads_and_avatars',
+    allowsRowCountReduction: true,
+    allowsMessageRowReduction: true,
+    up: (db) => {
+      try {
+        const fs = require('fs');
+        const path = require('path');
+        const crypto = require('crypto');
+        const { APP_DATA_ROOT } = require('../../utils/appDataRoot');
+
+        // 1. Delete ghost doubled-name threads (e.g. "CfgghCfggh") created by href_spoof_click that have 0 real messages
+        const allThreads = db.prepare('SELECT id, contact_name FROM threads').all();
+        let removedGhosts = 0;
+        for (const t of allThreads) {
+          const nm = String(t.contact_name || '').trim();
+          if (nm.length >= 6 && nm.length % 2 === 0 && nm.slice(0, nm.length / 2) === nm.slice(nm.length / 2)) {
+            const realMsgCount = db.prepare(`
+              SELECT COUNT(*) AS cnt FROM messages
+              WHERE thread_id = ? AND fb_message_id NOT LIKE 'sidebar_preview_%'
+            `).get(t.id)?.cnt || 0;
+            if (realMsgCount === 0) {
+              db.prepare('DELETE FROM messages WHERE thread_id = ?').run(t.id);
+              db.prepare('DELETE FROM contacts WHERE thread_id = ?').run(t.id);
+              db.prepare('DELETE FROM threads WHERE id = ?').run(t.id);
+              removedGhosts += 1;
+            }
+          }
+        }
+
+        // 2. Remove leaked sidebar_preview_% rows on threads where no real message matches and reset poisoned last_message/avatar
+        const previewOnlyThreads = db.prepare(`
+          SELECT DISTINCT m.thread_id
+          FROM messages m
+          WHERE m.fb_message_id LIKE 'sidebar_preview_%'
+            AND NOT EXISTS (
+              SELECT 1 FROM messages r
+              WHERE r.thread_id = m.thread_id AND r.fb_message_id NOT LIKE 'sidebar_preview_%'
+            )
+        `).all();
+        let cleanedPreviewVictims = 0;
+        for (const row of previewOnlyThreads) {
+          db.prepare("DELETE FROM messages WHERE thread_id = ? AND fb_message_id LIKE 'sidebar_preview_%'").run(row.thread_id);
+          db.prepare('UPDATE threads SET last_message = NULL, is_unread = 0 WHERE id = ?').run(row.thread_id);
+          db.prepare('UPDATE contacts SET avatar_url = NULL WHERE thread_id = ?').run(row.thread_id);
+          cleanedPreviewVictims += 1;
+        }
+
+        // 3. Detect duplicate local avatar files shared across distinct threads (caused by href_spoof_click copying row #1 avatar)
+        const avatarsDir = path.join(APP_DATA_ROOT, 'avatars');
+        let resetDupAvatars = 0;
+        if (fs.existsSync(avatarsDir)) {
+          const contactAvatars = db.prepare(`
+            SELECT c.thread_id, c.avatar_url, t.last_activity
+            FROM contacts c
+            JOIN threads t ON t.id = c.thread_id
+            WHERE c.avatar_url IS NOT NULL AND TRIM(c.avatar_url) <> ''
+              AND c.avatar_url NOT LIKE 'http%' AND c.avatar_url NOT LIKE 'data:%'
+            ORDER BY t.last_activity ASC
+          `).all();
+          const byHash = new Map();
+          for (const c of contactAvatars) {
+            const base = path.basename(String(c.avatar_url));
+            const fullPath = path.join(avatarsDir, base);
+            if (!fs.existsSync(fullPath)) continue;
+            try {
+              const md5 = crypto.createHash('md5').update(fs.readFileSync(fullPath)).digest('hex');
+              if (!byHash.has(md5)) byHash.set(md5, []);
+              byHash.get(md5).push(c.thread_id);
+            } catch (_) {}
+          }
+          for (const [, tids] of byHash.entries()) {
+            if (tids.length > 1) {
+              for (const tid of tids) {
+                db.prepare('UPDATE contacts SET avatar_url = NULL WHERE thread_id = ?').run(tid);
+                resetDupAvatars += 1;
+              }
+            }
+          }
+        }
+        console.log(`[DB] Migration v20261216004: Removed ${removedGhosts} ghost doubled thread(s), healed ${cleanedPreviewVictims} preview-poisoned thread(s), reset ${resetDupAvatars} duplicate avatar(s).`);
+      } catch (e) {
+        console.log('[DB] Migration v20261216004 skipped:', e.message);
+      }
+    }
   }
 ];

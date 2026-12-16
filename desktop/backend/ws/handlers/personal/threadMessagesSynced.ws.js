@@ -81,7 +81,7 @@ function createThreadMessagesSyncedWsHandler(ctx) {
   return async function handle(msg, ws) {
     switch (msg.type) {
         case 'THREAD_MESSAGES_SYNCED': {
-          const { account_id, thread_id, messages, reason, mode, cursor, checkpoint, fetched_count, scroll_delta, page_id, promoted_to_inbox } = msg.data;
+          const { account_id, thread_id, messages, reason, mode, cursor, checkpoint, fetched_count, scroll_delta, page_id, promoted_to_inbox, header_avatar_url } = msg.data;
           if (!page_id && account_id) {
             const { isAccountSyncPausedForPin } = require('../../../utils/accountPinGate');
             if (isAccountSyncPausedForPin(account_id)) {
@@ -185,6 +185,19 @@ function createThreadMessagesSyncedWsHandler(ctx) {
           }
 
           HistorySyncRetryPolicy.cancelRetry(thread_id);
+
+          if (!page_id && header_avatar_url && typeof saveAvatarFromBase64OrUrl === 'function') {
+            saveAvatarFromBase64OrUrl(header_avatar_url, String(thread_id)).then((localFilename) => {
+              if (!localFilename) return;
+              try {
+                const cur = db.prepare('SELECT avatar_url FROM contacts WHERE thread_id = ?').get(String(thread_id));
+                if (cur?.avatar_url !== localFilename) {
+                  db.prepare('UPDATE contacts SET avatar_url = ? WHERE thread_id = ?').run(localFilename, String(thread_id));
+                  io.emit('THREAD_LIST_UPDATED', { thread_id: String(thread_id), account_id, avatar_url: localFilename });
+                }
+              } catch (_) {}
+            }).catch(() => {});
+          }
 
           const HistorySyncManager = require('../../../services/HistorySyncManager');
           let resolvedSyncStatus = null;

@@ -55,9 +55,36 @@ function fetchWithRedirects(targetUrl, maxRedirects = 5) {
   });
 }
 
+// Reject Facebook static UI/spinner/emoji assets that are never real user/group avatars
+function isBlockedAvatarUrl(url) {
+  if (!url || typeof url !== 'string') return true;
+  if (/(?:rsrc\.php|static\.xx\.fbcdn\.net|\/images\/loaders\/|emoji\.php)/i.test(url)) return true;
+  if (/\.gif(?:[?#]|$)/i.test(url)) return true;
+  return false;
+}
+
+function isGifHeader(buf) {
+  if (!buf || buf.length < 6) return false;
+  const sig = buf.subarray(0, 6).toString('ascii');
+  return sig === 'GIF87a' || sig === 'GIF89a';
+}
+
+function isGifFile(filePath) {
+  try {
+    const fd = fs.openSync(filePath, 'r');
+    const buf = Buffer.alloc(6);
+    const bytesRead = fs.readSync(fd, buf, 0, 6, 0);
+    fs.closeSync(fd);
+    return bytesRead >= 6 && isGifHeader(buf);
+  } catch (_) {
+    return false;
+  }
+}
+
 // Download avatar from URL and save to local file
 async function downloadAvatar(avatarUrl, threadId = null) {
   if (!avatarUrl || typeof avatarUrl !== 'string' || !avatarUrl.startsWith('http')) return null;
+  if (isBlockedAvatarUrl(avatarUrl)) return null;
 
   try {
     const urlHash = crypto.createHash('md5').update(avatarUrl).digest('hex').substring(0, 8);
@@ -65,6 +92,10 @@ async function downloadAvatar(avatarUrl, threadId = null) {
     const filePath = path.join(AVATAR_DIR, filename);
 
     if (fs.existsSync(filePath)) {
+      if (isGifFile(filePath)) {
+        try { fs.unlinkSync(filePath); } catch (_) {}
+        return null;
+      }
       const stat = fs.statSync(filePath);
       if (stat.size > 2000) {
         return filename;
@@ -72,6 +103,11 @@ async function downloadAvatar(avatarUrl, threadId = null) {
     }
 
     const responseStream = await fetchWithRedirects(avatarUrl);
+    const contentType = String(responseStream.headers?.['content-type'] || '').toLowerCase();
+    if (contentType.includes('image/gif')) {
+      responseStream.resume();
+      return null;
+    }
     const uniqueTmpId = `${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const tempPath = path.join(AVATAR_DIR, `${filename}.${uniqueTmpId}.tmp`);
     const fileStream = fs.createWriteStream(tempPath);
@@ -81,6 +117,11 @@ async function downloadAvatar(avatarUrl, threadId = null) {
       fileStream.on('finish', () => fileStream.close(resolve));
       fileStream.on('error', reject);
     });
+
+    if (isGifFile(tempPath)) {
+      if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
+      return null;
+    }
 
     if (fs.existsSync(filePath) && fs.statSync(filePath).size > 2000) {
       if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
@@ -125,8 +166,10 @@ async function saveAvatarFromBase64OrUrl(avatarData, threadId) {
     }
 
     if (avatarData.startsWith('data:image/')) {
+      if (/^data:image\/gif/i.test(avatarData)) return null;
       const base64Data = avatarData.replace(/^data:image\/\w+;base64,/, '');
       const buffer = Buffer.from(base64Data, 'base64');
+      if (isGifHeader(buffer)) return null;
       if (buffer.length > 300) {
         fs.writeFileSync(filePath, buffer);
         if (!RETAIN_PREVIOUS_AVATARS && threadId) {
@@ -159,7 +202,10 @@ function serveAvatar(req, res) {
 
   const filePath = path.join(AVATAR_DIR, filename);
   fs.stat(filePath, (err, stats) => {
-    if (err || !stats.isFile()) {
+    if (err || !stats.isFile() || isGifFile(filePath)) {
+      if (!err && stats?.isFile() && isGifFile(filePath)) {
+        try { fs.unlinkSync(filePath); } catch (_) {}
+      }
       return res.status(404).send('Avatar not found');
     }
 

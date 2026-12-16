@@ -6,6 +6,7 @@ const net = require('net');
 const crypto = require('crypto');
 const { fork } = require('child_process');
 const Module = require('module');
+const { createDesktopNotificationManager } = require('./notificationManager');
 
 // Cho phép gói hot-update nằm ngoài app.asar nạp trực tiếp node_modules bên trong app.asar
 // Tương thích cả vị trí mới (desktop/electron/electron.js) lẫn gói cũ (src/electron.js)
@@ -41,6 +42,7 @@ let cleanupStarted = false;
 let startupError = null;
 let backendReady = false;
 let openExternalWarned = false;
+let notificationManager = null;
 
 function isBackendPortBusy(port, timeoutMs = 600) {
   const startedAt = Date.now();
@@ -259,6 +261,9 @@ function ensureInstantShellWindow() {
       } catch (_) {}
     }
   });
+  mainWindow.on('focus', () => {
+    try { mainWindow.flashFrame(false); } catch (_) {}
+  });
   mainWindow.loadURL(SPLASH_DATA_URL).catch(() => {});
   mainWindow.focus();
   return mainWindow;
@@ -357,6 +362,14 @@ ipcMain.handle('crm:quit-app', () => {
   return { ok: true };
 });
 
+ipcMain.on('crm:notify-message', (_event, payload) => {
+  notificationManager?.showMessagePopup(payload);
+});
+
+ipcMain.on('crm:set-unread-count', (_event, count) => {
+  notificationManager?.updateUnreadBadge(count);
+});
+
 app.on('second-instance', () => {
   showMainWindow();
 });
@@ -386,6 +399,13 @@ app.whenReady().then(async () => {
   // Hiện ngay cửa sổ giao diện khởi động (<0.3s) trước khi nạp module backend nặng
   ensureInstantShellWindow();
   createSystemTray();
+  if (!notificationManager) {
+    notificationManager = createDesktopNotificationManager({
+      getMainWindow: () => mainWindow,
+      getTray: () => tray,
+      showMainWindow,
+    });
+  }
   await new Promise((r) => setTimeout(r, 10));
   // Start Backend Express/WebSocket Server (ưu tiên bản hot-update nếu đã tải về)
   try {
@@ -537,6 +557,7 @@ app.on('before-quit', (event) => {
   event.preventDefault();
   if (cleanupStarted) return;
   cleanupStarted = true;
+  notificationManager?.destroy();
   destroySystemTray();
   try {
     app.releaseSingleInstanceLock();

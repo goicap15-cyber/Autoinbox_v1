@@ -2244,17 +2244,54 @@ function connectWebSocket() {
             ? 'campaign'
             : (sendPayload.tab_role || 'interaction');
           const sendLaneKey = `${sendPayload.account_id || user_id}:${sendRole}`;
+          if (sendRole !== 'campaign') {
+            if (sendPayload.thread_id) {
+              userNavigationLockThreadId = String(sendPayload.thread_id);
+              userNavigationLockUntil = Math.max(userNavigationLockUntil, Date.now() + 30000);
+            }
+            if (bulkHistorySyncInFlight) {
+              bulkHistorySyncAbortRequested = true;
+            }
+            personalOutboundSendActiveCount += 1;
+            personalOutboundSendLockUntil = Date.now() + 25000;
+          }
           runPersonalSendSerialized(sendLaneKey, () => handleSendMessage({
             ...sendPayload,
             tab_role: sendRole
           })).catch((err) => {
             console.error('[FB Engine] Serialized SEND_MESSAGE unexpected error:', err);
+          }).finally(() => {
+            if (sendRole !== 'campaign') {
+              personalOutboundSendActiveCount = Math.max(0, personalOutboundSendActiveCount - 1);
+              personalOutboundSendLockUntil = personalOutboundSendActiveCount > 0 ? (Date.now() + 25000) : (Date.now() + 1500);
+            }
           });
           break;
         }
         case 'SEND_QUEUED_MESSAGE': {
-          handleSendQueuedMessage(message.data).catch((err) => {
+          const queuedPayload = message.data || {};
+          const isPersonalInteractiveQueue = queuedPayload.source_type !== 'page_messenger'
+            && !queuedPayload.page_id
+            && !queuedPayload.campaign_id
+            && !queuedPayload.send_via_profile;
+          if (isPersonalInteractiveQueue) {
+            if (queuedPayload.thread_id) {
+              userNavigationLockThreadId = String(queuedPayload.thread_id);
+              userNavigationLockUntil = Math.max(userNavigationLockUntil, Date.now() + 30000);
+            }
+            if (bulkHistorySyncInFlight) {
+              bulkHistorySyncAbortRequested = true;
+            }
+            personalOutboundSendActiveCount += 1;
+            personalOutboundSendLockUntil = Date.now() + 35000;
+          }
+          handleSendQueuedMessage(queuedPayload).catch((err) => {
             console.error('[FB Engine] SEND_QUEUED_MESSAGE unexpected error:', err);
+          }).finally(() => {
+            if (isPersonalInteractiveQueue) {
+              personalOutboundSendActiveCount = Math.max(0, personalOutboundSendActiveCount - 1);
+              personalOutboundSendLockUntil = personalOutboundSendActiveCount > 0 ? (Date.now() + 35000) : (Date.now() + 1500);
+            }
           });
           break;
         }
@@ -2372,7 +2409,7 @@ function connectWebSocket() {
                 console.log(`[FB Engine] [PAGE_NAV_LOCK] Business Suite tab for page=${pid} locked to thread=${tid}`);
               } else if (String(message.data?.reason || '') === 'crm_navigation') {
                 userNavigationLockThreadId = String(message.data?.thread_id || '');
-                userNavigationLockUntil = Date.now() + 8000;
+                userNavigationLockUntil = Date.now() + 30000;
                 if (bulkHistorySyncInFlight) {
                   bulkHistorySyncAbortRequested = true;
                   console.log('[FB Engine] [BULK_HISTORY] Abort requested by user-click navigation.');
@@ -2383,10 +2420,13 @@ function connectWebSocket() {
             const laneKey = message.data?.page_id
               ? `page:${message.data.page_id}`
               : `${message.data?.account_id || user_id}:history`;
-            if (!message.data?.page_id && !isUserClick
-              && userNavigationLockThreadId
-              && Date.now() < userNavigationLockUntil
-              && userNavigationLockThreadId !== String(message.data?.thread_id || '')) {
+            const activeSendLock = personalOutboundSendActiveCount > 0 || Date.now() < personalOutboundSendLockUntil;
+            if (!message.data?.page_id && !isUserClick && (
+              activeSendLock
+              || (userNavigationLockThreadId
+                && Date.now() < userNavigationLockUntil
+                && userNavigationLockThreadId !== String(message.data?.thread_id || ''))
+            )) {
               bgDebug({ stage: 'SYNC_SKIP', why: 'operator_click_sticky', thread: String(message.data?.thread_id || '').substring(0, 24), locked_to: String(userNavigationLockThreadId || '').substring(0, 24), reason: message.data?.reason || null });
               sendToBackend('THREAD_MESSAGES_SYNCED', {
                 account_id: message.data?.account_id || user_id,
@@ -2853,6 +2893,13 @@ async function handleBlankBizTabPage(data, oldTabId) {
 
 // Bắt events từ content script
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === 'SW_KEEPALIVE') {
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      try { maintainBackendHeartbeat(); } catch (_) {}
+    }
+    try { sendResponse({ ok: true }); } catch (_) {}
+    return;
+  }
   console.log('[FB Engine] 📥 onMessage received from content:', message.type, JSON.stringify(message).substring(0, 300));
 
   // Helper to ensure tabRegistry is loaded and auto-register active Messenger tabs
@@ -4191,35 +4238,71 @@ async function handleSendPersonalMessageWithAttachment({ thread_id, recipient_th
       target: { tabId: tab.id },
       func: () => {
         const main = document.querySelector('div[role="main"]') || document;
-        const heading = main.querySelector('header h1, header h2, h1, h2, span[aria-level="1"], span[aria-level="2"]');
-        const headingName = (heading?.textContent || '').replace(/\s+/g, ' ').trim();
-        if (headingName) return headingName;
+        const mainRect = main.getBoundingClientRect ? main.getBoundingClientRect() : { top: 0 };
         const composer = [...main.querySelectorAll('[contenteditable="true"], [role="textbox"]')]
-          .find((element) => /^(?:Viết cho|Write to)\s+/i.test(element.getAttribute('aria-label') || ''));
+          .find((element) => /^(?:Viết cho|Write to|Nhắn tin cho|Message to)\s+/i.test(element.getAttribute('aria-label') || ''));
         const composerLabel = (composer?.getAttribute('aria-label') || '').trim();
-        if (composerLabel) return composerLabel.replace(/^(?:Viết cho|Write to)\s+/i, '').trim() || null;
-        const conversation = main.querySelector('[aria-label^="Tin nhắn trong cuộc trò chuyện với "], [aria-label^="Messages in conversation with "]');
-        return (conversation?.getAttribute('aria-label') || '')
-          .replace(/^(?:Tin nhắn trong cuộc trò chuyện với|Messages in conversation with)\s+/i, '')
-          .trim() || null;
+        if (composerLabel) return composerLabel.replace(/^(?:Viết cho|Write to|Nhắn tin cho|Message to)\s+/i, '').trim() || null;
+        const conversation = main.querySelector('[aria-label^="Tin nhắn trong cuộc trò chuyện với "], [aria-label^="Tin nhắn trong cuộc trò chuyện có tiêu đề "], [aria-label^="Messages in conversation with "], [aria-label^="Messages in conversation titled "]');
+        const convName = (conversation?.getAttribute('aria-label') || '')
+          .replace(/^(?:Tin nhắn trong cuộc trò chuyện (?:với|có tiêu đề)|Messages in conversation (?:with|titled))\s+/i, '')
+          .trim();
+        if (convName) return convName;
+        const headingNodes = [...main.querySelectorAll('header h1, header h2, h1, h2, span[aria-level="1"], span[aria-level="2"]')]
+          .filter((el) => {
+            if (el.closest('[role="log"], [role="grid"], [role="complementary"], [role="dialog"], [role="banner"], [contenteditable="true"], [role="textbox"]')) return false;
+            const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+            if (!r || r.width <= 0 || r.height <= 0 || (r.top - mainRect.top) > 110) return false;
+            return true;
+          });
+        for (const h of headingNodes) {
+          const txt = (h?.textContent || '').replace(/\s+/g, ' ').trim();
+          if (txt && !/^(?:đang hoạt động|hoạt động\s+.+|đã hoạt động\s+.+|active\s+now|active\s+.+|mã hóa đầu cuối|end-to-end encrypted|thông tin về đoạn chat|chi tiết đoạn chat|chat details)$/i.test(txt)) {
+            return txt;
+          }
+        }
+        return null;
       }
     }).then((rows) => rows?.[0]?.result || null).catch(() => null);
-    const isGenericContactName = (n) => !n || /^(khách hàng|chưa có liên hệ|khach hang|default|customer|user)$/i.test(String(n).trim());
-    const normalizedExpectedName = String(expected_contact_name || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('vi-VN');
-    const normalizedVisibleName = String(visibleContactName || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('vi-VN');
+    const isGenericContactName = (n) => !n || /^(khách hàng|chưa có liên hệ|khach hang|default|customer|user|thông tin về đoạn chat|chi tiết đoạn chat|chat details|tùy chỉnh đoạn chat|thành viên trong đoạn chat|hôm nay|hôm qua|today|yesterday)$/i.test(String(n).trim());
+    const attachmentIdentityMatches = (expected, visible) => {
+      const clean = (s) => String(s || '')
+        .replace(/^(?:nhóm chat|group chat)\s*:\s*/i, '')
+        .replace(/(?:\.{2,}|…)+$/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLocaleLowerCase('vi-VN');
+      const normExpected = clean(expected);
+      const normVisible = clean(visible);
+      if (!normExpected || !normVisible) return true;
+      if (normExpected === normVisible || normExpected.includes(normVisible) || normVisible.includes(normExpected)) return true;
+      const stripPunct = (s) => s.replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+      const plainExpected = stripPunct(normExpected);
+      const plainVisible = stripPunct(normVisible);
+      if (!plainExpected || !plainVisible) return true;
+      if (plainExpected === plainVisible || plainExpected.includes(plainVisible) || plainVisible.includes(plainExpected)) return true;
+      const stopWords = new Set(['người', 'dùng', 'facebook', 'user', 'nhóm', 'chat', 'group', 'và', 'and', 'khác', 'others']);
+      const toTokens = (s) => [...new Set(s.split(' ').filter((w) => w.length >= 2 && !stopWords.has(w)))];
+      const expTokens = toTokens(plainExpected);
+      const visTokens = toTokens(plainVisible);
+      const visSet = new Set(visTokens);
+      const sharedCount = expTokens.filter((w) => visSet.has(w)).length;
+      const looksLikeGroup = /[,&]|\bvà\b|\band\b|\+\s*\d+/i.test(`${normExpected} ${normVisible}`);
+      if (looksLikeGroup && sharedCount >= 1) return true;
+      if (expTokens.length >= 2 && visTokens.length >= 2 && sharedCount >= 2) return true;
+      return false;
+    };
     assertCampaignRecipientIdentity(expected_contact_name, visibleContactName, strict_recipient_identity, 'PERSONAL_ATTACHMENT_IDENTITY', true);
-    if (!isGenericContactName(normalizedExpectedName) && !isGenericContactName(normalizedVisibleName) && normalizedExpectedName !== normalizedVisibleName) {
-      if (!normalizedExpectedName.includes(normalizedVisibleName) && !normalizedVisibleName.includes(normalizedExpectedName)) {
-        trace('RECIPIENT_IDENTITY_REJECTED', { tab_id: tab.id, stage: 'PERSONAL_ATTACHMENT_IDENTITY', expected: expected_contact_name, visible: visibleContactName });
-        sendToBackend('SEND_MESSAGE_RESULT', {
-          thread_id,
-          client_message_id,
-          success: false,
-          error: `Khung chat Messenger đang mở "${visibleContactName}" thay vì "${expected_contact_name}"; gửi attachment bị chặn để tránh nhầm người nhận`,
-          error_code: 'RECIPIENT_IDENTITY_MISMATCH'
-        });
-        return;
-      }
+    if (!isGenericContactName(expected_contact_name) && !isGenericContactName(visibleContactName) && !attachmentIdentityMatches(expected_contact_name, visibleContactName)) {
+      trace('RECIPIENT_IDENTITY_REJECTED', { tab_id: tab.id, stage: 'PERSONAL_ATTACHMENT_IDENTITY', expected: expected_contact_name, visible: visibleContactName });
+      sendToBackend('SEND_MESSAGE_RESULT', {
+        thread_id,
+        client_message_id,
+        success: false,
+        error: `Khung chat Messenger đang mở "${visibleContactName}" thay vì "${expected_contact_name}"; gửi attachment bị chặn để tránh nhầm người nhận`,
+        error_code: 'RECIPIENT_IDENTITY_MISMATCH'
+      });
+      return;
     }
 
     await assertMessengerRecoveryDialogResolved(tab.id);
@@ -4665,11 +4748,33 @@ async function handleSendMessage({ thread_id, recipient_thread_id = null, thread
       expected_contact_name,
       { forceCleanViewport: strict_recipient_identity }
     );
-    const isGenericContactName = (n) => !n || /^(khách hàng|chưa có liên hệ|khach hang|default|customer|user|tin nhắn|soạn tin nhắn|message|aa|đoạn chat|chats|messenger|facebook|người dùng facebook)$/i.test(String(n).trim());
+    const isGenericContactName = (n) => !n || /^(khách hàng|chưa có liên hệ|khach hang|default|customer|user|tin nhắn|soạn tin nhắn|message|aa|đoạn chat|chats|messenger|facebook|người dùng facebook|thông tin về đoạn chat|chi tiết đoạn chat|chat details|tùy chỉnh đoạn chat|thành viên trong đoạn chat|hôm nay|hôm qua|today|yesterday)$/i.test(String(n).trim());
     const identityMatches = (expected, visible) => {
-      const normExpected = String(expected || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('vi-VN');
-      const normVisible = String(visible || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('vi-VN');
-      return normExpected === normVisible || normExpected.includes(normVisible) || normVisible.includes(normExpected);
+      const clean = (s) => String(s || '')
+        .replace(/^(?:nhóm chat|group chat)\s*:\s*/i, '')
+        .replace(/(?:\.{2,}|…)+$/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLocaleLowerCase('vi-VN');
+      const normExpected = clean(expected);
+      const normVisible = clean(visible);
+      if (!normExpected || !normVisible) return true;
+      if (normExpected === normVisible || normExpected.includes(normVisible) || normVisible.includes(normExpected)) return true;
+      const stripPunct = (s) => s.replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+      const plainExpected = stripPunct(normExpected);
+      const plainVisible = stripPunct(normVisible);
+      if (!plainExpected || !plainVisible) return true;
+      if (plainExpected === plainVisible || plainExpected.includes(plainVisible) || plainVisible.includes(plainExpected)) return true;
+      const stopWords = new Set(['người', 'dùng', 'facebook', 'user', 'nhóm', 'chat', 'group', 'và', 'and', 'khác', 'others']);
+      const toTokens = (s) => [...new Set(s.split(' ').filter((w) => w.length >= 2 && !stopWords.has(w)))];
+      const expTokens = toTokens(plainExpected);
+      const visTokens = toTokens(plainVisible);
+      const visSet = new Set(visTokens);
+      const sharedCount = expTokens.filter((w) => visSet.has(w)).length;
+      const looksLikeGroup = /[,&]|\bvà\b|\band\b|\+\s*\d+/i.test(`${normExpected} ${normVisible}`);
+      if (looksLikeGroup && sharedCount >= 1) return true;
+      if (expTokens.length >= 2 && visTokens.length >= 2 && sharedCount >= 2) return true;
+      return false;
     };
     const identityAvailable = Boolean(expected_contact_name && !isGenericContactName(expected_contact_name));
     const interactionDeadline = Date.now() + (strict_recipient_identity ? 25000 : 10000);
@@ -4688,19 +4793,37 @@ async function handleSendMessage({ thread_id, recipient_thread_id = null, thread
               const label = (element.getAttribute('aria-label') || '').toLowerCase();
               return rect.width > 0 && rect.height > 0 && !label.includes('search') && !label.includes('tìm kiếm');
             });
-          const heading = main?.querySelector('header h1, header h2, h1, h2, span[aria-level="1"], span[aria-level="2"], header span[dir="auto"], [role="banner"] span[dir="auto"]');
-          const headingName = (heading?.textContent || '').replace(/\s+/g, ' ').trim();
+          const mainRect = main ? main.getBoundingClientRect() : { top: 0 };
+          const headingNodes = main ? [...main.querySelectorAll('header h1, header h2, h1, h2, span[aria-level="1"], span[aria-level="2"], header span[dir="auto"]')]
+            .filter((el) => {
+              if (el.closest('[role="log"], [role="grid"], [role="complementary"], [role="dialog"], [role="banner"], [contenteditable="true"], [role="textbox"]')) return false;
+              const r = el.getBoundingClientRect();
+              return r.width > 0 && r.height > 0 && (r.top - mainRect.top) <= 110;
+            }) : [];
+          let headingName = '';
+          for (const h of headingNodes) {
+            const cand = (h?.textContent || '').replace(/\s+/g, ' ').trim();
+            if (cand && !/^(?:đang hoạt động|hoạt động\s+.+|đã hoạt động\s+.+|active\s+now|active\s+.+|mã hóa đầu cuối|end-to-end encrypted|thông tin về đoạn chat|chi tiết đoạn chat|chat details)$/i.test(cand)) {
+              headingName = cand;
+              break;
+            }
+          }
           const composerLabel = (composer?.getAttribute('aria-label') || '').trim();
           const composerContactName = /^(?:Viết cho|Write to|Nhắn tin cho|Message to)\s+/i.test(composerLabel)
             ? composerLabel.replace(/^(?:Viết cho|Write to|Nhắn tin cho|Message to)\s+/i, '').trim()
             : '';
-          const conversation = main?.querySelector('[aria-label^="Tin nhắn trong cuộc trò chuyện với "], [aria-label^="Messages in conversation with "]');
+          const conversation = main?.querySelector('[aria-label^="Tin nhắn trong cuộc trò chuyện với "], [aria-label^="Tin nhắn trong cuộc trò chuyện có tiêu đề "], [aria-label^="Messages in conversation with "], [aria-label^="Messages in conversation titled "]');
           const conversationName = (conversation?.getAttribute('aria-label') || '')
-            .replace(/^(?:Tin nhắn trong cuộc trò chuyện với|Messages in conversation with)\s+/i, '')
+            .replace(/^(?:Tin nhắn trong cuộc trò chuyện (?:với|có tiêu đề)|Messages in conversation (?:with|titled))\s+/i, '')
             .trim();
+          const hasStaleStampedRows = main
+            ? [...main.querySelectorAll('[data-crm-thread-id]')].some((el) => el.dataset.crmThreadId && el.dataset.crmThreadId !== String(targetThreadId))
+            : false;
           return {
             current_thread_id: currentThreadId,
             composer_ready: Boolean(composer),
+            has_stale_rows: hasStaleStampedRows,
+            has_authoritative_label: Boolean(composerContactName || conversationName),
             visible_contact_name: composerContactName || conversationName || headingName || null,
             route_ready: String(currentThreadId || '') === String(targetThreadId || '')
           };
@@ -4709,7 +4832,8 @@ async function handleSendMessage({ thread_id, recipient_thread_id = null, thread
       }, 2500).then((rows) => rows?.[0]?.result || null).catch(() => null);
       const identityOk = !identityAvailable || !interactionState?.visible_contact_name
         || isGenericContactName(interactionState.visible_contact_name)
-        || identityMatches(expected_contact_name, interactionState.visible_contact_name);
+        || identityMatches(expected_contact_name, interactionState.visible_contact_name)
+        || (!strict_recipient_identity && !interactionState?.has_stale_rows && !interactionState?.has_authoritative_label);
       if (interactionState?.route_ready && interactionState?.composer_ready && identityOk) break;
       await delay(200);
     }
@@ -4740,7 +4864,9 @@ async function handleSendMessage({ thread_id, recipient_thread_id = null, thread
       }
       return;
     }
-    const visibleContactName = interactionState.visible_contact_name;
+    const visibleContactName = (!strict_recipient_identity && !interactionState.has_stale_rows && !interactionState.has_authoritative_label && interactionState.visible_contact_name && !identityMatches(expected_contact_name, interactionState.visible_contact_name))
+      ? null
+      : interactionState.visible_contact_name;
     assertCampaignRecipientIdentity(expected_contact_name, visibleContactName, strict_recipient_identity, 'PERSONAL_TEXT_IDENTITY', true);
     if (identityAvailable && visibleContactName && !isGenericContactName(visibleContactName) && !identityMatches(expected_contact_name, visibleContactName)) {
       trace('RECIPIENT_IDENTITY_REJECTED', { tab_id: tab.id, expected: expected_contact_name, visible: visibleContactName });
@@ -6543,7 +6669,8 @@ async function scanGroupMembersInTab(tabId, expectedThreadId) {
 async function runGroupMemberScan(expectedThreadId, source = 'auto', threadUrl = null) {
   if (!expectedThreadId || !user_id) return;
   // Tuyệt đối không mở drawer hay reload tab khi operator đang gửi tin / upload ảnh-video!
-  if (isPersonalSyncBusy() || personalSendChains.size > 0 || dirtyAttachmentDraftTabs.size > 0) {
+  const isSendBusyNow = () => isPersonalSyncBusy() || personalSendChains.size > 0 || personalSendPendingCount.size > 0 || personalOutboundSendActiveCount > 0 || Date.now() < personalOutboundSendLockUntil || dirtyAttachmentDraftTabs.size > 0;
+  if (isSendBusyNow()) {
     if (source === 'request') {
       groupMemberScanState.queued = { threadId: String(expectedThreadId), threadUrl: String(threadUrl || '') };
       setTimeout(() => {
@@ -9719,9 +9846,10 @@ function scrapeFacebookSidebar() {
   // Tìm các thread item trong sidebar Messenger (bao gồm cả E2EE /messages/e2ee/t/ và chuẩn /messages/t/)
   const links = document.querySelectorAll('a[href*="/messages/t/"], a[href*="/messages/e2ee/t/"], a[href*="/messages/requests/t/"], a[href*="/messages/requests/spam/t/"], a[href*="/messages/spam/t/"], a[href*="/messages/"], div[role="row"] a, div[role="listitem"] a');
 
-  for (const link of links) {
+    for (const link of links) {
     try {
-      if (link.closest('[role="banner"], [data-pagelet*="ChatTab"]')) continue;
+      if (link.hasAttribute('data-crm-href-spoof')) continue;
+      if (link.closest('[role="main"], [role="complementary"], [role="dialog"], [role="log"], [role="banner"], [data-pagelet*="ChatTab"]')) continue;
       const href = link.getAttribute('href') || '';
       const threadIdMatch = href.match(/\/messages\/(?:(?:requests(?:\/spam)?|spam)\/)?(?:e2ee\/)?t\/([^\/?#]+)/);
       if (!threadIdMatch) continue;
@@ -9748,7 +9876,14 @@ function scrapeFacebookSidebar() {
       const SIDEBAR_TIME_LINE_RE = /^(?:bây giờ|just now|vừa xong|vài giây|a few seconds ago|hôm qua|yesterday|thứ\s+[a-zà-ỹ]+|chủ\s+nhật|(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)(?:,?\s+\d{1,2}:\d{2}(?:\s*(?:am|pm|sa|ch))?)?|\d{1,2}:\d{2}(?:\s*(?:am|pm|sa|ch))?|\d+\s*(?:giây|phút|giờ|ngày|tuần|tháng|năm|s|sec|secs|m|min|mins|h|hr|hrs|d|w|y|wk|yr)(?:\s*(?:trước|ago))?)$/iu;
       const GROUP_SYSTEM_EVENT_NAME_RE = /^.{1,80}\s+(?:đã rời khỏi nhóm|left the group|đã thêm\s+.{1,80}\s+vào nhóm|added\s+.{1,80}\s+to the group|đã xóa\s+.{1,80}\s+khỏi nhóm|removed\s+.{1,80}\s+from the group|đã đặt tên nhóm|đã đổi tên nhóm|changed the group(?:\s+name)?|named the group)\.?$/iu;
 
-      const sanitizeCandidateName = (val) => String(val || '')
+      const dedupeDoubledTitle = (s) => {
+        const str = String(s || '').trim();
+        if (str.length >= 6 && str.length % 2 === 0 && str.slice(0, str.length / 2) === str.slice(str.length / 2)) {
+          return str.slice(0, str.length / 2);
+        }
+        return str;
+      };
+      const sanitizeCandidateName = (val) => dedupeDoubledTitle(String(val || '')
         .replace(/[\u200B-\u200D\uFEFF]/g, '')
         .replace(/[\u00A0\u202F\u2007]/g, ' ')
         .replace(/(?:Tin nhắn chưa đọc|Unread messages?)\s*:[\s\S]*$/iu, '')
@@ -9759,7 +9894,7 @@ function scrapeFacebookSidebar() {
         .replace(/(?:Tin nhắn và cuộc gọi|Em chào chị|Bạn và|Các bạn|được bảo mật|hoạt động|vừa xong).*$/i, '')
         .replace(/\.\d{1,3}\s*(?:s|m|h|d|w|y|min|mins|hr|hrs|wk|yr)\s*$/iu, '')
         .replace(/\s*[·•]?\s*\d+\s*(?:ngày|giờ|phút|năm|s|sec|secs|m|min|mins|h|hr|hrs|d|w|y)(?:\s*(?:trước|ago))?.*$/i, '')
-        .trim();
+        .trim());
 
       const isValidCandidateName = (cand) => Boolean(
         cand
@@ -9901,30 +10036,63 @@ function scrapeFacebookSidebar() {
       // before CRM sees it. Direction is therefore more reliable than unread:
       // Facebook prefixes our own sidebar previews with Bạn:/You:.
       const preview_is_outgoing = /(?:^|[^\p{L}])(?:Bạn|Tôi|You)\s*:/iu.test(String(last_message || '').trim()) || /^(?:Bạn đã gửi|You (?:sent|shared))/iu.test(String(last_message || '').trim());
-      // 5. Lấy Avatar chuẩn phạm vi row (thẻ img, SVG image, background-image)
+      // 5. Lấy Avatar chuẩn phạm vi ô trái của row (tránh nhặt nhầm icon seen 16px bên phải; gộp 2 vòng tròn nếu là avatar nhóm)
       let avatar_url = null;
       let avatar_base64 = null;
+      const rowRectForAv = rowContainer.getBoundingClientRect ? rowContainer.getBoundingClientRect() : null;
       const mediaElements = rowContainer.querySelectorAll('img, image, [style*="background-image"]');
+      const avatarCandidates = [];
       for (const el of mediaElements) {
+        const er = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+        if (rowRectForAv && rowRectForAv.width > 0 && er && er.width > 0) {
+          if ((er.left - rowRectForAv.left) > Math.min(110, rowRectForAv.width * 0.42)) continue;
+          if (er.width < 22 || er.height < 22) continue;
+        }
         let src = el.currentSrc || el.src || el.getAttribute?.('xlink:href') || el.getAttribute?.('href') || '';
         if (!src && el.style?.backgroundImage) {
           const bgMatch = el.style.backgroundImage.match(/url\(["']?(.*?)["']?\)/);
           if (bgMatch) src = bgMatch[1];
         }
-        if (src && !/^(?:data:|blob:)/i.test(src) && /(?:fbcdn|scontent|facebook\.com|platform\.facebook\.com)/i.test(src)) {
-          avatar_url = src;
-          // Vẽ trực tiếp ra canvas trong trang DOM nếu img đã load
-          if (el.tagName === 'IMG' && el.complete && el.naturalWidth > 10) {
-            try {
-              const canvas = document.createElement('canvas');
-              canvas.width = el.naturalWidth || 56;
-              canvas.height = el.naturalHeight || 56;
-              const ctx = canvas.getContext('2d');
-              ctx.drawImage(el, 0, 0);
-              avatar_base64 = canvas.toDataURL('image/jpeg', 0.85);
-            } catch (e) {}
-          }
-          break;
+        if (src && !/^(?:data:|blob:)/i.test(src) && !/\/emoji\.php|\/rsrc\.php/i.test(src) && /(?:fbcdn|scontent|facebook\.com|platform\.facebook\.com)/i.test(src)) {
+          avatarCandidates.push({ el, src });
+        }
+      }
+      if (avatarCandidates.length >= 2 && avatarCandidates[0].el.tagName === 'IMG' && avatarCandidates[1].el.tagName === 'IMG'
+        && avatarCandidates[0].el.complete && avatarCandidates[1].el.complete
+        && avatarCandidates[0].el.naturalWidth > 10 && avatarCandidates[1].el.naturalWidth > 10) {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = 64;
+          canvas.height = 64;
+          const ctx = canvas.getContext('2d');
+          const drawCircleImg = (img, cx, cy, r) => {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(cx, cy, r + 2, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.clip();
+            ctx.drawImage(img, cx - r, cy - r, r * 2, r * 2);
+            ctx.restore();
+          };
+          drawCircleImg(avatarCandidates[0].el, 42, 22, 19);
+          drawCircleImg(avatarCandidates[1].el, 22, 42, 19);
+          avatar_base64 = canvas.toDataURL('image/png');
+        } catch (e) {}
+      } else if (avatarCandidates.length >= 1) {
+        const first = avatarCandidates[0];
+        avatar_url = first.src;
+        if (first.el.tagName === 'IMG' && first.el.complete && first.el.naturalWidth > 10) {
+          try {
+            const canvas = document.createElement('canvas');
+            canvas.width = first.el.naturalWidth || 56;
+            canvas.height = first.el.naturalHeight || 56;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(first.el, 0, 0);
+            avatar_base64 = canvas.toDataURL('image/jpeg', 0.85);
+          } catch (e) {}
         }
       }
 
@@ -10390,7 +10558,8 @@ async function ensureTabOnThread(tab, targetThreadId, requestedThreadUrl, pageId
               }
             }
           }
-          const links = Array.from(document.querySelectorAll('a[href*="/messages/t/"], a[href*="/messages/e2ee/t/"]'));
+          const links = Array.from(document.querySelectorAll('a[href*="/messages/t/"], a[href*="/messages/e2ee/t/"]'))
+            .filter((a) => !a.closest('[role="main"], [role="complementary"], [role="dialog"], [role="log"]'));
           const link = links.find((anchor) => {
             const href = anchor.getAttribute('href') || anchor.href || '';
             const match = href.match(/\/messages\/(?:(?:requests(?:\/spam)?|spam)\/)?(?:e2ee\/)?t\/([^\/?#]+)/i);
@@ -10410,14 +10579,24 @@ async function ensureTabOnThread(tab, targetThreadId, requestedThreadUrl, pageId
           // Sidebar ao hoa: row thread dich thuong KHONG render (1000+
           // threads) -> khong co link de click. Muon href cua 1 link sidebar
           // dang co thanh link dich roi click: router SPA bat click <a> va
-          // dieu huong ngay tai cho, khong reload ca trang (reload mat
-          // 15-25s moi mount lai viewport - do chuong ngai hydrate nhanh).
+          // dieu huong ngay tai cho. Gắn cờ data-crm-href-spoof và trả lại
+          // savedHref ngay tick 0ms để observer sidebar KHÔNG BAO GIỜ đọc nhầm
+          // avatar/preview của dòng donor (#1) gán sang hội thoại đích!
           const donor = links.find((a) => typeof a.click === 'function');
           if (donor) {
             const savedHref = donor.getAttribute('href');
+            donor.setAttribute('data-crm-href-spoof', '1');
             donor.setAttribute('href', targetPath);
-            donor.click();
-            setTimeout(() => { try { donor.setAttribute('href', savedHref); } catch (_) {} }, 300);
+            try {
+              donor.click();
+            } finally {
+              setTimeout(() => {
+                try {
+                  donor.setAttribute('href', savedHref);
+                  donor.removeAttribute('data-crm-href-spoof');
+                } catch (_) {}
+              }, 0);
+            }
             return { ok: true, type: 'href_spoof_click' };
           }
 
@@ -10661,6 +10840,19 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
   // but only during the 30s click window, otherwise threads the operator never
   // clicks would never sync their messages (images/videos included).
   const isUserDrivenReason = ['crm_navigation', 'crm_scroll_older', 'crm_scroll_viewport'].includes(baseReason);
+  const activePersonalSendLock = !page_id && (personalOutboundSendActiveCount > 0 || Date.now() < personalOutboundSendLockUntil);
+  if (activePersonalSendLock && !isUserDrivenReason) {
+    bgDebug({ stage: 'SYNC_SKIP', why: 'outbound_send_in_flight', thread: String(thread_id || '').substring(0, 24) });
+    sendToBackend('THREAD_MESSAGES_SYNCED', {
+      account_id: account_id || user_id,
+      thread_id,
+      messages: [],
+      reason: 'navigation_locked_by_user_selection',
+      mode,
+      cursor
+    });
+    return;
+  }
   // Tab 'chat' phục vụ hội thoại operator đang xem (crm_navigation), còn tab
   // 'history' độc lập phục vụ đồng bộ nền (sidebar_incoming). Không khóa
   // sidebar_incoming trên tab 'history' khi operator đang xem hội thoại khác,
@@ -11179,20 +11371,37 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
               }
             }
 
-            // Kiểm tra error screen
-            const errorNodes = document.querySelectorAll('span[dir="auto"], div[dir="auto"]');
-            let isErrorScreen = false;
-            for (const node of errorNodes) {
-              const txt = node.textContent || '';
-              if (txt.includes('Nội dung này hiện không hiển thị') || txt.includes('This content isn\'t available') || txt.includes('hiện không có mặt') || txt.includes('unavailable')) {
-                isErrorScreen = true;
-                break;
-              }
-            }
-            if (isErrorScreen) return { ok: false, reason: 'error_screen' };
-
-            // Kiểm tra message rows trong main
+            // Kiểm tra message rows trong main & chỉ báo error_screen khi KHÔNG có khung chat hoạt động.
+            // Tuyệt đối không bắt chuỗi "unavailable" bên trong bong bóng tin nhắn (vd: card Story hết hạn
+            // "Status unavailable" / "Attachment unavailable" trên Messenger sẽ khiến sync từ chối vĩnh viễn).
             const mainContainer = document.querySelector('div[role="main"]');
+            const hasActiveChatSurface = Boolean(
+              mainContainer && (
+                mainContainer.querySelector('[contenteditable="true"], [role="textbox"]')
+                || collectMessageRows(mainContainer).length > 0
+              )
+            );
+            if (!hasActiveChatSurface) {
+              const errorNodes = document.querySelectorAll('span[dir="auto"], div[dir="auto"]');
+              let isErrorScreen = false;
+              for (const node of errorNodes) {
+                if (node.closest('[role="log"], [role="grid"], [role="navigation"], [role="complementary"], [role="row"]')) continue;
+                const txt = String(node.textContent || '').trim();
+                if (!txt || txt.length > 260) continue;
+                if (
+                  txt.includes('Nội dung này hiện không hiển thị')
+                  || txt.includes('Trang này hiện không hiển thị')
+                  || txt.includes('This content isn\'t available')
+                  || txt.includes('This page isn\'t available')
+                  || txt.includes('hiện không có mặt')
+                ) {
+                  isErrorScreen = true;
+                  break;
+                }
+              }
+              if (isErrorScreen) return { ok: false, reason: 'error_screen' };
+            }
+
             if (!mainContainer) {
               lastReason = 'no_main_container';
               await new Promise(r => setTimeout(r, 400));
@@ -11240,7 +11449,9 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                 // 1-2 seconds before React mounts historical rows. Preserve
                 // the old short wait for other modes, but give first-open sync
                 // enough time to hydrate an apparently blank conversation.
-                const emptyConfirmationMs = mode === 'ondemand_initial' ? 4000 : 1200;
+                const emptyConfirmationMs = mode === 'ondemand_initial'
+                  ? (location.href.includes('/messages/e2ee/') ? 8000 : 4000)
+                  : 1200;
                 if (Date.now() - emptySince >= emptyConfirmationMs) return { ok: true, empty: true, mainContainer };
               } else emptySince = 0;
               lastReason = 'no_rows';
@@ -11292,7 +11503,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             await new Promise(r => setTimeout(r, mode === 'ondemand_initial' ? 120 : 250));
           }
           if (lastReason === 'rows_settling') {
-            const finalMain = findMainContainer();
+            const finalMain = document.querySelector('div[role="main"]');
             if (finalMain && collectMessageRows(finalMain).length > 0) {
               return { ok: true, mainContainer: finalMain };
             }
@@ -11805,7 +12016,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             const mirrorResult = await mirrorCrmViewportScroll(mainContainer, scrollDelta);
             stopReason = mirrorResult.moved ? 'on_demand_page' : 'no_scroll_growth';
           }
-        } else if (mode === 'ondemand_older' || mode === 'deep_backfill') {
+        } else if (mode === 'ondemand_older') {
           await loadOlderMessages(mainContainer, mode);
         } else {
           stopReason = 'on_demand_page';
@@ -13117,6 +13328,8 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             }
             const isLiteralStatusMessage = Boolean(
               isSoleNativeBubble
+              && !mediaUrl
+              && !isVideoMessage
               && /^(?:Đã gửi|Đã nhận|Đã xem|Sent|Delivered|Seen)$/i.test(rawTextTrimmed)
               && !leafBubble.closest('[role="status"]')
             );
@@ -13454,8 +13667,54 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
         const hasNormalComposer = Boolean(document.querySelector('[contenteditable="true"], [role="textbox"]'));
         const promotedToInbox = !isStillOnRequestSurface || (hasNormalComposer && !hasRequestDecisionButtons) || messages.some((m) => m.is_outgoing === 1 || m.is_outgoing === true);
 
+        let headerAvatarUrl = null;
+        try {
+          if (mainContainer) {
+            const mRect = mainContainer.getBoundingClientRect();
+            const hdrMedia = [...mainContainer.querySelectorAll('img, svg image')]
+              .filter((el) => {
+                if (el.closest('[role="log"], [role="grid"], [role="complementary"], [role="dialog"], [contenteditable="true"], [role="textbox"]')) return false;
+                const r = el.getBoundingClientRect();
+                if (!r || r.width < 22 || r.width > 96 || r.height < 22 || r.height > 96) return false;
+                if ((r.top - mRect.top) > 105 || (r.left - mRect.left) > 140) return false;
+                const src = el.currentSrc || el.src || el.getAttribute?.('xlink:href') || el.getAttribute?.('href') || '';
+                return Boolean(src && !/^(?:data:|blob:)/i.test(src) && !/\/emoji\.php|\/rsrc\.php/i.test(src) && /(?:fbcdn|scontent)/i.test(src));
+              });
+            if (hdrMedia.length >= 2 && hdrMedia[0].tagName === 'IMG' && hdrMedia[1].tagName === 'IMG'
+              && hdrMedia[0].complete && hdrMedia[1].complete && hdrMedia[0].naturalWidth > 10 && hdrMedia[1].naturalWidth > 10) {
+              const canvas = document.createElement('canvas');
+              canvas.width = 64; canvas.height = 64;
+              const ctx = canvas.getContext('2d');
+              const drawC = (img, cx, cy, r) => {
+                ctx.save();
+                ctx.beginPath(); ctx.arc(cx, cy, r + 2, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
+                ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
+                ctx.drawImage(img, cx - r, cy - r, r * 2, r * 2);
+                ctx.restore();
+              };
+              drawC(hdrMedia[0], 42, 22, 19);
+              drawC(hdrMedia[1], 22, 42, 19);
+              headerAvatarUrl = canvas.toDataURL('image/png');
+            } else if (hdrMedia.length === 1) {
+              const first = hdrMedia[0];
+              if (first.tagName === 'IMG' && first.complete && first.naturalWidth > 10) {
+                try {
+                  const canvas = document.createElement('canvas');
+                  canvas.width = first.naturalWidth || 56;
+                  canvas.height = first.naturalHeight || 56;
+                  canvas.getContext('2d').drawImage(first, 0, 0);
+                  headerAvatarUrl = canvas.toDataURL('image/jpeg', 0.85);
+                } catch (_) {}
+              }
+              if (!headerAvatarUrl) {
+                headerAvatarUrl = first.currentSrc || first.src || first.getAttribute?.('xlink:href') || first.getAttribute?.('href') || null;
+              }
+            }
+          }
+        } catch (_) {}
+
         const filteredMessages = messages.filter(m => !boundaryIds.has(m.fb_message_id));
-        return { messages: filteredMessages, skipped_count: messages.length - filteredMessages.length, boundary_reached: boundaryReached, stop_reason: stopReason, resume_marker_reached: resumeMarkerReached, hydration_wait_rounds: hydrationWaitRounds, promoted_to_inbox: promotedToInbox };
+        return { messages: filteredMessages, skipped_count: messages.length - filteredMessages.length, boundary_reached: boundaryReached, stop_reason: stopReason, resume_marker_reached: resumeMarkerReached, hydration_wait_rounds: hydrationWaitRounds, promoted_to_inbox: promotedToInbox, header_avatar_url: headerAvatarUrl };
         } catch (scriptErr) {
           return { _reason: `script_error:${String(scriptErr?.message || scriptErr || 'unknown').slice(0, 160)}` };
         }
@@ -13548,7 +13807,8 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
       fetched_count: messagesArray.length + parserSkipped,
       skipped_count: parserSkipped,
       scroll_delta: Number(scroll_delta) || 0,
-      promoted_to_inbox: Boolean(!Array.isArray(parsedResult) && parsedResult?.promoted_to_inbox)
+      promoted_to_inbox: Boolean(!Array.isArray(parsedResult) && parsedResult?.promoted_to_inbox),
+      header_avatar_url: (!Array.isArray(parsedResult) && parsedResult?.header_avatar_url) || null
     });
     return { ok: true, checkpoint: newCursor };
   } catch (err) {
@@ -13581,6 +13841,8 @@ let bulkHistorySyncAbortRequested = false;
 // shared history tab is free again for other threads (mirrors Page lock).
 let userNavigationLockThreadId = null;
 let userNavigationLockUntil = 0;
+let personalOutboundSendActiveCount = 0;
+let personalOutboundSendLockUntil = 0;
 
 async function handleBulkHistorySync({ account_id, job_id, threads = [] } = {}) {
   const targetAcc = account_id || user_id;
@@ -13624,10 +13886,10 @@ async function handleBulkHistorySync({ account_id, job_id, threads = [] } = {}) 
     let nextThreadIndex = 0;
     await Promise.all(workerTabs.map(async (workerTab) => {
       while (true) {
-        // If a user clicked a thread, stop bulk sync immediately so the
-        // history tab is freed for the higher-priority navigation.
-        if (bulkHistorySyncAbortRequested) {
-          console.log('[BULK_HISTORY] Aborted by user-click navigation request.');
+        // If a user clicked a thread or is actively sending a message, stop bulk
+        // sync immediately so the tab is freed for the higher-priority action.
+        if (bulkHistorySyncAbortRequested || personalOutboundSendActiveCount > 0 || Date.now() < personalOutboundSendLockUntil) {
+          console.log('[BULK_HISTORY] Aborted by user-click or outbound send request.');
           return;
         }
         const index = nextThreadIndex++;
@@ -14140,7 +14402,7 @@ setInterval(maintainBackendHeartbeat, 10000);
 // connected. Re-check the live receiver frequently so realtime never waits
 // for the 20-minute MV3 alarm or a history crawl.
 setInterval(() => recoverRealtimeReceiver(), 5000);
-chrome.alarms.create(KEEPALIVE_ALARM_NAME, { periodInMinutes: 20 / 60 });
+chrome.alarms.create(KEEPALIVE_ALARM_NAME, { periodInMinutes: 0.5 });
 chrome.alarms.create('fb_engine_tab_audit', { periodInMinutes: 5, delayInMinutes: 2 });
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === KEEPALIVE_ALARM_NAME) {

@@ -2520,6 +2520,129 @@ test('2026-12-16 v1.0.136: blocks group-prefix sidebar_preview leaks into 1-on-1
   }
 });
 
+test('2026-12-16: strips "Nhóm chat:" / "Group chat:" prefix from group names in cleanContactName and migration v20261216003', () => {
+  const Database = require('better-sqlite3');
+  const { cleanContactName } = require('../../backend/utils/textFilter');
+  const enterpriseMigrations = require('../../backend/database/migrations/03_enterpriseAndPageApi');
+
+  assert.equal(cleanContactName('Nhóm chat: Cfggh'), 'Cfggh');
+  assert.equal(cleanContactName('Group chat: Team Dev'), 'Team Dev');
+  assert.equal(cleanContactName('Nhóm chat: Fc An Thanh'), 'Fc An Thanh');
+
+  const db = new Database(':memory:');
+  try {
+    db.exec(`
+      CREATE TABLE threads (id TEXT PRIMARY KEY, contact_name TEXT);
+      CREATE TABLE contacts (thread_id TEXT PRIMARY KEY, name TEXT);
+      INSERT INTO threads VALUES ('g1', 'Nhóm chat: Cfggh'), ('g2', 'Group chat: Sales');
+      INSERT INTO contacts VALUES ('g1', 'Nhóm chat: Cfggh'), ('g2', 'Group chat: Sales');
+    `);
+    const mig = enterpriseMigrations.find((m) => m.version === 20261216003);
+    assert.ok(mig, 'Migration v20261216003 must exist');
+    mig.up(db);
+    assert.deepEqual(
+      db.prepare('SELECT contact_name FROM threads ORDER BY id ASC').all().map((r) => r.contact_name),
+      ['Cfggh', 'Sales']
+    );
+    assert.deepEqual(
+      db.prepare('SELECT name FROM contacts ORDER BY thread_id ASC').all().map((r) => r.name),
+      ['Cfggh', 'Sales']
+    );
+  } finally {
+    db.close();
+  }
+});
+
+test('2026-12-16: prevents href_spoof_click avatar/preview leak, fixes group send header identity & findMainContainer, and heals ghost threads via v20261216004', () => {
+  const fs = require('fs');
+  const Database = require('better-sqlite3');
+  const enterpriseMigrations = require('../../backend/database/migrations/03_enterpriseAndPageApi');
+
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  const obsSrc = fs.readFileSync('desktop/extension/sidebarActivityObserver.js', 'utf8');
+
+  assert.ok(bgSrc.includes("donor.setAttribute('data-crm-href-spoof', '1')"));
+  assert.ok(bgSrc.includes("link.hasAttribute('data-crm-href-spoof')"));
+  assert.ok(obsSrc.includes("link.hasAttribute('data-crm-href-spoof')"));
+  assert.ok(bgSrc.includes('Tin nhắn trong cuộc trò chuyện có tiêu đề '));
+  assert.ok(!bgSrc.includes('findMainContainer()'));
+
+  const db = new Database(':memory:');
+  try {
+    db.exec(`
+      CREATE TABLE threads (id TEXT PRIMARY KEY, contact_name TEXT, last_message TEXT, is_unread INTEGER DEFAULT 0, last_activity TEXT);
+      CREATE TABLE contacts (thread_id TEXT PRIMARY KEY, name TEXT, avatar_url TEXT);
+      CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, thread_id TEXT, fb_message_id TEXT, content TEXT);
+      INSERT INTO threads VALUES ('ghost_dup', 'CfgghCfggh', 'Bạn: dsdsdsd', 0, '2026-12-16 06:33:27');
+      INSERT INTO contacts VALUES ('ghost_dup', 'CfgghCfggh', 'avatar_ghost.jpg');
+      INSERT INTO messages (thread_id, fb_message_id, content) VALUES ('ghost_dup', 'sidebar_preview_1', 'dsdsdsd');
+
+      INSERT INTO threads VALUES ('victim_dvt', 'Đỗ Văn Thắng', 'dsdsdsd', 1, '2026-12-16 06:33:30');
+      INSERT INTO contacts VALUES ('victim_dvt', 'Đỗ Văn Thắng', 'avatar_stolen.jpg');
+      INSERT INTO messages (thread_id, fb_message_id, content) VALUES ('victim_dvt', 'sidebar_preview_2', 'dsdsdsd');
+
+      INSERT INTO threads VALUES ('real_cfg', 'Cfggh', 'Bạn: dsdsdsd', 0, '2026-12-16 06:32:52');
+      INSERT INTO contacts VALUES ('real_cfg', 'Cfggh', 'avatar_real.jpg');
+      INSERT INTO messages (thread_id, fb_message_id, content) VALUES ('real_cfg', 'mid.$real1', 'dsdsdsd');
+    `);
+    const mig = enterpriseMigrations.find((m) => m.version === 20261216004);
+    assert.ok(mig && mig.allowsRowCountReduction && mig.allowsMessageRowReduction);
+    mig.up(db);
+
+    assert.equal(db.prepare('SELECT COUNT(*) AS cnt FROM threads WHERE id = ?').get('ghost_dup').cnt, 0);
+    assert.equal(db.prepare('SELECT last_message FROM threads WHERE id = ?').get('victim_dvt').last_message, null);
+    assert.equal(db.prepare('SELECT avatar_url FROM contacts WHERE thread_id = ?').get('victim_dvt').avatar_url, null);
+    assert.equal(db.prepare('SELECT COUNT(*) AS cnt FROM messages WHERE thread_id = ?').get('victim_dvt').cnt, 0);
+    assert.equal(db.prepare('SELECT COUNT(*) AS cnt FROM messages WHERE thread_id = ?').get('real_cfg').cnt, 1);
+  } finally {
+    db.close();
+  }
+});
+
+test('2026-12-16: waitForThreadDomReady never false-triggers error_screen on "Status unavailable" story cards inside active chats', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const bgSrc = fs.readFileSync(path.join(__dirname, '../../extension/background.js'), 'utf8');
+  const start = bgSrc.indexOf('const hasActiveChatSurface = Boolean(');
+  assert.notEqual(start, -1, 'waitForThreadDomReady must check hasActiveChatSurface before reporting error_screen');
+  const snippet = bgSrc.slice(start, start + 1400);
+  assert.ok(snippet.includes('if (!hasActiveChatSurface)'), 'must skip error_screen scan when chat surface is mounted');
+  assert.ok(
+    snippet.includes('[role="log"], [role="grid"], [role="navigation"], [role="complementary"], [role="row"]'),
+    'must ignore message list / sidebar / complementary nodes during error_screen scan'
+  );
+  assert.equal(
+    snippet.includes("txt.includes('unavailable')"),
+    false,
+    'must not match bare "unavailable" substring (which matches expired "Status unavailable" story cards)'
+  );
+});
+
+test('2026-12-16: campaign image messages strip "Đã gửi" caption, preserve text companion, and disable automatic upward scroll sync', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const bgSrc = fs.readFileSync(path.join(__dirname, '../../extension/background.js'), 'utf8');
+  const ingestSrc = fs.readFileSync(path.join(__dirname, '../../backend/repositories/conversation/messageIngestTransaction.js'), 'utf8');
+  const wiringSrc = fs.readFileSync(path.join(__dirname, '../../backend/bootstrap/workerAndSyncWiring.js'), 'utf8');
+  const msgListSrc = fs.readFileSync(path.join(__dirname, '../../frontend/components/MessageList.jsx'), 'utf8');
+
+  // 1. isLiteralStatusMessage must never fire on image/video rows
+  const statusIdx = bgSrc.indexOf('const isLiteralStatusMessage = Boolean(');
+  assert.notEqual(statusIdx, -1);
+  const statusSnippet = bgSrc.slice(statusIdx, statusIdx + 360);
+  assert.ok(statusSnippet.includes('!mediaUrl') && statusSnippet.includes('!isVideoMessage'));
+  assert.equal(statusSnippet.includes('rowImages'), false);
+
+  // 2. messageIngestTransaction strips delivery-status captions on media rows & upgrades _media child rows
+  assert.ok(ingestSrc.includes("mediaType !== 'text' && content && /^(?:Đã gửi|Đã nhận|Đã xem|Sent|Delivered|Seen)$/i"));
+  assert.ok(ingestSrc.includes("const mediaChildId = `${String(msg.fb_message_id)}_media`"));
+
+  // 3. No automatic deep_backfill upward scrolling — only explicit user scroll-up (ondemand_older)
+  assert.equal(wiringSrc.includes("mode = 'deep_backfill'"), false);
+  assert.equal(bgSrc.includes("mode === 'ondemand_older' || mode === 'deep_backfill'"), false);
+  assert.ok(msgListSrc.includes('if (delta >= 0) return;') && msgListSrc.includes('if (!hadUserWheelUp) return;'));
+});
+
 
 
 

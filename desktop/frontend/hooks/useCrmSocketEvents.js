@@ -23,6 +23,35 @@ import {
   reconcileOutgoingTextEchoes,
   resolveMergedMessageContent,
 } from '../utils/messageStateHelpers.js';
+import { playMessageSound } from '../utils/notificationSound.js';
+
+const recentDesktopNotifyMap = new Map();
+
+function shouldNotifyIncomingDesktopMessage(threadId, msg, bodyText) {
+  const now = Date.now();
+  if (recentDesktopNotifyMap.size > 300) {
+    for (const [k, ts] of recentDesktopNotifyMap.entries()) {
+      if (now - ts > 60000) recentDesktopNotifyMap.delete(k);
+    }
+  }
+  const fbId = String(msg?.fb_message_id || msg?.id || '').trim();
+  const idKey = fbId ? `id:${threadId}:${fbId}` : null;
+  if (idKey && (now - (recentDesktopNotifyMap.get(idKey) || 0)) < 60000) return false;
+  const contentKey = `txt:${threadId}:${String(bodyText || '').trim().toLowerCase().slice(0, 120)}`;
+  if ((now - (recentDesktopNotifyMap.get(contentKey) || 0)) < 10000) return false;
+  if (idKey) recentDesktopNotifyMap.set(idKey, now);
+  recentDesktopNotifyMap.set(contentKey, now);
+  return true;
+}
+
+function resolveNotificationAvatarUrl(rawAvatar) {
+  const val = String(rawAvatar || '').trim();
+  if (!val) return '';
+  if (/^https?:\/\/|^data:image\//i.test(val)) return val;
+  const origin = (typeof window !== 'undefined' && window.location?.origin) ? window.location.origin : 'http://127.0.0.1:5050';
+  if (val.startsWith('/')) return `${origin}${val}`;
+  return `${origin}/api/avatars/${encodeURIComponent(val)}`;
+}
 
 export function useCrmSocketEvents({
   socket,
@@ -120,6 +149,50 @@ export function useCrmSocketEvents({
       );
       if (matchedThread) {
         tidStr = String(matchedThread.id);
+      }
+      const isIncomingForNotify = !(newMsg.is_outgoing === true || Number(newMsg.is_outgoing) === 1);
+      if (isIncomingForNotify) {
+        const rawText = String(newMsg.content || '').trim();
+        const mediaType = String(newMsg.media_type || '').toLowerCase();
+        const previewBody = rawText
+          || (mediaType === 'image' ? '[Ảnh]'
+            : mediaType === 'video' ? '[Video]'
+            : mediaType === 'audio' ? '[Âm thanh]'
+            : mediaType === 'call' ? '[Cuộc gọi]'
+            : (newMsg.media_url || newMsg.local_media_path || newMsg.attachment_id) ? '[Tệp đính kèm]'
+            : '');
+        if (previewBody && shouldNotifyIncomingDesktopMessage(tidStr, newMsg, previewBody)) {
+          const title = matchedThread?.nickname
+            || matchedThread?.contact_name
+            || newMsg.sender_name
+            || 'Tin nhắn mới';
+          const senderPrefix = (newMsg.sender_name && String(newMsg.sender_name).trim().toLowerCase() !== String(title).trim().toLowerCase())
+            ? `${newMsg.sender_name}: `
+            : '';
+          const body = `${senderPrefix}${previewBody}`;
+          const isPageThread = Boolean(
+            matchedThread?.source_type === 'page_messenger'
+            || matchedThread?.page_id
+            || String(matchedThread?.source_id || '').startsWith('src_page_')
+            || String(newMsg.source_type || '') === 'page_messenger'
+            || newMsg.page_id
+          );
+          const avatarUrl = resolveNotificationAvatarUrl(
+            matchedThread?.avatar_url || newMsg.sender_avatar_url || ''
+          );
+          try {
+            window.electronAPI?.notifyIncomingMessage?.({
+              threadId: tidStr,
+              title,
+              body,
+              avatarUrl,
+              channelLabel: isPageThread ? 'Page' : 'Cá nhân',
+            });
+          } catch (_) {}
+          if (typeof document !== 'undefined' && (document.hidden || !document.hasFocus())) {
+            try { playMessageSound(); } catch (_) {}
+          }
+        }
       }
       setMessages(prev => {
         const currentMsgs = prev[tidStr] || [];
@@ -592,6 +665,13 @@ export function useCrmSocketEvents({
           return `fallback_${message.timestamp_ms || message.created_at || 0}_${message.is_outgoing ? 1 : 0}_${message.content || ''}`;
         };
 
+        const stripMsgSuffix = (v) => String(v || '').replace(/_media(?:_\d+)?$/, '').replace(/__bubble_\d+$/, '').trim();
+        const existingOwnedFbIds = new Set(
+          existing
+            .map((e) => stripMsgSuffix(e?.fb_message_id))
+            .filter((id) => id && !id.startsWith('pending_') && !id.startsWith('dom_'))
+        );
+
         // Nạp tin nhắn vừa sync
         (syncedMsgs || []).forEach(m => {
           let key = messageKey(m);
@@ -599,24 +679,23 @@ export function useCrmSocketEvents({
 
           // Messenger and the optimistic CRM image have different ids/URLs.
           // Fold the official observation into the recent pending bubble.
-          if (m.is_outgoing) {
+          const syncedFbCleanForGuard = stripMsgSuffix(m.fb_message_id);
+          const alreadyOwnedInExisting = Boolean(syncedFbCleanForGuard && existingOwnedFbIds.has(syncedFbCleanForGuard));
+          if (m.is_outgoing && !alreadyOwnedInExisting) {
             const syncedIsMedia = !!(m.attachment_id || m.media_url || m.local_media_path || (m.media_type && m.media_type !== 'text'));
             const syncedAt = Number(m.timestamp_ms) || Date.parse(m.created_at || '') || 0;
-            const syncedFbClean = String(m.fb_message_id || '').replace(/_media(?:_\d+)?$/, '').replace(/__bubble_\d+$/, '').trim();
+            const syncedFbClean = syncedFbCleanForGuard;
             const syncedBareSf = extractBareSnowflakeId(syncedFbClean);
             const syncedMediaType = String(m.media_type || '').toLowerCase();
             const optimistic = existing
               .filter((candidate) => {
               if (!candidate.is_outgoing || !candidate.client_message_id) return false;
-              const candFbClean = String(candidate.fb_message_id || '').replace(/_media(?:_\d+)?$/, '').replace(/__bubble_\d+$/, '').trim();
+              const candFbClean = stripMsgSuffix(candidate.fb_message_id);
               const candBareSf = extractBareSnowflakeId(candFbClean);
               if (candFbClean.startsWith('mid.') && syncedFbClean.startsWith('mid.') && candFbClean !== syncedFbClean) return false;
               if (candBareSf && syncedBareSf && candBareSf !== syncedBareSf) return false;
               const candidatePending = candidate.status === 'sending' || candidate.delivery_status === 'pending' || candFbClean.startsWith('pending_');
               const candidateUsesTemporaryId = !candFbClean.startsWith('mid.') && !candFbClean.includes('@msgr.');
-              // Composer dispatch can mark the durable CRM attachment as sent
-              // before Facebook exposes its permanent mid.$ / @msgr. id. It is still
-              // the same optimistic bubble and must be eligible for folding.
               if (!candidatePending && !candidateUsesTemporaryId) return false;
               if (reconciledOptimisticClients.has(String(candidate.client_message_id))) return false;
               const candidateIsMedia = !!(candidate.attachment_id || candidate.media_url || candidate.local_media_path || (candidate.media_type && candidate.media_type !== 'text'));
@@ -627,7 +706,7 @@ export function useCrmSocketEvents({
                 if (m.attachment_id && candidate.attachment_id && String(m.attachment_id) !== String(candidate.attachment_id)) return false;
               }
               const candidateAt = Number(candidate.timestamp_ms) || Date.parse(candidate.created_at || '') || 0;
-              if (syncedAt && candidateAt && Math.abs(syncedAt - candidateAt) > 120000) return false;
+              if (syncedAt && candidateAt && (syncedAt < candidateAt - 15000 || Math.abs(syncedAt - candidateAt) > 120000)) return false;
               return syncedIsMedia || String(candidate.content || '') === String(m.content || '');
               })
               .sort((left, right) => {

@@ -109,3 +109,38 @@ test('ProcessManager batch shutdown stays detached for Hot-Update compatibility 
   const autoReconnectIdx = wiringSrc.indexOf("FB_CRM_AUTO_RECONNECT_ON_START === '1'");
   assert.ok(orphanIdx > 0 && autoReconnectIdx > 0 && orphanIdx < autoReconnectIdx, 'Orphan cleanup must run outside FB_CRM_AUTO_RECONNECT_ON_START');
 });
+
+test('2026-12-16: Zalo-style desktop popup and Windows taskbar unread badge are wired end-to-end', () => {
+  const preloadSrc = fs.readFileSync(path.join(ROOT, 'desktop', 'electron', 'preload.js'), 'utf8');
+  assert.match(preloadSrc, /notifyIncomingMessage:\s*\(payload\)\s*=>\s*ipcRenderer\.send\('crm:notify-message',\s*payload\)/);
+  assert.match(preloadSrc, /setUnreadCount:\s*\(count\)\s*=>\s*ipcRenderer\.send\('crm:set-unread-count',\s*count\)/);
+  assert.match(preloadSrc, /onOpenThread:/);
+
+  const electronSrc = fs.readFileSync(path.join(ROOT, 'desktop', 'electron', 'electron.js'), 'utf8');
+  assert.match(electronSrc, /createDesktopNotificationManager/);
+  assert.match(electronSrc, /ipcMain\.on\('crm:notify-message'/);
+  assert.match(electronSrc, /ipcMain\.on\('crm:set-unread-count'/);
+  assert.match(electronSrc, /notificationManager\?\.destroy\(\)/);
+
+  const notifSrc = fs.readFileSync(path.join(ROOT, 'desktop', 'electron', 'notificationManager.js'), 'utf8');
+  assert.match(notifSrc, /setOverlayIcon/);
+  assert.match(notifSrc, /flashFrame\(true\)/);
+  assert.match(notifSrc, /showInactive\(\)/);
+
+  const appSrc = fs.readFileSync(path.join(ROOT, 'desktop', 'frontend', 'App.jsx'), 'utf8');
+  assert.match(appSrc, /window\.electronAPI\.setUnreadCount\(unreadTotal\)/);
+  assert.match(appSrc, /window\.electronAPI\.onOpenThread/);
+
+  const socketSrc = fs.readFileSync(path.join(ROOT, 'desktop', 'frontend', 'hooks', 'useCrmSocketEvents.js'), 'utf8');
+  assert.match(socketSrc, /window\.electronAPI\?\.notifyIncomingMessage\?\./);
+  assert.match(socketSrc, /channelLabel:\s*isPageThread \? 'Page' : 'Cá nhân'/);
+  assert.doesNotMatch(socketSrc, /delivery_channel[\s\S]{0,40}=== 'graph'/);
+
+  const gwSrc = fs.readFileSync(path.join(ROOT, 'desktop', 'backend', 'ws', 'extension.gateway.js'), 'utf8');
+  assert.match(gwSrc, /if \(!cookieDieDetected && !browserVerifiedLive && accRow\)/);
+
+  const contentSrc = fs.readFileSync(path.join(ROOT, 'desktop', 'extension', 'content.js'), 'utf8');
+  assert.match(contentSrc, /type:\s*'SW_KEEPALIVE'/);
+  const bgSrc = fs.readFileSync(path.join(ROOT, 'desktop', 'extension', 'background.js'), 'utf8');
+  assert.match(bgSrc, /message\?\.type === 'SW_KEEPALIVE'/);
+});

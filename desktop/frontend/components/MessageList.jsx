@@ -309,8 +309,11 @@ export default function MessageList({ messages = [], activeThread, onSyncThread,
     const hadUserWheelUp = pendingUserWheelUpRef.current;
     pendingUserWheelUpRef.current = false;
     if (clampedByContentShrink) return;
-    if (delta < 0 && currentTop > 160) return;
-    if (delta < 0 && !hadUserWheelUp && currentTop > 24) return;
+    // Chỉ đồng bộ tin cũ khi người dùng CHỦ ĐỘNG cuộn lên sát đỉnh khung chat (delta < 0 + có thao tác cuộn lên).
+    // Tuyệt đối không tự động gửi yêu cầu cuộn lên khi layout dịch chuyển hoặc khi đang cuộn xuống.
+    if (delta >= 0) return;
+    if (!hadUserWheelUp) return;
+    if (currentTop > 80) return;
 
     queueViewportDelta(delta);
   };

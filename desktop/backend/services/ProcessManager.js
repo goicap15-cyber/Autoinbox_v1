@@ -406,7 +406,13 @@ function readCurrentExtensionManifestVersion(extensionPath) {
     if (!extensionPath) return '';
     const mfPath = path.join(extensionPath, 'manifest.json');
     if (!fs.existsSync(mfPath)) return '';
-    return String(JSON.parse(fs.readFileSync(mfPath, 'utf8'))?.version || '').trim();
+    const version = String(JSON.parse(fs.readFileSync(mfPath, 'utf8'))?.version || '').trim();
+    const bgPath = path.join(extensionPath, 'background.js');
+    if (fs.existsSync(bgPath)) {
+      const stat = fs.statSync(bgPath);
+      return `${version}:${stat.size}:${Math.floor(stat.mtimeMs)}`;
+    }
+    return version;
   } catch (_) {
     return '';
   }

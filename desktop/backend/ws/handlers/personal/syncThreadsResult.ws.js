@@ -404,24 +404,30 @@ function createSyncThreadsResultWsHandler(ctx) {
 
                 // Bắt tin nhắn MÌNH VỪA GỬI từ điện thoại / Messenger Web ("You: ...", "Bạn đã gửi..."):
                 // cập nhật ngay last_activity lên đầu #1 giống Messenger và kéo ngầm tin nhắn về CRM.
+                const stripSelfPrefix = (s) => String(s || '').replace(/^(?:Bạn|Tôi|You)\s*:\s*/iu, '').trim();
+                const strippedCurOutgoing = stripSelfPrefix(cleanLastMsg);
+                const strippedPrevOutgoing = stripSelfPrefix(normalizedPreviousThread?.last_message || '');
                 const changedExternalOutgoing = Boolean(
                   t.preview_is_outgoing === true
+                  && rowFresh
                   && !systemNotice
                   && !isSidebarActivityNotification(rawUntrimmedLastMsg)
                   && (
-                    (rowFresh && rowFreshNew)
-                    || (normalizedPreviousThread && cleanLastMsg && normalizedPreviousThread.last_message !== cleanLastMsg)
+                    rowFreshNew
+                    || (normalizedPreviousThread && strippedCurOutgoing && strippedPrevOutgoing !== strippedCurOutgoing)
                   )
                 );
                 if (changedExternalOutgoing) {
-                  const recentCrmOut = cleanLastMsg
-                    ? ConversationRepository.hasRecentMatchingOutgoing(canonicalThreadId, cleanLastMsg.replace(/^(?:Bạn|Tôi|You)\s*:\s*/iu, ''), db, { windowMs: 25000 })
+                  const recentCrmOut = strippedCurOutgoing
+                    ? ConversationRepository.hasRecentMatchingOutgoing(canonicalThreadId, strippedCurOutgoing, db, { windowMs: 25000 })
                     : false;
-                  if (rowFresh) {
-                    db.prepare('UPDATE threads SET last_activity = CURRENT_TIMESTAMP, is_unread = 0, unread_manual = -1 WHERE id = ?')
-                      .run(String(canonicalThreadId));
-                  }
-                  if (!recentCrmOut) {
+                  db.prepare('UPDATE threads SET last_activity = CURRENT_TIMESTAMP, is_unread = 0, unread_manual = -1 WHERE id = ?')
+                    .run(String(canonicalThreadId));
+                  const outSigKey = `${account_id}:${canonicalThreadId}`;
+                  if (!globalThis.__CRM_SIDEBAR_OUTGOING_SIG__) globalThis.__CRM_SIDEBAR_OUTGOING_SIG__ = new Map();
+                  if (!recentCrmOut && globalThis.__CRM_SIDEBAR_OUTGOING_SIG__.get(outSigKey) !== strippedCurOutgoing) {
+                    globalThis.__CRM_SIDEBAR_OUTGOING_SIG__.set(outSigKey, strippedCurOutgoing);
+                    if (globalThis.__CRM_SIDEBAR_OUTGOING_SIG__.size > 1000) globalThis.__CRM_SIDEBAR_OUTGOING_SIG__.clear();
                     const boundOutPage = ConversationRepository.getThreadSource(canonicalThreadId, db);
                     InboxSyncScheduler.enqueueThreadSync({
                       account_id,
@@ -432,7 +438,7 @@ function createSyncThreadsResultWsHandler(ctx) {
                       page_id: threadPageId || (boundOutPage?.pageId ?? null),
                       reason: 'sidebar_outgoing',
                       allow_navigation: true,
-                      priority: rowFresh ? 'high' : 'normal',
+                      priority: 'normal',
                       sync_mode: 'incremental',
                     });
                   }
@@ -835,16 +841,23 @@ const { getActivePerformanceProfile } = require('../../../runtime/performancePro
                   });
                 }
               } else if (!normalizedDupe && !/^[\s\u00b7\u2022.\-|•·]+$/.test(previewContent)) {
-                // Tin mới đến khi app tắt hoặc >4 phút trước: không tạo bubble
-                // tạm nhưng vẫn phải xếp hàng đồng bộ tăng dần để cào tin thật.
-                InboxSyncScheduler.enqueueThreadSync({
-                  ...changed,
-                  thread_id: canonicalThreadId,
-                  reason: 'sidebar_catchup',
-                  allow_navigation: true,
-                  priority: 'normal',
-                  sync_mode: 'incremental'
-                });
+                // Tin mới đến khi app tắt hoặc >4 phút trước: chỉ xếp hàng 1 lần mỗi preview mới
+                // để không tạo vòng lặp giật tab Messenger khi user đang nhắn tin.
+                const catchupKey = `${changed.account_id}:${canonicalThreadId}`;
+                const catchupSig = normalizedPreview || previewContent;
+                if (!globalThis.__CRM_SIDEBAR_CATCHUP_SIG__) globalThis.__CRM_SIDEBAR_CATCHUP_SIG__ = new Map();
+                if (globalThis.__CRM_SIDEBAR_CATCHUP_SIG__.get(catchupKey) !== catchupSig) {
+                  globalThis.__CRM_SIDEBAR_CATCHUP_SIG__.set(catchupKey, catchupSig);
+                  if (globalThis.__CRM_SIDEBAR_CATCHUP_SIG__.size > 1000) globalThis.__CRM_SIDEBAR_CATCHUP_SIG__.clear();
+                  InboxSyncScheduler.enqueueThreadSync({
+                    ...changed,
+                    thread_id: canonicalThreadId,
+                    reason: 'sidebar_catchup',
+                    allow_navigation: true,
+                    priority: 'normal',
+                    sync_mode: 'incremental'
+                  });
+                }
               }
             }
 

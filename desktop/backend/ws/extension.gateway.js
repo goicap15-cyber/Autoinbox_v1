@@ -104,6 +104,7 @@ function registerExtensionGateway(ctx) {
           const accRow = db.prepare('SELECT id, name, profile_dir FROM accounts WHERE id = ?').get(closingAccountId);
           const isChromeRunning = processManager.getStatus(closingAccountId) === 'RUNNING';
           let cookieDieDetected = false;
+          let browserVerifiedLive = false;
           let isCheckpoint = false;
           let dieReason = 'FB_DISCONNECTED';
 
@@ -112,12 +113,12 @@ function registerExtensionGateway(ctx) {
             if (attached) {
               try {
                 // Đánh thức MV3 worker nếu chỉ là ngủ tạm thời
-                const worker = await processManager.findCrmExtensionWorker(attached, 1500);
+                const worker = await processManager.findCrmExtensionWorker(attached, 3000);
                 if (worker) {
                   await worker.evaluate(() => {
                     try { if (typeof connectWebSocket === 'function') connectWebSocket(); } catch (_) {}
                   }).catch(() => {});
-                  await new Promise((r) => setTimeout(r, 1500));
+                  await new Promise((r) => setTimeout(r, 2500));
                   const reconnectedWs = extensionConnections.get(closingAccountId);
                   if (reconnectedWs && reconnectedWs.readyState === WebSocket.OPEN) return;
                 }
@@ -136,7 +137,9 @@ function registerExtensionGateway(ctx) {
                       wasStartedHidden: processManager.getDisplayMode(closingAccountId) === 'BACKGROUND',
                     }
                   );
-                  if (!check.live) {
+                  if (check.live) {
+                    browserVerifiedLive = true;
+                  } else {
                     cookieDieDetected = true;
                     isCheckpoint = Boolean(check.isCheckpoint);
                     dieReason = check.reason || 'COOKIE_EXPIRED';
@@ -146,7 +149,9 @@ function registerExtensionGateway(ctx) {
             }
           }
 
-          if (!cookieDieDetected && accRow) {
+          // Nếu trình duyệt sống đã xác nhận phiên FB còn LIVE, tuyệt đối KHÔNG chạy
+          // HTTP probe bằng cookie cũ (dễ báo sai DIE và tự tắt Chrome đang sống).
+          if (!cookieDieDetected && !browserVerifiedLive && accRow) {
             const savedCookies = AccountCookieSessionService.loadSavedAccountCookies(db, closingAccountId);
             const resolvedProfile = processManager.resolveAccountProfileDir(accRow.profile_dir, closingAccountId);
             const probe = await AccountCookieSessionService.probeCookiesLiveHttp(closingAccountId, savedCookies, { profileDir: resolvedProfile });
@@ -155,6 +160,11 @@ function registerExtensionGateway(ctx) {
               isCheckpoint = Boolean(probe.isCheckpoint);
               dieReason = probe.reason || 'COOKIE_DIE';
             }
+          }
+
+          if (browserVerifiedLive && !cookieDieDetected) {
+            const lateWs = extensionConnections.get(closingAccountId);
+            if (lateWs && lateWs.readyState === WebSocket.OPEN) return;
           }
 
           if (cookieDieDetected) {

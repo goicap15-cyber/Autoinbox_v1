@@ -176,9 +176,8 @@ function isBareVietnamMobileText(text) {
   /^Người gửi:?$/i,
   /^Sender:?$/i,
 
-    // Debug trace and junk text patterns (TRACE_ONE_1509, dsdsdsds, numeric debug strings)
+    // Debug trace and junk text patterns (TRACE_ONE_1509, numeric debug strings)
     /^TRACE_[A-Z0-9_]+$/i,
-    /^(?:ds){2,}$/i,
     /^\d{9,}$/,
 
     // Media label placeholders (e.g. [Ảnh], [Video], [File], [Attachment])
@@ -391,6 +390,7 @@ function isBareVietnamMobileText(text) {
       .replace(GLUED_UNREAD_PREFIX_RE, '')
       .replace(GLUED_SIDEBAR_ACTION_SUFFIX_RE, '')
       .replace(GLUED_PRESENCE_SUFFIX_RE, '')
+      .replace(/^(?:Nhóm chat|Group chat)\s*:\s*/iu, '')
       .replace(/\.\d{1,3}\s*(?:s|m|h|d|w|y|min|mins|hr|hrs|wk|yr)\s*$/iu, '')
       .replace(/\s*[·•]\s*(?:\d+\s*(?:giây|phút|giờ|ngày|tuần|tháng|năm|s|sec|secs|m|min|mins|h|hr|hrs|d|w|y)(?:\s*(?:trước|ago))?|bây giờ|just now|vừa xong|hôm qua|yesterday)\s*$/iu, '')
       .trim();

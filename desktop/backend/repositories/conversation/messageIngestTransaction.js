@@ -725,12 +725,28 @@ function createMessageIngestMethods(ConversationRepository) {
             existing = database.prepare('SELECT content, media_type, media_url, timestamp_ms, timestamp_source, created_at, is_outgoing, sender_role, sequence_order, direction_status, sender_name FROM messages WHERE fb_message_id = ?').get(stableId);
           }
         }
+        if (mediaType !== 'text' && content && /^(?:Đã gửi|Đã nhận|Đã xem|Sent|Delivered|Seen)$/i.test(String(content).trim())) {
+          content = '';
+        }
         if (!existing && msg.fb_message_id && String(msg.fb_message_id).endsWith('_media')) {
           const parentFbId = String(msg.fb_message_id).slice(0, -'_media'.length);
           const parentRow = database.prepare('SELECT content, media_type, media_url, timestamp_ms, timestamp_source, created_at, is_outgoing, sender_role, sequence_order, direction_status, sender_name FROM messages WHERE thread_id = ? AND fb_message_id = ?').get(threadId, parentFbId);
           if (parentRow) {
             stableId = parentFbId;
             existing = parentRow;
+          }
+        }
+        if (!existing && msg.fb_message_id && !String(msg.fb_message_id).endsWith('_media') && mediaType !== 'text') {
+          const mediaChildId = `${String(msg.fb_message_id)}_media`;
+          const mediaChildRow = database.prepare('SELECT id, content, media_type, media_url, timestamp_ms, timestamp_source, created_at, is_outgoing, sender_role, sequence_order, direction_status, sender_name FROM messages WHERE thread_id = ? AND fb_message_id = ?').get(threadId, mediaChildId);
+          if (mediaChildRow) {
+            // Upgrade the optimistic/companion `_media` row (which holds the campaign caption!) to the canonical fb_message_id
+            database.prepare('UPDATE OR IGNORE messages SET fb_message_id = ? WHERE id = ?').run(String(msg.fb_message_id), mediaChildRow.id);
+            stableId = String(msg.fb_message_id);
+            existing = mediaChildRow;
+            if (!content && mediaChildRow.content) {
+              content = mediaChildRow.content;
+            }
           }
         }
         // Facebook sometimes omits data-message-id during a partial/reloaded DOM

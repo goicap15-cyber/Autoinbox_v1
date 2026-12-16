@@ -26,6 +26,7 @@ import { useAuthAndLicense } from './hooks/useAuthAndLicense.js';
 import { useSidebarThreads } from './hooks/useSidebarThreads.js';
 import { useCrmSocketEvents } from './hooks/useCrmSocketEvents.js';
 import { useThreadActions } from './hooks/useThreadActions.js';
+import { isThreadActiveToday } from './utils/threadActivity.js';
 
 const THEME_VERSION = 'chat-redesign-v1';
 
@@ -421,6 +422,29 @@ export default function App() {
 
   const openSearchModal = useCallback(() => setActiveModal('search'), []);
   const openCampaignModal = useCallback(() => setActiveModal('campaigns'), []);
+
+  // Sync unread count to Windows taskbar overlay badge & tray tooltip (like Zalo)
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.electronAPI?.setUnreadCount !== 'function') return;
+    const unreadTotal = (threads || []).reduce((acc, thread) => {
+      if (!thread) return acc;
+      const isManuallyRead = Number(thread.unread_manual) === -1;
+      if (isManuallyRead || !Number(thread.is_unread)) return acc;
+      const visible = isThreadActiveToday(thread) || Number(thread.unread_manual) === 1;
+      return visible ? acc + 1 : acc;
+    }, 0);
+    window.electronAPI.setUnreadCount(unreadTotal);
+  }, [threads]);
+
+  // Clicking a Zalo-style desktop popup opens that exact conversation
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.electronAPI?.onOpenThread !== 'function') return undefined;
+    return window.electronAPI.onOpenThread((threadId) => {
+      if (!threadId) return;
+      setActiveView('chat');
+      handleSelectThread(String(threadId));
+    });
+  }, [handleSelectThread]);
   const currentAccount = selectedThread ? accounts.find(a => String(a.id) === String(selectedThread.account_id)) : null;
   const currentInboxSource = selectedThread ? inboxSources.find((source) => String(source.id) === String(selectedThread.source_id)) : null;
   const currentSenderIdentity = selectedThread ? {

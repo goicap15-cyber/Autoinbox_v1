@@ -56,10 +56,12 @@ const mergeMessagesWithoutReordering = (existing = [], incoming = []) => {
         if (!candidate?.is_outgoing) return false;
         const candFbId = String(candidate?.fb_message_id || '');
         const candClientId = String(candidate?.client_message_id || '');
-        const isTemporary = candClientId || candFbId.startsWith('pending_') || (!candFbId.startsWith('mid.') && !candFbId.includes('@msgr.'));
+        const hasOfficialFbId = candFbId.startsWith('mid.') || candFbId.includes('@msgr.');
+        const isTemporary = !hasOfficialFbId && (Boolean(candClientId) || candFbId.startsWith('pending_') || !candFbId);
         if (!isTemporary) return false;
         if (String(candidate.content || '').trim() !== incomingText) return false;
         const candidateAt = Number(candidate.timestamp_ms) || Date.parse(candidate.created_at || '') || 0;
+        if (incomingAt && candidateAt && incomingAt < candidateAt - 15000) return false;
         return !incomingAt || !candidateAt || Math.abs(incomingAt - candidateAt) <= 120000;
       });
       if (optimisticIdx >= 0) {

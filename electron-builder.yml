@@ -30,6 +30,7 @@ files:
   - desktop/electron/electron.js
   - desktop/electron/preload.js
   - desktop/electron/backendWorkerBootstrap.js
+  - desktop/electron/notificationManager.js
   - data/.gitkeep
   - node_modules/**/*
   - package.json

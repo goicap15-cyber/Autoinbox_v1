@@ -57,7 +57,16 @@
   const SIDEBAR_CHROME_RE = /^(?:trả\s*lời\s*\??|reply\s*\??|trao\s+đổi\s+thêm\s*\??|follow\s*-?\s*up\s*\??|đang gõ(?: tin nhắn)?|typing[.…]*|đã xem(?: tin nhắn)?|seen|đã nhìn(?: tin nhắn)?|xem tin nhắn|tin nhắn mới|new\s+messages?|gửi tin nhắn|hủy bỏ|cancel|đang gọi\W*|tin nhắn chưa đọc\s*:?|unread(?:\s+messages?)?\s*:?|chưa\s+đọc\s*:?)$/iu;
   const PRESENCE_LINE_RE = /^(?:đang|đang hoạt động.*|hoạt động(?:\s+\d+.*)?|đã hoạt động.*|active now|active recently|active \d+.*|online|offline)$/iu;
   const UNREAD_SUMMARY_RE = /^(?:Unread\s*|Chưa\s+đọc\s*)?([^\n:]{2,70}?)\s+(?:sent\s+you\s+a\s+message|sent\s+a\s+message|đã\s+gửi\s+(?:một\s+)?tin\s+nhắn(?:\s+cho\s+bạn)?)(?:\s*:\s*["“]([\s\S]+?)["”])?\.?(?:\s*\d+\s*(?:s|m|h|d|w|y|min|mins|hr|hrs|wk|yr))?$/iu;
-  const CLEAN_SIDEBAR_NAME = (raw) => String(raw || '')
+  const dedupeDoubledTitle = (s) => {
+    const str = String(s || '').trim();
+    if (str.length >= 6 && str.length % 2 === 0) {
+      const half = str.slice(0, str.length / 2);
+      if (half === str.slice(str.length / 2)) return half;
+    }
+    return str;
+  };
+
+  const CLEAN_SIDEBAR_NAME = (raw) => dedupeDoubledTitle(String(raw || '')
     .replace(/[\u200B-\u200D\uFEFF]/g, '')
     .replace(/[\u00A0\u202F\u2007]/g, ' ')
     .replace(/(?:Tin nhắn chưa đọc|Unread messages?)\s*:[\s\S]*$/iu, '')
@@ -65,7 +74,7 @@
     .replace(/^(?:Active\s+now|Active\s+recently|Active\s+\d+\s*(?:s|sec|secs|m|min|mins|h|hr|hrs|d|w)(?:\s+ago)?|Đang\s+hoạt\s+động|Đã\s+hoạt\s+động(?:\s+\d+\s*(?:giây|phút|giờ|ngày|tuần)(?:\s+trước)?)?)\s*(?=[\p{L}])/iu, '')
     .replace(/\s+(?:sent\s+(?:you\s+)?(?:a\s+|an\s+|\d+\s+)?(?:messages?|photos?|images?|videos?|attachments?|stickers?|gifs?|voice\s+messages?|audio|files?|links?)|shared\s+(?:a\s+|an\s+)?(?:post|reel|link|photo|video|attachment)|reacted\s+[\s\S]*|called\s+you|missed\s+(?:your\s+|a\s+)?call|đã\s+gửi(?:\s+cho\s+bạn)?\s+[\s\S]*)[\s\S]*$/iu, '')
     .replace(/\.\d{1,3}\s*(?:s|m|h|d|w|y|min|mins|hr|hrs|wk|yr)\s*$/iu, '')
-    .trim();
+    .trim());
 
   function extractThreadId(href) {
     const raw = String(href || '');
@@ -141,9 +150,10 @@
     const rows = [];
     const threads = [];
     for (const link of document.querySelectorAll(selectors)) {
+      if (link.hasAttribute('data-crm-href-spoof')) continue;
       const href = link.getAttribute('href') || link.href || '';
       if (/\/messages\/(?:(?:e2ee\/)?(?:requests|spam|filtered)|(?:requests|spam|filtered)\/e2ee)(?:\/|$|\?)/i.test(href)) continue;
-      if (link.closest('[role="banner"], [data-pagelet*="ChatTab"]')) continue;
+      if (link.closest('[role="main"], [role="complementary"], [role="dialog"], [role="log"], [role="banner"], [data-pagelet*="ChatTab"]')) continue;
       const threadId = extractThreadId(href);
       if (!threadId || seen.has(threadId)) continue;
       const row = link.closest('[role="row"], [role="listitem"], li') || link.parentElement || link;

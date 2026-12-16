@@ -1,3 +1,5 @@
+const { appendComposerDebugLog } = require('../../runtime/runtimeContext');
+
 function createOutboundQueueWsHandler(ctx) {
   const {
     db,
@@ -168,8 +170,20 @@ function createOutboundQueueWsHandler(ctx) {
               client_message_id,
               success,
               error,
+              error_code,
               fbRes: JSON.stringify(fbRes)?.substring(0, 500)
             });
+            try {
+              appendComposerDebugLog({
+                at: new Date().toISOString(),
+                source: 'OUTBOUND',
+                stage: 'SEND_MESSAGE_RESULT_FAILED',
+                thread_id: String(thread_id || ''),
+                client_message_id: client_message_id || null,
+                error_code: error_code || null,
+                error: error || null
+              });
+            } catch (_) {}
 
             const failureText = error || 'Facebook không xác nhận message_id';
             const canArriveLateFromComposer = /response rỗng|không nhận message_id|GraphQL/i.test(failureText);
