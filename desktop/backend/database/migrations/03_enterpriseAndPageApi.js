@@ -1348,5 +1348,28 @@ module.exports = [
         console.log('[DB] Migration v20261216001 skipped:', e.message);
       }
     }
+  },
+  {
+    version: 20261216002,
+    name: 'purge_stale_sidebar_preview_rows',
+    up: (db) => {
+      try {
+        const res = db.prepare(`
+          DELETE FROM messages
+          WHERE fb_message_id LIKE 'sidebar_preview_%'
+            AND (
+              EXISTS (
+                SELECT 1 FROM messages real_m
+                WHERE real_m.thread_id = messages.thread_id
+                  AND real_m.fb_message_id NOT LIKE 'sidebar_preview_%'
+              )
+              OR COALESCE(timestamp_ms, 0) < ?
+            )
+        `).run(Date.now() - 5 * 60 * 1000);
+        console.log(`[DB] Migration v20261216002: Purged ${res.changes || 0} stale/phantom sidebar_preview row(s).`);
+      } catch (e) {
+        console.log('[DB] Migration v20261216002 skipped:', e.message);
+      }
+    }
   }
 ];

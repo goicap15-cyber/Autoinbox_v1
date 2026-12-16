@@ -383,6 +383,16 @@ function createThreadMessagesSyncedWsHandler(ctx) {
               }))
             });
             const persistence = ConversationRepository.saveMessagesTransaction(thread_id, sequencedMessages);
+            if (!isOlderBatch && validMessages.length > 0) {
+              try {
+                db.prepare(`
+                  DELETE FROM messages
+                  WHERE thread_id = ?
+                    AND fb_message_id LIKE 'sidebar_preview_%'
+                    AND COALESCE(timestamp_ms, 0) <= ?
+                `).run(String(thread_id), Date.now() - 1500);
+              } catch (_) {}
+            }
             // H5 (2026-11-09): quote reply của batch giờ được persist vào
             // reply_to_text - map ngay reply_to_id/sender_name để UI hiện
             // "Trả lời tin nhắn của X" + bấm-lướt mà không đợi sweep startup.

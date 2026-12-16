@@ -666,9 +666,20 @@ const { getActivePerformanceProfile } = require('../../../runtime/performancePro
               // nhãn chrome ("Reply?", "Typing...", "Seen"...) — không thêm thì
               // lọt qua gate và thành bubble ma không có tin thật phía sau
               // (reproduce 2026-11-04: bubble "Reply?" thread 1411372724455599).
-              const SIDEBAR_CHROME_RE = /^(?:trả\s*lời\s*\??|đang gõ(?: tin nhắn)?|đã xem(?: tin nhắn)?|đã nhìn(?: tin nhắn)?|xem tin nhắn|tin nhắn mới|gửi tin nhắn|hủy bỏ|đang gọi\W*|reply\s*\??|typing(?:\s*(?:…|\.{3}))*\s*|seen(?:\s+messages?)?|new\s+messages?|send\s+(?:a\s+)?message|cancel|calling\W*|call\s+back|active\s+now|view\s+message)$/i;
+              const SIDEBAR_CHROME_RE = /^(?:trả\s*lời\s*\??|đang gõ(?: tin nhắn)?|đã xem(?: tin nhắn)?|đã nhìn(?: tin nhắn)?|xem tin nhắn|tin nhắn mới|gửi tin nhắn|hủy bỏ|đang gọi\W*|không gửi được tin nhắn|reply\s*\??|typing(?:\s*(?:…|\.{3}))*\s*|seen(?:\s+messages?)?|new\s+messages?|send\s+(?:a\s+)?message|message\s+failed\s+to\s+send|cancel|calling\W*|call\s+back|active\s+now|view\s+message)$/i;
               const previewNameKey = String(changed.contact_name || '').toLowerCase().replace(/\s+/g, ' ').trim();
               const previewContentKey = previewContent.toLowerCase().replace(/\s+/g, ' ').trim();
+              const looksLikeGroupLeakIntoDm = Boolean(
+                groupPrefixMatch
+                && !previewSenderName
+                && previewNameKey
+                && !previewNameKey.startsWith('nhóm')
+                && !previewNameKey.includes(',')
+                && (() => {
+                  const pLow = String(groupPrefixMatch[1] || '').toLowerCase().replace(/\s+/g, ' ').trim();
+                  return Boolean(pLow) && (previewNameKey === pLow || previewNameKey.endsWith(' ' + pLow));
+                })()
+              );
               if (!previewContent || /^[^:\n]{1,80}:\s*$/.test(previewContent) || SIDEBAR_CHROME_RE.test(previewContent)
                 || (previewNameKey && previewContentKey === previewNameKey)
                 || isSidebarActivityNotification(previewContent)
@@ -698,7 +709,7 @@ const { getActivePerformanceProfile } = require('../../../runtime/performancePro
                   .update(String(changed.account_id) + '|' + String(canonicalThreadId) + '|' + previewContent)
                   .digest('hex').slice(0, 16);
                 const previewId = 'sidebar_preview_' + previewHash;
-                if (!normalizedDupe) {
+                if (!normalizedDupe && !looksLikeGroupLeakIntoDm) {
                   const previewPersistence = ConversationRepository.saveMessagesTransaction(canonicalThreadId, [{
                     fb_message_id: previewId,
                     content: previewContent,

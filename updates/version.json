@@ -1,9 +1,9 @@
 {
-  "version": "1.0.135",
-  "releasedAt": "2026-12-16T02:48:17.137Z",
+  "version": "1.0.136",
+  "releasedAt": "2026-12-16T02:59:37.519Z",
   "notes": "Cập nhật tính năng và vá lỗi ổn định hệ thống.",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2591287,
-  "sha256": "1582c175640cc834d72be4dee4b84c1e24e512325ea3722fc66ccdc3c0bf2bb6"
+  "sizeBytes": 2591645,
+  "sha256": "1e002f41b1d3d95df669d0b5c92b43092369a67d6a8f4365eb61150978a0e9d0"
 }

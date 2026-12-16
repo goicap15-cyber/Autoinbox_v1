@@ -2477,6 +2477,49 @@ test('2026-12-16 v1.0.135: retries thread_changed_after_parse, catches up stale 
   }
 });
 
+test('2026-12-16 v1.0.136: blocks group-prefix sidebar_preview leaks into 1-on-1 DMs and purges stale sidebar_preview rows after live sync and migration', () => {
+  const fs = require('fs');
+  const Database = require('better-sqlite3');
+  const enterpriseMigrations = require('../../backend/database/migrations/03_enterpriseAndPageApi');
+
+  const syncSrc = fs.readFileSync('desktop/backend/ws/handlers/personal/syncThreadsResult.ws.js', 'utf8');
+  assert.match(syncSrc, /const looksLikeGroupLeakIntoDm = Boolean\(/);
+  assert.match(syncSrc, /if \(!normalizedDupe && !looksLikeGroupLeakIntoDm\)/);
+  assert.match(syncSrc, /message\\s\+failed\\s\+to\\s\+send/i);
+
+  const histSrc = fs.readFileSync('desktop/backend/ws/handlers/personal/threadMessagesSynced.ws.js', 'utf8');
+  assert.match(histSrc, /DELETE FROM messages[\s\S]{0,120}fb_message_id LIKE 'sidebar_preview_%'/);
+
+  const db = new Database(':memory:');
+  try {
+    db.exec(`
+      CREATE TABLE messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        thread_id TEXT,
+        fb_message_id TEXT,
+        content TEXT,
+        timestamp_ms INTEGER
+      );
+      INSERT INTO messages (thread_id, fb_message_id, content, timestamp_ms)
+        VALUES ('dm1', 'sidebar_preview_leak1', 'Bảo Long: Dkdkdkd', ${Date.now()});
+      INSERT INTO messages (thread_id, fb_message_id, content, timestamp_ms)
+        VALUES ('dm1', 'mid.$real1', 'Dkdkdk', ${Date.now()});
+      INSERT INTO messages (thread_id, fb_message_id, content, timestamp_ms)
+        VALUES ('dm2', 'sidebar_preview_fresh', 'hello', ${Date.now()});
+    `);
+    const mig = enterpriseMigrations.find((m) => m.version === 20261216002);
+    assert.ok(mig, 'Migration v20261216002 must exist');
+    mig.up(db);
+
+    const dm1 = db.prepare('SELECT fb_message_id FROM messages WHERE thread_id = ?').all('dm1');
+    assert.deepEqual(dm1.map((r) => r.fb_message_id), ['mid.$real1']);
+    const dm2 = db.prepare('SELECT fb_message_id FROM messages WHERE thread_id = ?').all('dm2');
+    assert.deepEqual(dm2.map((r) => r.fb_message_id), ['sidebar_preview_fresh']);
+  } finally {
+    db.close();
+  }
+});
+
 
 
 
