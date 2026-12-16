@@ -108,27 +108,29 @@ function createThreadMessagesSyncedWsHandler(ctx) {
           if (reason) {
             syncDebug('HISTORY_FAILED', { thread: String(thread_id), mode: mode || 'full', reason });
             const HistorySyncManager = require('../../../services/HistorySyncManager');
-            HistorySyncManager.updateSyncStatus(thread_id, 'FAILED', null, reason);
-            console.log(`[WS] History sync failed for thread=${thread_id}; automatic retry is disabled.`);
-
-            // Always finish the CRM request, even when Facebook navigation or
-            // its virtualized DOM was not ready. Keep all persisted messages.
+            const NAV_RACE_REASONS = new Set(['navigation_superseded', 'thread_changed_after_parse']);
             const persistedRows = db.prepare(`
               SELECT * FROM messages WHERE thread_id = ?
               ORDER BY COALESCE(sequence_order, id) ASC, id ASC
             `).all(thread_id);
+            const effectiveStatus = (NAV_RACE_REASONS.has(reason) && persistedRows.length > 0) ? 'PARTIAL' : 'FAILED';
+            HistorySyncManager.updateSyncStatus(thread_id, effectiveStatus, null, effectiveStatus === 'PARTIAL' ? null : reason);
+            console.log(`[WS] History sync ${effectiveStatus.toLowerCase()} for thread=${thread_id} reason=${reason}`);
+
+            // Always finish the CRM request, even when Facebook navigation or
+            // its virtualized DOM was not ready. Keep all persisted messages.
             io.emit('THREAD_MESSAGES_UPDATED', {
               thread_id,
               account_id,
               messages: prepareMessagesForClient(persistedRows),
               authoritative: true,
-              sync_status: 'FAILED',
-              sync_error: reason
+              sync_status: effectiveStatus,
+              sync_error: effectiveStatus === 'PARTIAL' ? null : reason
             });
-            // marker_mismatch/sidebar_mismatch/no_rows/no_main_container are DOM-timing
+            // marker_mismatch/sidebar_mismatch/no_rows/no_main_container/thread_changed_after_parse are DOM-timing
             // flukes that usually clear up on their own; error_screen means Facebook
             // itself is blocking the content, which is permanent and must not retry.
-            const TRANSIENT_REASONS = new Set(['marker_mismatch', 'sidebar_mismatch', 'no_rows', 'no_main_container', 'url_mismatch', 'navigation_superseded', 'rows_settling']);
+            const TRANSIENT_REASONS = new Set(['marker_mismatch', 'sidebar_mismatch', 'no_rows', 'no_main_container', 'url_mismatch', 'navigation_superseded', 'thread_changed_after_parse', 'empty_script_result', 'rows_settling']);
             // Navigation-lock rejections are temporary by design: the extension
             // holds the history/Business Suite tab on the thread the operator just
             // clicked for a 30s window. Retrying while that window is still open
@@ -143,14 +145,15 @@ function createThreadMessagesSyncedWsHandler(ctx) {
             // du lieu giu nguyen chinh sach cu de tranh tai quet vo ich.
             const COLD_RETRYABLE_REASONS = new Set(['thread_route_mismatch', 'extension_history_timeout']);
             const coldThreadNoMessages = COLD_RETRYABLE_REASONS.has(reason)
-              && db.prepare('SELECT COUNT(*) AS n FROM messages WHERE thread_id = ?').get(thread_id).n === 0;
+              && persistedRows.length === 0;
+            const bypassNavAwayGuard = LOCK_WINDOW_REASONS.has(reason)
+              || (NAV_RACE_REASONS.has(reason) && mode === 'incremental');
             if (TRANSIENT_REASONS.has(reason) || coldThreadNoMessages || LOCK_WINDOW_REASONS.has(reason)) {
               const scheduled = HistorySyncRetryPolicy.scheduleRetry(account_id, thread_id, () => {
                 // A retry also performs tab navigation. Default transient retries
                 // are cancelled when the operator has since clicked a different
-                // thread (navigated_away guard). Lock-window retries bypass that
-                // guard: the extension's own 30s navigation lock protects the
-                // just-clicked thread, and their backoff lands after it expires.
+                // thread (navigated_away guard). Lock-window & incremental nav-race
+                // retries bypass that guard so incoming messages are never dropped.
                 const extWs = extensionConnections.get(account_id);
                 if (!extWs || extWs.readyState !== WebSocket.OPEN) {
                   console.warn(`[HISTORY_SYNC_RETRY_SKIPPED] thread=${thread_id} reason=extension_not_ready`);
@@ -171,7 +174,7 @@ function createThreadMessagesSyncedWsHandler(ctx) {
                   allow_navigation: true
                 });
                 console.log(`[WS] Enqueued retry sync tin nhắn cho thread ${thread_id} (account ${account_id}) mode=${mode}`);
-              }, LOCK_WINDOW_REASONS.has(reason) ? LOCK_WINDOW_BACKOFF_MS : null, LOCK_WINDOW_REASONS.has(reason));
+              }, LOCK_WINDOW_REASONS.has(reason) ? LOCK_WINDOW_BACKOFF_MS : null, bypassNavAwayGuard);
               if (!scheduled) {
                 console.log(`[WS] Không retry điều hướng thread ${thread_id} (reason=${reason}, đã hết lượt); chờ click/yêu cầu mới.`);
               }

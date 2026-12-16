@@ -1299,5 +1299,54 @@ module.exports = [
         console.log('[DB] Migration v20261215006 skipped:', e.message);
       }
     }
+  },
+  {
+    version: 20261216001,
+    name: 'add_messages_is_edited_and_heal_edited_headers',
+    up: (db) => {
+      try {
+        try {
+          db.exec('ALTER TABLE messages ADD COLUMN is_edited INTEGER DEFAULT 0;');
+        } catch (_) {
+          // Column already exists
+        }
+        const candidates = db.prepare(`
+          SELECT id, thread_id, fb_message_id, sender_name, content
+          FROM messages
+          WHERE fb_message_id IS NOT NULL
+            AND fb_message_id NOT LIKE '%__bubble_%'
+            AND content IS NOT NULL
+            AND (
+              content LIKE '%chỉnh sửa'
+              OR content LIKE '%CHỈNH SỬA'
+              OR LOWER(TRIM(content)) LIKE '%edited'
+            )
+        `).all();
+        const findBubble1 = db.prepare('SELECT id, content FROM messages WHERE thread_id = ? AND fb_message_id = ? LIMIT 1');
+        const deleteRow = db.prepare('DELETE FROM messages WHERE id = ?');
+        const promoteEdited = db.prepare('UPDATE messages SET fb_message_id = ?, is_edited = 1 WHERE id = ?');
+        let healed = 0;
+        for (const row of candidates) {
+          const text = String(row.content || '').trim();
+          const m = text.match(/^(.*?)\s*(?:Đã chỉnh sửa|Edited)$/iu);
+          if (!m) continue;
+          const prefix = String(m[1] || '').trim();
+          const sender = String(row.sender_name || '').trim();
+          const looksLikeEditedHeader = !prefix
+            || /^(?:Bạn|Tôi|You)$/i.test(prefix)
+            || (sender && prefix.toLowerCase() === sender.toLowerCase())
+            || (prefix.length <= 40 && !/[?!.,:]/.test(prefix) && text.endsWith('Đã chỉnh sửa') && !/\sĐã chỉnh sửa$/i.test(text));
+          if (!looksLikeEditedHeader) continue;
+          const sibling = findBubble1.get(row.thread_id, `${row.fb_message_id}__bubble_1`);
+          if (!sibling) continue;
+          deleteRow.run(row.id);
+          promoteEdited.run(row.fb_message_id, sibling.id);
+          healed += 1;
+        }
+        console.log(`[DB] Migration v20261216001: Added messages.is_edited and healed ${healed} edited-header bubble pair(s).`);
+      } catch (e) {
+        console.log('[DB] Migration v20261216001 skipped:', e.message);
+      }
+    }
   }
 ];

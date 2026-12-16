@@ -316,6 +316,11 @@ function MessageBubble({ msg, activeThread, onRetry, isLastSeenByCustomer = fals
         {isGroupMemberMessage && (
           <span className="text-[11px] font-medium text-[var(--color-text-muted)] mb-0.5 ml-1 select-text">{senderName}</span>
         )}
+        {Boolean(msg.is_edited) && (
+          <span className={`text-[11px] font-normal text-[var(--color-text-muted)] mb-0.5 select-none ${isOutgoing ? 'mr-1' : 'ml-1'}`}>
+            Đã chỉnh sửa
+          </span>
+        )}
         <div
           className={`message-bubble ${
             isQuickLike || (hasMedia && !visibleContent)

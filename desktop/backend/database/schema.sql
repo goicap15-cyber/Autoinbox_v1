@@ -152,6 +152,7 @@ CREATE TABLE IF NOT EXISTS messages (
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     -- 2026-10-15 migration v20261015001: nội dung tin gốc của tin TRẢ LỜI.
     reply_to_text TEXT,
+    is_edited INTEGER DEFAULT 0,
     UNIQUE(thread_id, fb_message_id),
     FOREIGN KEY(thread_id) REFERENCES threads(id) ON DELETE CASCADE
 );

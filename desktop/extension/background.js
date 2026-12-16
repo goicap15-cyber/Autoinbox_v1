@@ -12874,6 +12874,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
 
           let bubble_idx = 0;
           let rowPushedText = false;
+          let rowHasEditedHeader = false;
           for (const leafBubble of leafBubbles) {
             if (seenBubblesInPass.has(leafBubble)) continue;
             seenBubblesInPass.add(leafBubble);
@@ -13082,13 +13083,38 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             const emojiContent = rawEmojiContent || (minuteFragment ? rowEmojiContent : '');
             if (emojiContent && (!textContent || minuteFragment)) textContent = emojiContent;
             if (!textContent) { bubble_idx++; continue; }
-            const isSoleNativeBubble = Boolean(ownArticleEl && leafBubbles.length === 1 && !leafBubble.closest('h3, h4'));
+            const rawTextTrimmed = String(textContent || '').trim();
+            if (leafBubbles.length > 1) {
+              const editedMatch = rawTextTrimmed.match(/^(.*?)\s*(?:Đã chỉnh sửa|Edited)$/iu);
+              if (editedMatch) {
+                const editedPrefix = String(editedMatch[1] || '').trim();
+                const normPrefix = editedPrefix.toLowerCase();
+                const knownNames = [senderName, labelSenderName, contactName, 'bạn', 'tôi', 'you']
+                  .filter(Boolean)
+                  .map((v) => String(v).replace(/\s+/g, ' ').trim().toLowerCase());
+                const matchesKnownPrefix = !normPrefix
+                  || knownNames.some((n) => n === normPrefix || n.endsWith(' ' + normPrefix))
+                  || (editedPrefix.length <= 40 && !/[?!.,:]/.test(editedPrefix) && !/\s(?:Đã chỉnh sửa|Edited)$/i.test(rawTextTrimmed));
+                if (matchesKnownPrefix) {
+                  rowHasEditedHeader = true;
+                  const ownMid = ownArticleEl?.getAttribute?.('data-message-id') || ownArticleEl?.getAttribute?.('data-id') || null;
+                  if (ownMid) {
+                    for (const prevMsg of messages) {
+                      if (prevMsg.fb_message_id === ownMid || String(prevMsg.fb_message_id || '').startsWith(`${ownMid}__bubble_`)) {
+                        prevMsg.is_edited = 1;
+                      }
+                    }
+                  }
+                  continue;
+                }
+              }
+            }
+            const isSoleNativeBubble = Boolean(ownArticleEl && (leafBubbles.length === 1 || (rowHasEditedHeader && leafBubbles.length === 2)) && !leafBubble.closest('h3, h4'));
             if (!isOutgoing && !isSoleNativeBubble && (senderName || labelSenderName)) {
               const normTxt = textContent.replace(/\s+/g, ' ').trim().toLowerCase();
               const normSender = String(labelSenderName || senderName || '').replace(/\s+/g, ' ').trim().toLowerCase();
               if (normTxt && normSender && normTxt === normSender) { bubble_idx++; continue; }
             }
-            const rawTextTrimmed = String(textContent || '').trim();
             const isLiteralStatusMessage = Boolean(
               isSoleNativeBubble
               && /^(?:Đã gửi|Đã nhận|Đã xem|Sent|Delivered|Seen)$/i.test(rawTextTrimmed)
@@ -13203,6 +13229,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                 member_avatar: (!isOutgoing && labelSenderName) ? extractHistoryMemberAvatar(row, labelSenderName) : null,
                 content: effectiveBubbleContent,
                 is_verified_literal: isSoleNativeBubble,
+                is_edited: rowHasEditedHeader ? 1 : 0,
                 reply_quote_text: rowReplyQuoteText || replyQuoteText || null,
                 is_outgoing: isOutgoing ? 1 : 0,
                 direction_evidence: historyDirectionEvidence,

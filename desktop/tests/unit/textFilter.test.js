@@ -2385,6 +2385,98 @@ test('2026-12-15 v1.0.134: MessageList renders persisted contact-name messages a
   assert.match(helpersSrc, /LITERAL_STATUS_TEXT_RE\.test\(rawText\)\s*&&\s*\(message\.id != null \|\| message\.is_verified_literal\)/);
 });
 
+test('2026-12-16 v1.0.135: retries thread_changed_after_parse, catches up stale sidebar previews, and heals/renders edited messages like Messenger', () => {
+  const fs = require('fs');
+  const Database = require('better-sqlite3');
+  const ConversationRepository = require('../../backend/repositories/ConversationRepository');
+  const enterpriseMigrations = require('../../backend/database/migrations/03_enterpriseAndPageApi');
+
+  const wsSrc = fs.readFileSync('desktop/backend/ws/handlers/personal/threadMessagesSynced.ws.js', 'utf8');
+  assert.match(wsSrc, /TRANSIENT_REASONS\s*=\s*new Set\(\[[^\]]*'thread_changed_after_parse'/);
+  assert.match(wsSrc, /NAV_RACE_REASONS\s*=\s*new Set\(\['navigation_superseded',\s*'thread_changed_after_parse'\]\)/);
+
+  const sidebarSrc = fs.readFileSync('desktop/backend/ws/handlers/personal/syncThreadsResult.ws.js', 'utf8');
+  assert.match(sidebarSrc, /reason:\s*'sidebar_catchup'/);
+  assert.match(sidebarSrc, /const changedExternalOutgoing\s*=/);
+
+  const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
+  assert.match(bgSrc, /let rowHasEditedHeader = false;/);
+  assert.match(bgSrc, /is_edited:\s*rowHasEditedHeader \? 1 : 0/);
+
+  const bubbleSrc = fs.readFileSync('desktop/frontend/components/MessageBubble.jsx', 'utf8');
+  assert.match(bubbleSrc, /Boolean\(msg\.is_edited\)[\s\S]{0,160}Đã chỉnh sửa/);
+
+  // Verify migration v20261216001 heals "AnĐã chỉnh sửa" + __bubble_1 pair and ingest updates edited content
+  const db = new Database(':memory:');
+  try {
+    db.exec(`
+      CREATE TABLE threads (
+        id TEXT PRIMARY KEY, external_thread_id TEXT, account_id TEXT, source_id TEXT,
+        thread_url TEXT, contact_name TEXT, last_message TEXT, last_activity DATETIME,
+        is_unread INTEGER DEFAULT 0, unread_manual INTEGER DEFAULT 0, sync_status TEXT,
+        sync_cursor TEXT, sync_error TEXT, last_read_ts INTEGER DEFAULT 0
+      );
+      CREATE TABLE messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, thread_id TEXT, fb_message_id TEXT,
+        client_message_id TEXT, sender_id TEXT, sender_name TEXT, content TEXT,
+        media_type TEXT, media_url TEXT, local_media_path TEXT, attachment_id TEXT,
+        timestamp_ms INTEGER, timestamp_source TEXT, is_outgoing INTEGER,
+        sender_role TEXT, sequence_order INTEGER, direction_status TEXT,
+        created_at TEXT, reply_to_text TEXT, delivery_status TEXT,
+        UNIQUE(thread_id, fb_message_id)
+      );
+      INSERT INTO threads (id, external_thread_id, account_id, contact_name) VALUES ('t_an', 't_an', 'acc1', 'Nguyễn Thành An');
+      INSERT INTO messages (thread_id, fb_message_id, sender_name, content, media_type, timestamp_ms, is_outgoing, sequence_order)
+        VALUES ('t_an', '100@msgr.1', 'An', 'AnĐã chỉnh sửa', 'text', 1797354939830, 0, 1);
+      INSERT INTO messages (thread_id, fb_message_id, sender_name, content, media_type, timestamp_ms, is_outgoing, sequence_order)
+        VALUES ('t_an', '100@msgr.1__bubble_1', 'An', 'alo m ơi', 'text', 1797354939831, 0, 2);
+    `);
+    const mig = enterpriseMigrations.find((m) => m.version === 20261216001);
+    assert.ok(mig, 'Migration v20261216001 must exist');
+    mig.up(db);
+
+    const healed = db.prepare('SELECT fb_message_id, content, is_edited FROM messages WHERE thread_id = ?').all('t_an');
+    assert.equal(healed.length, 1);
+    assert.equal(healed[0].fb_message_id, '100@msgr.1');
+    assert.equal(healed[0].content, 'alo m ơi');
+    assert.equal(healed[0].is_edited, 1);
+
+    // Re-syncing edited content updates both content and is_edited=1
+    ConversationRepository.saveMessagesTransaction('t_an', [
+      {
+        fb_message_id: '100@msgr.2',
+        sender_id: 'cust1',
+        sender_name: 'An',
+        content: 'tin gốc',
+        media_type: 'text',
+        is_outgoing: 0,
+        timestamp_ms: 1797354950000,
+        timestamp_source: 'facebook_payload',
+        sequence_order: 3,
+      }
+    ], db);
+    ConversationRepository.saveMessagesTransaction('t_an', [
+      {
+        fb_message_id: '100@msgr.2',
+        sender_id: 'cust1',
+        sender_name: 'An',
+        content: 'tin đã sửa',
+        media_type: 'text',
+        is_outgoing: 0,
+        is_edited: 1,
+        timestamp_ms: 1797354950000,
+        timestamp_source: 'facebook_payload',
+        sequence_order: 3,
+      }
+    ], db);
+    const editedRow = db.prepare('SELECT content, is_edited FROM messages WHERE fb_message_id = ?').get('100@msgr.2');
+    assert.equal(editedRow.content, 'tin đã sửa');
+    assert.equal(editedRow.is_edited, 1);
+  } finally {
+    db.close();
+  }
+});
+
 
 
 

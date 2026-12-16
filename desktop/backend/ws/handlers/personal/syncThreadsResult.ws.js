@@ -404,22 +404,23 @@ function createSyncThreadsResultWsHandler(ctx) {
 
                 // Bắt tin nhắn MÌNH VỪA GỬI từ điện thoại / Messenger Web ("You: ...", "Bạn đã gửi..."):
                 // cập nhật ngay last_activity lên đầu #1 giống Messenger và kéo ngầm tin nhắn về CRM.
-                const freshExternalOutgoing = Boolean(
+                const changedExternalOutgoing = Boolean(
                   t.preview_is_outgoing === true
-                  && rowFresh
                   && !systemNotice
                   && !isSidebarActivityNotification(rawUntrimmedLastMsg)
                   && (
-                    rowFreshNew
+                    (rowFresh && rowFreshNew)
                     || (normalizedPreviousThread && cleanLastMsg && normalizedPreviousThread.last_message !== cleanLastMsg)
                   )
                 );
-                if (freshExternalOutgoing) {
+                if (changedExternalOutgoing) {
                   const recentCrmOut = cleanLastMsg
                     ? ConversationRepository.hasRecentMatchingOutgoing(canonicalThreadId, cleanLastMsg.replace(/^(?:Bạn|Tôi|You)\s*:\s*/iu, ''), db, { windowMs: 25000 })
                     : false;
-                  db.prepare('UPDATE threads SET last_activity = CURRENT_TIMESTAMP, is_unread = 0, unread_manual = -1 WHERE id = ?')
-                    .run(String(canonicalThreadId));
+                  if (rowFresh) {
+                    db.prepare('UPDATE threads SET last_activity = CURRENT_TIMESTAMP, is_unread = 0, unread_manual = -1 WHERE id = ?')
+                      .run(String(canonicalThreadId));
+                  }
                   if (!recentCrmOut) {
                     const boundOutPage = ConversationRepository.getThreadSource(canonicalThreadId, db);
                     InboxSyncScheduler.enqueueThreadSync({
@@ -431,7 +432,7 @@ function createSyncThreadsResultWsHandler(ctx) {
                       page_id: threadPageId || (boundOutPage?.pageId ?? null),
                       reason: 'sidebar_outgoing',
                       allow_navigation: true,
-                      priority: 'normal',
+                      priority: rowFresh ? 'high' : 'normal',
                       sync_mode: 'incremental',
                     });
                   }
@@ -822,6 +823,17 @@ const { getActivePerformanceProfile } = require('../../../runtime/performancePro
                     sync_mode: 'incremental'
                   });
                 }
+              } else if (!normalizedDupe && !/^[\s\u00b7\u2022.\-|•·]+$/.test(previewContent)) {
+                // Tin mới đến khi app tắt hoặc >4 phút trước: không tạo bubble
+                // tạm nhưng vẫn phải xếp hàng đồng bộ tăng dần để cào tin thật.
+                InboxSyncScheduler.enqueueThreadSync({
+                  ...changed,
+                  thread_id: canonicalThreadId,
+                  reason: 'sidebar_catchup',
+                  allow_navigation: true,
+                  priority: 'normal',
+                  sync_mode: 'incremental'
+                });
               }
             }
 

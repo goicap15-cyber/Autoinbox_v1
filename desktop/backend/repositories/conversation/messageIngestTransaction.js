@@ -24,9 +24,10 @@ function createMessageIngestMethods(ConversationRepository) {
   return {
     saveMessagesTransaction(threadId, messages = [], database = getDefaultDb()) {
     if (isBlacklistedThreadId(threadId)) return { insertedIds: [], updatedIds: [], skippedCount: 0 };
+    const hasIsEditedCol = database.prepare('PRAGMA table_info(messages)').all().some((c) => c.name === 'is_edited');
     const insertMsg = database.prepare(`
-      INSERT INTO messages (thread_id, fb_message_id, sender_id, sender_name, content, media_type, media_url, timestamp_ms, timestamp_source, is_outgoing, sender_role, sequence_order, direction_status, created_at, reply_to_text)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO messages (thread_id, fb_message_id, sender_id, sender_name, content, media_type, media_url, timestamp_ms, timestamp_source, is_outgoing, sender_role, sequence_order, direction_status, created_at, reply_to_text${hasIsEditedCol ? ', is_edited' : ''})
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${hasIsEditedCol ? ', ?' : ''})
       ON CONFLICT(thread_id, fb_message_id) DO UPDATE SET
         sender_id = CASE WHEN excluded.direction_status = 'confirmed' THEN excluded.sender_id ELSE messages.sender_id END,
         sender_name = CASE
@@ -69,7 +70,7 @@ function createMessageIngestMethods(ConversationRepository) {
         direction_status = CASE WHEN excluded.direction_status = 'confirmed' THEN 'confirmed' ELSE messages.direction_status END,
         -- H5 (2026-11-09): quote reply chỉ ĐIỀN khi row chưa có - quét lại
         -- không được ghi đè quote đã lưu.
-        reply_to_text = COALESCE(NULLIF(TRIM(COALESCE(messages.reply_to_text, '')), ''), excluded.reply_to_text)
+        reply_to_text = COALESCE(NULLIF(TRIM(COALESCE(messages.reply_to_text, '')), ''), excluded.reply_to_text)${hasIsEditedCol ? ',\n        is_edited = MAX(COALESCE(messages.is_edited, 0), COALESCE(excluded.is_edited, 0))' : ''}
     `);
     const transaction = database.transaction((msgs) => {
       const result = { insertedIds: [], updatedIds: [], skippedCount: 0, absorbedPreviewCount: 0 };
@@ -531,7 +532,8 @@ function createMessageIngestMethods(ConversationRepository) {
             const newText = String(content || '').trim();
             const existingSender = String(existing.sender_name || memberName || '').trim();
             const isExistingSenderHeader = existingSender && existingText.toLowerCase() === existingSender.toLowerCase();
-            if (existingText && newText && existingText !== newText && !isExistingSenderHeader
+            const isEditedUpdate = msg.is_edited === true || Number(msg.is_edited) === 1;
+            if (existingText && newText && existingText !== newText && !isExistingSenderHeader && !isEditedUpdate
               && !/^sidebar_preview_|^pending_/.test(String(stableId))) {
               const baseFamilyId = String(stableId).replace(/__bubble_\d+$/, '');
               const likeEsc = baseFamilyId.replace(/[_%]/g, (c) => `\\${c}`);
@@ -936,17 +938,32 @@ function createMessageIngestMethods(ConversationRepository) {
                 database.prepare("UPDATE messages SET reply_to_text = COALESCE(NULLIF(TRIM(COALESCE(reply_to_text, '')), ''), ?) WHERE thread_id = ? AND fb_message_id = ? AND (reply_to_text IS NULL OR TRIM(reply_to_text) = '')").run(replyQuoteText, threadId, stableId);
               } catch (_) {}
             }
+            if (hasIsEditedCol && (msg.is_edited === true || Number(msg.is_edited) === 1)) {
+              try {
+                database.prepare('UPDATE messages SET is_edited = 1 WHERE thread_id = ? AND fb_message_id = ? AND COALESCE(is_edited, 0) = 0').run(threadId, stableId);
+              } catch (_) {}
+            }
             if (promotedSidebarPreview) result.updatedIds.push(stableId);
             else result.skippedCount += 1;
             if (!upsertIsOutgoing && content && !/^sidebar_preview_/.test(stableId)) incomingAbsorbContents.push(content);
             continue;
           }
-          insertMsg.run(threadId, stableId, upsertSenderId, upsertMemberName, content, mediaType, mediaUrl, timestampMs, timestampSource, upsertIsOutgoing, upsertSenderRole, observedSequence, upsertDirectionStatus, createdAt, replyQuoteText);
+          const msgIsEdited = (msg.is_edited === true || Number(msg.is_edited) === 1) ? 1 : 0;
+          if (hasIsEditedCol) {
+            insertMsg.run(threadId, stableId, upsertSenderId, upsertMemberName, content, mediaType, mediaUrl, timestampMs, timestampSource, upsertIsOutgoing, upsertSenderRole, observedSequence, upsertDirectionStatus, createdAt, replyQuoteText, msgIsEdited);
+          } else {
+            insertMsg.run(threadId, stableId, upsertSenderId, upsertMemberName, content, mediaType, mediaUrl, timestampMs, timestampSource, upsertIsOutgoing, upsertSenderRole, observedSequence, upsertDirectionStatus, createdAt, replyQuoteText);
+          }
           result.updatedIds.push(stableId);
           if (!upsertIsOutgoing && content && !/^sidebar_preview_/.test(stableId)) incomingAbsorbContents.push(content);
           continue;
         }
-        insertMsg.run(threadId, stableId, senderId, memberName, content, mediaType, mediaUrl, timestampMs, timestampSource, isOutgoing, senderRole, observedSequence, directionStatus, createdAt, replyQuoteText);
+        const msgIsEdited = (msg.is_edited === true || Number(msg.is_edited) === 1) ? 1 : 0;
+        if (hasIsEditedCol) {
+          insertMsg.run(threadId, stableId, senderId, memberName, content, mediaType, mediaUrl, timestampMs, timestampSource, isOutgoing, senderRole, observedSequence, directionStatus, createdAt, replyQuoteText, msgIsEdited);
+        } else {
+          insertMsg.run(threadId, stableId, senderId, memberName, content, mediaType, mediaUrl, timestampMs, timestampSource, isOutgoing, senderRole, observedSequence, directionStatus, createdAt, replyQuoteText);
+        }
         result.insertedIds.push(stableId);
         if (!isOutgoing && content && !/^sidebar_preview_/.test(stableId)) incomingAbsorbContents.push(content);
         // Batch có thể mang row ma lật chiều ĐỨNG TRƯỚC base (guard 513 cần
