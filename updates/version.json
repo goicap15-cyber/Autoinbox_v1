@@ -1,9 +1,9 @@
 {
-  "version": "1.0.137",
-  "releasedAt": "2026-12-16T08:06:45.380Z",
-  "notes": "v1.0.137: Thong bao kieu Zalo + taskbar badge, on dinh gui tin nhom va chien dich anh+text, chan avatar GIF vong xoay, sua error_screen gia va tat tu dong cuon len",
+  "version": "1.0.138",
+  "releasedAt": "2026-12-17T04:32:29.232Z",
+  "notes": "v1.0.138: Popup canh bao khi tk Facebook bi dang xuat/checkpoint, cao va hien thi thong bao hoat dong nhom can giua giong Messenger, tat bong bong tam sidebar_preview gay sai chu va chuan hoa avatar thanh vien",
   "requiresRestart": false,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2599692,
-  "sha256": "ebba2ec7c972af10751b18f597d7722e080242092e6cc3deea64c1e0eaaad904"
+  "sizeBytes": 2603497,
+  "sha256": "4324842548c027e6cfefaa02259b99730165cd5f578ea84e088af98c1df1b53e"
 }
