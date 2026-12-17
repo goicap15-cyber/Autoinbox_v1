@@ -166,7 +166,6 @@ const SYSTEM_PATTERNS = [
   /^You(?:'re| are) now friends with .{1,80}\.?$/i,
   /^.{1,60} đã gọi cho bạn\.?$/i,
   /^Cuộc gọi (?:thoại|video) đã kết thúc\.?$/i,
-  /^.{1,60} đã rời khỏi nhóm\.?$/i,
   /^Bạn đã gửi \d+ (?:ảnh|video)\.?$/i,
   /^.{1,60} đã gửi một nhãn dán\.?$/i,
 

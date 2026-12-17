@@ -12,7 +12,7 @@ import LicenseExpiryBanner, { computeLicenseDaysLeft, formatLicenseExpiryDate } 
 import SupportTelegramButton from './components/SupportTelegramButton.jsx';
 import AuthScreen from './components/AuthScreen.jsx';
 import EmployeeManagementModal from './components/EmployeeManagementModal.jsx';
-import { MessageSquare } from 'lucide-react';
+import { MessageSquare, AlertTriangle, ExternalLink, X } from 'lucide-react';
 import {
   PERMISSIONS,
   hasPermission,
@@ -101,6 +101,8 @@ export default function App() {
   const [contacts, setContacts] = useState({});
   const contactRequestVersionRef = useRef(new Map());
   const [hasCheckpoint, setHasCheckpoint] = useState(false);
+  const [loggedOutAlerts, setLoggedOutAlerts] = useState([]);
+  const [reopeningLoggedOutId, setReopeningLoggedOutId] = useState(null);
   const [activeModal, setActiveModal] = useState(null);
   const [richCapabilities, setRichCapabilities] = useState(null);
   const [bulkHistoryProgress, setBulkHistoryProgress] = useState(null);
@@ -320,6 +322,19 @@ export default function App() {
     setCampaignRefreshVersion,
     onExpiredPagesAlert: () => {
       refreshExpiredPagesCheck();
+    },
+    onAccountLoggedOut: (payload) => {
+      if (!payload?.account_id) return;
+      const accId = String(payload.account_id);
+      setLoggedOutAlerts((prev) => {
+        const filtered = prev.filter((item) => String(item.account_id) !== accId);
+        return [{ ...payload, account_id: accId }, ...filtered];
+      });
+    },
+    onAccountRestored: (restoredAccountId) => {
+      const accId = String(restoredAccountId || '');
+      if (!accId) return;
+      setLoggedOutAlerts((prev) => prev.filter((item) => String(item.account_id) !== accId));
     },
   });
 
@@ -809,6 +824,102 @@ export default function App() {
         setQuickPageSelectorAccount={setQuickPageSelectorAccount}
         onRefreshExpiredPagesCheck={refreshExpiredPagesCheck}
       />
+
+      {/* POPUP CẢNH BÁO TÀI KHOẢN FACEBOOK BỊ ĐĂNG XUẤT / CHECKPOINT */}
+      {loggedOutAlerts.length > 0 && (
+        <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/50 backdrop-blur-[2px] p-4">
+          <div className="w-full max-w-md rounded-2xl border border-red-200 dark:border-red-900/60 bg-[var(--color-bg-panel)] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-start justify-between gap-3 px-5 py-4 bg-red-50/90 dark:bg-red-950/40 border-b border-red-200/70 dark:border-red-900/50">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-red-100 dark:bg-red-900/60 text-red-600 dark:text-red-300 flex items-center justify-center shrink-0">
+                  <AlertTriangle size={20} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-red-700 dark:text-red-300">
+                    {loggedOutAlerts[0]?.reason === 'checkpoint'
+                      ? 'Tài khoản Facebook gặp Checkpoint'
+                      : 'Tài khoản Facebook đã bị đăng xuất'}
+                  </h3>
+                  <p className="text-xs text-red-600/80 dark:text-red-300/80 mt-0.5">
+                    Trạng thái đã chuyển sang Ngắt kết nối
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLoggedOutAlerts([])}
+                className="p-1 rounded-lg text-[var(--color-text-muted)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+                aria-label="Đóng thông báo"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3">
+              <p className="text-xs leading-relaxed text-[var(--color-text-secondary)]">
+                Phiên đăng nhập Facebook trên trình duyệt đã hết hạn hoặc bị đăng xuất. Vui lòng mở trình duyệt đăng nhập lại để tiếp tục đồng bộ và gửi tin nhắn.
+              </p>
+
+              <div className="space-y-2 max-h-48 overflow-y-auto">
+                {loggedOutAlerts.map((item) => (
+                  <div
+                    key={item.account_id}
+                    className="flex items-center justify-between gap-3 p-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-app)]"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-[var(--color-text-primary)] truncate">
+                        {item.account_name || item.account_id}
+                      </div>
+                      <div className="text-[11px] text-[var(--color-text-muted)] font-mono truncate">
+                        ID: {item.account_id} • {item.reason === 'checkpoint' ? 'Checkpoint' : 'Đã đăng xuất'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={reopeningLoggedOutId === item.account_id}
+                      onClick={async () => {
+                        setReopeningLoggedOutId(item.account_id);
+                        try {
+                          await fetch(`/api/accounts/${encodeURIComponent(item.account_id)}/open`, {
+                            method: 'POST',
+                            credentials: 'include',
+                          });
+                        } catch (_) {} finally {
+                          setReopeningLoggedOutId(null);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white shrink-0 transition-colors"
+                    >
+                      <ExternalLink size={13} />
+                      {reopeningLoggedOutId === item.account_id ? 'Đang mở...' : 'Mở Chrome'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 px-5 py-3 bg-[var(--color-bg-app)] border-t border-[var(--color-border)]">
+              <button
+                type="button"
+                onClick={() => {
+                  setLoggedOutAlerts([]);
+                  setActiveModal('accounts');
+                }}
+                className="px-3.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--color-border)] text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] transition-colors"
+              >
+                Quản lý tài khoản
+              </button>
+              <button
+                type="button"
+                onClick={() => setLoggedOutAlerts([])}
+                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--color-text-primary)] text-[var(--color-bg-panel)] hover:opacity-90 transition-opacity"
+              >
+                Đã hiểu
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* FULL LOCK OVERLAY IF NOT LICENSED */}
       {licenseStatus && !licenseStatus.isLicensed && activeModal !== 'payment' && (

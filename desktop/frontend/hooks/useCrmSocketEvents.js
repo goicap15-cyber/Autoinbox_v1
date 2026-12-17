@@ -81,6 +81,8 @@ export function useCrmSocketEvents({
   setAccountSyncing,
   setCampaignRefreshVersion,
   onExpiredPagesAlert,
+  onAccountLoggedOut,
+  onAccountRestored,
 }) {
   useEffect(() => {
     if (!socket) return;
@@ -919,8 +921,47 @@ export function useCrmSocketEvents({
       });
     });
 
-    socket.on('ACCOUNT_STATUS_CHANGED', ({ status, cookie_status }) => {
+    socket.on('ACCOUNT_STATUS_CHANGED', ({ account_id, status, cookie_status }) => {
       if (status === 'CHECKPOINT' || cookie_status === 'DIE') setHasCheckpoint(true);
+      if (status === 'ACTIVE' && account_id && typeof onAccountRestored === 'function') {
+        onAccountRestored(String(account_id));
+      }
+      if (account_id && status) {
+        setAccounts((prev) => prev.map((a) => (
+          String(a.id) === String(account_id)
+            ? { ...a, status, ...(cookie_status ? { cookie_status } : {}) }
+            : a
+        )));
+      }
+      loadAccounts();
+    });
+
+    socket.on('ACCOUNT_SESSION_LOGGED_OUT', (payload) => {
+      if (!payload || !payload.account_id) return;
+      const accId = String(payload.account_id);
+      const nextStatus = payload.reason === 'checkpoint' ? 'CHECKPOINT' : 'DISCONNECTED';
+      setHasCheckpoint(true);
+      setAccounts((prev) => prev.map((a) => (
+        String(a.id) === accId
+          ? { ...a, status: nextStatus, cookie_status: 'DIE' }
+          : a
+      )));
+      if (typeof onAccountLoggedOut === 'function') {
+        onAccountLoggedOut(payload);
+      }
+      try {
+        const electronApi = typeof window !== 'undefined' ? window.electronAPI : null;
+        if (electronApi && typeof electronApi.showIncomingNotification === 'function') {
+          const accName = payload.account_name || accId;
+          electronApi.showIncomingNotification({
+            threadId: '',
+            senderName: payload.reason === 'checkpoint' ? `Checkpoint: ${accName}` : `Mất đăng nhập: ${accName}`,
+            body: 'Tài khoản Facebook đã bị đăng xuất khỏi trình duyệt. Vui lòng đăng nhập lại để tiếp tục đồng bộ tin nhắn.',
+            channelLabel: 'Cảnh báo tài khoản',
+            avatarUrl: resolveNotificationAvatarUrl(payload.avatar_url),
+          });
+        }
+      } catch (_) {}
       loadAccounts();
     });
 
@@ -1104,6 +1145,7 @@ export function useCrmSocketEvents({
       socket.off('EXTENSION_CONNECTION_CHANGED');
       socket.off('MESSAGE_UNSENT');
       socket.off('ACCOUNT_STATUS_CHANGED');
+      socket.off('ACCOUNT_SESSION_LOGGED_OUT');
       socket.off('ACCOUNT_COOKIE_STATUS_CHANGED');
       socket.off('ACCOUNT_REMOVED');
       socket.off('FACEBOOK_SYNC_STARTED');

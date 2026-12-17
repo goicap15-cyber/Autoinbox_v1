@@ -1716,6 +1716,51 @@ async function redirectLoginTabsToMessages(activePendingKey = null) {
   } catch (_) {}
 }
 
+let consecutiveMissingSessionChecks = 0;
+let lastLoggedOutReportedAccountId = null;
+
+async function reportFacebookSessionLoggedOutIfMissing(triggerSource = 'cookie_poll') {
+  try {
+    if (!chrome?.cookies || !user_id) return;
+    const prevAccountId = String(user_id).trim();
+    if (!prevAccountId || prevAccountId === '0') return;
+    const [cWww, xsWww, cWeb, xsWeb] = await Promise.all([
+      chrome.cookies.get({ url: 'https://www.facebook.com', name: 'c_user' }).catch(() => null),
+      chrome.cookies.get({ url: 'https://www.facebook.com', name: 'xs' }).catch(() => null),
+      chrome.cookies.get({ url: 'https://web.facebook.com', name: 'c_user' }).catch(() => null),
+      chrome.cookies.get({ url: 'https://web.facebook.com', name: 'xs' }).catch(() => null),
+    ]);
+    const cVal = String((cWww?.value || cWeb?.value || '')).trim();
+    const xsVal = String((xsWww?.value || xsWeb?.value || '')).trim();
+    if (cVal && cVal !== '0' && /^\d+$/.test(cVal) && xsVal) {
+      consecutiveMissingSessionChecks = 0;
+      lastLoggedOutReportedAccountId = null;
+      return;
+    }
+    if (lastLoggedOutReportedAccountId === prevAccountId) return;
+    let reason = 'logged_out';
+    try {
+      const fbTabs = await chrome.tabs.query({ url: ['*://*.facebook.com/*', '*://*.messenger.com/*'] });
+      if (fbTabs.some((t) => /\/checkpoint/i.test(String(t?.url || '')))) {
+        reason = 'checkpoint';
+      }
+    } catch (_) {}
+    lastLoggedOutReportedAccountId = prevAccountId;
+    backendAccountRegistered = false;
+    console.warn(`[FB Engine] 🚨 Phát hiện tài khoản Facebook ${prevAccountId} đã bị đăng xuất (${reason}, trigger=${triggerSource})`);
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      sendToBackend('ACCOUNT_LOGGED_OUT', {
+        account_id: prevAccountId,
+        reason,
+        trigger: triggerSource,
+        detected_at: Date.now()
+      });
+    }
+  } catch (err) {
+    console.warn('[FB Engine] reportFacebookSessionLoggedOutIfMissing error:', err);
+  }
+}
+
 async function checkFacebookCookiesAndRegister() {
   try {
     if (!chrome?.cookies) return;
@@ -1724,6 +1769,10 @@ async function checkFacebookCookiesAndRegister() {
     if (cookie && cookie.value && xsCookie && xsCookie.value) {
       const newUserId = String(cookie.value).trim();
       if (newUserId && newUserId !== '0' && /^\d+$/.test(newUserId)) {
+        consecutiveMissingSessionChecks = 0;
+        if (lastLoggedOutReportedAccountId === newUserId) {
+          lastLoggedOutReportedAccountId = null;
+        }
         const hadUser = Boolean(user_id);
         const userChanged = newUserId !== user_id;
         const needsRegistration = !hadUser || userChanged || !backendAccountRegistered;
@@ -1759,6 +1808,16 @@ async function checkFacebookCookiesAndRegister() {
             connectWebSocket();
           }
         }
+      } else if (user_id) {
+        consecutiveMissingSessionChecks += 1;
+        if (consecutiveMissingSessionChecks >= 2) {
+          await reportFacebookSessionLoggedOutIfMissing('c_user_zero');
+        }
+      }
+    } else if (user_id) {
+      consecutiveMissingSessionChecks += 1;
+      if (consecutiveMissingSessionChecks >= 2) {
+        await reportFacebookSessionLoggedOutIfMissing('cookie_missing_poll');
       }
     }
   } catch (err) {
@@ -1768,9 +1827,16 @@ async function checkFacebookCookiesAndRegister() {
 
 if (chrome?.cookies?.onChanged) {
   chrome.cookies.onChanged.addListener((changeInfo) => {
-    if (changeInfo?.cookie?.name === 'c_user' && !changeInfo.removed && changeInfo.cookie.value) {
+    const name = changeInfo?.cookie?.name;
+    const domain = String(changeInfo?.cookie?.domain || '');
+    if (!domain.includes('facebook.com')) return;
+    if (name === 'c_user' && !changeInfo.removed && changeInfo.cookie.value && changeInfo.cookie.value !== '0') {
       console.log('[FB Engine] 🍪 c_user cookie changed/set:', changeInfo.cookie.value);
       checkFacebookCookiesAndRegister();
+    } else if ((name === 'c_user' || name === 'xs') && changeInfo.removed && changeInfo.cause !== 'overwrite') {
+      setTimeout(() => {
+        reportFacebookSessionLoggedOutIfMissing(`cookie_removed_${name}`);
+      }, 600);
     }
   });
 }
@@ -12366,12 +12432,15 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
         }
 
         // Avatar thành viên trong tin NHÓM: chỉ quét img profile-size trong
-        // CHÍNH row tin (không leo lên ancestor), ưu tiên img có alt/aria-label
-        // trùng tên người gửi - tránh bắt nhầm avatar của row kề.
+        const verifiedSenderAvatars = new Map();
+        // CHÍNH row tin (không leo lên ancestor), CHỈ nhận avatar nằm sát MÉP TRÁI
+        // cột chat (leftGap <= 96 && leftGap < rightGap, 24-56px) để tuyệt đối không
+        // bắt nhầm avatar nhỏ "Đã xem" (seen-by) ở mép phải của thành viên khác.
         function extractHistoryMemberAvatar(messageRow, senderName) {
           const rowWrapper = messageRow?.closest?.('div[role="row"], div[role="article"]');
           const scopes = [messageRow, (rowWrapper && rowWrapper !== messageRow) ? rowWrapper : null].filter(Boolean);
           const nameLower = String(senderName || '').trim().toLowerCase();
+          const chatBoxRect = getHistoryChatDirectionRect(mainContainer, historyDirectionContainer);
           let fallback = '';
           for (const scope of scopes) {
             const mediaEls = scope?.querySelectorAll?.('img, svg image');
@@ -12384,24 +12453,39 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                 : (el.currentSrc || el.src || '');
               if (!src || src.length < 50) continue;
               if (!/fbcdn\.net|scontent|platform\.facebook\.com/.test(src)) continue;
-              if (/transparent|blank|\/emoji\.php|\/rsrc\.php|\/images\/emoji|\/stickers\/|\/reaction/i.test(src)) continue;
+              if (/transparent|blank|\/emoji\.php|\/rsrc\.php|static\.xx\.fbcdn\.net|\/images\/emoji|\/images\/loaders\/|\/stickers\/|\/reaction|\.gif(?:[?#]|$)/i.test(src)) continue;
               const rectEl = isSvgImage ? (el.closest('svg') || el) : el;
               const rect = rectEl.getBoundingClientRect?.();
               const width = Number(rect?.width || el.getAttribute?.('data-crm-img-w') || el.getAttribute?.('width') || el.width?.baseVal?.value || el.width || 0);
               const height = Number(rect?.height || el.getAttribute?.('data-crm-img-h') || el.getAttribute?.('height') || el.height?.baseVal?.value || el.height || 0);
-              if (!(width >= 20 && height >= 20 && width <= 68 && height <= 68)) continue;
+              if (!(width >= 24 && height >= 24 && width <= 56 && height <= 56)) continue;
+              if (chatBoxRect && chatBoxRect.width > 0 && rect && rect.width > 0) {
+                const leftGap = rect.left - chatBoxRect.left;
+                const rightGap = chatBoxRect.right - rect.right;
+                if (!(leftGap >= -8 && leftGap <= 96 && leftGap < rightGap)) continue;
+              }
               const label = (
                 String(el.getAttribute?.('alt') || '') + ' ' +
                 String(el.getAttribute?.('aria-label') || '') + ' ' +
                 String(rectEl.getAttribute?.('aria-label') || '')
               ).toLowerCase();
               if (/open photo|view photo|mở ảnh|xem ảnh|video|đã xem|seen by/.test(label)) continue;
-              if (nameLower && label.includes(nameLower)) return src;
+              if (nameLower && label.includes(nameLower)) {
+                verifiedSenderAvatars.set(nameLower, src);
+                return src;
+              }
               if (!fallback) fallback = src;
             }
             if (fallback) break;
           }
-          return fallback || messageRow?.getAttribute?.('data-crm-group-avatar') || '';
+          if (fallback) {
+            if (nameLower) verifiedSenderAvatars.set(nameLower, fallback);
+            return fallback;
+          }
+          if (nameLower && verifiedSenderAvatars.has(nameLower)) {
+            return verifiedSenderAvatars.get(nameLower);
+          }
+          return '';
         }
 
         // ── Chiến lược: Chỉ lấy tin từ message row đã xác minh ──
@@ -12714,7 +12798,55 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             || /\.mp4(?:\?|$)|video/i.test(String(mediaUrl || ''));
           const mediaType = isVideoMessage ? 'video' : ((mediaUrl || mediaBlobUrl) ? 'image' : null);
 
-          if (!hasMessageLabel && !hasNativeId && !rowEmojiContent && !mediaUrl && !mediaBlobUrl && !isVideoMessage && photoElements.length === 0 && bgStickerElements.length === 0) return;
+          // Thông báo hoạt động nhóm căn giữa trên Messenger (vd: "3 đã xóa Hưng Nguyễn Khắc khỏi nhóm.",
+          // "X đã thêm Y vào nhóm.", "X đã rời khỏi nhóm.", "X đã đặt tên nhóm là ...", "X đã đổi biệt danh ...")
+          // thường là div[role="row"] KHÔNG có aria-label tin nhắn và KHÔNG có data-message-id.
+          if (!hasMessageLabel && !hasNativeId && !rowEmojiContent && !mediaUrl && !mediaBlobUrl && !isVideoMessage && photoElements.length === 0 && bgStickerElements.length === 0) {
+            const rawNoticeText = String(row.innerText || row.textContent || '')
+              .replace(/\s+/g, ' ')
+              .trim();
+            const GROUP_ACTIVITY_NOTICE_RE = /^.{1,80}\s+(?:đã xóa\s+.{1,80}\s+khỏi nhóm|đã thêm\s+.{1,80}\s+vào nhóm|đã rời khỏi nhóm|đã tạo nhóm|đã đặt tên nhóm|đã đổi tên nhóm|đã thay đổi ảnh nhóm|đã đổi chủ đề|đã thay đổi chủ đề|đã đặt biệt danh|đã đổi biệt danh|đã xóa biệt danh|đã đặt biểu tượng cảm xúc|đã ghim một tin nhắn|đã bỏ ghim một tin nhắn|đã chỉ định\s+.{1,80}\s+làm quản trị viên|đã gỡ quyền quản trị viên|removed\s+.{1,80}\s+from the group|added\s+.{1,80}\s+to the group|left the group|created the group|named the group|changed the group(?:\s+name|\s+photo)?|changed the theme|set the nickname|cleared the nickname|set the quick reaction|pinned a message|unpinned a message|made\s+.{1,80}\s+an admin|removed\s+.{1,80}\s+as an admin)\b/iu;
+            if (rawNoticeText && rawNoticeText.length >= 8 && rawNoticeText.length <= 220 && GROUP_ACTIVITY_NOTICE_RE.test(rawNoticeText)) {
+              const noticeNorm = rawNoticeText.toLowerCase().replace(/\s+/g, ' ').trim();
+              let h = 2166136261;
+              for (let ci = 0; ci < noticeNorm.length; ci += 1) {
+                h ^= noticeNorm.charCodeAt(ci);
+                h = Math.imul(h, 16777619);
+              }
+              const noticeHash = (h >>> 0).toString(36);
+              const noticeId = `admin_notice_${targetThreadId}_${noticeHash}`;
+              if (!messages.some((m) => m.fb_message_id === noticeId)) {
+                const prevMsg = messages.length > 0 ? messages[messages.length - 1] : null;
+                const noticeTs = prevMsg && Number(prevMsg.timestamp_ms) > 0
+                  ? Number(prevMsg.timestamp_ms) + 1
+                  : (tsMs ? tsMs + dom_order : Date.now());
+                messages.push({
+                  fb_message_id: noticeId,
+                  thread_id: targetThreadId,
+                  sender_id: null,
+                  sender_name: '',
+                  member_name: null,
+                  member_avatar: null,
+                  content: rawNoticeText,
+                  media_type: 'text',
+                  media_url: null,
+                  is_outgoing: 0,
+                  direction_evidence: 'system_notice',
+                  sender_role: 'customer',
+                  source: 'dom_history_sync',
+                  timestamp_ms: noticeTs,
+                  timestamp_source: prevMsg?.timestamp_source || tsSource || 'dom_order',
+                  dom_order,
+                  sequence_order: dom_order,
+                  _clock_minutes: clockMinutes,
+                  _timestamp_has_explicit_date: Boolean(prevMsg?._timestamp_has_explicit_date || timestampHasExplicitDate),
+                  created_at: new Date(noticeTs).toISOString()
+                });
+                dom_order++;
+              }
+            }
+            return;
+          }
 
           const bubbleScope = (nativeIdEl && row !== nativeIdEl && hasChatInfoDrawerMarkers(row)) ? nativeIdEl : row;
           const bubblesInRow = Array.from(bubbleScope.querySelectorAll('div[dir="auto"], span[dir="auto"]'));

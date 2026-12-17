@@ -670,7 +670,8 @@ function createAccountSessionWsHandler(ctx) {
 
         case 'CHECKPOINT_DETECTED': {
           const { account_id } = msg.data;
-          db.prepare("UPDATE accounts SET status='CHECKPOINT' WHERE id=?").run(account_id);
+          db.prepare("UPDATE accounts SET status='CHECKPOINT', cookie_status='DIE' WHERE id=?").run(account_id);
+          const cpRow = db.prepare('SELECT id, name, avatar_url FROM accounts WHERE id = ?').get(account_id);
           const unhideRes = await processManager.unhideWindow(account_id);
           if (unhideRes?.success) {
             io.emit('ACCOUNT_DISPLAY_CHANGED', {
@@ -679,7 +680,47 @@ function createAccountSessionWsHandler(ctx) {
               is_chrome_running: true
             });
           }
-          io.emit('ACCOUNT_STATUS_CHANGED', { account_id, status: 'CHECKPOINT' });
+          io.emit('ACCOUNT_STATUS_CHANGED', { account_id, status: 'CHECKPOINT', cookie_status: 'DIE' });
+          io.emit('ACCOUNT_SESSION_LOGGED_OUT', {
+            account_id: String(account_id),
+            account_name: cpRow?.name || String(account_id),
+            avatar_url: cpRow?.avatar_url || null,
+            reason: 'checkpoint',
+            detected_at: Date.now()
+          });
+          break;
+        }
+
+        case 'ACCOUNT_LOGGED_OUT': {
+          const targetAccountId = String(msg.data?.account_id || ws.accountId || '').trim();
+          if (!targetAccountId) break;
+          const reason = String(msg.data?.reason || 'logged_out');
+          const nextStatus = reason === 'checkpoint' ? 'CHECKPOINT' : 'DISCONNECTED';
+          const accRow = db.prepare('SELECT id, name, avatar_url FROM accounts WHERE id = ?').get(targetAccountId);
+          try {
+            db.prepare('UPDATE accounts SET status = ?, cookie_status = ? WHERE id = ?')
+              .run(nextStatus, 'DIE', targetAccountId);
+          } catch (_) {
+            db.prepare('UPDATE accounts SET status = ? WHERE id = ?').run(nextStatus, targetAccountId);
+          }
+          console.warn(`[WS] 🚨 Tài khoản Facebook ${targetAccountId} (${accRow?.name || 'unknown'}) đã bị đăng xuất (${reason}) -> ${nextStatus}`);
+          io.emit('ACCOUNT_STATUS_CHANGED', {
+            account_id: targetAccountId,
+            status: nextStatus,
+            cookie_status: 'DIE',
+            reason
+          });
+          io.emit('ACCOUNT_COOKIE_STATUS_CHANGED', {
+            account_id: targetAccountId,
+            cookie_status: 'DIE'
+          });
+          io.emit('ACCOUNT_SESSION_LOGGED_OUT', {
+            account_id: targetAccountId,
+            account_name: accRow?.name || targetAccountId,
+            avatar_url: accRow?.avatar_url || null,
+            reason,
+            detected_at: Number(msg.data?.detected_at) || Date.now()
+          });
           break;
         }
 

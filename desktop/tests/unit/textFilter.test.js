@@ -2643,6 +2643,54 @@ test('2026-12-16: campaign image messages strip "Đã gửi" caption, preserve t
   assert.ok(msgListSrc.includes('if (delta >= 0) return;') && msgListSrc.includes('if (!hadUserWheelUp) return;'));
 });
 
+test('2026-12-16: Facebook session logout detection updates status to DISCONNECTED and triggers CRM popup modal', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const bgSrc = fs.readFileSync(path.join(__dirname, '../../extension/background.js'), 'utf8');
+  const wsSrc = fs.readFileSync(path.join(__dirname, '../../backend/ws/handlers/accountSession.ws.js'), 'utf8');
+  const hookSrc = fs.readFileSync(path.join(__dirname, '../../frontend/hooks/useCrmSocketEvents.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(__dirname, '../../frontend/App.jsx'), 'utf8');
+
+  assert.ok(bgSrc.includes('reportFacebookSessionLoggedOutIfMissing') && bgSrc.includes("sendToBackend('ACCOUNT_LOGGED_OUT'"));
+  assert.ok(bgSrc.includes("changeInfo.cause !== 'overwrite'"));
+  assert.ok(wsSrc.includes("case 'ACCOUNT_LOGGED_OUT':") && wsSrc.includes("io.emit('ACCOUNT_SESSION_LOGGED_OUT'"));
+  assert.ok(hookSrc.includes("socket.on('ACCOUNT_SESSION_LOGGED_OUT'") && hookSrc.includes('onAccountLoggedOut'));
+  assert.ok(appSrc.includes('loggedOutAlerts') && appSrc.includes('Tài khoản Facebook đã bị đăng xuất'));
+});
+
+test('2026-12-17: group activity notices like "3 đã xóa Hưng Nguyễn Khắc khỏi nhóm." are scraped and rendered centered like Messenger', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const backendFilter = require('../../backend/utils/textFilter');
+  const bgSrc = fs.readFileSync(path.join(__dirname, '../../extension/background.js'), 'utf8');
+  const bubbleSrc = fs.readFileSync(path.join(__dirname, '../../frontend/components/MessageBubble.jsx'), 'utf8');
+
+  // Must NOT be filtered out as junk text
+  assert.equal(backendFilter.isSystemOrMetadataText('3 đã xóa Hưng Nguyễn Khắc khỏi nhóm.'), false);
+  assert.equal(backendFilter.isSystemOrMetadataText('Bảo Long đã rời khỏi nhóm.'), false);
+  assert.equal(backendFilter.isSystemOrMetadataText('Khang đã thêm Hùng vào nhóm.'), false);
+  // Still blocked from ever becoming a contact/group name
+  assert.equal(backendFilter.isInvalidContactName('3 đã xóa Hưng Nguyễn Khắc khỏi nhóm.'), true);
+
+  assert.ok(bgSrc.includes('GROUP_ACTIVITY_NOTICE_RE') && bgSrc.includes('admin_notice_'));
+  assert.ok(bubbleSrc.includes('isGroupActivityNotice') && bubbleSrc.includes('text-center'));
+});
+
+test('2026-12-17: disables provisional sidebar_preview message bubbles and enforces strict left-edge member avatars with self-heal migration', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const syncSrc = fs.readFileSync(path.join(__dirname, '../../backend/ws/handlers/personal/syncThreadsResult.ws.js'), 'utf8');
+  const bgSrc = fs.readFileSync(path.join(__dirname, '../../extension/background.js'), 'utf8');
+  const helperSrc = fs.readFileSync(path.join(__dirname, '../../backend/runtime/messageDeliveryHelpers.js'), 'utf8');
+  const enterpriseMigrations = require('../../backend/database/migrations/03_enterpriseAndPageApi');
+
+  assert.equal(syncSrc.includes("source: 'sidebar_preview'"), false, 'must not insert provisional sidebar_preview rows into messages');
+  assert.ok(bgSrc.includes('verifiedSenderAvatars') && bgSrc.includes('leftGap >= -8 && leftGap <= 96 && leftGap < rightGap'));
+  assert.ok(helperSrc.includes('onlyIfMissing = false'));
+  const mig = enterpriseMigrations.find((m) => m.version === 20261217001);
+  assert.ok(mig && mig.allowsMessageRowReduction);
+});
+
 
 
 

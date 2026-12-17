@@ -710,106 +710,28 @@ const { getActivePerformanceProfile } = require('../../../runtime/performancePro
                 : false;
 
               if (rowIsNotStale && !/^[\s\u00b7\u2022.\-|•·]+$/.test(previewContent) && (changed.row_fresh || changed.unread_flipped || !normalizedDupe)) {
-                const previewTimestamp = Date.now();
-                const previewHash = crypto.createHash('sha1')
-                  .update(String(changed.account_id) + '|' + String(canonicalThreadId) + '|' + previewContent)
-                  .digest('hex').slice(0, 16);
-                const previewId = 'sidebar_preview_' + previewHash;
+                // KHÔNG ghi bong bóng tạm `sidebar_preview_*` vào bảng `messages`:
+                // snippet trên sidebar Facebook thường bị cắt cụt ("..."), lẫn tiền tố người gửi ("4: ...")
+                // hoặc sai chữ khiến người dùng thấy tin sai rồi vài giây sau lại tự sửa khi sync thật về.
+                // Chỉ cập nhật trạng thái chưa đọc + thời gian hoạt động ở sidebar và để enqueueThreadSync
+                // (sidebar_incoming) ghi duy nhất tin nhắn thật đầy đủ (mid.$) từ Messenger.
                 if (!normalizedDupe && !looksLikeGroupLeakIntoDm) {
-                  const previewPersistence = ConversationRepository.saveMessagesTransaction(canonicalThreadId, [{
-                    fb_message_id: previewId,
-                    content: previewContent,
-                    member_name: previewSenderName || undefined,
-                    media_type: 'text',
-                    timestamp_ms: previewTimestamp,
-                    timestamp_source: 'realtime_fallback',
-                    created_at: new Date(previewTimestamp).toISOString(),
-                    is_outgoing: false,
-                    sender_role: 'customer',
-                    direction_status: 'confirmed',
-                    source: 'sidebar_preview'
-                  }], db);
-                  if (previewPersistence.insertedIds.includes(previewId)) {
-                    const flipGuardManual = db.prepare('SELECT unread_manual FROM threads WHERE id = ?').get(String(canonicalThreadId));
-                    const allowFlip = shouldFlipUnreadFromPreview({
-                      manual: flipGuardManual?.unread_manual,
-                      previewContent,
-                      recentRealContents: recentRealMessages.map((m) => m.content),
-                      unreadFlipped: changed.unread_flipped,
-                      isSystemNotice: changed.system_notice
-                    });
-                    if (allowFlip) {
-                      db.prepare('UPDATE threads SET last_activity = CURRENT_TIMESTAMP, is_unread = 1, unread_manual = 1 WHERE id = ?').run(String(canonicalThreadId));
-                      io.emit('THREAD_UNREAD_CHANGED', { thread_id: String(canonicalThreadId), is_unread: 1, unread_manual: 1, last_activity: new Date().toISOString() });
-                    } else {
-                      if (changed.row_fresh || changed.unread_flipped) {
-                        db.prepare('UPDATE threads SET last_activity = CURRENT_TIMESTAMP WHERE id = ?').run(String(canonicalThreadId));
-                      }
-                      syncDebug('UNREAD_GUARD_SKIP', { stage: 'PREVIEW_FLIP', thread: String(canonicalThreadId).substring(0, 24), content: sanitizeLog(previewContent, 40), manual: flipGuardManual?.unread_manual });
+                  const flipGuardManual = db.prepare('SELECT unread_manual FROM threads WHERE id = ?').get(String(canonicalThreadId));
+                  const allowFlip = shouldFlipUnreadFromPreview({
+                    manual: flipGuardManual?.unread_manual,
+                    previewContent,
+                    recentRealContents: recentRealMessages.map((m) => m.content),
+                    unreadFlipped: changed.unread_flipped,
+                    isSystemNotice: changed.system_notice
+                  });
+                  if (allowFlip) {
+                    db.prepare('UPDATE threads SET last_activity = CURRENT_TIMESTAMP, is_unread = 1, unread_manual = 1 WHERE id = ?').run(String(canonicalThreadId));
+                    io.emit('THREAD_UNREAD_CHANGED', { thread_id: String(canonicalThreadId), is_unread: 1, unread_manual: 1, last_activity: new Date().toISOString() });
+                  } else {
+                    if (changed.row_fresh || changed.unread_flipped) {
+                      db.prepare('UPDATE threads SET last_activity = CURRENT_TIMESTAMP WHERE id = ?').run(String(canonicalThreadId));
                     }
-                    const previewRow = db.prepare('SELECT * FROM messages WHERE fb_message_id = ?').get(previewId);
-                    if (previewRow) {
-                      io.emit('NEW_MESSAGE', { ...previewRow, account_id: changed.account_id, provisional: true });
-                      io.emit('THREAD_MESSAGES_UPDATED', { thread_id: canonicalThreadId, account_id: changed.account_id });
-                      syncDebug('PREVIEW_BUBBLE', {
-                        thread: String(canonicalThreadId).substring(0, 24),
-                        content: sanitizeLog(previewContent, 60),
-                        status: sync_status || null,
-                        latency_ms: msg.data?.observed_at ? Date.now() - Number(msg.data.observed_at) : null
-                      });
-                      const { captureContactEmailIfEmpty } = require('../../../utils/leadExtractor');
-                      const emailCapture = captureContactEmailIfEmpty(db, {
-                        threadId: canonicalThreadId,
-                        contactName: changed.contact_name,
-                        content: previewContent
-                      });
-                      const { threadId: capturedThreadId, createdCaptures } = PhoneCaptureService.processIncomingMessage({
-                        threadId: canonicalThreadId,
-                        accountId: changed.account_id,
-                        messageId: previewId,
-                        content: previewContent,
-                        messageTimestampMs: previewTimestamp
-                      }, { database: db });
-                      if (createdCaptures.length > 0) {
-                        const globalPhoneAutomation = GlobalPhoneAutomationService.applyCaptures(capturedThreadId, createdCaptures, db);
-                        if (globalPhoneAutomation.applied) {
-                          console.log(`[PhoneCapture] Preview global automation applied status ${globalPhoneAutomation.settings.status_id} for ${capturedThreadId}`);
-                        }
-                        const phoneView = PhoneCaptureService.getContactPhoneView(capturedThreadId, db);
-                        io.emit('PHONE_CAPTURED', {
-                          thread_id: capturedThreadId,
-                          captures: createdCaptures,
-                          phone: phoneView.phone,
-                          phone_source: phoneView.phone_source,
-                          phone_captured_at: phoneView.phone_captured_at,
-                          phone_capture: phoneView.phone_capture,
-                          phone_candidates: phoneView.phone_candidates
-                        });
-                        const previewContactPatch = GlobalPhoneAutomationService.getContactStatusPatch(capturedThreadId, db);
-                        io.emit('CONTACT_UPDATED', {
-                          thread_id: capturedThreadId,
-                          ...(previewContactPatch || {}),
-                          ...(emailCapture.changed ? { email: emailCapture.savedEmail } : {})
-                        });
-                      } else if (emailCapture.changed) {
-                        io.emit('CONTACT_UPDATED', {
-                          thread_id: canonicalThreadId,
-                          email: emailCapture.savedEmail
-                        });
-                      }
-                      const campaignResponse = CampaignResponseStatsService.recordIncomingResponse({
-                        messageId: previewRow.id,
-                        threadId: canonicalThreadId,
-                        accountId: changed.account_id,
-                        observedAtMs: previewTimestamp
-                      }, db);
-                      if (campaignResponse) io.emit('CAMPAIGN_RESPONSE_UPDATED', {
-                        ...campaignResponse,
-                        thread_id: canonicalThreadId,
-                        provisional: true,
-                        phone_captured: createdCaptures.length > 0
-                      });
-                    }
+                    syncDebug('UNREAD_GUARD_SKIP', { stage: 'PREVIEW_FLIP', thread: String(canonicalThreadId).substring(0, 24), content: sanitizeLog(previewContent, 40), manual: flipGuardManual?.unread_manual });
                   }
                 } else if (changed.row_fresh_new || changed.unread_flipped) {
                   const readState = db.prepare('SELECT is_unread, last_message, unread_manual FROM threads WHERE id = ?').get(String(canonicalThreadId));

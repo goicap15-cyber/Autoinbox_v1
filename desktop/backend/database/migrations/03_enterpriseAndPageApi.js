@@ -1500,5 +1500,27 @@ module.exports = [
         console.log('[DB] Migration v20261216004 skipped:', e.message);
       }
     }
+  },
+  {
+    // 2026-12-17: Dọn sạch các bản ghi tin nhắn giả `sidebar_preview_*` còn sót lại
+    // (từng gây lỗi hiển thị sai/cụt chữ tạm thời trước khi sync thật về) và reset
+    // bảng `message_sender_avatars` cũ (từng lưu nhầm avatar "Đã xem" ở mép phải)
+    // để đồng bộ lại avatar đúng của từng thành viên từ mép trái khung chat.
+    version: 20261217001,
+    name: 'purge_sidebar_preview_rows_and_reset_member_avatars',
+    allowsMessageRowReduction: true,
+    up: (db) => {
+      try {
+        const delPreviews = db.prepare("DELETE FROM messages WHERE fb_message_id LIKE 'sidebar_preview_%'").run().changes;
+        let clearedMemberAvatars = 0;
+        const hasMemberAvatars = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='message_sender_avatars'").get();
+        if (hasMemberAvatars) {
+          clearedMemberAvatars = db.prepare('DELETE FROM message_sender_avatars').run().changes;
+        }
+        console.log(`[DB] Migration v20261217001: Purged ${delPreviews} sidebar_preview row(s) and reset ${clearedMemberAvatars} cached member avatar(s).`);
+      } catch (e) {
+        console.log('[DB] Migration v20261217001 skipped:', e.message);
+      }
+    }
   }
 ];

@@ -199,6 +199,9 @@ function MessageBubble({ msg, activeThread, onRetry, isLastSeenByCustomer = fals
     /^(?:.+?)\s+(?:đã\s+(?:tạo|bình chọn(?:\s+cho)?|gỡ bình chọn(?:\s+cho)?|thay đổi bình chọn(?:\s+thành)?)|created\s+a\s+poll|voted\s+for|removed\s+(?:their\s+)?vote|changed\s+(?:their\s+)?vote)\b.*?(?:cuộc thăm dò ý kiến|in\s+the\s+poll|\bpoll\b)/i.test(String(visibleContent || '').trim()) ||
     /^(?:Cuộc thăm dò ý kiến của bạn|Your poll)\b/i.test(String(visibleContent || '').trim())
   );
+  const isGroupActivityNotice = !pollCard && !hasMedia && !isCallMessage && !isPollActivityNotice && (
+    /^.{1,80}\s+(?:đã xóa\s+.{1,80}\s+khỏi nhóm|đã thêm\s+.{1,80}\s+vào nhóm|đã rời khỏi nhóm|đã tạo nhóm|đã đặt tên nhóm|đã đổi tên nhóm|đã thay đổi ảnh nhóm|đã đổi chủ đề|đã thay đổi chủ đề|đã đặt biệt danh|đã đổi biệt danh|đã xóa biệt danh|đã đặt biểu tượng cảm xúc|đã ghim một tin nhắn|đã bỏ ghim một tin nhắn|đã chỉ định\s+.{1,80}\s+làm quản trị viên|đã gỡ quyền quản trị viên|removed\s+.{1,80}\s+from the group|added\s+.{1,80}\s+to the group|left the group|created the group|named the group|changed the group(?:\s+name|\s+photo)?|changed the theme|set the nickname|cleared the nickname|set the quick reaction|pinned a message|unpinned a message|made\s+.{1,80}\s+an admin|removed\s+.{1,80}\s+as an admin)\b/iu.test(String(visibleContent || '').trim())
+  );
   // Tin TRẢ LỜI: khối trích dẫn tin gốc lấy từ DOM Messenger (extension bóc
   // "Tin nhắn gốc: ..." lưu reply_to_text). Render quote trong bubble như
   // Messenger thay vì để text gốc chảy thành tin ảo trùng (2026-10-15).
@@ -209,6 +212,22 @@ function MessageBubble({ msg, activeThread, onRetry, isLastSeenByCustomer = fals
   if (!visibleContent && !displayUrl && !isCallMessage && !isQuickLike && !pollCard) return null;
   if (/^(?:Các bạn không phải là bạn bè trên Facebook|You(?:'re| are) not friends on Facebook|Các bạn (?:chưa|không) kết nối trên Messenger)\.?$/i.test(String(visibleContent || '').trim())) {
     return null;
+  }
+
+  if (isGroupActivityNotice) {
+    return (
+      <div
+        onClick={() => setIsTimePinned((current) => !current)}
+        className="flex flex-col items-center justify-center my-1.5 px-4 text-center select-none cursor-pointer"
+      >
+        <p className="text-xs text-[var(--color-text-muted)] leading-relaxed max-w-[520px]">
+          {String(visibleContent || '').trim()}
+        </p>
+        {isTimePinned && displayTime && (
+          <span className="text-[11px] text-[var(--color-text-muted)] mt-0.5">{displayTime}</span>
+        )}
+      </div>
+    );
   }
 
   if (isPollActivityNotice) {

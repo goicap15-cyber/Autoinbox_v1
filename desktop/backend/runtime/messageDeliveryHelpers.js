@@ -114,11 +114,11 @@ function createMessageDeliveryHelpers({
     );
   }
 
-  async function upsertMemberAvatar(threadId, senderName, avatarData, { onlyIfMissing = true } = {}) {
+  async function upsertMemberAvatar(threadId, senderName, avatarData, { onlyIfMissing = false } = {}) {
     const name = String(senderName || '').trim();
     const data = String(avatarData || '');
     if (!threadId || !name || !data) return null;
-    if (/^https?:\/\//i.test(data) && /transparent|blank|\/emoji\.php|\/rsrc\.php|\/images\/emoji|\/stickers\/|\/reaction/i.test(data)) {
+    if (/^https?:\/\//i.test(data) && /transparent|blank|\/emoji\.php|\/rsrc\.php|static\.xx\.fbcdn\.net|\/images\/emoji|\/images\/loaders\/|\/stickers\/|\/reaction|\.gif(?:[?#]|$)/i.test(data)) {
       return null;
     }
     try {
