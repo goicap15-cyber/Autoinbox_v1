@@ -1,9 +1,9 @@
 {
-  "version": "1.0.139",
-  "releasedAt": "2026-12-19T09:31:45.186Z",
-  "notes": "v1.0.139: Thong bao popup kieu Zalo, chong nhan doi emoticon, chuan hoa chieu tin nhan rong Fanpage, va khac phuc loc nham tin nhan chua cum tu tin nhan/tin nhạn",
+  "version": "1.0.140",
+  "releasedAt": "2026-12-19T11:22:30.263Z",
+  "notes": "v1.0.140: Chuan hoa dinh danh thiet bi theo phan cung va dong bo kiem soat slot License chinh xac",
   "requiresRestart": false,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2605445,
-  "sha256": "29e60c253278861b7ebd66a2628d2914bef253083f40a074ab9641e366b97bb8"
+  "sizeBytes": 2606563,
+  "sha256": "2d371e72f70d973066fd5504a34af4932bf53269a74811f5bbb22d2a1b48082d"
 }
