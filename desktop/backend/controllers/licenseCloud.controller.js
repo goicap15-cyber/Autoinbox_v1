@@ -24,30 +24,51 @@ function createLicenseCloudController(ctx) {
       const user = authService.getRequestUser(req);
       const savedKey = licenseChecker.getSavedKey();
 
-      // Nếu máy này chưa/đã bị đăng xuất Key (không có savedKey) và không phải tài khoản nhân viên
-      if (!savedKey && user?.company_role !== 'EMPLOYEE') {
-        return res.json({
-          success: true,
-          data: {
-            isLicensed: false,
-            reason: 'NO_KEY',
-            message: 'Máy này chưa kích hoạt License Key.',
-            machineId
-          }
-        });
+      if (!user?.username) {
+        if (!savedKey) {
+          return res.json({
+            success: true,
+            data: {
+              isLicensed: false,
+              reason: 'NO_KEY',
+              message: 'Máy này chưa kích hoạt License Key.',
+              machineId
+            }
+          });
+        }
+        const directStatus = await licenseChecker.verify();
+        return res.json({ success: true, data: { ...directStatus, machineId } });
       }
 
+      const os = require('os');
+      const deviceName = `Máy CRM (${user.username} - ${os.hostname()})`.slice(0, 120);
       const licenseAbortController = new AbortController();
       const licenseTimeout = setTimeout(() => licenseAbortController.abort(), 5000);
       const response = await fetch(`${LICENSE_SERVER_BASE_URL}/api/client-auth/license-status`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: user.username, key: savedKey, machineId }),
+        body: JSON.stringify({ username: user.username, key: savedKey, machineId, deviceName }),
         signal: licenseAbortController.signal
       }).finally(() => clearTimeout(licenseTimeout));
       const result = await response.json().catch(() => ({}));
-      if (result.success && result.data?.valid && result.data?.key && savedKey) {
+      if (result.success && result.data?.valid && result.data?.key) {
         if (licenseChecker.getSavedKey() !== result.data.key) {
           licenseChecker.saveKey(result.data.key);
+        }
+        await licenseChecker.verify();
+      } else if (result.success && result.data && result.data.valid === false) {
+        // Nếu quá giới hạn slot máy (10/10) hoặc Key hết hạn/không thuộc tài khoản:
+        // xóa hiệu lực cache local ngay lập tức để máy thứ 11 không lách qua được.
+        const blockReasons = new Set(['MAX_DEVICES_REACHED', 'SLOTS_FULL', 'EXPIRED', 'WRONG_ACCOUNT_LICENSE', 'NO_PACKAGE']);
+        if (blockReasons.has(String(result.data.reason || ''))) {
+          licenseChecker.cachedStatus = {
+            isLicensed: false,
+            reason: result.data.reason,
+            message: result.data.message || 'Gói License không hợp lệ hoặc đã đầy thiết bị.',
+            key: savedKey || '',
+            expiresAt: result.data.expiresAt || null,
+            daysRemaining: 0,
+          };
+          licenseChecker._persistVerifiedCache(licenseChecker.cachedStatus);
         }
       }
       res.json({ success: true, data: { isLicensed: Boolean(result.data?.valid), machineId, ...result.data } });
