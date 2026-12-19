@@ -1,9 +1,9 @@
 {
-  "version": "1.0.138",
-  "releasedAt": "2026-12-17T04:32:29.232Z",
-  "notes": "v1.0.138: Popup canh bao khi tk Facebook bi dang xuat/checkpoint, cao va hien thi thong bao hoat dong nhom can giua giong Messenger, tat bong bong tam sidebar_preview gay sai chu va chuan hoa avatar thanh vien",
+  "version": "1.0.139",
+  "releasedAt": "2026-12-19T09:31:45.186Z",
+  "notes": "v1.0.139: Thong bao popup kieu Zalo, chong nhan doi emoticon, chuan hoa chieu tin nhan rong Fanpage, va khac phuc loc nham tin nhan chua cum tu tin nhan/tin nhạn",
   "requiresRestart": false,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2603497,
-  "sha256": "4324842548c027e6cfefaa02259b99730165cd5f578ea84e088af98c1df1b53e"
+  "sizeBytes": 2605445,
+  "sha256": "29e60c253278861b7ebd66a2628d2914bef253083f40a074ab9641e366b97bb8"
 }
