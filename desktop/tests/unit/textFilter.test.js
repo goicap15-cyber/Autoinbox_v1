@@ -2691,6 +2691,82 @@ test('2026-12-17: disables provisional sidebar_preview message bubbles and enfor
   assert.ok(mig && mig.allowsMessageRowReduction);
 });
 
+test('2026-12-17: INCOMING_DESKTOP_NOTIFY fires Zalo-style popup for both sidebar incoming and history-synced new messages', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const syncSrc = fs.readFileSync(path.join(__dirname, '../../backend/ws/handlers/personal/syncThreadsResult.ws.js'), 'utf8');
+  const histSrc = fs.readFileSync(path.join(__dirname, '../../backend/ws/handlers/personal/threadMessagesSynced.ws.js'), 'utf8');
+  const hookSrc = fs.readFileSync(path.join(__dirname, '../../frontend/hooks/useCrmSocketEvents.js'), 'utf8');
+
+  assert.ok(syncSrc.includes("io.emit('INCOMING_DESKTOP_NOTIFY'"));
+  assert.ok(histSrc.includes("io.emit('INCOMING_DESKTOP_NOTIFY'"));
+  assert.ok(hookSrc.includes("socket.on('INCOMING_DESKTOP_NOTIFY'") && hookSrc.includes('window.electronAPI?.notifyIncomingMessage?.'));
+  assert.equal(hookSrc.includes('showIncomingNotification'), false, 'must use preload notifyIncomingMessage API');
+});
+
+test('2026-12-18: outgoing pending_client_* with ASCII emoticon :( reconciles with emoji-stripped Facebook @msgr echo without duplicating', () => {
+  const { getTestDatabase } = require('../helpers/testDatabase');
+  const ConversationRepository = require('../../backend/repositories/ConversationRepository');
+  const db = getTestDatabase(':memory:');
+  try {
+    db.prepare('INSERT INTO accounts (id, name, profile_dir) VALUES (?, ?, ?)').run('acc1', 'Lê Văn Khang', '/unused');
+    ConversationRepository.upsertThread({ id: 't_an', account_id: 'acc1', contact_name: 'Nguyễn Thành An' }, db);
+
+    // 1. User submits from CRM with trailing ASCII emoticon :(
+    ConversationRepository.saveMessagesTransaction('t_an', [{
+      fb_message_id: 'pending_client_1797565941472_ch0gwd',
+      client_message_id: 'client_1797565941472_ch0gwd',
+      content: 'bạn gửi lại tôi cái cần thêm đi tôi quên rồi :(',
+      media_type: 'text',
+      is_outgoing: 1,
+      sender_role: 'operator',
+      delivery_status: 'sent',
+      timestamp_ms: 1797565941478,
+      timestamp_source: 'client_submit',
+    }], db);
+
+    // 2. Messenger converts :( to <img alt="😞">, scraper sends emoji-stripped text 121ms later
+    ConversationRepository.saveMessagesTransaction('t_an', [{
+      fb_message_id: '100028695804029@msgr.7539538019053763618',
+      content: 'bạn gửi lại tôi cái cần thêm đi tôi quên rồi',
+      media_type: 'text',
+      is_outgoing: 1,
+      sender_role: 'operator',
+      timestamp_ms: 1797565941599,
+      timestamp_source: 'facebook_payload',
+    }], db);
+
+    const rows = db.prepare('SELECT fb_message_id, content FROM messages WHERE thread_id = ?').all('t_an');
+    assert.equal(rows.length, 1, 'must reconcile into a single message without duplicating');
+    assert.equal(rows[0].fb_message_id, '100028695804029@msgr.7539538019053763618');
+    assert.equal(rows[0].content, 'bạn gửi lại tôi cái cần thêm đi tôi quên rồi :(');
+  } finally {
+    db.close();
+  }
+});
+
+test('2026-12-18: wide left-aligned incoming Fanpage/customer bubbles stay incoming and self-heal via geometry', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const bgSrc = fs.readFileSync(path.join(__dirname, '../../extension/background.js'), 'utf8');
+  const ingestSrc = fs.readFileSync(path.join(__dirname, '../../backend/repositories/conversation/messageIngestTransaction.js'), 'utf8');
+
+  assert.ok(bgSrc.includes('leftGap <= 110 && leftGap + 12 < rightGap'));
+  assert.ok(bgSrc.includes('rightGap <= 48 && rightGap + 12 < leftGap'));
+  assert.ok(ingestSrc.includes('isGeometryLeftCorrection') && ingestSrc.includes('!isGeometryLeftCorrection'));
+});
+
+test('2026-12-19: real Vietnamese messages containing "tin nhạn" / "tin nhắn" / "tin nhanh" are never dropped by placeholder filter', () => {
+  const { cleanMessageText, isSystemOrMetadataText } = require('../../backend/utils/textFilter');
+  for (const realMsg of ['a thông tin nhạn v', 'anh gửi tin nhắn cho em nhé', 'gửi thông tin nhanh giúp e', '3: a thông tin nhạn v']) {
+    assert.strictEqual(isSystemOrMetadataText(realMsg), false, `should NOT drop: ${realMsg}`);
+    assert.strictEqual(cleanMessageText(realMsg), realMsg, `should preserve: ${realMsg}`);
+  }
+  for (const placeholder of ['Chưa có tin nhắn', 'No messages', 'No message', 'ChÃ†Â°a cÃƒÂ° tin nhÃ¡ÂºÂ¯n']) {
+    assert.strictEqual(isSystemOrMetadataText(placeholder), true, `should still filter placeholder: ${placeholder}`);
+  }
+});
+
 
 
 

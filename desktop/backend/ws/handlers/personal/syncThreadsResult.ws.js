@@ -727,6 +727,14 @@ const { getActivePerformanceProfile } = require('../../../runtime/performancePro
                   if (allowFlip) {
                     db.prepare('UPDATE threads SET last_activity = CURRENT_TIMESTAMP, is_unread = 1, unread_manual = 1 WHERE id = ?').run(String(canonicalThreadId));
                     io.emit('THREAD_UNREAD_CHANGED', { thread_id: String(canonicalThreadId), is_unread: 1, unread_manual: 1, last_activity: new Date().toISOString() });
+                    io.emit('INCOMING_DESKTOP_NOTIFY', {
+                      thread_id: String(canonicalThreadId),
+                      account_id: changed.account_id,
+                      contact_name: changed.contact_name || null,
+                      sender_name: previewSenderName || null,
+                      body: previewContent,
+                      is_page: false,
+                    });
                   } else {
                     if (changed.row_fresh || changed.unread_flipped) {
                       db.prepare('UPDATE threads SET last_activity = CURRENT_TIMESTAMP WHERE id = ?').run(String(canonicalThreadId));

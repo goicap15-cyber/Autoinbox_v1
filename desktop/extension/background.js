@@ -13346,12 +13346,15 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
               : leafBubble;
             let geometryConfirmedRight = false;
             const bubbleRect = geometryTargetEl.getBoundingClientRect();
-            if (directionRect.width > 0 && bubbleRect.width > 0 && geometryTargetEl !== row && bubbleRect.width < directionRect.width * 0.90) {
+            if (directionRect.width > 0 && bubbleRect.width > 0 && geometryTargetEl !== row && bubbleRect.width < directionRect.width * 0.92) {
               const leftGap = Math.max(0, bubbleRect.left - directionRect.left);
               const rightGap = Math.max(0, directionRect.right - bubbleRect.right);
               const relativeCenter = (bubbleRect.left + bubbleRect.width / 2 - directionRect.left) / directionRect.width;
-              const isVisualLeft = relativeCenter <= 0.45 || (leftGap <= 96 && leftGap + 40 < rightGap);
-              const isVisualRight = relativeCenter >= 0.55 || (rightGap <= Math.max(96, directionRect.width * 0.22) && rightGap + 40 < leftGap);
+              // On Messenger, outgoing bubbles hug the right edge (rightGap <= 48px),
+              // while wide incoming bubbles (e.g. Fanpage auto-replies) sit ~50-80px from
+              // the left edge with a larger rightGap even when relativeCenter is ~0.46-0.50.
+              const isVisualLeft = relativeCenter <= 0.46 || (leftGap <= 110 && leftGap + 12 < rightGap);
+              const isVisualRight = relativeCenter >= 0.56 || (rightGap <= 48 && rightGap + 12 < leftGap);
               if (isVisualLeft !== isVisualRight) {
                 isOutgoing = isVisualRight;
                 senderName = isOutgoing ? 'Bạn' : (contactName || 'Khách hàng');
@@ -13360,6 +13363,11 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
                 if (isOutgoing) {
                   geometryConfirmedRight = true;
                 }
+              } else if (leftGap <= 110 && rightGap > 60 && leftGap < rightGap) {
+                isOutgoing = false;
+                senderName = contactName || 'Khách hàng';
+                directionMatched = true;
+                historyDirectionEvidence = 'geometry';
               }
             }
             const ownArticleEl = leafBubble.closest('[data-message-id]') || (leafBubble.matches?.('[data-message-id]') ? leafBubble : null) || leafBubble.querySelector?.('[data-message-id]') || nativeIdEl;

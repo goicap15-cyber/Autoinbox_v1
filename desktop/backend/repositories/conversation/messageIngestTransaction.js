@@ -612,8 +612,14 @@ function createMessageIngestMethods(ConversationRepository) {
               || /^\d{15,21}$/.test(String(msg.fb_message_id));
             if (!existing && isCanonicalIncomingId && !/__bubble_\d+$/.test(String(msg.fb_message_id))) {
               if (mediaType === 'text' && !mediaUrl && content) {
-                const pendingCandidate = database.prepare(`
-                  SELECT id, fb_message_id, client_message_id FROM messages
+                const normalizeOutgoingReconcileText = (value) => String(value || '')
+                  .replace(/(?:^|\s)(?::-\)|:-\(|:\)|:\(|:-D|:D|<3|;-\)|;\)|:-P|:P|:-p|:p|:-\/|:\||:\/|:-O|:O|:o|:-\*|:\*|:'\(|:'-\(|\^_\^|\^\^|=\)+|=\(+|:v|:3|T_T|-_-)(?=\s|$)/gi, ' ')
+                  .replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, ' ')
+                  .replace(/\s+/g, ' ')
+                  .trim()
+                  .toLowerCase();
+                let pendingCandidate = database.prepare(`
+                  SELECT id, fb_message_id, client_message_id, content, timestamp_ms FROM messages
                   WHERE thread_id = ? AND is_outgoing = 1
                     AND attachment_id IS NULL
                     AND (media_type IS NULL OR media_type = 'text')
@@ -626,12 +632,46 @@ function createMessageIngestMethods(ConversationRepository) {
                     AND (? <= 0 OR COALESCE(timestamp_ms, 0) <= 0 OR ABS(timestamp_ms - ?) <= 120000)
                   ORDER BY id DESC LIMIT 1
                 `).get(threadId, content, observedTimestampMs, observedTimestampMs);
+                if (!pendingCandidate) {
+                  const normIncoming = normalizeOutgoingReconcileText(content);
+                  const recentPendingRows = database.prepare(`
+                    SELECT id, fb_message_id, client_message_id, content, timestamp_ms FROM messages
+                    WHERE thread_id = ? AND is_outgoing = 1
+                      AND attachment_id IS NULL
+                      AND (media_type IS NULL OR media_type = 'text')
+                      AND (
+                        fb_message_id LIKE 'pending_%'
+                        OR delivery_status = 'pending'
+                        OR timestamp_source = 'client_submit'
+                      )
+                      AND (? <= 0 OR COALESCE(timestamp_ms, 0) <= 0 OR ABS(timestamp_ms - ?) <= 120000)
+                    ORDER BY id DESC LIMIT 5
+                  `).all(threadId, observedTimestampMs, observedTimestampMs);
+                  pendingCandidate = recentPendingRows.find((cand) => {
+                    const candText = String(cand.content || '').trim();
+                    if (!candText) return false;
+                    const normCand = normalizeOutgoingReconcileText(candText);
+                    if (normIncoming && normCand && normCand === normIncoming) return true;
+                    const tsDiff = (observedTimestampMs > 0 && Number(cand.timestamp_ms) > 0)
+                      ? Math.abs(Number(cand.timestamp_ms) - observedTimestampMs)
+                      : 999999;
+                    if (tsDiff <= 15000 && normIncoming.length >= 6 && normCand.length >= 6) {
+                      return normCand.startsWith(normIncoming) || normIncoming.startsWith(normCand);
+                    }
+                    return false;
+                  }) || null;
+                }
                 if (pendingCandidate) {
                   database.prepare(
                     'UPDATE OR IGNORE messages SET fb_message_id = ?, delivery_status = COALESCE(NULLIF(delivery_status, \'pending\'), \'sent\') WHERE id = ?'
                   ).run(String(msg.fb_message_id), pendingCandidate.id);
                   stableId = String(msg.fb_message_id);
                   existing = database.prepare('SELECT content, media_type, media_url, timestamp_ms, timestamp_source, created_at, is_outgoing, sender_role, sequence_order, direction_status, sender_name FROM messages WHERE thread_id = ? AND fb_message_id = ?').get(threadId, stableId);
+                  if (existing && pendingCandidate.content && String(pendingCandidate.content).trim().length > String(content || '').trim().length
+                    && normalizeOutgoingReconcileText(pendingCandidate.content) === normalizeOutgoingReconcileText(content)) {
+                    // Keep the user's richer text (including ASCII emoticon / emoji) instead of letting emoji-stripped DOM text overwrite it
+                    content = String(pendingCandidate.content).trim();
+                  }
                 } else {
                   // Facebook separates an outgoing [Image/Video + Caption] send into a text bubble
                   // plus a media bubble. If a CRM-sent outgoing media row already carries this exact
@@ -843,17 +883,21 @@ function createMessageIngestMethods(ConversationRepository) {
           // qua CASE excluded nên một lần scan đọc sai là tin mình gửi thành
           // tin khách (reproduce 2026-11-03: 4 tin 14:05 bị lật out=0 kèm
           // ts giờ-quét 07:11).
+          const guardRow = database.prepare('SELECT sender_id, sender_name, client_message_id FROM messages WHERE thread_id = ? AND fb_message_id = ?').get(threadId, stableId);
+          const isGeometryLeftCorrection = msg.direction_evidence === 'geometry'
+            && isOutgoing === 0
+            && !guardRow?.client_message_id;
           const crawlTriesToFlipOutgoing = isHistoryObservation
             && Number(existing.is_outgoing) === 1
             && isOutgoing === 0
             && existing.direction_status === 'confirmed'
-            && directionStatus === 'confirmed';
+            && directionStatus === 'confirmed'
+            && !isGeometryLeftCorrection;
           // History quét lại với nhãn hydrate lỗi thời ("do Bạn gửi") không
           // được lật ngược row INCOMING đã có tên người gửi thật (hoặc đã
           // được heal gán sender_id='CONTACT') thành OUTGOING qua UPSERT -
           // chiều ngược của guard hasMatchingOutgoingText phía trên
           // (reproduce 2026-11-03: heal xong bị crawler đọc sớm lật lại).
-          const guardRow = database.prepare('SELECT sender_id, sender_name FROM messages WHERE thread_id = ? AND fb_message_id = ?').get(threadId, stableId);
           const isGeometryRightCorrection = msg.direction_evidence === 'geometry' && isOutgoing === 1;
           const isOwnAccountNameCorrection = Boolean(
             ownAccountNameNorm

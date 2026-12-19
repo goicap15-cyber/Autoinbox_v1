@@ -951,11 +951,11 @@ export function useCrmSocketEvents({
       }
       try {
         const electronApi = typeof window !== 'undefined' ? window.electronAPI : null;
-        if (electronApi && typeof electronApi.showIncomingNotification === 'function') {
+        if (electronApi && typeof electronApi.notifyIncomingMessage === 'function') {
           const accName = payload.account_name || accId;
-          electronApi.showIncomingNotification({
+          electronApi.notifyIncomingMessage({
             threadId: '',
-            senderName: payload.reason === 'checkpoint' ? `Checkpoint: ${accName}` : `Mất đăng nhập: ${accName}`,
+            title: payload.reason === 'checkpoint' ? `Checkpoint: ${accName}` : `Mất đăng nhập: ${accName}`,
             body: 'Tài khoản Facebook đã bị đăng xuất khỏi trình duyệt. Vui lòng đăng nhập lại để tiếp tục đồng bộ tin nhắn.',
             channelLabel: 'Cảnh báo tài khoản',
             avatarUrl: resolveNotificationAvatarUrl(payload.avatar_url),
@@ -963,6 +963,40 @@ export function useCrmSocketEvents({
         }
       } catch (_) {}
       loadAccounts();
+    });
+
+    socket.on('INCOMING_DESKTOP_NOTIFY', (payload) => {
+      if (!payload || !payload.thread_id) return;
+      const tidStr = String(payload.thread_id);
+      const previewBody = String(payload.body || '').trim();
+      if (!previewBody) return;
+      if (!shouldNotifyIncomingDesktopMessage(tidStr, payload, previewBody)) return;
+      const matchedThread = (threadsRef.current || []).find((t) => String(t.id) === tidStr) || null;
+      const title = matchedThread?.nickname
+        || matchedThread?.contact_name
+        || payload.contact_name
+        || payload.sender_name
+        || 'Tin nhắn mới';
+      const senderPrefix = (payload.sender_name && String(payload.sender_name).trim().toLowerCase() !== String(title).trim().toLowerCase())
+        ? `${String(payload.sender_name).trim()}: `
+        : '';
+      const body = `${senderPrefix}${previewBody}`.slice(0, 140);
+      const isPageThread = Boolean(
+        payload.is_page
+        || matchedThread?.source_type === 'page_messenger'
+        || String(matchedThread?.source_id || '').startsWith('src_page_')
+      );
+      const avatarUrl = resolveNotificationAvatarUrl(matchedThread?.avatar_url || payload.avatar_url);
+      try { playMessageSound(); } catch (_) {}
+      try {
+        window.electronAPI?.notifyIncomingMessage?.({
+          threadId: tidStr,
+          title,
+          body,
+          avatarUrl,
+          channelLabel: isPageThread ? 'Page' : 'Cá nhân',
+        });
+      } catch (_) {}
     });
 
     socket.on('ACCOUNT_COOKIE_STATUS_CHANGED', ({ account_id, cookie_status }) => {
@@ -1146,6 +1180,7 @@ export function useCrmSocketEvents({
       socket.off('MESSAGE_UNSENT');
       socket.off('ACCOUNT_STATUS_CHANGED');
       socket.off('ACCOUNT_SESSION_LOGGED_OUT');
+      socket.off('INCOMING_DESKTOP_NOTIFY');
       socket.off('ACCOUNT_COOKIE_STATUS_CHANGED');
       socket.off('ACCOUNT_REMOVED');
       socket.off('FACEBOOK_SYNC_STARTED');

@@ -516,6 +516,28 @@ function createThreadMessagesSyncedWsHandler(ctx) {
               const bumpedIso = new Date().toISOString();
               db.prepare('UPDATE threads SET is_unread = 1, unread_manual = 1, last_activity = CURRENT_TIMESTAMP WHERE id = ?').run(thread_id);
               io.emit('THREAD_UNREAD_CHANGED', { thread_id: String(thread_id), is_unread: 1, unread_manual: 1, last_activity: bumpedIso });
+              const latestFreshIncoming = [...historyInsertedRows]
+                .reverse()
+                .find((r) => {
+                  const atMs = Number(r.timestamp_ms) || Date.parse(r.created_at || '') || 0;
+                  return atMs >= Date.now() - 10 * 60 * 1000 && (lastReadTs <= 0 || atMs > lastReadTs + 1000);
+                });
+              if (latestFreshIncoming) {
+                const bodyText = String(latestFreshIncoming.content || '').trim()
+                  || (latestFreshIncoming.media_type === 'image' ? '[Hình ảnh]'
+                    : latestFreshIncoming.media_type === 'video' ? '[Video]'
+                    : latestFreshIncoming.media_type === 'voice' || latestFreshIncoming.media_type === 'audio' ? '[Tin nhắn thoại]'
+                    : latestFreshIncoming.media_type === 'call' ? '[Cuộc gọi]'
+                    : '[Tệp đính kèm]');
+                io.emit('INCOMING_DESKTOP_NOTIFY', {
+                  thread_id: String(thread_id),
+                  account_id: account_id || null,
+                  fb_message_id: latestFreshIncoming.fb_message_id || null,
+                  sender_name: latestFreshIncoming.sender_name || null,
+                  body: bodyText,
+                  is_page: Boolean(isPageSync),
+                });
+              }
             }
             const collapsedMediaCompanions = OutboundDomCorrelationService.collapseStoredMediaCompanions(db, thread_id);
             const collapsedTemporaryIds = OutboundDomCorrelationService.collapseStoredTemporaryIdUpgrades(db, thread_id);

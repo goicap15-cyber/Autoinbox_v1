@@ -1522,5 +1522,64 @@ module.exports = [
         console.log('[DB] Migration v20261217001 skipped:', e.message);
       }
     }
+  },
+  {
+    // 2026-12-18: Dọn các bản ghi `pending_client_*` bị trùng với tin nhắn thật
+    // (`mid.$` hoặc `@msgr.`) khi Facebook đổi emoticon ASCII (vd `:(` -> `😞`)
+    // làm lệch chuỗi so khớp tuyệt đối.
+    version: 20261218001,
+    name: 'dedup_orphaned_pending_client_emoticon_duplicates',
+    allowsMessageRowReduction: true,
+    up: (db) => {
+      try {
+        const norm = (v) => String(v || '')
+          .replace(/(?:^|\s)(?::-\)|:-\(|:\)|:\(|:-D|:D|<3|;-\)|;\)|:-P|:P|:-p|:p|:-\/|:\||:\/|:-O|:O|:o|:-\*|:\*|:'\(|:'-\(|\^_\^|\^\^|=\)+|=\(+|:v|:3|T_T|-_-)(?=\s|$)/gi, ' ')
+          .replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .toLowerCase();
+        const pendings = db.prepare(`
+          SELECT id, thread_id, content, timestamp_ms
+          FROM messages
+          WHERE is_outgoing = 1 AND fb_message_id LIKE 'pending_%'
+        `).all();
+        let removed = 0;
+        for (const p of pendings) {
+          const pNorm = norm(p.content);
+          if (!pNorm) continue;
+          const siblings = db.prepare(`
+            SELECT id, content, timestamp_ms FROM messages
+            WHERE thread_id = ? AND is_outgoing = 1
+              AND (fb_message_id LIKE 'mid.%' OR fb_message_id LIKE '%@msgr.%')
+              AND ABS(COALESCE(timestamp_ms, 0) - ?) <= 15000
+          `).all(p.thread_id, Number(p.timestamp_ms || 0));
+          const dup = siblings.find((s) => {
+            const sNorm = norm(s.content);
+            return sNorm && (sNorm === pNorm || sNorm.startsWith(pNorm) || pNorm.startsWith(sNorm));
+          });
+          if (dup) {
+            db.prepare('DELETE FROM messages WHERE id = ?').run(p.id);
+            removed += 1;
+          }
+        }
+        console.log(`[DB] Migration v20261218001: Removed ${removed} orphaned pending_client_* emoticon duplicate(s).`);
+      } catch (e) {
+        console.log('[DB] Migration v20261218001 skipped:', e.message);
+      }
+    }
+  },
+  {
+    // 2026-12-18: Lưu trạng thái hoạt động thật từ thanh tiêu đề Messenger
+    // (vd: "Đang hoạt động", "Hoạt động 37 phút trước") để hiển thị chính xác trên ChatHeader.
+    version: 20261218002,
+    name: 'add_threads_presence_text',
+    up: (db) => {
+      try {
+        db.exec('ALTER TABLE threads ADD COLUMN presence_text TEXT;');
+        console.log('[DB] Migration v20261218002: Added threads.presence_text.');
+      } catch (e) {
+        console.log('[DB] Migration v20261218002: threads.presence_text already exists, skipped.');
+      }
+    }
   }
 ];

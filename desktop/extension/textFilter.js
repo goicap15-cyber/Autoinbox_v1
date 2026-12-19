@@ -240,7 +240,7 @@ function isBareVietnamMobileText(text) {
     const trimmed = text.replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[\u00A0\u202F\u2007]/g, ' ').trim();
     if (!trimmed) return true;
     if (SEPARATOR_ONLY_REGEX.test(trimmed)) return true;
-    if (/(?:Chưa\s*có\s*tin\s*nhắn|ChÃ|tin\s*nh[áÃaàáảãạâầấẩẫậăằắẳẵặ]*[n]|No\s*messages?)/i.test(trimmed)) return true;
+    if (/^(?:Chưa\s*có\s*tin\s*nhắn|ChÃ[^\n]{0,40}tin\s*nh[^\n]{0,20}|No\s*messages?)$/i.test(trimmed)) return true;
     if (RELATIVE_TIME_METADATA_RE.test(trimmed)) return true;
     for (const pat of FB_SENDER_LABEL_FRAGMENT_PATTERNS) {
       if (pat.test(trimmed)) return true;
