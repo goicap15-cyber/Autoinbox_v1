@@ -1,9 +1,9 @@
 {
-  "version": "1.0.140",
-  "releasedAt": "2026-12-19T11:22:30.263Z",
-  "notes": "v1.0.140: Chuan hoa dinh danh thiet bi theo phan cung va dong bo kiem soat slot License chinh xac",
-  "requiresRestart": false,
+  "version": "1.0.144",
+  "releasedAt": "2026-12-23T09:51:56.894Z",
+  "notes": "Bổ sung IP dự phòng khi đăng ký, đăng nhập và đăng nhập bằng Google. Cần khởi động lại EasyChat.",
+  "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2606563,
-  "sha256": "2d371e72f70d973066fd5504a34af4932bf53269a74811f5bbb22d2a1b48082d"
+  "sizeBytes": 2609279,
+  "sha256": "ba7351f3bb095581bc5075a0f801105f41e2d5d733f969a1f414bf3c0bf76e2c"
 }
