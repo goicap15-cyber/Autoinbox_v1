@@ -6,7 +6,7 @@ const CallEventDeduplicator = require('../services/CallEventDeduplicator');
 const { HintUnreadTracker } = require('../utils/unreadGuard');
 const { DispatchStallWatchdog } = require('../services/DispatchStallWatchdog');
 
-const LICENSE_SERVER_BASE_URL = (process.env.LICENSE_SERVER_URL || 'https://genblackmmoonline.online/license_server').replace(/\/$/, '');
+const LICENSE_SERVER_BASE_URL = (process.env.LICENSE_SERVER_URL || 'https://easychat.vn/license_server').replace(/\/$/, '');
 
 const SERVER_RUNTIME_VERSION = (() => {
   try {

@@ -149,6 +149,7 @@ export const crmApi = {
   },
 
   async logout() {
-    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    const response = await fetch('/api/auth/logout', { method: 'POST' });
+    if (!response.ok || !(await response.json()).success) throw new Error('Không thể đăng xuất. Vui lòng thử lại.');
   },
 };

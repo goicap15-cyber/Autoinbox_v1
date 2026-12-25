@@ -79,7 +79,7 @@ test('a blank first-open conversation activates history and remains scroll-recov
   const background = fs.readFileSync('desktop/extension/background.js', 'utf8');
   const app = readFrontendAppSource();
   assert.match(background, /\['ondemand_initial', 'ondemand_viewport', 'ondemand_older', 'incremental', 'initial'\]\.includes\(mode\)/);
-  assert.match(background, /emptyConfirmationMs = mode === 'ondemand_initial' \? 4000 : 1200/);
+  assert.ok(background.replace(/\s+/g,' ').includes("emptyConfirmationMs = mode === 'ondemand_initial' ? (location.href.includes('/messages/e2ee/') ? 8000 : 4000) : 1200"));
   assert.match(background, /domReadyStatus\.empty && mode === 'ondemand_older'[\s\S]+?loadOlderMessages\(mainContainer, mode\)/);
   assert.match(app, /onSyncThread=\{\(\) => requestThreadMessageSync\(activeThreadId, 'initial'\)\}/);
 });

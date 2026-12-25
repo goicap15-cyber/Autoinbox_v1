@@ -25,6 +25,65 @@ const {
 
 function createMessageSequenceAndReconcileMethods(ConversationRepository) {
   return {
+    // A virtualized Messenger window can deliver earlier native messages last.
+    // Only move contiguous, independently dated personal messages. Never infer
+    // position from scan time, pending sends or a quoted message's text.
+    repairLatePersonalMessages(threadId, rows, database = getDefaultDb()) {
+      // Callers read the complete conversation in rank, then insertion order.
+      // Preserve that order for ties even if the two sender clocks differ.
+      const tied = rows.some((row, i) => i > 0 && Number.isFinite(row.sequence_order)
+        && row.sequence_order === rows[i - 1].sequence_order);
+      const moves = [];
+      let start = 0;
+      let newest = 0;
+      let inverted = false;
+      const times = [];
+      for (let i = 0; i <= rows.length; i++) {
+        const row = rows[i];
+        const id = String(row?.fb_message_id || '').split('::')[0];
+        const nativeTime = row?.timestamp_source === 'facebook_payload'
+          && !row.client_message_id && !row.attachment_id && id.startsWith('mid.$')
+          && Number.isFinite(row.sequence_order)
+          ? ConversationRepository.extractSnowflakeTimestampMs(id) : 0;
+        if (nativeTime && Math.abs(nativeTime - row.timestamp_ms) < 2000) {
+          times[i] = nativeTime;
+          if (newest - nativeTime > 300000) inverted = true;
+          newest = Math.max(newest, nativeTime);
+          continue;
+        }
+        if (inverted) {
+          // Stable sort keeps poll options and sibling bubbles with equal times in DOM order.
+          const order = Array.from({ length: i - start }, (_, offset) => start + offset);
+          order.sort((a, b) => times[a] - times[b]);
+          for (let k = 0; k < order.length; k++) {
+            const slot = start + k;
+            if (order[k] !== slot) moves.push({ slot, row: rows[order[k]], rank: rows[slot].sequence_order });
+          }
+        }
+        start = i + 1;
+        newest = 0;
+        inverted = false;
+      }
+      if (tied) {
+        const ordered = rows.slice();
+        for (const { slot, row } of moves) ordered[slot] = row;
+        moves.length = 0;
+        ordered.forEach((row, slot) => {
+          if (row !== rows[slot] || row.sequence_order !== slot + 1) moves.push({ slot, row, rank: slot + 1 });
+        });
+      }
+      if (!moves.length) return 0;
+      const update = database.prepare('UPDATE messages SET sequence_order = ? WHERE thread_id = ? AND id = ?');
+      database.transaction(() => {
+        for (const { row, rank } of moves) update.run(rank, threadId, row.id);
+      })();
+      for (const { slot, row, rank } of moves) {
+        row.sequence_order = rank;
+        rows[slot] = row;
+      }
+      return moves.length;
+    },
+
     normalizeMessageSequence(threadId, database = getDefaultDb()) {
     const rows = database.prepare(`
       SELECT id, fb_message_id, client_message_id, attachment_id, timestamp_ms, timestamp_source, created_at, sequence_order
@@ -100,6 +159,8 @@ function createMessageSequenceAndReconcileMethods(ConversationRepository) {
       return false;
     }
 
+    const ranks = rows.map(row => row.sequence_order).filter(Number.isFinite);
+    const duplicateRanks = new Set(ranks).size !== ranks.length;
     rows.sort((a, b) => {
       const sfA = ConversationRepository.extractSnowflakeBigInt(a?.fb_message_id);
       const sfB = ConversationRepository.extractSnowflakeBigInt(b?.fb_message_id);
@@ -118,7 +179,8 @@ function createMessageSequenceAndReconcileMethods(ConversationRepository) {
       if (tsA > 0 && tsB > 0) {
         const orderA = Number(a.sequence_order || 0);
         const orderB = Number(b.sequence_order || 0);
-        const withinFiveMinWindow = orderA > 0 && orderB > 0 && Math.abs(tsA - tsB) <= 300000;
+        const withinFiveMinWindow = orderA > 0 && orderB > 0 && Math.abs(tsA - tsB) <= 300000
+          && (!duplicateRanks || Math.floor(tsA / 60000) === Math.floor(tsB / 60000));
         if (!withinFiveMinWindow) {
           const exactA = hasExactMsTimestamp(a, sfA);
           const exactB = hasExactMsTimestamp(b, sfB);

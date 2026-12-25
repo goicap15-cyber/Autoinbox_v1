@@ -26,7 +26,7 @@ files:
     filter:
       - "resolveChromePath.js"
   - desktop/chrome-bundling/resolveChromePath.js
-  - .env
+  - "!**/.env"
   - desktop/electron/electron.js
   - desktop/electron/preload.js
   - desktop/electron/backendWorkerBootstrap.js

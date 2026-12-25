@@ -90,15 +90,17 @@ export default function LicenseManagerModal({ isOpen, onClose, onOpenPayment }) 
     setLoading(true);
     setErrorMsg('');
     try {
-      const res = await fetch('/api/license/deactivate', { method: 'POST' }).catch(() => ({}));
+      const res = await fetch('/api/license/deactivate', { method: 'POST' });
+      const result = await res.json();
+      if (!res.ok || !result.success) throw new Error(result.message || 'Chưa giải phóng được slot. Vui lòng thử lại.');
+      localStorage.removeItem('crm_license_key');
       setCurrentKey('');
       setLicenseInfo(null);
-      setSuccessMsg('Đã đăng xuất Key thành công!');
+      window.location.reload();
     } catch (err) {
       setErrorMsg('Lỗi đăng xuất Key: ' + err.message);
     } finally {
       setLoading(false);
-      window.location.reload();
     }
   };
 

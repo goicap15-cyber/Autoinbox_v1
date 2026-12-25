@@ -1,5 +1,20 @@
 const { getMachineId } = require('../utils/machineId');
 
+const { isIP } = require('node:net');
+
+// Do not send credentials to the trace endpoint or follow redirects.
+async function lookupPublicIp(baseUrl) {
+  try {
+    const url = new URL('/cdn-cgi/trace', baseUrl);
+    if (url.protocol !== 'https:') return;
+    const res = await fetch(url, { signal: AbortSignal.timeout(2000), redirect: 'error',
+      cache: 'no-store', credentials: 'omit' });
+    if (!res.ok || !res.headers.get('content-type')?.startsWith('text/plain')) return;
+    const ip = /^ip=([a-fA-F0-9:.]{2,45})\r?$/m.exec(await res.text())?.[1];
+    if (ip && isIP(ip)) return ip;
+  } catch { /* Optional metadata must never block authentication. */ }
+}
+
 class CentralAuthError extends Error {
   constructor(code, message, status = 400) {
     super(message);
@@ -9,17 +24,22 @@ class CentralAuthError extends Error {
 }
 
 class CentralAuthClient {
-  constructor(baseUrl = process.env.LICENSE_SERVER_URL || 'https://genblackmmoonline.online/license_server') {
+  constructor(baseUrl = process.env.LICENSE_SERVER_URL || 'https://easychat.vn/license_server') {
     this.baseUrl = String(baseUrl).replace(/\/$/, '');
   }
 
   async request(path, credentials) {
+    const payload = { ...credentials, machineId: getMachineId() };
+    delete payload.desktopIp;
+    if (['/api/client-auth/register','/api/client-auth/login','/api/client-auth/google'].includes(path)) {
+      payload.desktopIp = await lookupPublicIp(this.baseUrl);
+    }
     let response;
     try {
       response = await fetch(this.baseUrl + path, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...credentials, machineId: getMachineId() })
+        body: JSON.stringify(payload)
       });
     } catch (error) {
       throw new CentralAuthError('CENTRAL_AUTH_UNAVAILABLE', 'Không thể kết nối máy chủ tài khoản.', 503);

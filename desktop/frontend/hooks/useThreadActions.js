@@ -284,7 +284,8 @@ export function useThreadActions({
   };
 
   const handleLogout = async () => {
-    await crmApi.logout();
+    try { await crmApi.logout(); }
+    catch (error) { window.alert(error.message); return; }
     setSessionUser(null);
     setLicenseStatus(null);
     setThreads([]);

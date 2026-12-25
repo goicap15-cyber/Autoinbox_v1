@@ -1097,6 +1097,34 @@
   }
 
 
+  // Keep inline emoji with their own text, never join adjacent message rows.
+  function inlineMessageText(el) {
+    const images = Array.from(el.querySelectorAll('img[alt]'));
+    if (!images.length) return '';
+    const clone = el.cloneNode(true);
+    let found = false;
+    for (const img of clone.querySelectorAll('img[alt]')) {
+      const alt = img.getAttribute('alt') || '';
+      if (!/^[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f]+$/u.test(alt)
+        || img.closest('button,[role="button"],[aria-hidden="true"],[data-visualcompletion="ignore"]')) continue;
+      img.replaceWith(alt);
+      found = true;
+    }
+    return found ? clone.textContent.trim() : '';
+  }
+  function keepInlineText(nodes) {
+    return nodes.filter(child => !nodes.some(parent => parent !== child && parent.contains(child)
+      && child.matches('span[dir="auto"]') && !/[\p{L}\p{N}]/u.test(child.textContent || '')
+      && (child.querySelector('img[alt]') || /\p{Extended_Pictographic}/u.test(child.textContent || ''))
+      && Array.from(parent.childNodes).some(n => n.nodeType === 3 && /[\p{L}\p{N}]/u.test(n.textContent))
+      && !parent.querySelector('[data-message-id],button,[role="button"],blockquote,[role="row"]')));
+  }
+  function preferCompleteText(visible, fiber) {
+    const text = String(visible || '').trim();
+    if (!fiber) return text;
+    const plain = text.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f]/gu,'').trim();
+    return plain && (plain === fiber || (!/[\p{L}\p{N}]/u.test(fiber) && text.includes(fiber))) ? text : fiber;
+  }
   function readMessageFiberAttribute(element, field) {
     const mid = element?.getAttribute?.('data-message-id');
     if (!mid || element.getAttribute('data-crm-fiber-mid') !== mid
@@ -1242,7 +1270,21 @@
     return !nestedRows || nestedRows.length === 0;
   }
 
-  function parseMessagesFromDOMNode(node, isRealtime = false) {
+  function splitNativeMessageRow(row) {
+    if (row.matches?.('[data-message-id]')) return [row];
+    const nodes = row.querySelectorAll?.('[data-message-id]');
+    if (!nodes || nodes.length < 2) return [row];
+    const units = Array.from(nodes).filter(unit => {
+      // A nested ID may be a quoted message. Only split independent siblings.
+      const parent = unit.parentElement?.closest?.('[data-message-id]');
+      if (parent && row.contains(parent)) return false;
+      const quote = unit.closest?.('[aria-label*="tin nhắn đã trả lời" i], [aria-label*="tin nhắn gốc" i], [aria-label*="replied-to message" i], [aria-label*="original message" i]');
+      return !quote || !row.contains(quote);
+    });
+    return units.length > 1 ? units : [row];
+  }
+
+  function parseMessagesFromDOMNode(node, isRealtime = false, nativeUnit = false) {
     if (!node || node.nodeType !== 1) return [];
 
     // ── Composer/UI exclusion tuyệt đối ──
@@ -1274,7 +1316,11 @@
     const safeDirectArticle = isSingleMessageWrapper(rawDirectArticle) ? rawDirectArticle : null;
     const rawDirectRow = node.closest?.('div[role="row"]');
     const safeDirectRow = isSingleMessageWrapper(rawDirectRow) ? rawDirectRow : null;
-    const directRowMatch = safeDirectArticle || safeDirectRow || node.closest?.('[data-message-id]');
+    const directRowMatch = nativeUnit ? node : (safeDirectArticle || safeDirectRow || node.closest?.('[data-message-id]'));
+    if (!nativeUnit && directRowMatch) {
+      const units = splitNativeMessageRow(directRowMatch);
+      if (units.length > 1) return units.flatMap(unit => parseMessagesFromDOMNode(unit, isRealtime, true));
+    }
     if (!directRowMatch && node.querySelectorAll) {
       const nestedRows = Array.from(node.querySelectorAll('div[role="article"], div[role="row"]')).filter((r) => (
         !r.closest?.(COMPOSER_EXCLUDE)
@@ -1584,7 +1630,8 @@
     // unlike the aria-label above, which React hydrates a beat later. Checking
     // it first means a message row already has a STABLE native_id on the very
     // first (label-not-yet-hydrated) MutationObserver pass, not just the second.
-    const nativeIdEl = messageRow.querySelector?.('[data-message-id], [data-id], [id^="mid."]');
+    const nativeIdEl = messageRow.matches?.('[data-message-id]') ? messageRow
+      : messageRow.querySelector?.('[data-message-id], [data-id], [id^="mid."]');
     // Facebook commonly puts the native id on messageRow itself during the
     // first render. querySelector() above only searches descendants; include
     // the row so the first incoming message is captured immediately instead
@@ -1653,7 +1700,7 @@
     // An inline @mention or link (<a href><span dir="auto">@Name</span></a>)
     // inside a message <div dir="auto"> must not cause leafBubbles to discard
     // the outer message bubble and then drop the link span, erasing the message.
-    const filteredVisibleBubbles = visibleBubbles.filter((b) => {
+    const filteredVisibleBubbles = keepInlineText(visibleBubbles).filter((b) => {
       if (!b.closest('a[href]')) return true;
       return !visibleBubbles.some((other) => other !== b && other.contains(b) && !other.closest('a[href]'));
     });
@@ -1923,6 +1970,13 @@
       direction_evidence = 'label_name';
     }
 
+    const exactDirection = readMessageFiberAttribute(bubbleArticleEl, 'outgoing');
+    if (exactDirection === '1' || exactDirection === '0') {
+      is_outgoing = exactDirection === '1';
+      labelSenderName = is_outgoing ? '' : (readMessageFiberAttribute(bubbleArticleEl, 'sender') || labelSenderName);
+      sender_name = is_outgoing ? 'Bạn' : (labelSenderName || contactNameStr);
+      direction_evidence = 'fiber';
+    }
     // Tên thành viên thật trong tin NHÓM: chỉ nhận từ aria-label của tin
     // (labelSenderName). Override hình ảnh phía trên đổi sender_name thành tên
     // nhóm cho tin trái - không được lan vào member_name, vì client dùng
@@ -2252,7 +2306,7 @@
       if (!bubble._crmPerNativeMap) {
         finalBubbles._crmPerNativeMap = finalBubbles._crmPerNativeMap || new Map();
       }
-      const textContent = cleanBubbleText((bubble.innerText && bubble.innerText.includes('\n')) ? bubble.innerText : bubble.textContent);
+      const textContent = cleanBubbleText(inlineMessageText(bubble) || ((bubble.innerText && bubble.innerText.includes('\n')) ? bubble.innerText : bubble.textContent));
       // Keep icon ownership scoped to this exact bubble.
       const isMinFrag = isClockMinuteFragment(textContent, effectiveLabel || ownArticleLabel, rowMidTs);
       const emojiContent = extractBubbleEmoji(bubble) || (isMinFrag ? rowEmojiContent : '');
@@ -2312,9 +2366,10 @@
       const bNatElForCheck = bubble.closest?.('[data-message-id], [data-id], [id^="mid."]') || nativeIdEl;
       const bNatIdForCheck = bNatElForCheck?.getAttribute?.('data-message-id') || bNatElForCheck?.getAttribute?.('data-id') || bNatElForCheck?.getAttribute?.('id') || messageRow.getAttribute?.('data-message-id') || messageRow.getAttribute?.('data-id') || null;
       const fiberTextVal = cleanBubbleText(readMessageFiberAttribute(bNatElForCheck, 'text'));
-      const hasFiberContent = fiberTextVal && fiberTextVal.length <= 1000 && !filter?.isSystemOrMetadataText?.(fiberTextVal);
+      // Keep the same per-bubble ID and text rules as the history parser.
+      const hasFiberContent = finalBubbles.length === 1 && fiberTextVal && fiberTextVal.length <= 1000 && !filter?.isSystemOrMetadataText?.(fiberTextVal);
       if (hasFiberContent) {
-        cleanText = fiberTextVal;
+        cleanText = preferCompleteText(cleanText, fiberTextVal);
       }
       if (/^(?:Gọi lại|Call again|Call back)$/i.test(cleanText.trim()) && bubble.closest?.('[role="button"], button, a')) {
         continue;

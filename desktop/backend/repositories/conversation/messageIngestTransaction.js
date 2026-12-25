@@ -72,6 +72,10 @@ function createMessageIngestMethods(ConversationRepository) {
         -- không được ghi đè quote đã lưu.
         reply_to_text = COALESCE(NULLIF(TRIM(COALESCE(messages.reply_to_text, '')), ''), excluded.reply_to_text)${hasIsEditedCol ? ',\n        is_edited = MAX(COALESCE(messages.is_edited, 0), COALESCE(excluded.is_edited, 0))' : ''}
     `);
+    const insertMessage = (isEdited, ...fields) => {
+      if (hasIsEditedCol) fields.push(Number(isEdited) === 1 ? 1 : 0);
+      return insertMsg.run(...fields);
+    };
     const transaction = database.transaction((msgs) => {
       const result = { insertedIds: [], updatedIds: [], skippedCount: 0, absorbedPreviewCount: 0 };
       // Base mid.$X và các bản render lại mid.$X__bubble_N có thể vào CÙNG một
@@ -484,8 +488,9 @@ function createMessageIngestMethods(ConversationRepository) {
             // mid.$X -> giữ nguyên stableId (mid.$X__bubble_N) để không mất tin
             // (upstream v1.0.26). Lá tự mang quote qua INSERT; downstream cấp
             // slot __bubble_N trống hoặc trỏ về row trùng text trong family.
-          } else if (bubbleFamilyId.length >= 12 && pendingBubbleMerges.has(bubbleFamilyId)) {
-            const stash = pendingBubbleMerges.get(bubbleFamilyId);
+          } else if (bubbleFamilyId.length >= 12 && pendingBubbleMerges.has(unscopedStableId)) {
+            const stash = pendingBubbleMerges.get(unscopedStableId);
+            if (Number(msg.is_edited) === 1) stash.isEdited = 1;
             if (!stash.content && content) stash.content = content;
             if (!stash.mediaUrl && mediaUrl) stash.mediaUrl = mediaUrl;
             if (!stash.memberName && memberName) stash.memberName = memberName;
@@ -495,7 +500,8 @@ function createMessageIngestMethods(ConversationRepository) {
           } else if (bubbleFamilyId.length >= 12 && batchBaseIds.has(bubbleFamilyId)) {
             // Base cùng batch nhưng chưa xử lý xong: hoãn bubble lại, giải
             // quyết sau vòng lặp khi base đã nằm trong DB (hoặc đã bị guard bỏ).
-            pendingBubbleMerges.set(bubbleFamilyId, {
+            pendingBubbleMerges.set(unscopedStableId, {
+              familyId: bubbleFamilyId, sequence: observedSequence, isEdited: msg.is_edited,
               content, mediaUrl, mediaType,
               senderId, memberName,
               isOutgoing,
@@ -533,7 +539,20 @@ function createMessageIngestMethods(ConversationRepository) {
             const existingSender = String(existing.sender_name || memberName || '').trim();
             const isExistingSenderHeader = existingSender && existingText.toLowerCase() === existingSender.toLowerCase();
             const isEditedUpdate = msg.is_edited === true || Number(msg.is_edited) === 1;
-            if (existingText && newText && existingText !== newText && !isExistingSenderHeader && !isEditedUpdate
+            let inlineRepair = false;
+            if (msg.is_verified_literal && existing.media_type === 'text' && !existing.media_url
+                && /^mid\.\$/.test(stableId) && !/__bubble_/.test(stableId) && !isEditedUpdate
+                && existingText && newText && existingText !== newText) {
+              const plain = value => value.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f]/gu,'').trim();
+              const isFull = (full, fragment) => /[\p{L}\p{N}]/u.test(full)
+                && full.length > fragment.length && (plain(fragment) === '' ? full.includes(fragment) : plain(full) === fragment);
+              if (isFull(newText, existingText)) inlineRepair = true;
+              else if (isFull(existingText, newText)) {
+                content = existing.content;
+                inlineRepair = true;
+              }
+            }
+            if (!inlineRepair && existingText && newText && existingText !== newText && !isExistingSenderHeader && !isEditedUpdate
               && !/^sidebar_preview_|^pending_/.test(String(stableId))) {
               const baseFamilyId = String(stableId).replace(/__bubble_\d+$/, '');
               const likeEsc = baseFamilyId.replace(/[_%]/g, (c) => `\\${c}`);
@@ -909,6 +928,7 @@ function createMessageIngestMethods(ConversationRepository) {
             && isOutgoing === 1
             && Number(existing.is_outgoing) === 0
             && !isGeometryRightCorrection
+            && !(msgDirectionEvidence === 'fiber' && !guardRow?.sender_name && /^mid\.\$/.test(stableId))
             && !isOwnAccountNameCorrection
             && (
               (guardRow && guardRow.sender_name && !/^(?:bạn|you)$/i.test(String(guardRow.sender_name).trim()))
@@ -1008,22 +1028,12 @@ function createMessageIngestMethods(ConversationRepository) {
             if (!upsertIsOutgoing && content && !/^sidebar_preview_/.test(stableId)) incomingAbsorbContents.push(content);
             continue;
           }
-          const msgIsEdited = (msg.is_edited === true || Number(msg.is_edited) === 1) ? 1 : 0;
-          if (hasIsEditedCol) {
-            insertMsg.run(threadId, stableId, upsertSenderId, upsertMemberName, content, mediaType, mediaUrl, timestampMs, timestampSource, upsertIsOutgoing, upsertSenderRole, observedSequence, upsertDirectionStatus, createdAt, replyQuoteText, msgIsEdited);
-          } else {
-            insertMsg.run(threadId, stableId, upsertSenderId, upsertMemberName, content, mediaType, mediaUrl, timestampMs, timestampSource, upsertIsOutgoing, upsertSenderRole, observedSequence, upsertDirectionStatus, createdAt, replyQuoteText);
-          }
+          insertMessage(msg.is_edited, threadId, stableId, upsertSenderId, upsertMemberName, content, mediaType, mediaUrl, timestampMs, timestampSource, upsertIsOutgoing, upsertSenderRole, observedSequence, upsertDirectionStatus, createdAt, replyQuoteText);
           result.updatedIds.push(stableId);
           if (!upsertIsOutgoing && content && !/^sidebar_preview_/.test(stableId)) incomingAbsorbContents.push(content);
           continue;
         }
-        const msgIsEdited = (msg.is_edited === true || Number(msg.is_edited) === 1) ? 1 : 0;
-        if (hasIsEditedCol) {
-          insertMsg.run(threadId, stableId, senderId, memberName, content, mediaType, mediaUrl, timestampMs, timestampSource, isOutgoing, senderRole, observedSequence, directionStatus, createdAt, replyQuoteText, msgIsEdited);
-        } else {
-          insertMsg.run(threadId, stableId, senderId, memberName, content, mediaType, mediaUrl, timestampMs, timestampSource, isOutgoing, senderRole, observedSequence, directionStatus, createdAt, replyQuoteText);
-        }
+        insertMessage(msg.is_edited, threadId, stableId, senderId, memberName, content, mediaType, mediaUrl, timestampMs, timestampSource, isOutgoing, senderRole, observedSequence, directionStatus, createdAt, replyQuoteText);
         result.insertedIds.push(stableId);
         if (!isOutgoing && content && !/^sidebar_preview_/.test(stableId)) incomingAbsorbContents.push(content);
         // Batch có thể mang row ma lật chiều ĐỨNG TRƯỚC base (guard 513 cần
@@ -1033,10 +1043,15 @@ function createMessageIngestMethods(ConversationRepository) {
         } catch (_) { /* sweep là lành hóa, không chặn persist */ }
       }
       // Giải quyết bubble đã hoãn: base giờ đã đi qua vòng lặp.
-      for (const [familyId, stash] of pendingBubbleMerges) {
+      const insertDeferred = (id, stash) => insertMessage(stash.isEdited, threadId, id,
+        stash.senderId, stash.memberName, stash.content, stash.mediaType || 'text', stash.mediaUrl,
+        stash.timestampMs, stash.timestampSource, stash.isOutgoing, stash.isOutgoing ? 'operator' : 'customer',
+        stash.sequence, stash.directionStatus, stash.createdAt, stash.replyQuoteText || null);
+      for (const [leafId, stash] of pendingBubbleMerges) {
+        const { familyId } = stash;
         const baseRow = database.prepare(
-          'SELECT id, content, media_url, media_type, sender_name, reply_to_text FROM messages WHERE thread_id = ? AND fb_message_id = ? LIMIT 1'
-        ).get(threadId, familyId);
+          'SELECT id, content, media_url, media_type, sender_name, reply_to_text FROM messages WHERE thread_id = ? AND fb_message_id IN (?, ?) LIMIT 1'
+        ).get(threadId, familyId, familyId + '::' + threadId);
         if (baseRow) {
           const baseText = String(baseRow.content || '').trim();
           const stashText = String(stash.content || '').trim();
@@ -1047,18 +1062,9 @@ function createMessageIngestMethods(ConversationRepository) {
           // bong bóng thứ N thật, KHÔNG được đè mất content base - cấp slot
           // __bubble_N riêng (đồng bộ ngữ nghĩa family guard ở trên).
           if (stashText && baseText && !isShellBaseRow && baseText !== stashText) {
-            let slotId = null;
-            for (let bIdx = 1; bIdx <= 50; bIdx += 1) {
-              const candidateBubbleId = `${familyId}__bubble_${bIdx}`;
-              if (!database.prepare('SELECT 1 FROM messages WHERE fb_message_id = ?').get(candidateBubbleId)) {
-                slotId = candidateBubbleId;
-                break;
-              }
-            }
-            const ownBubbleId = slotId || `${familyId}__bubble_x${Date.now() % 100000}`;
-            insertMsg.run(threadId, ownBubbleId, stash.senderId, stash.memberName, stash.content, stash.mediaType || 'text', stash.mediaUrl,
-              stash.timestampMs, stash.timestampSource, stash.isOutgoing,
-              stash.isOutgoing ? 'operator' : 'customer', null, stash.directionStatus, stash.createdAt, stash.replyQuoteText || null);
+            const ownBubbleId = database.prepare('SELECT 1 FROM messages WHERE fb_message_id = ?').get(leafId)
+              ? leafId + '::' + threadId : leafId;
+            insertDeferred(ownBubbleId, stash);
             result.insertedIds.push(ownBubbleId);
             if (!stash.isOutgoing && stash.content) incomingAbsorbContents.push(stash.content);
           } else {
@@ -1081,12 +1087,7 @@ function createMessageIngestMethods(ConversationRepository) {
           }
         } else {
           // Base bị guard bỏ hoặc không tồn tại: bubble đại diện lên đời base.
-          // 15 tham số đúng thứ tự INSERT - trước đây thiếu sender_name làm
-          // content rơi vào cột sender_name, media_type vào content và thiếu
-          // created_at -> SQLite ném lỗi cả batch khi nhánh này chạy.
-          insertMsg.run(threadId, familyId, stash.senderId, stash.memberName, stash.content, stash.mediaType || 'text', stash.mediaUrl,
-            stash.timestampMs, stash.timestampSource, stash.isOutgoing,
-            stash.isOutgoing ? 'operator' : 'customer', null, stash.directionStatus, stash.createdAt, stash.replyQuoteText || null);
+          insertDeferred(familyId, stash);
           result.insertedIds.push(familyId);
           if (!stash.isOutgoing && stash.content) incomingAbsorbContents.push(stash.content);
         }

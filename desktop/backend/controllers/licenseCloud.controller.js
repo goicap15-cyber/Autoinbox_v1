@@ -22,22 +22,13 @@ function createLicenseCloudController(ctx) {
         });
       }
       const user = authService.getRequestUser(req);
-      const savedKey = licenseChecker.getSavedKey();
-
-      if (!user?.username) {
-        if (!savedKey) {
-          return res.json({
-            success: true,
-            data: {
-              isLicensed: false,
-              reason: 'NO_KEY',
-              message: 'Máy này chưa kích hoạt License Key.',
-              machineId
-            }
-          });
-        }
-        const directStatus = await licenseChecker.verify();
-        return res.json({ success: true, data: { ...directStatus, machineId } });
+      const revision = licenseChecker.revision;
+      const savedKey = user?.username ? licenseChecker.getSavedKey(user.username) : '';
+      // A status request with an empty key would automatically re-allocate a slot.
+      // Employees inherit their company license and have no manual key entry UI.
+      if (!user?.username || (!savedKey && user.company_role !== 'EMPLOYEE')) {
+        return res.json({success:true, data:{isLicensed:false, reason:'NO_KEY',
+          message:'Vui lòng nhập License Key cho tài khoản này.', machineId}});
       }
 
       const os = require('os');
@@ -50,11 +41,13 @@ function createLicenseCloudController(ctx) {
         signal: licenseAbortController.signal
       }).finally(() => clearTimeout(licenseTimeout));
       const result = await response.json().catch(() => ({}));
+      if (revision !== licenseChecker.revision) return res.status(409).json({success:false,message:'Phiên đã thay đổi.'});
       if (result.success && result.data?.valid && result.data?.key) {
         if (licenseChecker.getSavedKey() !== result.data.key) {
-          licenseChecker.saveKey(result.data.key);
+          licenseChecker.saveKey(result.data.key, user.username);
         }
-        await licenseChecker.verify();
+        const verified = await licenseChecker.verify();
+        if (!verified.isLicensed) return res.json({success:true,data:{...verified,machineId}});
       } else if (result.success && result.data && result.data.valid === false) {
         // Nếu quá giới hạn slot máy (10/10) hoặc Key hết hạn/không thuộc tài khoản:
         // xóa hiệu lực cache local ngay lập tức để máy thứ 11 không lách qua được.
@@ -82,6 +75,9 @@ function createLicenseCloudController(ctx) {
       const { key } = req.body;
       if (!key) return res.status(400).json({ success: false, message: 'Thiếu mã Key' });
 
+      const user = authService.getRequestUser(req);
+      if (!user?.username) return res.status(401).json({success:false,message:'Vui lòng đăng nhập.'});
+      const revision = licenseChecker.revision;
       const normalizedKey = key.trim();
       const machineId = getMachineId();
 
@@ -92,7 +88,7 @@ function createLicenseCloudController(ctx) {
           key: normalizedKey,
           machineId,
           deviceName: 'Máy CRM Desktop',
-          clientUsername: authService.getRequestUser(req).username
+          clientUsername: user.username
         })
       });
       const centralResult = await centralResponse.json();
@@ -105,9 +101,12 @@ function createLicenseCloudController(ctx) {
         });
       }
 
-      licenseChecker.saveKey(normalizedKey);
+      if (revision !== licenseChecker.revision) return res.status(409).json({success:false,message:'Phiên đã thay đổi.'});
+      licenseChecker.saveKey(normalizedKey, user.username);
+      const activation = licenseChecker.revision;
       const status = await licenseChecker.verify();
 
+      if (activation !== licenseChecker.revision) return res.status(409).json({success:false,message:'Phiên đã thay đổi.'});
       if (status.isLicensed) {
         res.json({ success: true, message: 'Kích hoạt bản quyền thành công!', data: status });
       } else {
@@ -126,7 +125,7 @@ function createLicenseCloudController(ctx) {
         return res.status(400).json({ success: false, message: 'Tên công ty phải từ 2 đến 120 ký tự' });
       }
 
-      const savedKey = licenseChecker.getSavedKey();
+      const savedKey = licenseChecker.getSavedKey(authService.getRequestUser(req)?.username || '');
       if (!savedKey) {
         return res.status(400).json({ success: false, message: 'Máy chưa có License Key đã kích hoạt' });
       }
@@ -148,19 +147,32 @@ function createLicenseCloudController(ctx) {
 
   async function deactivateLicense(req, res) {
     try {
-      const key = licenseChecker.getSavedKey();
+      const user = authService.getRequestUser(req);
+      if (!user?.username) return res.status(401).json({success:false,message:'Vui lòng đăng nhập.'});
+      const revision = licenseChecker.revision;
+      const key = licenseChecker.getSavedKey(user.username);
       if (key) {
-        const machineId = getMachineId();
-        await fetch(`${LICENSE_SERVER_BASE_URL}/api/license/deactivate`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ key, machineId })
-        }).catch(() => {});
+        const response = await fetch(`${LICENSE_SERVER_BASE_URL}/api/license/deactivate`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(8000),
+          body: JSON.stringify({key, machineId:getMachineId()})
+        });
+        const result = await response.json();
+        if (!response.ok || result.success !== true) {
+          return res.status(502).json({success:false,message:result.message || 'Máy chủ chưa xác nhận giải phóng slot.'});
+        }
+      }
+      if (revision !== licenseChecker.revision || (licenseChecker.owner && !key)) {
+        return res.status(409).json({success:false,message:'Phiên đã thay đổi.'});
       }
       licenseChecker.removeKey();
-      res.json({ success: true, message: 'Đã hủy đăng ký bản quyền trên máy này' });
-    } catch (e) {
-      res.status(500).json({ success: false, error: e.message });
+      if (user.company_role === 'EMPLOYEE') {
+        authService.revokeRequestSession(req);
+        res.setHeader('Set-Cookie', authService.clearCookie());
+      }
+      res.json({success:true});
+    } catch (error) {
+      res.status(502).json({success:false,message:'Không thể xác nhận đăng xuất key. Hãy kiểm tra kết nối và thử lại.'});
     }
   }
 

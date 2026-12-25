@@ -1,4 +1,5 @@
 const fs = require('fs');
+const recipientHistory = require('../utils/recipientHistory');
 const MessageQueueRepository = require('../repositories/MessageQueueRepository');
 const OutboundAttachmentRepository = require('../repositories/OutboundAttachmentRepository');
 const OutboundAttemptRepository = require('../repositories/OutboundAttemptRepository');
@@ -422,6 +423,8 @@ class QueueWorker {
         recipient_thread_id: message.recipient_thread_id || null,
         thread_url: message.thread_url || null,
         expected_contact_name: resolvedContactName || null,
+        known_message_ids: message.campaign_id || message.source_type === 'page_messenger'
+          ? [] : recipientHistory(database || require('../database/db'), message.thread_id, message.account_id),
         customer_uid: resolvedCustomerUid || null,
         account_id: message.account_id,
         content: message.content,

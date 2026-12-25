@@ -9,7 +9,7 @@ const licenseChecker = require('./LicenseChecker');
 const { EnterpriseAccessService } = require('./EnterpriseAccessService');
 const { AssignmentManager } = require('./AssignmentManager');
 
-const LICENSE_SERVER_BASE_URL = (process.env.LICENSE_SERVER_URL || 'https://genblackmmoonline.online/license_server').replace(/\/$/, '');
+const LICENSE_SERVER_BASE_URL = (process.env.LICENSE_SERVER_URL || 'https://easychat.vn/license_server').replace(/\/$/, '');
 const SYNC_REPO_URL = 'https://github.com/itadsup1-boop/CRM_FB_Mobile.git';
 
 function computeSyncHash(username, licenseKey) {

@@ -33,12 +33,15 @@ export function useAuthAndLicense({ onUserChanged } = {}) {
     sessionUserIdRef.current = nextUserId;
   }, [sessionUser?.id]);
 
+  const licenseRequest = useRef(0);
   const checkLicenseStatus = useCallback(async () => {
+    const request = ++licenseRequest.current;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
     try {
       const res = await fetch('/api/license/status', { signal: controller.signal });
       const json = await res.json().catch(() => ({}));
+      if (request !== licenseRequest.current) return;
       if (res.ok && json.success && json.data) {
         setLicenseStatus(json.data);
       } else {
@@ -49,6 +52,7 @@ export function useAuthAndLicense({ onUserChanged } = {}) {
         });
       }
     } catch (e) {
+      if (request !== licenseRequest.current) return;
       console.warn('Failed to check license status:', e);
       // Never leave the desktop shell on an infinite loading screen. This
       // does not bypass licensing: the existing lock screen still prevents
@@ -66,8 +70,10 @@ export function useAuthAndLicense({ onUserChanged } = {}) {
   }, []);
 
   useEffect(() => {
+    localStorage.removeItem('crm_license_key');
+    setLicenseStatus(null);
     if (sessionUser) checkLicenseStatus();
-    else setLicenseStatus(null);
+    return () => { licenseRequest.current++; };
   }, [checkLicenseStatus, sessionUser]);
 
   const [appUpdateStatus, setAppUpdateStatus] = useState(null);

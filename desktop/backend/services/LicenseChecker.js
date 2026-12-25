@@ -6,7 +6,7 @@ const { isLocalDevRequest } = require('../utils/localDevAccess');
 
 const DATA_DIR = APP_DATA_ROOT;
 const LICENSE_FILE = path.join(DATA_DIR, 'license.json');
-const LICENSE_SERVER_URL = process.env.LICENSE_SERVER_URL || 'https://genblackmmoonline.online/license_server';
+const LICENSE_SERVER_URL = process.env.LICENSE_SERVER_URL || 'https://easychat.vn/license_server';
 
 async function fetchLicenseWithTimeout(url, options = {}, timeoutMs = 5000) {
   const controller = new AbortController();
@@ -28,6 +28,8 @@ class LicenseChecker {
       expiresAt: null,
       daysRemaining: 0
     };
+    this.revision = 0;
+    this.owner = '';
     this.checkTimer = null;
     this.inFlightVerify = null;
     this._warmFromDiskCache();
@@ -37,6 +39,8 @@ class LicenseChecker {
     try {
       if (!fs.existsSync(LICENSE_FILE)) return;
       const data = JSON.parse(fs.readFileSync(LICENSE_FILE, 'utf8'));
+      this.owner = String(data.owner || '').trim().toLowerCase();
+      if (!this.owner) return;
       const savedKey = String(data?.key || '').trim();
       if (!savedKey || data?.verifiedValid !== true) return;
       const verifiedAtMs = Date.parse(data?.verifiedAt || '') || 0;
@@ -57,7 +61,7 @@ class LicenseChecker {
 
   _persistVerifiedCache(status) {
     try {
-      if (!status?.key) return;
+      if (!status?.key || this.getSavedKey() !== status.key) return;
       if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
       let existing = {};
       if (fs.existsSync(LICENSE_FILE)) {
@@ -80,11 +84,12 @@ class LicenseChecker {
   }
 
   // Đọc Key lưu cục bộ trong data/license.json
-  getSavedKey() {
+  getSavedKey(username = this.owner) {
+    if (!this.owner || this.owner !== String(username || '').trim().toLowerCase()) return '';
     try {
       if (fs.existsSync(LICENSE_FILE)) {
         const data = JSON.parse(fs.readFileSync(LICENSE_FILE, 'utf8'));
-        return data.key || '';
+        return data.owner === this.owner ? data.key || '' : '';
       }
     } catch (e) {
       console.error('[LicenseChecker] Error reading license.json:', e);
@@ -93,20 +98,21 @@ class LicenseChecker {
   }
 
   // Lưu Key vào data/license.json
-  saveKey(key) {
-    try {
-      if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-      fs.writeFileSync(LICENSE_FILE, JSON.stringify({ key: key.trim(), updatedAt: new Date().toISOString() }), 'utf8');
-    } catch (e) {
-      console.error('[LicenseChecker] Error saving license.json:', e);
-    }
+  saveKey(key, username) {
+    const owner = String(username || '').trim().toLowerCase();
+    if (!owner) throw new Error('Thiếu tài khoản kích hoạt');
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(LICENSE_FILE, JSON.stringify({ key: key.trim(), owner, updatedAt: new Date().toISOString() }), 'utf8');
+    this.revision++;
+    this.owner = owner;
+    this.inFlightVerify = null;
+    this.cachedStatus = { isLicensed: false, reason: 'UNCHECKED', key: '' };
   }
 
-  // Xóa Key
   removeKey() {
-    try {
-      if (fs.existsSync(LICENSE_FILE)) fs.unlinkSync(LICENSE_FILE);
-    } catch (e) {}
+    this.revision++;
+    this.owner = '';
+    this.inFlightVerify = null;
     this.cachedStatus = {
       isLicensed: false,
       reason: 'KEY_REMOVED',
@@ -115,6 +121,7 @@ class LicenseChecker {
       expiresAt: null,
       daysRemaining: 0
     };
+    fs.rmSync(LICENSE_FILE, { force: true });
   }
 
   // Gọi Central License Server kiểm tra bản quyền (gộp các request đồng thời thành 1 promise duy nhất)
@@ -122,13 +129,14 @@ class LicenseChecker {
     if (this.inFlightVerify) {
       return this.inFlightVerify;
     }
-    this.inFlightVerify = this._doVerify().finally(() => {
-      this.inFlightVerify = null;
+    const revision = this.revision;
+    this.inFlightVerify = this._doVerify(revision).finally(() => {
+      if (revision === this.revision) this.inFlightVerify = null;
     });
     return this.inFlightVerify;
   }
 
-  async _doVerify() {
+  async _doVerify(revision) {
     const savedKey = this.getSavedKey();
     if (!savedKey) {
       this.cachedStatus = {
@@ -151,6 +159,7 @@ class LicenseChecker {
       });
 
       const json = await res.json();
+      if (revision !== this.revision) return { isLicensed: false, reason: 'SESSION_CHANGED' };
       if (json.valid) {
         this.cachedStatus = {
           isLicensed: true,
@@ -174,6 +183,7 @@ class LicenseChecker {
         this._persistVerifiedCache(this.cachedStatus);
       }
     } catch (err) {
+      if (revision !== this.revision) return { isLicensed: false, reason: 'SESSION_CHANGED' };
       console.warn(`[LicenseChecker] Failed to connect to Central Server (${LICENSE_SERVER_URL}):`, err.message);
       // Nếu mất mạng tạm thời nhưng có Key cũ và trước đó đã valid ➔ Cho phép grace period 1 ngày
       if (this.cachedStatus.isLicensed) {
@@ -214,6 +224,9 @@ class LicenseChecker {
         return next();
       }
 
+      if (req.user?.username && this.owner && this.owner !== req.user.username.trim().toLowerCase()) {
+        return res.status(402).json({ success:false, code:'LICENSE_REQUIRED', message:'Vui lòng nhập key của tài khoản này.' });
+      }
       // Kiểm tra cachedStatus
       if (!this.cachedStatus.isLicensed) {
         // Re-verify nhanh

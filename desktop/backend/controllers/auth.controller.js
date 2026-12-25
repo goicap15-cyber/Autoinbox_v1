@@ -4,6 +4,7 @@ const { sendAuthError, renderGoogleAuthExternalPage } = require('../views/apiRes
 
 function createAuthController({
   authService,
+  licenseChecker,
   centralAuthClient,
   enterpriseAccess,
   io,
@@ -13,6 +14,10 @@ function createAuthController({
   runtimeVersion,
 }) {
   let latestLocalSession = null;
+  function beginSession(session) {
+    latestLocalSession = null;
+    if (licenseChecker && !licenseChecker.getSavedKey(session.user.username)) licenseChecker.removeKey();
+  }
   const resolveIo = () => (typeof getIo === 'function' ? getIo() : io);
   const resolveActiveExtensions = () => (
     typeof getActiveExtensionsCount === 'function'
@@ -52,6 +57,7 @@ function createAuthController({
       try {
         const user = await authService.registerManaged(req.body || {}, centralAuthClient);
         const session = authService.login(req.body || {});
+        beginSession(session);
         res.setHeader('Set-Cookie', authService.sessionCookie(session.token));
         res.status(201).json({ success: true, user });
       } catch (error) {
@@ -64,6 +70,7 @@ function createAuthController({
         const session = isLocalDevRequest(req, 'LOCAL_DEV_AUTH')
           ? authService.login(req.body || {})
           : await authService.loginManaged(req.body || {}, centralAuthClient);
+        beginSession(session);
         res.setHeader('Set-Cookie', authService.sessionCookie(session.token));
         res.json({ success: true, user: session.user });
       } catch (error) {
@@ -74,6 +81,7 @@ function createAuthController({
     async loginGoogle(req, res) {
       try {
         const session = await authService.loginGoogleManaged(req.body || {}, centralAuthClient);
+        beginSession(session);
         res.setHeader('Set-Cookie', authService.sessionCookie(session.token));
         latestLocalSession = { token: session.token, user: session.user, expiresAt: Date.now() + 60000 };
         const liveIo = resolveIo();
@@ -133,6 +141,12 @@ function createAuthController({
     },
 
     logout(req, res) {
+      const user = authService.getRequestUser(req);
+      latestLocalSession = null;
+      if (user && licenseChecker && (!licenseChecker.owner || licenseChecker.getSavedKey(user.username))) {
+        try { licenseChecker.removeKey(); }
+        catch { return res.status(500).json({success:false,message:'Không thể xóa key trên máy.'}); }
+      }
       authService.revokeRequestSession(req);
       res.setHeader('Set-Cookie', authService.clearCookie());
       res.json({ success: true });

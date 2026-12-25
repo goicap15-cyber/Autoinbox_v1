@@ -494,6 +494,7 @@ function createThreadsController(ctx) {
       SELECT * FROM messages WHERE thread_id=?
       ORDER BY COALESCE(sequence_order, id) ASC, id ASC
     `).all(threadId);
+    ConversationRepository.repairLatePersonalMessages(threadId, msgs, db);
     res.json(prepareMessagesForClient(msgs));
     setImmediate(() => {
       try { inboundMediaHydration.hydrateThread(threadId); } catch (_) {}

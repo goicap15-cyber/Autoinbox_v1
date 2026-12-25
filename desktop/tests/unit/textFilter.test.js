@@ -2215,7 +2215,9 @@ test('2026-12-15 v1.0.119: handleSendMessage always waits for and verifies visib
   const bgSrc = fs.readFileSync('desktop/extension/background.js', 'utf8');
   assert.ok(bgSrc.includes('visible_contact_name: composerContactName || conversationName || headingName || null'));
   assert.ok(bgSrc.includes('if (interactionState?.route_ready && interactionState?.composer_ready && identityOk) break;'));
-  assert.ok(bgSrc.includes('if (identityAvailable && visibleContactName && !isGenericContactName(visibleContactName) && !identityMatches(expected_contact_name, visibleContactName))'));
+  assert.ok(bgSrc.replace(/\s+/g,' ').includes('const textMismatch = identityAvailable && visibleContactName && !isGenericContactName(visibleContactName) && !identityMatches(expected_contact_name, visibleContactName);'));
+  assert.ok(bgSrc.includes('if (strict_recipient_identity && textMismatch)'));
+  assert.ok(bgSrc.includes('await verifyPersonalRecipient(tab.id, recipientThreadId, known_message_ids, Boolean(textMismatch))'));
 });
 
 test('2026-12-15 v1.0.120: re-resolves live mainContainer and active [role=log] before scraping ondemand_initial', () => {

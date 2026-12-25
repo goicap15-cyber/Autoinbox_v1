@@ -1,4 +1,5 @@
 const fs = require('fs');
+const recipientHistory = require('../utils/recipientHistory');
 const crypto = require('crypto');
 const WebSocket = require('ws');
 const { isLoopbackAddress } = require('../utils/localDevAccess');
@@ -491,6 +492,7 @@ async function sendViaExtension(thread_id, text, client_message_id = null, menti
         thread_id,
         thread_url: thread.thread_url || null,
         expected_contact_name: thread.contact_name || null,
+        known_message_ids: recipientHistory(db, thread_id, thread.account_id),
         content: text,
         client_message_id: clientMsgId,
         ...(mentionList.length ? { mentions: mentionList } : {})

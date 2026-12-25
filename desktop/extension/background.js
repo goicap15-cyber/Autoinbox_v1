@@ -4268,7 +4268,47 @@ async function waitPersonalVideoSettled(tabId, timeoutMs = 90000) {
   return false;
 }
 
-async function handleSendPersonalMessageWithAttachment({ thread_id, recipient_thread_id = null, thread_url = null, expected_contact_name = null, strict_recipient_identity = false, content, attachment, attachmentManifest = null, client_message_id, account_id = user_id, tab_role = 'interaction', mentions = null }) {
+// Runs in the tab. URL-derived CRM stamps can veto a send, but cannot prove an alias.
+function inspectPersonalRecipient(target, knownIds, requireHistory) {
+  const route = location.pathname.match(/\/messages\/(?:(?:requests(?:\/spam)?|spam)\/)?(?:e2ee\/)?t\/([^/]+)/);
+  if (!target || !route || decodeURIComponent(route[1]) !== target) return false;
+  const visible = el => {
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && !el.closest('[aria-hidden="true"],[role="dialog"]');
+  };
+  const mains = [...document.querySelectorAll('div[role="main"]')].filter(visible);
+  if (mains.length !== 1) return false;
+  const main = mains[0];
+  const inputs = [...main.querySelectorAll('[contenteditable="true"], [role="textbox"]')]
+    .filter(el => visible(el) && !/search|tìm kiếm/i.test(el.getAttribute('aria-label') || ''));
+  if (!inputs.length || inputs.some(el => !el.contains(inputs[0]) && !inputs[0].contains(el))) return false;
+  if ([...main.querySelectorAll('[data-crm-thread-id]')].some(el =>
+    visible(el) && el.dataset.crmThreadId && el.dataset.crmThreadId !== target)) return false;
+  const rows = [...main.querySelectorAll('[data-message-id]')].filter(visible);
+  const matched = rows.some(el => knownIds.includes(el.getAttribute('data-message-id')));
+  return matched || (!requireHistory && !knownIds.length);
+}
+
+async function verifyPersonalRecipient(tabId, threadId, knownIds, requireHistory) {
+  const args = [String(threadId || ''), Array.isArray(knownIds) ? knownIds : [], requireHistory];
+  const check = async () => {
+    const rows = await executeScriptWithTimeout({ target: { tabId }, func: inspectPersonalRecipient, args }, 2000);
+    return rows?.[0]?.result === true;
+  };
+  const blocked = () => Object.assign(new Error('Chưa xác minh được đúng hội thoại Messenger. Hãy đồng bộ lại cuộc trò chuyện.'), {
+    code: 'RECIPIENT_IDENTITY_MISMATCH'
+  });
+  let stable = 0;
+  const deadline = Date.now() + 4000;
+  do {
+    stable = await check() ? stable + 1 : 0;
+    if (stable >= 2) return async () => { if (!await check()) throw blocked(); };
+    await delay(180);
+  } while (Date.now() < deadline);
+  throw blocked();
+}
+
+async function handleSendPersonalMessageWithAttachment({ thread_id, known_message_ids = [], recipient_thread_id = null, thread_url = null, expected_contact_name = null, strict_recipient_identity = false, content, attachment, attachmentManifest = null, client_message_id, account_id = user_id, tab_role = 'interaction', mentions = null }) {
   const trace = (stage, extra = {}) => console.log('[OUTBOUND_TRACE]', JSON.stringify({ stage, thread_id: String(thread_id), client_message_id, at: new Date().toISOString(), ...extra }));
   trace('EXTENSION_SEND_RECEIVED', { text_length: String(content || '').length, has_attachment: true });
   let tab = null;
@@ -4359,23 +4399,20 @@ async function handleSendPersonalMessageWithAttachment({ thread_id, recipient_th
       return false;
     };
     assertCampaignRecipientIdentity(expected_contact_name, visibleContactName, strict_recipient_identity, 'PERSONAL_ATTACHMENT_IDENTITY', true);
-    if (!isGenericContactName(expected_contact_name) && !isGenericContactName(visibleContactName) && !attachmentIdentityMatches(expected_contact_name, visibleContactName)) {
-      trace('RECIPIENT_IDENTITY_REJECTED', { tab_id: tab.id, stage: 'PERSONAL_ATTACHMENT_IDENTITY', expected: expected_contact_name, visible: visibleContactName });
-      sendToBackend('SEND_MESSAGE_RESULT', {
-        thread_id,
-        client_message_id,
-        success: false,
-        error: `Khung chat Messenger đang mở "${visibleContactName}" thay vì "${expected_contact_name}"; gửi attachment bị chặn để tránh nhầm người nhận`,
-        error_code: 'RECIPIENT_IDENTITY_MISMATCH'
-      });
-      return;
+    const attachmentMismatch = !isGenericContactName(expected_contact_name) && !isGenericContactName(visibleContactName)
+      && !attachmentIdentityMatches(expected_contact_name, visibleContactName);
+    if (strict_recipient_identity && attachmentMismatch) {
+      throw Object.assign(new Error('Sai người nhận tệp chiến dịch.'), { code:'RECIPIENT_IDENTITY_MISMATCH' });
     }
+    const recheckRecipient = strict_recipient_identity ? null :
+      await verifyPersonalRecipient(tab.id, recipientPsid, known_message_ids, attachmentMismatch);
 
     await assertMessengerRecoveryDialogResolved(tab.id);
     const attachmentPayload = attachmentManifest || attachment;
     const attachmentItems = Array.isArray(attachmentPayload) ? attachmentPayload : [attachmentPayload];
     const mediaType = attachmentItems.some((item) => item?.media_type === 'video' || String(item?.mime_type || '').startsWith('video/')) ? 'video' : 'image';
     const outgoingMediaIdsBefore = await snapshotPersonalOutgoingMediaIds(tab.id);
+    await recheckRecipient?.();
     await stagePersonalMessengerAttachment(tab.id, attachmentPayload);
     await waitForMessengerAttachmentReady(tab.id, attachmentPayload);
     await dedupeExcessStagedAttachments(tab.id, Math.max(1, attachmentItems.length));
@@ -4385,7 +4422,8 @@ async function handleSendPersonalMessageWithAttachment({ thread_id, recipient_th
       routeError.code = 'THREAD_ROUTE_MISMATCH';
       throw routeError;
     }
-    await typeAndSubmitComposer(tab.id, content, mentions);
+    await recheckRecipient?.();
+    await typeAndSubmitComposer(tab.id, content, mentions, recheckRecipient);
     await delay(100);
     const confirmBubblePromise = confirmPersonalAttachmentFromRenderedBubble({
       tabId: tab.id,
@@ -4613,13 +4651,13 @@ async function handleColdOutreachProfileSend({ thread_id, profile_uid, content, 
   }
 }
 
-async function handleSendMessage({ thread_id, recipient_thread_id = null, thread_url = null, expected_contact_name = null, strict_recipient_identity = false, content, text, attachment = null, attachmentManifest = null, client_message_id, account_id = user_id, tab_role = 'interaction', send_via_profile = false, profile_uid = null, mentions = null }) {
+async function handleSendMessage({ thread_id, known_message_ids = [], recipient_thread_id = null, thread_url = null, expected_contact_name = null, strict_recipient_identity = false, content, text, attachment = null, attachmentManifest = null, client_message_id, account_id = user_id, tab_role = 'interaction', send_via_profile = false, profile_uid = null, mentions = null }) {
   const messageText = content ?? text;
   if (send_via_profile && profile_uid) {
     return handleColdOutreachProfileSend({ thread_id, profile_uid, content: messageText, client_message_id, account_id, expected_contact_name });
   }
   if (attachment || attachmentManifest) {
-    return handleSendPersonalMessageWithAttachment({ thread_id, recipient_thread_id, thread_url, expected_contact_name, strict_recipient_identity, content: messageText, attachment, attachmentManifest, client_message_id, account_id, tab_role, mentions: mentions || null });
+    return handleSendPersonalMessageWithAttachment({ thread_id, known_message_ids, recipient_thread_id, thread_url, expected_contact_name, strict_recipient_identity, content: messageText, attachment, attachmentManifest, client_message_id, account_id, tab_role, mentions: mentions || null });
   }
   let lastSendError = null;
   const trace = (stage, extra = {}) => {
@@ -4896,7 +4934,7 @@ async function handleSendMessage({ thread_id, recipient_thread_id = null, thread
         },
         args: [recipientThreadId]
       }, 2500).then((rows) => rows?.[0]?.result || null).catch(() => null);
-      const identityOk = !identityAvailable || !interactionState?.visible_contact_name
+      const identityOk = (!strict_recipient_identity && known_message_ids.length > 0) || !identityAvailable || !interactionState?.visible_contact_name
         || isGenericContactName(interactionState.visible_contact_name)
         || identityMatches(expected_contact_name, interactionState.visible_contact_name)
         || (!strict_recipient_identity && !interactionState?.has_stale_rows && !interactionState?.has_authoritative_label);
@@ -4930,11 +4968,13 @@ async function handleSendMessage({ thread_id, recipient_thread_id = null, thread
       }
       return;
     }
-    const visibleContactName = (!strict_recipient_identity && !interactionState.has_stale_rows && !interactionState.has_authoritative_label && interactionState.visible_contact_name && !identityMatches(expected_contact_name, interactionState.visible_contact_name))
-      ? null
-      : interactionState.visible_contact_name;
+    const visibleContactName = interactionState.visible_contact_name;
     assertCampaignRecipientIdentity(expected_contact_name, visibleContactName, strict_recipient_identity, 'PERSONAL_TEXT_IDENTITY', true);
-    if (identityAvailable && visibleContactName && !isGenericContactName(visibleContactName) && !identityMatches(expected_contact_name, visibleContactName)) {
+    const textMismatch = identityAvailable && visibleContactName && !isGenericContactName(visibleContactName)
+      && !identityMatches(expected_contact_name, visibleContactName);
+    const recheckRecipient = strict_recipient_identity ? null :
+      await verifyPersonalRecipient(tab.id, recipientThreadId, known_message_ids, Boolean(textMismatch));
+    if (strict_recipient_identity && textMismatch) {
       trace('RECIPIENT_IDENTITY_REJECTED', { tab_id: tab.id, expected: expected_contact_name, visible: visibleContactName });
       sendToBackend('SEND_MESSAGE_RESULT', {
         thread_id,
@@ -5101,6 +5141,7 @@ async function handleSendMessage({ thread_id, recipient_thread_id = null, thread
         if (!insertResult.success) {
           composer = { success: false, method: 'cdp-insert-text', error: insertResult.error || 'CDP insert text failed', error_code: insertResult.error_code || 'CDP_INSERT_TEXT_FAILED' };
         } else {
+          await recheckRecipient?.();
           const composerSendResult = await executeScriptWithTimeout({
             target: { tabId: tab.id },
             func: async (msgTxt, expectedThreadId, requireCampaignBinding, expectText) => {
@@ -5260,6 +5301,7 @@ async function handleSendMessage({ thread_id, recipient_thread_id = null, thread
           });
           return;
         }
+        await recheckRecipient?.();
         const cdpResult = await dispatchTrustedEnter(tab.id);
         trace('CDP_ENTER_RESULT', { adapter_version: TRUSTED_SEND_ADAPTER_VERSION, success: !!cdpResult.success, error_code: cdpResult.error_code || null });
         if (cdpResult.success) {
@@ -6878,7 +6920,7 @@ function handleChatThreadChangedForMembers(threadId) {
   runGroupMemberScan(tid, forced ? 'request' : 'thread_change').catch(() => {});
 }
 
-async function typeAndSubmitComposer(tabId, content, mentions = null) {
+async function typeAndSubmitComposer(tabId, content, mentions = null, recheckRecipient = null) {
   const composerPrepResult = await chrome.scripting.executeScript({
     target: { tabId },
     func: () => {
@@ -6965,6 +7007,7 @@ async function typeAndSubmitComposer(tabId, content, mentions = null) {
 
   await delay(100);
 
+  await recheckRecipient?.();
   const clickResult = await chrome.scripting.executeScript({
     target: { tabId },
     func: async () => {
@@ -7059,6 +7102,7 @@ async function typeAndSubmitComposer(tabId, content, mentions = null) {
       clickDetails.button_center.x > 0 &&
       clickDetails.button_center.y > 0;
     if (hasValidCenter) {
+      await recheckRecipient?.();
       cdpResult = await dispatchTrustedPointerClick(tabId, clickDetails.button_center);
       sendToBackend('COMPOSER_DEBUG', { stage: 'trusted_send_click', ...cdpResult, button_center: clickDetails.button_center });
       await delay(450);
@@ -7096,6 +7140,7 @@ async function typeAndSubmitComposer(tabId, content, mentions = null) {
       if (stillStagedAfterClick) {
         const focusResult = await refocusComposer(tabId);
         if (focusResult?.success) {
+          await recheckRecipient?.();
           cdpResult = await dispatchTrustedEnter(tabId);
           sendToBackend('COMPOSER_DEBUG', { stage: 'trusted_send_enter_after_click_noop', ...cdpResult });
         }
@@ -7109,6 +7154,7 @@ async function typeAndSubmitComposer(tabId, content, mentions = null) {
         focusError.code = 'COMPOSER_FOCUS_FAILED';
         throw focusError;
       }
+      await recheckRecipient?.();
       cdpResult = await dispatchTrustedEnter(tabId);
       sendToBackend('COMPOSER_DEBUG', { stage: 'trusted_send_enter', ...cdpResult });
     }
@@ -8582,6 +8628,7 @@ async function handleSendQueuedMessage(data) {
         recipient_thread_id: data.recipient_thread_id || null,
         thread_url: data.thread_url || null,
         expected_contact_name: data.expected_contact_name || null,
+        known_message_ids: data.known_message_ids || [],
         strict_recipient_identity: Boolean(data.campaign_id),
         content: data.content,
         text: data.content,
@@ -11219,7 +11266,8 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
       }
     }).catch(() => []);
     const wheelPoint = pointResult?.[0]?.result || null;
-    const wheelDistance = -Math.max(720, Math.min(1800, Number(wheelPoint?.height || 600) * 1.25));
+    // No snapshot is taken during the native wheel. Keep a quarter-page overlap.
+    const wheelDistance = -Math.max(1, Math.floor(Number(wheelPoint?.height || 600) * 0.75));
     const trustedWheel = await dispatchTrustedHistoryWheel(tab.id, wheelPoint, wheelDistance);
     console.log(`[FB History CDP] trusted wheel success=${!!trustedWheel.success} delta=${wheelDistance}${trustedWheel.error_code ? ` error=${trustedWheel.error_code}` : ''}`);
     if (trustedWheel.success) {
@@ -11227,6 +11275,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
       // mounting the previous virtual page. Wait for a different row set and
       // for its loading indicator to settle before the parser takes a snapshot.
       let stableChangedRounds = 0;
+      let previousIdentity = '';
       for (let waitRound = 0; waitRound < 24; waitRound += 1) {
         await new Promise((resolve) => setTimeout(resolve, 180));
         const viewportState = await chrome.scripting.executeScript({
@@ -11243,14 +11292,16 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             )).filter(Boolean).join('||');
             return {
               changed: Boolean(afterIdentity && afterIdentity !== beforeIdentity),
+              identity: afterIdentity,
               loading: Boolean(main.querySelector('svg[aria-label="Loading"], div[role="progressbar"]'))
             };
           },
           args: [String(wheelPoint?.identity || '')]
         }).then((rows) => rows?.[0]?.result).catch(() => null);
         stableChangedRounds = viewportState?.changed && !viewportState?.loading
-          ? stableChangedRounds + 1
+          ? (viewportState.identity === previousIdentity ? stableChangedRounds + 1 : 1)
           : 0;
+        previousIdentity = viewportState?.identity || '';
         if (stableChangedRounds >= 3) {
           trustedHistoryViewportChanged = true;
           break;
@@ -11372,6 +11423,19 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           const nestedRows = wrapper.querySelectorAll?.('div[role="row"], div[role="article"]');
           if (nestedRows && nestedRows.length > 0) return false;
           return true;
+        }
+        function splitNativeMessageRow(row) {
+          if (row.matches?.('[data-message-id]')) return [row];
+          const nodes = row.querySelectorAll?.('[data-message-id]');
+          if (!nodes || nodes.length < 2) return [row];
+          const units = Array.from(nodes).filter(unit => {
+            // A nested ID may be a quoted message. Only split independent siblings.
+            const parent = unit.parentElement?.closest?.('[data-message-id]');
+            if (parent && row.contains(parent)) return false;
+            const quote = unit.closest?.('[aria-label*="tin nhắn đã trả lời" i], [aria-label*="tin nhắn gốc" i], [aria-label*="replied-to message" i], [aria-label*="original message" i]');
+            return !quote || !row.contains(quote);
+          });
+          return units.length > 1 ? units : [row];
         }
         function collectMessageRows(root) {
           const logCandidate = root?.querySelector?.('[role="log"]');
@@ -11669,6 +11733,34 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           const value = Number(raw);
           return Number.isFinite(value) && value >= 0 && value <= 1 ? value : null;
         }
+        // Keep inline emoji with their own text, never join adjacent message rows.
+        function inlineMessageText(el) {
+          const images = Array.from(el.querySelectorAll('img[alt]'));
+          if (!images.length) return '';
+          const clone = el.cloneNode(true);
+          let found = false;
+          for (const img of clone.querySelectorAll('img[alt]')) {
+            const alt = img.getAttribute('alt') || '';
+            if (!/^[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f]+$/u.test(alt)
+              || img.closest('button,[role="button"],[aria-hidden="true"],[data-visualcompletion="ignore"]')) continue;
+            img.replaceWith(alt);
+            found = true;
+          }
+          return found ? clone.textContent.trim() : '';
+        }
+        function keepInlineText(nodes) {
+          return nodes.filter(child => !nodes.some(parent => parent !== child && parent.contains(child)
+            && child.matches('span[dir="auto"]') && !/[\p{L}\p{N}]/u.test(child.textContent || '')
+            && (child.querySelector('img[alt]') || /\p{Extended_Pictographic}/u.test(child.textContent || ''))
+            && Array.from(parent.childNodes).some(n => n.nodeType === 3 && /[\p{L}\p{N}]/u.test(n.textContent))
+            && !parent.querySelector('[data-message-id],button,[role="button"],blockquote,[role="row"]')));
+        }
+        function preferCompleteText(visible, fiber) {
+          const text = String(visible || '').trim();
+          if (!fiber) return text;
+          const plain = text.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f]/gu,'').trim();
+          return plain && (plain === fiber || (!/[\p{L}\p{N}]/u.test(fiber) && text.includes(fiber))) ? text : fiber;
+        }
         function readMessageFiberAttribute(element, field) {
           const mid = element?.getAttribute?.('data-message-id');
           if (!mid || element.getAttribute('data-crm-fiber-mid') !== mid
@@ -11849,36 +11941,32 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           if (!scroller) return { moved: false, reason: 'no_scroll_container' };
           const beforeTop = scroller.scrollTop;
           const beforeHeight = scroller.scrollHeight;
-          const beforeFirst = historyRowIdentity(collectMessageRows(container)[0]);
+          const beforeFirst = historyViewportIdentity(container);
           harvestMountedRows(container);
           scroller.focus?.({ preventScroll: true });
-          const pageDistance = Math.max(600, scroller.clientHeight);
+          const pageDistance = Math.max(1, scroller.clientHeight);
           // Move in visible-sized stages so Messenger has time to mount the
           // preceding page instead of jumping over it in its virtual list.
           for (let step = 0; step < 4; step++) {
-            const stepDistance = Math.max(180, Math.floor(pageDistance / 4));
+            const stepDistance = Math.max(1, Math.floor(pageDistance / 4));
             scroller.dispatchEvent(new WheelEvent('wheel', { deltaY: -stepDistance, deltaMode: 0, bubbles: true, cancelable: true }));
             scroller.scrollBy?.({ top: -stepDistance, behavior: 'auto' });
             scroller.dispatchEvent(new Event('scroll', { bubbles: true }));
             await new Promise((resolve) => setTimeout(resolve, 250));
             harvestMountedRows(container);
           }
-          // Reach the mounted page's top to trigger Messenger's lazy loader,
-          // then wait below until both row identity and height settle.
+          // Only nudge the lazy loader near the edge. Jumping to the top of
+          // a long virtual list unmounts the rows between the two snapshots.
           // Do NOT force scrollTop = 0 on flex-direction: column-reverse scrollers
           // because 0 is the BOTTOM of the chat in column-reverse.
           const isColumnReverse = String(getComputedStyle(scroller).flexDirection || '').toLowerCase() === 'column-reverse';
-          if (!isColumnReverse) {
+          if (!isColumnReverse && scroller.scrollTop <= 2) {
             if (scroller.scrollTop <= 2 && scroller.scrollHeight > scroller.clientHeight + 20) {
               scroller.scrollTop = Math.min(120, Math.max(40, scroller.scrollHeight - scroller.clientHeight));
               scroller.dispatchEvent(new Event('scroll', { bubbles: true }));
               await new Promise((resolve) => setTimeout(resolve, 80));
             }
             scroller.scrollTop = 0;
-            scroller.dispatchEvent(new Event('scroll', { bubbles: true }));
-          } else {
-            const maxNeg = -Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-            scroller.scrollTop = maxNeg;
             scroller.dispatchEvent(new Event('scroll', { bubbles: true }));
           }
           let lastHeight = beforeHeight;
@@ -11888,7 +11976,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           for (let waitRound = 0; waitRound < 24; waitRound++) {
             await new Promise((resolve) => setTimeout(resolve, 250));
             harvestMountedRows(container);
-            const afterFirst = historyRowIdentity(collectMessageRows(container)[0]);
+            const afterFirst = historyViewportIdentity(container);
             const afterHeight = scroller.scrollHeight;
             const spinnerVisible = !!container.querySelector('svg[aria-label="Loading"], div[role="progressbar"]');
             if (afterHeight !== beforeHeight || (afterFirst && afterFirst !== beforeFirst)) changed = true;
@@ -11916,7 +12004,8 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             Math.abs(rawDelta) * 9,
             Math.min(1400, Math.max(700, scroller.clientHeight * 1.35))
           );
-          const delta = Math.max(-7200, Math.min(7200, scaledDelta));
+          const limit = Math.max(1, scroller.clientHeight * 0.75);
+          const delta = Math.max(-limit, Math.min(limit, scaledDelta));
           if (!delta) return { moved: false, reason: 'zero_delta' };
           const beforeTop = scroller.scrollTop;
           const beforeViewportIdentity = historyViewportIdentity(container);
@@ -11960,6 +12049,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
           const maxRounds = ROUND_BUDGET[modeStr] || 5;
 
           let prevScrollHeight = 0;
+          let previousRows = '';
           let roundsWithoutIncrease = 0;
           for (let i = 0; i < maxRounds; i++) {
             const rowsForBoundary = collectMessageRows(container);
@@ -12026,7 +12116,8 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
 
             console.log(`[FB LazyLoad] Vòng ${i + 1}/${maxRounds} - Rows: ${currentCount} | ScrollHeight: ${currentScrollHeight} | ScrollTop: ${currentScrollTop}${spinnerVisible ? ' | spinner' : ''}`);
 
-            if (currentScrollHeight > prevScrollHeight) {
+            const currentRows = rowsForBoundary.map(historyRowIdentity).filter(Boolean).join('||');
+            if (currentScrollHeight > prevScrollHeight || (currentRows && currentRows !== previousRows)) {
               roundsWithoutIncrease = 0;
               prevScrollHeight = currentScrollHeight;
             } else if (spinnerVisible) {
@@ -12038,10 +12129,11 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
               prevScrollHeight = currentScrollHeight;
             }
 
+            previousRows = currentRows;
             const noGrowthLimit = modeStr === 'incremental' ? 2 : 5;
             if (roundsWithoutIncrease >= noGrowthLimit) {
               stopReason = 'no_scroll_growth';
-              console.log('[FB LazyLoad] Không phát hiện chiều cao scroll tăng sau 2 vòng liên tiếp. Dừng.');
+              console.log('[FB LazyLoad] Lịch sử chưa tiến triển sau', roundsWithoutIncrease, 'vòng.');
               break;
             }
 
@@ -12051,7 +12143,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
               stopReason = 'no_scroll_growth';
               break;
             }
-            if (!loadResult.moved && modeStr === 'ondemand_older') {
+            if (!loadResult.moved && modeStr === 'ondemand_older' && i === maxRounds - 1) {
               stopReason = 'no_scroll_growth';
               break;
             }
@@ -12621,12 +12713,28 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             if (collectMessageRows(messageLog).length > 0) break;
           }
         }
+        // React may still be replacing the last bubbles after the first ready row.
+        if (['incremental','initial','ondemand_initial','crm_navigation'].includes(mode)) {
+          let previous = null;
+          for (let pass = 0; pass < 4; pass++) {
+            messageLog = resolveActiveMessageLog(resolveLiveMainContainer());
+            if (!messageLog) break;
+            harvestMountedRows(messageLog);
+            const signature = collectMessageRows(messageLog).slice(-6).map(r =>
+              [r.getAttribute('data-message-id'),r.textContent,r.getAttribute('data-crm-fiber-text'),
+               r.getAttribute('data-crm-fiber-outgoing')]);
+            const current = JSON.stringify(signature);
+            if (pass >= 2 && signature.length && current === previous) break;
+            previous = current;
+            if (pass < 3) await new Promise(resolve => setTimeout(resolve, 320));
+          }
+        }
         harvestMountedRows(messageLog);
         const liveRows = collectMessageRows(messageLog).flatMap((row) => {
           const isLayoutContainer = hasChatInfoDrawerMarkers(row)
             || Boolean(row.querySelector?.('[role="log"], [role="grid"]'))
             || (row.querySelectorAll?.('div[role="row"], div[role="article"]')?.length || 0) > 0;
-          if (!isLayoutContainer) return [row];
+          if (!isLayoutContainer) return splitNativeMessageRow(row);
           const nativeUnits = Array.from(row.querySelectorAll('[data-message-id]'))
             .filter((unit) => {
               const parentUnit = unit.parentElement?.closest('[data-message-id]');
@@ -12857,7 +12965,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             if (isVisuallyHiddenScreenReaderNode(b, row)) return false;
             return true;
           });
-          const filteredVisibleBubblesInRow = visibleBubblesInRow.filter((b) => {
+          const filteredVisibleBubblesInRow = keepInlineText(visibleBubblesInRow).filter((b) => {
             if (!b.closest('a[href]')) return true;
             return !visibleBubblesInRow.some((other) => other !== b && other.contains(b) && !other.closest('a[href]'));
           });
@@ -13225,7 +13333,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             const isSyntheticLikeLeaf = Boolean(rowEmojiContent && (leafBubble === row || String(leafBubble.tagName || '').toLowerCase() === 'svg'));
             const rawBubbleText = isSyntheticLikeLeaf
               ? rowEmojiContent
-              : (leafBubble.textContent || '').trim();
+              : inlineMessageText(leafBubble) || (leafBubble.textContent || '').trim();
             const rawEmojiContent = isSyntheticLikeLeaf ? rowEmojiContent : extractHistoryBubbleEmoji(leafBubble);
 
             const bubbleLabelEl = leafBubble.closest('[aria-label]');
@@ -13429,6 +13537,14 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             }
             if (!isOutgoing && labelSenderName) senderName = labelSenderName;
 
+            // A stamped sender belongs to this native message and thread only.
+            const exactDirection = readMessageFiberAttribute(ownArticleEl, 'outgoing');
+            if (exactDirection === '1' || exactDirection === '0') {
+              isOutgoing = exactDirection === '1';
+              labelSenderName = isOutgoing ? '' : (readMessageFiberAttribute(ownArticleEl, 'sender') || labelSenderName);
+              senderName = isOutgoing ? 'Bạn' : (labelSenderName || contactName || 'Khách hàng');
+              historyDirectionEvidence = 'fiber';
+            }
             let textContent = rawBubbleText;
             const minuteFragment = isClockMinuteFragment(textContent, currentLabel || timestampLabel || ownArticleLabel, rowMidTs);
             const emojiContent = rawEmojiContent || (minuteFragment ? rowEmojiContent : '');
@@ -13537,7 +13653,8 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             // Suffix subsequent bubbles in the same nativeId family with __bubble_N
             // so history sync never drops consecutive messages sharing one wrapper.
             const fiberTextForBubble = cleanText(readMessageFiberAttribute(bubbleNativeEl || ownArticleEl, 'text'));
-            const hasFiberContent = fiberTextForBubble && fiberTextForBubble.length <= 1000 && !isSystemText(fiberTextForBubble);
+            // Fiber text belongs to the wrapper, never copy it over sibling leaves.
+            const hasFiberContent = leafBubbles.length === 1 && fiberTextForBubble && fiberTextForBubble.length <= 1000 && !isSystemText(fiberTextForBubble);
             let deterministicId;
             if (nativeId) {
               const nativeOcc = nativeIdCounts.get(nativeId) || 0;
@@ -13549,7 +13666,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
               deterministicId = `dom_${targetThreadId}_hash_${textHash}_${labelHash}_${dirKey}_occ_${occIndex}`;
             }
 
-            const effectiveBubbleContent = hasFiberContent ? fiberTextForBubble : cleaned;
+            const effectiveBubbleContent = preferCompleteText(cleaned, hasFiberContent ? fiberTextForBubble : '');
             const existingMsgInPass = messages.find(m => m.fb_message_id === deterministicId);
             if (existingMsgInPass && /^(?:mid\.\$|\d+@(?:msgr|g\.us)\.\d+)/.test(String(deterministicId))) {
               const prevTxt = String(existingMsgInPass.content || '');

@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-const QR_URL = '/images/telegram-support-qr.png?v=adsup';
+export const TELEGRAM_QR = '/images/telegram-support-qr.png?v=adsup';
+export const TELEGRAM_URL = 'https://t.me/ADSUP_SUPPORT';
 
 export default function SupportTelegramButton() {
   const [open, setOpen] = useState(false);
@@ -86,21 +87,21 @@ export default function SupportTelegramButton() {
               </button>
             </div>
             <a
-              href="https://t.me/ADSUP_SUPPORT"
+              href={TELEGRAM_URL}
               target="_blank"
               rel="noreferrer"
               title="Nhấn để mở Telegram @ADSUP_SUPPORT"
               className="group block"
             >
               <img
-                src={QR_URL}
+                src={TELEGRAM_QR}
                 alt="Mã QR Telegram hỗ trợ EasyChat - @ADSUP_SUPPORT"
                 className="aspect-square w-full rounded-xl border border-black/5 bg-white object-contain transition-transform group-hover:scale-[1.02] dark:border-white/10"
               />
             </a>
             <div className="mt-3 text-center">
               <a
-                href="https://t.me/ADSUP_SUPPORT"
+                href={TELEGRAM_URL}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#229ED9] px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#1e8fc5]"

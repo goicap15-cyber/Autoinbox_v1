@@ -5,7 +5,7 @@ const GRAPH_VERSION = 'v21.0';
 
 const GRAPH_BASE = `https://graph.facebook.com/${GRAPH_VERSION}`;
 
-const CLOUD_SERVER_URL = (process.env.LICENSE_SERVER_URL || 'https://genblackmmoonline.online/license_server').replace(/\/$/, '');
+const CLOUD_SERVER_URL = (process.env.LICENSE_SERVER_URL || 'https://easychat.vn/license_server').replace(/\/$/, '');
 
 function syncPageTokenToCloud(pageId, pageName, token) {
   if (!pageId || !token) return;

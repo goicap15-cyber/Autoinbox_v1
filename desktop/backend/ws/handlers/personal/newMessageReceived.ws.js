@@ -1646,7 +1646,22 @@ function createNewMessageReceivedWsHandler(ctx) {
           }
           const incomingAt = tsMs > 0 ? tsMs : (Date.parse(m.created_at || '') || Date.now());
           const maxRow = db.prepare('SELECT MAX(COALESCE(timestamp_ms, 0)) AS maxTs FROM messages WHERE thread_id = ?').get(String(canonicalThreadId));
-          if (wasNewMessage && maxRow?.maxTs && incomingAt > 0 && incomingAt < Number(maxRow.maxTs) - 3600000) {
+          // Publish a corrected snapshot for late history, preserving downstream enrichment.
+          let publishedLateHistory = false;
+          if (wasNewMessage && tsSource === 'facebook_payload' && incomingAt > 0
+            && incomingAt < Number(maxRow?.maxTs) - 300000 && String(stableMessageId).startsWith('mid.$')) {
+            const orderedRows = db.prepare(
+              'SELECT * FROM messages WHERE thread_id = ? ORDER BY COALESCE(sequence_order, id), id'
+            ).all(m.thread_id);
+            if (ConversationRepository.repairLatePersonalMessages(m.thread_id, orderedRows, db)) {
+              io.emit('THREAD_MESSAGES_UPDATED', {
+                thread_id: m.thread_id, account_id: m.account_id || ws.accountId || null,
+                authoritative: true, messages: prepareMessagesForClient(orderedRows)
+              });
+              publishedLateHistory = true;
+            }
+          }
+          if (!publishedLateHistory && wasNewMessage && maxRow?.maxTs && incomingAt > 0 && incomingAt < Number(maxRow.maxTs) - 3600000) {
             try {
               const hasNullSeq = db.prepare('SELECT 1 FROM messages WHERE thread_id = ? AND (sequence_order IS NULL OR sequence_order <= 0) LIMIT 1').get(String(canonicalThreadId));
               if (hasNullSeq) {
@@ -1813,7 +1828,8 @@ function createNewMessageReceivedWsHandler(ctx) {
             // move the bubble without inserting a duplicate message.
           }
 
-          if (wasNewMessage || directionWasUpdated || mediaWasUpdated || replyWasUpdated) {
+          if (publishedLateHistory) realtimeMessageEmittedEarly = true;
+          if (!publishedLateHistory && (wasNewMessage || directionWasUpdated || mediaWasUpdated || replyWasUpdated)) {
             const earlyPersistedMessage = db.prepare('SELECT * FROM messages WHERE fb_message_id = ?').get(stableMessageId);
             // Link share bi Messenger unfurl thanh tin media rieng (video/image
             // khong co noi dung) -> xoa tin link-text vua gui truoc do (cung
@@ -1959,7 +1975,7 @@ function createNewMessageReceivedWsHandler(ctx) {
           }
 
           if (!wasNewMessage && !directionWasUpdated && !mediaWasUpdated) break; // Ignore a replay with no persisted change.
-          if (wasNewMessage) ConversationRepository.touchThread(m.thread_id, m.content);
+          if (wasNewMessage && !publishedLateHistory) ConversationRepository.touchThread(m.thread_id, m.content);
 
           // Auto Lead Extraction (avatar handled above, applies regardless of wasNewMessage)
           if (wasNewMessage && isConfirmedIncoming && m.content) {

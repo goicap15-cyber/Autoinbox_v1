@@ -7,9 +7,9 @@ test('boundary actually reached -> SYNCED', () => {
   assert.equal(status, 'SYNCED');
 });
 
-test('crawl stalled but no known boundary yet (no_scroll_growth) -> SYNCED (genuinely no more content to load)', () => {
+test('a stalled virtual list without a verified boundary stays partial', () => {
   const status = HistorySyncManager.resolveStatusFromCheckpoint({ stop_reason: 'no_scroll_growth', boundary_reached: false });
-  assert.equal(status, 'SYNCED');
+  assert.equal(status, 'PARTIAL');
 });
 
 test('crawl stopped only because it ran out of round budget -> PARTIAL', () => {

@@ -6,6 +6,7 @@ const mediaDownloader = require('../../../services/RobustMediaDownloader');
 const { sanitizeLog, syncDebug } = require('../../../runtime/runtimeContext');
 
 function createThreadMessagesSyncedWsHandler(ctx) {
+  const needsTailSync = require('./personalTailCheck').createTailCheck();
   const {
     db,
     io,
@@ -89,6 +90,9 @@ function createThreadMessagesSyncedWsHandler(ctx) {
               break;
             }
           }
+          const tailTarget = !reason && !page_id && account_id && ['initial','ondemand_initial','incremental','crm_navigation'].includes(mode)
+            ? db.prepare('SELECT last_message, last_activity, external_thread_id, thread_url, contact_name FROM threads WHERE id = ? AND account_id = ?').get(thread_id, account_id)
+            : null;
           const routeDetail = msg.data?.route_detail ? ` | header="${String(msg.data.route_detail).slice(0, 80)}"` : '';
           console.log(`[WS] THREAD_MESSAGES_SYNCED: thread=${thread_id} mode=${mode||'full'} count=${messages?.length || 0}${reason ? ` reason=${reason}` : ''}${reason === 'thread_route_mismatch' ? routeDetail : ''}`);
           // Phase C (2026-10-01): ket qua ve = kenh dispatch song 2 chieu, reset
@@ -353,7 +357,8 @@ function createThreadMessagesSyncedWsHandler(ctx) {
                   sequenceOrder = nextKnown - segmentLength;
                   previousKnown = sequenceOrder;
                 } else if (Number.isFinite(previousKnown)) {
-                  sequenceOrder = previousKnown + 1;
+                  // A partial window can omit the existing tail. Do not reuse its ranks.
+                  sequenceOrder = Math.max(previousKnown, newerSequence) + 1;
                   previousKnown = sequenceOrder;
                   newerSequence = Math.max(newerSequence, sequenceOrder);
                 } else {
@@ -625,6 +630,7 @@ function createThreadMessagesSyncedWsHandler(ctx) {
               SELECT * FROM messages WHERE thread_id = ?
               ORDER BY COALESCE(sequence_order, id) ASC, id ASC
             `).all(thread_id);
+            if (!page_id) ConversationRepository.repairLatePersonalMessages(thread_id, syncedRows, db);
             const cleanMsgs = prepareMessagesForClient(syncedRows);
 
             io.emit('THREAD_MESSAGES_UPDATED', {
@@ -663,6 +669,14 @@ function createThreadMessagesSyncedWsHandler(ctx) {
              });
           }
 
+          // Never turn sidebar text into a message. Request the actual row once.
+          if (tailTarget && needsTailSync(db, account_id, thread_id, tailTarget)) {
+            InboxSyncScheduler.enqueueThreadSync({
+              account_id, thread_id, external_thread_id: tailTarget.external_thread_id || thread_id,
+              thread_url: tailTarget.thread_url, contact_name: tailTarget.contact_name,
+              reason: 'history_retry', sync_mode: 'incremental', priority: 'high', allow_navigation: true
+            });
+          }
           if (!page_id && (promoted_to_inbox === true || (Array.isArray(messages) && messages.some((m) => m?.is_outgoing === 1 || m?.is_outgoing === true)))) {
             try {
               const curThread = db.prepare('SELECT id, external_thread_id, inbox_folder, thread_url FROM threads WHERE id = ?').get(thread_id);
@@ -689,10 +703,10 @@ function createThreadMessagesSyncedWsHandler(ctx) {
               activeJob.stalledBatches = Number(activeJob.stalledBatches || 0) + 1;
             }
           }
-          const transientNoGrowth = resolvedSyncStatus === 'SYNCED'
-            && checkpoint?.stop_reason === 'no_scroll_growth'
-            && Number(activeJob?.stalledBatches || 0) < 4;
-          if ((resolvedSyncStatus === 'PARTIAL' || transientNoGrowth) && isActiveProgressiveJob) {
+          // A stalled viewport stays PARTIAL. Preserve the four-stall retry cap.
+          if (isActiveProgressiveJob && resolvedSyncStatus === 'PARTIAL' && activeJob.stalledBatches >= 4) {
+            historyBackfillJobs.delete(historyJobKey);
+          } else if (resolvedSyncStatus === 'PARTIAL' && isActiveProgressiveJob) {
             const generation = activeJob.generation;
             activeJob.batches += 1;
             if (activeJob.batches <= 500) {

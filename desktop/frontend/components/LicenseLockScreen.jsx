@@ -1,5 +1,9 @@
 import React, { useState } from 'react';
 import { ShieldAlert, Key, CreditCard, RefreshCw, CheckCircle2 } from 'lucide-react';
+import { TELEGRAM_QR, TELEGRAM_URL } from './SupportTelegramButton.jsx';
+
+// Set to true to restore the VietQR button on the activation screen.
+const SHOW_VIETQR = false;
 
 export default function LicenseLockScreen({ status, onOpenPayment, onBackToLogin, sessionUser }) {
   const [inputKey, setInputKey] = useState('');
@@ -46,8 +50,8 @@ export default function LicenseLockScreen({ status, onOpenPayment, onBackToLogin
   };
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/85 backdrop-blur-xl p-4 select-none">
-      <div className="relative w-full max-w-lg rounded-2xl border border-[var(--color-border,#284057)] bg-[var(--color-bg-panel,#0f1b2b)] text-[var(--color-text-primary,#f8fafc)] shadow-2xl p-8 text-center space-y-6">
+    <div className="fixed inset-0 z-[9999] flex overflow-y-auto justify-center bg-slate-950/85 backdrop-blur-xl p-4 select-none">
+      <div className="relative my-auto w-full max-w-lg rounded-2xl border border-[var(--color-border,#284057)] bg-[var(--color-bg-panel,#0f1b2b)] text-[var(--color-text-primary,#f8fafc)] shadow-2xl p-5 sm:p-8 text-center space-y-5">
         
         {/* Shield Icon Header */}
         <div className="w-20 h-20 rounded-full bg-amber-500/10 border-2 border-amber-500/40 text-amber-400 flex items-center justify-center mx-auto shadow-lg shadow-amber-500/10">
@@ -107,6 +111,8 @@ export default function LicenseLockScreen({ status, onOpenPayment, onBackToLogin
               </div>
             </form>
 
+            {SHOW_VIETQR ? (
+            <>
             <div className="relative flex py-1 items-center">
               <div className="flex-grow border-t border-[var(--color-border,#284057)]"></div>
               <span className="flex-shrink mx-3 text-xs text-[var(--color-text-muted,#7f95aa)]">Hoặc</span>
@@ -121,6 +127,21 @@ export default function LicenseLockScreen({ status, onOpenPayment, onBackToLogin
               <CreditCard className="w-5 h-5" />
               <span>Mua Bản Quyền Mới Qua Mã QR Ngân Hàng (Tự Động 1s)</span>
             </button>
+            </>
+            ) : (
+              <div className="flex flex-wrap items-center justify-center gap-4 rounded-xl border border-sky-500/25 bg-sky-500/5 p-4 sm:text-left">
+                <img src={TELEGRAM_QR} alt="Mã QR Telegram @ADSUP_SUPPORT"
+                  width="148" height="148" className="rounded-lg bg-white p-2" />
+                <div className="min-w-[170px] flex-1 space-y-2">
+                  <h3 className="font-bold">BẠN CHƯA CÓ KEY?</h3>
+                  <p className="text-sm leading-relaxed">Quét mã QR hoặc nhắn qua Telegram để nhận key dùng thử và trải nghiệm EasyChat miễn phí.</p>
+                  <a href={TELEGRAM_URL} target="_blank" rel="noopener noreferrer"
+                    className="inline-flex rounded-lg bg-sky-700 px-3 py-2 text-sm font-semibold text-white hover:bg-sky-800">
+                    Nhắn @ADSUP_SUPPORT
+                  </a>
+                </div>
+              </div>
+            )}
           </>
         )}
 

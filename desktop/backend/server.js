@@ -270,6 +270,7 @@ const ctx = {
 
 // ── Express Middleware & Route Mounting Order (preserved exactly) ───────────
 registerPreAuthRoutes(app, {
+  licenseChecker,
   authService,
   centralAuthClient,
   enterpriseAccess,

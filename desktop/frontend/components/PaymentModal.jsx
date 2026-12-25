@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { setStoredLicenseKey } from '../utils/machineId';
+
 import { X, Check, Copy, RefreshCw, CreditCard, ShieldCheck, Laptop, Calendar } from 'lucide-react';
 
-const LICENSE_SERVER_URL = 'https://genblackmmoonline.online/license_server';
+const LICENSE_SERVER_URL = 'https://easychat.vn/license_server';
 const PAYMENT_BANK_CODE = 'MB';
 const PAYMENT_BANK_NAME = 'MB';
 const PAYMENT_BANK_NO = '0999925091999';
@@ -79,7 +79,7 @@ export default function PaymentModal({ isOpen, onClose, onActivated, existingLic
           clearInterval(interval);
           const keyValue = json.data.keyValue;
           setActivatedKey(keyValue);
-          setStoredLicenseKey(keyValue);
+
 
           // Kích hoạt qua Local Backend để dùng đúng Machine ID của ứng dụng.
           const activateRes = await fetch('/api/license/activate', {

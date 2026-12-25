@@ -36,7 +36,8 @@ class HistorySyncManager {
       return checkpoint.mode === 'ondemand_older' ? 'PARTIAL' : 'SYNCED';
     }
     if (checkpoint.stop_reason === 'on_demand_page') return 'PARTIAL';
-    if (checkpoint.boundary_reached || checkpoint.stop_reason === 'no_scroll_growth') return 'SYNCED';
+    if (checkpoint.boundary_reached) return 'SYNCED';
+    if (checkpoint.stop_reason === 'no_scroll_growth') return 'PARTIAL';
     if (checkpoint.stop_reason === 'max_rounds_hit') return 'PARTIAL';
     return 'SYNCED';
   }

@@ -8,8 +8,6 @@ import {
   extractSnowflakeTimestampMs,
   messageTime,
   messageMinuteMs,
-  sortMessagesChronologically,
-  messageIdentities,
   messageSnapshotSignature,
   messageText,
   hasRenderableMessagePayload,
@@ -19,7 +17,7 @@ import {
 import {
   mergeMessagesWithoutReordering,
   mergeSnapshotSelfHealing,
-  isSyntheticId,
+  mergeThreadSnapshot,
   reconcileOutgoingTextEchoes,
   resolveMergedMessageContent,
 } from '../utils/messageStateHelpers.js';
@@ -126,6 +124,7 @@ export function useCrmSocketEvents({
     });
     socket.on('NEW_MESSAGE', (newMsg) => {
       const t_ui = Date.now();
+      newMsg = { ...newMsg, live_received_ms: t_ui };
       if (newMsg?.telemetry?.t_dom) {
         const { t_dom, t_sw, t_server } = newMsg.telemetry;
         const domToSw = t_sw ? (t_sw - t_dom) : null;
@@ -538,7 +537,7 @@ export function useCrmSocketEvents({
       setMessages((prev) => ({
         ...prev,
         [tidStr]: (prev[tidStr] || []).map((message) => (
-          message.client_message_id === accepted.client_message_id
+          accepted.client_message_id && message.client_message_id === accepted.client_message_id
             ? {
                 ...message,
                 id: accepted.message_id,
@@ -559,7 +558,7 @@ export function useCrmSocketEvents({
       setMessages((prev) => ({
         ...prev,
         [tidStr]: (prev[tidStr] || []).map((message) => {
-          const matches = message.client_message_id === statusEvent.client_message_id ||
+          const matches = (statusEvent.client_message_id && message.client_message_id === statusEvent.client_message_id) ||
             (statusEvent.message_id && Number(message.id) === Number(statusEvent.message_id));
           if (!matches) return message;
           const currentStatus = String(message.delivery_status || message.status || '').toLowerCase();
@@ -640,7 +639,7 @@ export function useCrmSocketEvents({
             const idx = prev.findIndex((t) => String(t.id) === tidStr);
             if (idx < 0) return prev;
             const curTs = Number(prev[idx].last_msg_ts) || 0;
-            if (newestSyncedTs <= curTs && (!syncedPreview || prev[idx].last_message === syncedPreview)) {
+            if (newestSyncedTs < curTs || (newestSyncedTs === curTs && (!syncedPreview || prev[idx].last_message === syncedPreview))) {
               return prev;
             }
             const nextList = [...prev];
@@ -657,119 +656,7 @@ export function useCrmSocketEvents({
       }
       setMessages(prev => {
         const existing = prev[tidStr] || [];
-        const mergedMap = new Map();
-        const reconciledOptimisticClients = new Set();
-
-        const messageKey = (message) => {
-          if (message.fb_message_id) return `fb_${message.fb_message_id}`;
-          if (message.client_message_id) return `client_${message.client_message_id}`;
-          if (message.id != null) return `id_${message.id}`;
-          return `fallback_${message.timestamp_ms || message.created_at || 0}_${message.is_outgoing ? 1 : 0}_${message.content || ''}`;
-        };
-
-        const stripMsgSuffix = (v) => String(v || '').replace(/_media(?:_\d+)?$/, '').replace(/__bubble_\d+$/, '').trim();
-        const existingOwnedFbIds = new Set(
-          existing
-            .map((e) => stripMsgSuffix(e?.fb_message_id))
-            .filter((id) => id && !id.startsWith('pending_') && !id.startsWith('dom_'))
-        );
-
-        // Nạp tin nhắn vừa sync
-        (syncedMsgs || []).forEach(m => {
-          let key = messageKey(m);
-          let reconciledMessage = m;
-
-          // Messenger and the optimistic CRM image have different ids/URLs.
-          // Fold the official observation into the recent pending bubble.
-          const syncedFbCleanForGuard = stripMsgSuffix(m.fb_message_id);
-          const alreadyOwnedInExisting = Boolean(syncedFbCleanForGuard && existingOwnedFbIds.has(syncedFbCleanForGuard));
-          if (m.is_outgoing && !alreadyOwnedInExisting) {
-            const syncedIsMedia = !!(m.attachment_id || m.media_url || m.local_media_path || (m.media_type && m.media_type !== 'text'));
-            const syncedAt = Number(m.timestamp_ms) || Date.parse(m.created_at || '') || 0;
-            const syncedFbClean = syncedFbCleanForGuard;
-            const syncedBareSf = extractBareSnowflakeId(syncedFbClean);
-            const syncedMediaType = String(m.media_type || '').toLowerCase();
-            const optimistic = existing
-              .filter((candidate) => {
-              if (!candidate.is_outgoing || !candidate.client_message_id) return false;
-              const candFbClean = stripMsgSuffix(candidate.fb_message_id);
-              const candBareSf = extractBareSnowflakeId(candFbClean);
-              if (candFbClean.startsWith('mid.') && syncedFbClean.startsWith('mid.') && candFbClean !== syncedFbClean) return false;
-              if (candBareSf && syncedBareSf && candBareSf !== syncedBareSf) return false;
-              const candidatePending = candidate.status === 'sending' || candidate.delivery_status === 'pending' || candFbClean.startsWith('pending_');
-              const candidateUsesTemporaryId = !candFbClean.startsWith('mid.') && !candFbClean.includes('@msgr.');
-              if (!candidatePending && !candidateUsesTemporaryId) return false;
-              if (reconciledOptimisticClients.has(String(candidate.client_message_id))) return false;
-              const candidateIsMedia = !!(candidate.attachment_id || candidate.media_url || candidate.local_media_path || (candidate.media_type && candidate.media_type !== 'text'));
-              if (candidateIsMedia !== syncedIsMedia) return false;
-              if (syncedIsMedia) {
-                const candMediaType = String(candidate.media_type || '').toLowerCase();
-                if (syncedMediaType && candMediaType && syncedMediaType !== candMediaType) return false;
-                if (m.attachment_id && candidate.attachment_id && String(m.attachment_id) !== String(candidate.attachment_id)) return false;
-              }
-              const candidateAt = Number(candidate.timestamp_ms) || Date.parse(candidate.created_at || '') || 0;
-              if (syncedAt && candidateAt && (syncedAt < candidateAt - 15000 || Math.abs(syncedAt - candidateAt) > 120000)) return false;
-              return syncedIsMedia || String(candidate.content || '') === String(m.content || '');
-              })
-              .sort((left, right) => {
-                const leftAt = Number(left.timestamp_ms) || Date.parse(left.created_at || '') || 0;
-                const rightAt = Number(right.timestamp_ms) || Date.parse(right.created_at || '') || 0;
-                return (leftAt - rightAt) || (Number(left.id) || 0) - (Number(right.id) || 0);
-              })[0];
-            if (optimistic) {
-              const mergedAttId = m.attachment_id || optimistic.attachment_id;
-              key = `client_${optimistic.client_message_id}`;
-              reconciledOptimisticClients.add(String(optimistic.client_message_id));
-              reconciledMessage = {
-                ...optimistic,
-                ...m,
-                content: resolveMergedMessageContent(m, optimistic),
-                attachment_id: mergedAttId,
-                client_message_id: optimistic.client_message_id,
-                local_media_path: mergedAttId ? null : (m.local_media_path || optimistic.local_media_path),
-                media_url: optimistic.attachment_id
-                  ? (optimistic.media_url || m.media_url)
-                  : (m.media_url || optimistic.media_url),
-                // An authoritative history snapshot owns the final Messenger
-                // DOM position. Live confirmations still keep the optimistic
-                // bubble stationary until that canonical snapshot arrives.
-                sequence_order: authoritative ? m.sequence_order : (optimistic.sequence_order ?? m.sequence_order),
-                timestamp_ms: authoritative ? m.timestamp_ms : (optimistic.timestamp_ms || m.timestamp_ms),
-                created_at: authoritative ? m.created_at : (optimistic.created_at || m.created_at),
-                order_anchor_ms: optimistic.order_anchor_ms,
-                delivery_status: 'sent',
-                status: 'sent'
-              };
-            }
-          }
-          mergedMap.set(key, { ...reconciledMessage, thread_key: m.thread_key || thread_key, account_id: m.account_id || account_id, status: 'sent' });
-        });
-
-        // Giữ lại các tin nhắn pending/failed/realtime chưa có trong bản sync
-        existing.forEach(m => {
-          const key = messageKey(m);
-          const keepOptimistic = m.status === 'sending' || m.status === 'failed' || m.delivery_status === 'pending';
-          if (!mergedMap.has(key) && (!authoritative || keepOptimistic)) {
-            mergedMap.set(key, m);
-          } else if ((m.status === 'sending' || m.status === 'failed') && !reconciledOptimisticClients.has(String(m.client_message_id || ''))) {
-            const durable = mergedMap.get(key);
-            const durableStatus = String(durable?.delivery_status || durable?.status || '').toLowerCase();
-            if (!['sent', 'delivered', 'read'].includes(durableStatus)) {
-              mergedMap.set(key, { ...durable, status: m.status, error: m.error });
-            }
-          }
-        });
-
-        const authoritativeSnapshot = reconcileOutgoingTextEchoes(Array.from(mergedMap.values()));
-        // A user-requested older-history page is an authoritative DB snapshot.
-        // The append-only merge below intentionally rejects rows older than the
-        // visible tail to protect realtime replay, but that also hid every
-        // valid historical message just fetched after CRM was scrolled up.
-        // Render this complete snapshot in its durable server sequence instead.
-        const mergedArray = authoritative
-          ? sortMessagesChronologically(preserveOrderAnchors(authoritativeSnapshot, existing))
-          : mergeMessagesWithoutReordering(existing, authoritativeSnapshot);
-
+        const mergedArray = mergeThreadSnapshot(existing, syncedMsgs, { authoritative, thread_key, account_id });
         return {
           ...prev,
           [tidStr]: mergedArray
