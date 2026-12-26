@@ -618,7 +618,8 @@ const { getActivePerformanceProfile } = require('../../../runtime/performancePro
 
               if (!previewContent && changed.media_only_hint) {
                 const mediaGuardRow = db.prepare('SELECT unread_manual FROM threads WHERE id = ?').get(String(canonicalThreadId));
-                const allowMediaBump = shouldBumpUnreadFromSidebar({
+                // A sidebar hint requests the actual message. It cannot override an explicit read.
+                const allowMediaBump = Number(mediaGuardRow?.unread_manual) !== -1 && shouldBumpUnreadFromSidebar({
                   manual: mediaGuardRow?.unread_manual,
                   unreadFlipped: changed.unread_flipped,
                   isSystemNotice: changed.system_notice
@@ -717,7 +718,7 @@ const { getActivePerformanceProfile } = require('../../../runtime/performancePro
                 // (sidebar_incoming) ghi duy nhất tin nhắn thật đầy đủ (mid.$) từ Messenger.
                 if (!normalizedDupe && !looksLikeGroupLeakIntoDm) {
                   const flipGuardManual = db.prepare('SELECT unread_manual FROM threads WHERE id = ?').get(String(canonicalThreadId));
-                  const allowFlip = shouldFlipUnreadFromPreview({
+                  const allowFlip = Number(flipGuardManual?.unread_manual) !== -1 && shouldFlipUnreadFromPreview({
                     manual: flipGuardManual?.unread_manual,
                     previewContent,
                     recentRealContents: recentRealMessages.map((m) => m.content),
@@ -745,7 +746,7 @@ const { getActivePerformanceProfile } = require('../../../runtime/performancePro
                   const readState = db.prepare('SELECT is_unread, last_message, unread_manual FROM threads WHERE id = ?').get(String(canonicalThreadId));
                   const isUnreadNow = Number(readState?.is_unread) === 1;
                   const lastMsgMatches = cleanMessageText(readState?.last_message) === previewContent;
-                  const allowBump = shouldBumpUnreadFromSidebar({
+                  const allowBump = Number(readState?.unread_manual) !== -1 && shouldBumpUnreadFromSidebar({
                     manual: readState?.unread_manual,
                     unreadFlipped: changed.unread_flipped,
                     isSystemNotice: changed.system_notice

@@ -384,10 +384,13 @@ export function useCrmSocketEvents({
           const nextMsgTs = sfTs || Number(newMsg.timestamp_ms) || Date.parse(newMsg.created_at || '') || Date.now();
           const prevMsgTs = Number(updated[idx].last_msg_ts) || 0;
           const isNewestMsg = nextMsgTs >= prevMsgTs - 2000;
-          const isFreshIncoming = !newMsg.is_outgoing && nextMsgTs >= (Date.now() - 5 * 60 * 1000);
+          const readThrough = Math.max(Number(updated[idx].last_read_ts) || 0, Number(newMsg.thread_summary?.last_read_ts) || 0);
+          const isFreshIncoming = !newMsg.is_outgoing && nextMsgTs > readThrough
+            && Number(newMsg.thread_summary?.is_unread ?? 1) === 1 && nextMsgTs >= (Date.now() - 5 * 60 * 1000);
           const nextUnread = isViewingThisThread ? 0 : (newMsg.is_outgoing ? 0 : (isFreshIncoming && isNewestMsg ? 1 : Number(updated[idx].is_unread || 0)));
           updated[idx] = {
             ...updated[idx],
+            last_read_ts: readThrough,
             ...(['source_id','source_type','source_name','source_status'].reduce((acc, key) => (newMsg[key] ? { ...acc, [key]: newMsg[key] } : acc), {})),
             inbox_folder: nextFolder,
             account_id: updated[idx].account_id || msgAccStr || undefined,
@@ -958,11 +961,21 @@ export function useCrmSocketEvents({
       if (!tid) return;
       // Thread đang mở trong CRM thì không nhảy sang chưa đọc (người dùng
       // đang nhìn nó rồi); server-side sync sẽ tự hiệu chỉnh về sau.
-      if (next && String(activeThreadIdRef.current) === tid) return;
+      if (next && String(activeThreadIdRef.current) === tid) {
+        // History-only arrivals never emit NEW_MESSAGE. Persist their read state too.
+        if (payload.from_history && payload.incoming_ts && document.visibilityState === 'visible') {
+          fetch('/api/threads/' + encodeURIComponent(tid) + '/unread', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ unread: 0 })
+          }).catch(() => {});
+        }
+        return;
+      }
       // Sort lại ngay: tin mới -> thread nhảy lên đầu nhóm chưa đọc,
       // đánh dấu đã đọc -> thread tụt về vị trí theo last_activity như Messenger.
       const nextActivity = typeof payload?.last_activity === 'string' ? payload.last_activity : null;
       setThreads((prev) => sortThreadsByActivity(prev.map((t) => (String(t.id) === tid
+        && !(next && payload.incoming_ts && Number(payload.incoming_ts) <= Number(t.last_read_ts || 0))
         ? { ...t, is_unread: next ? 1 : 0, unread_manual: payload?.unread_manual !== undefined ? Number(payload.unread_manual) : (next ? 0 : -1), unread_count: next ? (Number(t.unread_count) || 1) : 0, ...(nextActivity ? { last_activity: nextActivity, last_msg_ts: Math.max(Number(t.last_msg_ts) || 0, Date.parse(nextActivity) || 0) } : {}) }
         : t))));
     });
@@ -1017,12 +1030,16 @@ export function useCrmSocketEvents({
             updatedThreads[idx] = {
               ...updatedThreads[idx],
               ...synced,
+              last_read_ts: Math.max(Number(synced.last_read_ts) || 0, Number(updatedThreads[idx].last_read_ts) || 0),
               thread_key: synced.thread_key || updatedThreads[idx].thread_key || (syncedAccStr ? `${syncedAccStr}:${syncedIdStr}` : syncedIdStr),
               contact_name: synced.contact_name || synced.name || updatedThreads[idx].contact_name,
               avatar_url: synced.avatar_url || updatedThreads[idx].avatar_url,
               phone: synced.phone || updatedThreads[idx].phone,
               email: synced.email || updatedThreads[idx].email,
-              ...(String(syncedIdStr) === String(activeThreadIdRef.current) || (Number(synced.unread_manual) !== 1 && Number(updatedThreads[idx].unread_manual) === -1 && !(Number(synced.last_msg_ts || 0) > Number(updatedThreads[idx].last_msg_ts || 0)))
+              ...(String(syncedIdStr) === String(activeThreadIdRef.current)
+                || (Number(updatedThreads[idx].unread_manual) === -1 && Number(synced.last_read_ts || 0) < Number(updatedThreads[idx].last_read_ts || 0)
+                  && Number(synced.last_msg_ts || 0) <= Number(updatedThreads[idx].last_read_ts || 0))
+                || (Number(synced.unread_manual) !== 1 && Number(updatedThreads[idx].unread_manual) === -1 && !(Number(synced.last_msg_ts || 0) > Number(updatedThreads[idx].last_msg_ts || 0)))
                 ? { is_unread: 0, unread_manual: -1, unread_count: 0 }
                 : {})
             };

@@ -180,7 +180,7 @@ export function useSidebarThreads({
             ? (window.__CRM_RECENT_READ_THREADS__.get(tidStr) || 0)
             : 0;
           const forceRead = tidStr === String(activeThreadIdRef.current || '')
-            || (recentReadAt > 0 && (Date.now() - recentReadAt) < 60000);
+            || (recentReadAt > 0 && Number(t.last_read_ts || 0) < recentReadAt && Number(t.last_msg_ts || 0) <= recentReadAt && (Date.now() - recentReadAt) < 60000);
           const withKey = {
             ...t,
             ...(forceRead ? { is_unread: 0, unread_manual: -1, unread_count: 0 } : {}),

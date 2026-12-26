@@ -1889,7 +1889,8 @@ test('2026-12-12 v1.0.98: filters non-friend Facebook banner, preserves CRM unre
   assert.match(syncWsSrc, /else if \(Number\(previousThread\.is_unread\) === 1\) syncUnread = 1;/);
 
   const newMsgWsSrc = fs.readFileSync('desktop/backend/ws/handlers/personal/newMessageReceived.ws.js', 'utf8');
-  assert.match(newMsgWsSrc, /\(Date\.now\(\) - operatorReadAt\) < 120000/);
+  assert.match(newMsgWsSrc, /SELECT last_read_ts FROM threads WHERE id = /);
+  assert.match(newMsgWsSrc, /incomingAt <= operatorReadAt/);
 });
 
 test('2026-12-12 v1.0.99: NEW_MESSAGE updates unread_manual=1 for fresh incoming messages so THREADS_SYNCED does not clear unread 1s later', () => {

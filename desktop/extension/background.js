@@ -4303,7 +4303,7 @@ async function verifyPersonalRecipient(tabId, threadId, knownIds, requireHistory
   do {
     stable = await check() ? stable + 1 : 0;
     if (stable >= 2) return async () => { if (!await check()) throw blocked(); };
-    await delay(180);
+    await delay(stable ? 90 : 180);
   } while (Date.now() < deadline);
   throw blocked();
 }
@@ -10747,16 +10747,14 @@ async function ensureTabOnThread(tab, targetThreadId, requestedThreadUrl, pageId
     const loadPromise = waitForTabComplete(tab.id, 8000);
     await chrome.tabs.update(tab.id, { url: canonicalUrl });
     await Promise.race([loadPromise, delay(4000)]);
-    await delay(800);
-
-    const deadline = Date.now() + 4000;
+    const deadline = Date.now() + 4800;
     let navOk = false;
     let lastSeenId = null;
     while (Date.now() < deadline) {
       if (!isPersonalNavigationCurrent(navigationToken)) return false;
-      await delay(250);
       lastSeenId = await getCurrentThreadIdInTab(tab.id);
       if (String(lastSeenId) === targetId) { navOk = true; break; }
+      await delay(150);
     }
     bgDebug({ stage: 'NAV_FALLBACK', ok: navOk, current: String(lastSeenId || '').substring(0, 24), target: String(targetId).substring(0, 24) });
     if (navOk) {
@@ -10926,7 +10924,7 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
   console.log(`[FB Engine] 🔄 Sync lịch sử tin nhắn cho thread: ${thread_id} (${contact_name || 'unknown'}, account=${account_id || user_id}) mode=${mode}`);
   if (!thread_id) return;
   bgDebug({ stage: 'SYNC_THREAD_START', thread: String(thread_id || '').substring(0, 24), mode, reason: reason || null, allow_nav: allow_navigation === true });
-  const allowedReasons = new Set(['crm_navigation', 'crm_scroll_older', 'crm_scroll_viewport', 'initial_sweep', 'manual_resync', 'history_retry', 'sidebar_incoming', 'sidebar_fresh_repeat', 'sidebar_outgoing']);
+  const allowedReasons = new Set(['crm_navigation', 'crm_scroll_older', 'crm_scroll_viewport', 'initial_sweep', 'manual_resync', 'history_retry', 'sidebar_incoming', 'sidebar_catchup', 'sidebar_fresh_repeat', 'sidebar_outgoing']);
   // 2026-10-03: tab history CÁ NHÂN chỉ di chuyển theo thao tác operator
   // (click hội thoại / kéo lên đầu / resync) và retry của các job đó.
   // sidebar_incoming + initial_sweep chỉ còn hợp lệ cho thread Page - lane
@@ -12720,13 +12718,17 @@ async function handleSyncThreadMessages({ account_id, thread_id, external_thread
             messageLog = resolveActiveMessageLog(resolveLiveMainContainer());
             if (!messageLog) break;
             harvestMountedRows(messageLog);
-            const signature = collectMessageRows(messageLog).slice(-6).map(r =>
+            const tail = collectMessageRows(messageLog).slice(-6);
+            const signature = tail.map(r =>
               [r.getAttribute('data-message-id'),r.textContent,r.getAttribute('data-crm-fiber-text'),
                r.getAttribute('data-crm-fiber-outgoing')]);
             const current = JSON.stringify(signature);
+            const ready = tail.length > 0 && tail.every(r =>
+              readMessageFiberAttribute(r, 'text') && readMessageFiberAttribute(r, 'outgoing') && !r.querySelector('img,video,[aria-busy="true"]'));
+            if (ready && current === previous) break;
             if (pass >= 2 && signature.length && current === previous) break;
             previous = current;
-            if (pass < 3) await new Promise(resolve => setTimeout(resolve, 320));
+            if (pass < 3) await new Promise(resolve => setTimeout(resolve, ready ? 90 : 320));
           }
         }
         harvestMountedRows(messageLog);

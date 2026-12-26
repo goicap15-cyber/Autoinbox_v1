@@ -1,9 +1,9 @@
 {
-  "version": "1.0.151",
-  "releasedAt": "2026-12-25T10:29:16.083Z",
-  "notes": "Cải thiện đồng bộ tin nhắn cá nhân và nhóm, giữ nội dung kèm emoji, cập nhật kết nối easychat.vn và hỗ trợ dùng thử. Khởi động lại EasyChat sau khi cập nhật.",
+  "version": "1.0.152",
+  "releasedAt": "2026-12-26T03:02:01.537Z",
+  "notes": "Giảm thời gian chờ khi gửi và đồng bộ tin nhắn Messenger. Sửa lỗi hội thoại đã đọc hiện lại dấu chưa đọc. Khởi động lại EasyChat sau khi cập nhật.",
   "requiresRestart": true,
   "downloadUrl": "https://raw.githubusercontent.com/goicap15-cyber/Autoinbox_v1/prod-owner-only/updates/crm-update.zip",
-  "sizeBytes": 2613363,
-  "sha256": "da5d99f92757a3711cb616190c9565be207b6f6ae64a2213dafb534a259e8b2d"
+  "sizeBytes": 2613710,
+  "sha256": "f209533db36cc951e899f32c654c150c97ef60ecc26217a52e68222764ba58fe"
 }

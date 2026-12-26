@@ -514,18 +514,19 @@ function createThreadMessagesSyncedWsHandler(ctx) {
               const atMs = Number(r.timestamp_ms) || Date.parse(r.created_at || '') || 0;
               if (atMs < Date.now() - 10 * 60 * 1000) return false;
               return lastReadTs > 0
-                ? atMs > lastReadTs + 1000
+                ? atMs > lastReadTs
                 : Number(historyReadState?.unread_manual || 0) === 0;
             });
             if (hasIncomingNewerThanRead) {
+              const incomingTs = historyInsertedRows.reduce((max, r) => Math.max(max, Number(r.timestamp_ms) || Date.parse(r.created_at || '') || 0), 0);
               const bumpedIso = new Date().toISOString();
               db.prepare('UPDATE threads SET is_unread = 1, unread_manual = 1, last_activity = CURRENT_TIMESTAMP WHERE id = ?').run(thread_id);
-              io.emit('THREAD_UNREAD_CHANGED', { thread_id: String(thread_id), is_unread: 1, unread_manual: 1, last_activity: bumpedIso });
+              io.emit('THREAD_UNREAD_CHANGED', { thread_id: String(thread_id), is_unread: 1, unread_manual: 1, from_history: true, incoming_ts: incomingTs, last_activity: bumpedIso });
               const latestFreshIncoming = [...historyInsertedRows]
                 .reverse()
                 .find((r) => {
                   const atMs = Number(r.timestamp_ms) || Date.parse(r.created_at || '') || 0;
-                  return atMs >= Date.now() - 10 * 60 * 1000 && (lastReadTs <= 0 || atMs > lastReadTs + 1000);
+                  return atMs >= Date.now() - 10 * 60 * 1000 && (lastReadTs <= 0 || atMs > lastReadTs);
                 });
               if (latestFreshIncoming) {
                 const bodyText = String(latestFreshIncoming.content || '').trim()

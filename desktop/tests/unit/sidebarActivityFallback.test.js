@@ -49,7 +49,7 @@ test('realtime scan stays anchored at the sidebar top; full scan still steps and
   assert.match(background, /if \(isRealtimeInboxScan && !target\.requestSection\) \{[\s\S]{0,300}?break;/);
   assert.match(background, /func: moveMessengerDiscoverySidebar[\s\S]{0,80}?args: \['step'\]/);
   assert.match(background, /moveState\.atEnd && roundsWithoutNew >= 3\) break;/);
-  assert.match(background, /await delay\(moveState\.atEnd \? 1800 : 850\)/);
+  assert.match(background, /await delay\(moveState\.atEnd \? 2000 : 850\)/);
   assert.match(background, /if \(!isRealtimeScan && !budgetExpired && !cancelled\)/);
 });
 
@@ -63,7 +63,7 @@ test('request polling scans both request buttons in its own lightweight mode', (
   assert.match(background, /MESSAGE_REQUEST_SPAM/);
   assert.match(background, /const verifiedPrimary = primaryVisible\.filter/);
   assert.match(background, /rect\.left < Math\.min\(680, window\.innerWidth \* 0\.55\)/);
-  assert.match(scheduler, /scanMode === 'realtime_requests' \? 30000 : 120000/);
+  assert.match(scheduler, /scanMode === 'realtime_requests' \? 30000 : 1800000/);
   assert.match(background, /\/messages\/requests\/spam\?crm_tab_role=requests/);
   assert.match(background, /People you may know/);
   assert.match(background, /isRealtimeRequestScan && Boolean\(target\.requestSection\)/);

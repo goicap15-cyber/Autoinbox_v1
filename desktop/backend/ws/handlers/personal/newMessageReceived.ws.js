@@ -1718,13 +1718,13 @@ function createNewMessageReceivedWsHandler(ctx) {
               io.emit('THREAD_UNREAD_CHANGED', { thread_id: String(canonicalThreadId), is_unread: 0, unread_manual: -1 });
             } else {
               const isFreshIncoming = (Date.now() - incomingAt) <= 5 * 60 * 1000;
-              const operatorReadAt = globalThis.__CRM_OPERATOR_READ_AT__?.get(String(canonicalThreadId)) || 0;
-              const justReadByOperator = operatorReadAt > 0 && (Date.now() - operatorReadAt) < 120000 && incomingAt <= operatorReadAt + 2000;
+              const operatorReadAt = Number(db.prepare('SELECT last_read_ts FROM threads WHERE id = ?').get(String(canonicalThreadId))?.last_read_ts || 0);
+              const justReadByOperator = operatorReadAt > 0 && incomingAt <= operatorReadAt;
               if (isNewestInThread && isFreshIncoming && !justReadByOperator) {
                 const activityIso = new Date(incomingAt).toISOString();
                 db.prepare('UPDATE threads SET last_message = COALESCE(?, last_message), last_activity = ?, is_unread = 1, unread_manual = 1 WHERE id = ?')
                   .run(m.content || null, activityIso, String(canonicalThreadId));
-                io.emit('THREAD_UNREAD_CHANGED', { thread_id: String(canonicalThreadId), is_unread: 1, unread_manual: 1, last_activity: activityIso });
+                io.emit('THREAD_UNREAD_CHANGED', { thread_id: String(canonicalThreadId), is_unread: 1, unread_manual: 1, incoming_ts: incomingAt, last_activity: activityIso });
               } else if (isNewestInThread && m.content) {
                 db.prepare('UPDATE threads SET last_message = ? WHERE id = ?').run(m.content, String(canonicalThreadId));
               }
@@ -1878,7 +1878,7 @@ function createNewMessageReceivedWsHandler(ctx) {
             }
             const earlyThread = db.prepare(`
               SELECT t.id, t.external_thread_id, t.account_id, t.contact_name, c.avatar_url,
-                     t.last_message, t.last_activity, t.is_unread, t.inbox_folder, t.source_id
+                     t.last_message, t.last_activity, t.is_unread, t.last_read_ts, t.inbox_folder, t.source_id
               FROM threads t
               LEFT JOIN contacts c ON c.thread_id = t.id
               WHERE t.id = ?
@@ -2130,7 +2130,7 @@ function createNewMessageReceivedWsHandler(ctx) {
           }
           const realtimeThread = db.prepare(`
             SELECT t.id, t.external_thread_id, t.account_id, t.contact_name, c.avatar_url,
-                   t.last_message, t.last_activity, t.is_unread, t.inbox_folder, t.source_id
+                   t.last_message, t.last_activity, t.is_unread, t.last_read_ts, t.inbox_folder, t.source_id
             FROM threads t
             LEFT JOIN contacts c ON c.thread_id = t.id
             WHERE t.id = ?

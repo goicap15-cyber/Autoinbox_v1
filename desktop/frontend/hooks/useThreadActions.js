@@ -303,7 +303,7 @@ export function useThreadActions({
         window.__CRM_RECENT_READ_THREADS__.set(tidStr, Date.now());
       }
       setThreads((prev) => sortThreadsByActivity(prev.map((t) => (String(t.id) === tidStr
-        ? { ...t, is_unread: 0, unread_manual: -1, unread_count: 0 }
+        ? { ...t, last_read_ts: Math.max(Number(t.last_read_ts) || 0, Date.now()), is_unread: 0, unread_manual: -1, unread_count: 0 }
         : t))));
       fetch('/api/threads/' + encodeURIComponent(tidStr) + '/unread', {
         method: 'POST',
